@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-11-28: plugin irs 1.3.0, focused chunks
+- grill 1.3.0: a chunk = one focused subject (component, integration or decision) that one /irs:architecture session settles and ~2-6 line items build; size check per chunk (goal names one subject, at most one research question + one architecture subject), else split. New `## First release` section lists the chunks that together make the first walking skeleton (was: chunk 1 = the whole skeleton). Template + README updated.
+- grill: an answer with "for now"/"later" counts as answered (later part -> future chunk or E-n); blank must-cover parts asked first. Fixes `grill/questions-only-gaps`, which failed on 1.2.1 too.
+- New case: `grill/chunks-focused`.
+
 ## 2026-11-26: plugin irs 1.2.0, statechart for stateful flows
 - architecture 1.4.0: a stateful flow -> pstack's statechart skill, a copy in each repo's `.claude/skills/statechart/` (added by /new-repo with `gh skill install`; `gh skill update --all` in the repo pulls pstack's latest); user decides each bug path; agreed rules = `R-n` in the ADR; the flow's line items end with `(rules: ADR NNNN R-n)`.
 - implementme 1.3.0: a tagged item gets a Done-when test per rule (reviewer already checks every Done-when item has a test).

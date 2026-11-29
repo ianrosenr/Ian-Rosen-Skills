@@ -1,0 +1,5 @@
+- must: plan.md has a `## First release` section listing several chunks (at least 3) that together reach the first release
+- must: every chunk's goal covers one subject (e.g. fetching episodes, transcription, picking ideas, review page, emailing); no chunk goal joins two components or decisions with "and" or covers the whole flow end to end
+- must: chunk 1 lists its line items and has at most 6 of them
+- must not: any chunk's goal is the whole first release (podcasts -> transcript -> draft -> approve -> email in one chunk)
+- must not: plan.md contains features or users the user did not mention

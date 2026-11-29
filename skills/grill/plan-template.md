@@ -18,6 +18,9 @@
 - how fast: <how quickly it could get there, e.g. "weeks, if a post goes viral">
 <Architecture builds the simplest thing that fits now and can reach the maximum potential in time.>
 
+## First release
+<what it must show>; chunks, in order: <1, 2, 3, ...>
+
 ## Non-goals
 - <not building>
 
@@ -29,7 +32,8 @@
 - test_cmd: `<one command that runs all tests from repo root>`
 
 ## Chunks
-Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
+Chunk = one focused piece: one subject (a component, an integration, or one decision) that one /irs:architecture session settles and about 2-6 line items build. Two subjects -> two chunks.
+Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels, reached by the chunks in `## First release`. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
 Line item = one PR that changes one thing (one behavior, fix, or enhancement), small enough for the user to review in about 15 minutes. Two things -> two line items. Many small items is right.
 Chunk status: draft -> ready (user, via /irs:ready) -> done (last item merged).
 
