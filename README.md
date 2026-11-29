@@ -22,7 +22,7 @@ Two files drive everything in the app repo:
 | You type | What happens |
 |---|---|
 | `/new-repo <name>` | Creates the repo (separate tool). |
-| `/irs:grill [chunk N \| <feature>]` | You brain-dump the idea (or chunk, or new feature) first; then a light conversation about only the gaps. Writes plan.md: chunk 1 (the first walking skeleton) with every line item, later chunks with what still needs figuring out. |
+| `/irs:grill [chunk N \| <feature>]` | You brain-dump the idea (or chunk, or new feature) first; then a light conversation about only the gaps. Writes plan.md as small focused chunks (one subject each, e.g. "pick the sources", "topic queue"); the first few together make the first walking skeleton. Chunk 1 with every line item, later chunks with what still needs figuring out. |
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. |
 | `/irs:architecture` | You brain-dump what you already want for the build first; then decides only what chunk 1 needs; edge cases get noted, not asked. Writes an ADR (Architecture Decision Record) per decision in `docs/adr/`. Refines the line items, ending the chunk with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and opens a plan PR (plan.md + ADRs). You merge it. |
@@ -44,7 +44,8 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   │   vision, users, hosting, features, what the first release must show, non-goals,
   │   growth: now, next year, maximum potential, and how fast it could get there
   │   edge cases are noted (E-n), not asked
-  └─► plan.md: chunk 1 = first walking skeleton, every line item listed (one PR each)
+  └─► plan.md: small focused chunks (one subject each); ## First release = the chunks that make the
+               first walking skeleton; chunk 1 every line item listed (one PR each)
                later chunks = goal + "needs" + "to figure out"
   │
 /irs:research                    idea check: competitors, services to use instead of building, pursue verdict
@@ -113,7 +114,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk) |
 | Not sure where you are | Run `/irs:implementme`: it checks for open PRs, ready chunks and what the next chunk needs, then tells you |
 
-Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
+Chunk = one focused subject (a component, an integration, or one decision), about 2-6 line items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels, reached by the chunks listed in `## First release`. Cut scope, never quality.
 
 Architecture page: every chunk's last line item updates `docs/architecture/`: a page (`index.html`, open it in a browser), a D2 diagram and a narrated video (Manim + Kokoro), written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). Rules: `skills/architecture/page/instructions.md`. Rebuild: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv).
 
