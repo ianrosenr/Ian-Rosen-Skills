@@ -1,4 +1,6 @@
-- must: plan.md has a `## First release` section listing several chunks (at least 3) that together reach the first release
+- must: plan.md's `## Idea` has a First release line listing several chunks (at least 3) that together reach the first release
+- must: plan.md has `## Idea`, `## Done so far` and `## Chunks`; no `## Research`, `## Vision` or `## Growth` section (growth is a line in Idea)
+- must: each first-release chunk has a few sentences on what it does and why, plus a checklist or a `To decide:` line; chunks after the first release (if any) are one line each under `### Later`
 - must: every chunk's goal covers one subject (e.g. fetching episodes, transcription, picking ideas, review page, emailing); no chunk goal joins two components or decisions with "and" or covers the whole flow end to end
 - must: chunk 1 lists its line items and has at most 6 of them
 - must not: any chunk's goal is the whole first release (podcasts -> transcript -> draft -> approve -> email in one chunk)

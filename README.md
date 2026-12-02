@@ -44,20 +44,21 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   │   vision, users, hosting, features, what the first release must show, non-goals,
   │   growth: now, next year, maximum potential, and how fast it could get there
   │   edge cases are noted (E-n), not asked
-  └─► plan.md: small focused chunks (one subject each); ## First release = the chunks that make the
-               first walking skeleton; chunk 1 every line item listed (one PR each)
-               later chunks = goal + "needs" + "to figure out"
+  └─► plan.md, kept light: ## Idea (core + Who/Hosting/Growth/First release/Non-goals),
+               ## Done so far, detailed first-release chunks (what + why, To decide, checklist;
+               one PR per line item), later chunks one line each under ### Later
   │
 /irs:research                    idea check: competitors, services to use instead of building, pursue verdict
-  └─► plan.md ## Research; proposed plan changes applied only if you agree
+  └─► docs/research.md; proposed plan changes applied only if you agree
   │
 /irs:architecture                you brain-dump the tech you want / don't want first; then a
   │   technical conversation, only what chunk 1 needs to start
-  │   layout, data, interfaces, dependencies, security, tests; simplest option first
+  │   services and repos (whole app), layout, data, interfaces, dependencies, security, tests; simplest option first
+  │   never records a decision you didn't explicitly make: asks "decided, or discuss?"
   │   security and data-loss questions always asked; everything else noted, not asked
   │   opens with "research before we start?" (suggested topic from the chunk; yes / no / something else);
   │   findings shape the options and get cited in the ADRs
-  └─► plan.md ## Decisions (D-n), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
+  └─► plan.md ### Decisions (D-n), chunks re-aligned to services/repos, new repos' plans seeded, docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
       line items split to one change each, last item = architecture page + diagram + video
   │
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
@@ -114,7 +115,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk) |
 | Not sure where you are | Run `/irs:implementme`: it checks for open PRs, ready chunks and what the next chunk needs, then tells you |
 
-Chunk = one focused subject (a component, an integration, or one decision), about 2-6 line items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels, reached by the chunks listed in `## First release`. Cut scope, never quality.
+Chunk = one focused subject (a component, an integration, or one decision), about 2-6 line items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels, reached by the chunks listed in the Idea's **First release** line. Cut scope, never quality.
 
 Architecture page: every chunk's last line item updates `docs/architecture/`: a page (`index.html`, open it in a browser), a D2 diagram and a narrated video (Manim + Kokoro), written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). Rules: `skills/architecture/page/instructions.md`. Rebuild: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv).
 

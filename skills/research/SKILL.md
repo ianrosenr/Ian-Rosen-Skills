@@ -2,7 +2,7 @@
 name: research
 description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), at the start of an /irs:architecture session if the user says yes, or when the user says "research it". args: "[question | idea | chunk N]"'
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # research
@@ -10,8 +10,8 @@ metadata:
 Research exactly what you're given; nothing more. Every finding comes with a source link and is judged against this app's size and growth.
 
 ## Input
-- The question, from the args or the calling skill. No args + plan.md has no `## Research` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
-- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
+- The question, from the args or the calling skill. No args + no `docs/research.md` (and no `## Research` in plan.md) yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
+- Context from repo-root `plan.md` (`## Idea`'s Who, Hosting, Growth: now, next year, maximum potential, how fast; Non-goals; Decisions = what's already chosen. Older plans have these as their own sections). That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
 
 ## Kinds of question
 **Idea check** ("does this exist?")
@@ -54,4 +54,4 @@ Before returning, check every option line: link, fits now, what changes to reach
 
 ## Where it goes
 - Called by another skill (/irs:grill, /irs:architecture): return the findings block only; don't edit files. The caller uses it in its options and records it.
-- Run directly: append the findings block to plan.md `## Research` (create the section if missing). Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.
+- Run directly: append the findings block to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); plan.md gets no research text, only `## Done so far` mentions docs/research.md once. Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.
