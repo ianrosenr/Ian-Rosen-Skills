@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-02: plugin irs 1.4.0, light plan.md, decide or discuss
+- grill 1.4.0: plan.md kept light: `## Idea` (core + Who, How it flows, Hosting, Growth, First release, Non-goals), `## Done so far` (with `### Decisions`), detailed first-release chunks (what + why, `To decide:`, checklist), later chunks one line each under `### Later`. Wishes filed under the chunk they concern; detail explains, never adds features; "and" never joins two parts in a chunk name; growth gaps asked one per message. Template + README updated.
+- architecture 1.5.0: decide or discuss: no D-n/ADR unless the user explicitly says it's decided; otherwise ask. `user wants` filed under the chunk it concerns. Services and repos settled for the whole app in chunk 1, chunks re-aligned (tagged `repo:`) and the new order confirmed. Seeding a new repo's plan.md and copied ADRs when work moves there. Research findings go to `docs/research.md`.
+- research 1.2.0: findings go to `docs/research.md`, not plan.md; reads context from `## Idea`.
+- tests: new `architecture/decide-or-discuss`; `grill/chunks-focused` checks the new layout.
+
 ## 2026-11-28: plugin irs 1.3.0, focused chunks
 - grill 1.3.0: a chunk = one focused subject (component, integration or decision) that one /irs:architecture session settles and ~2-6 line items build; size check per chunk (goal names one subject, at most one research question + one architecture subject), else split. New `## First release` section lists the chunks that together make the first walking skeleton (was: chunk 1 = the whole skeleton). Template + README updated.
 - grill: an answer with "for now"/"later" counts as answered (later part -> future chunk or E-n); blank must-cover parts asked first. Fixes `grill/questions-only-gaps`, which failed on 1.2.1 too.
