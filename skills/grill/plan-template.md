@@ -1,49 +1,66 @@
-<!-- plan.md: the source of truth for this repo. /irs:grill, /irs:research and /irs:architecture write it; /irs:ready commits it in a plan PR; each /irs:shipit PR checks off its line item.
-     IDs: D-n decisions, T-n line items, E-n open questions. Never renumber; deleted IDs stay retired. Research lives in docs/research.md, decision records in docs/adr/. -->
+<!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready commits it in a plan PR; each /irs:shipit PR checks off its action item.
+     IDs: D-n decisions, T-n action items, E-n questions. Never renumber; deleted IDs stay retired.
+     Brain dumps: docs/brain-dump.md. Research: docs/research.md. Decision records: docs/adr/. -->
 # <app name>
 
-## Idea
-<1-3 sentences: what it is, for whom, why>
+## Vision
+<what it is, for whom, why, and what it must do, in the user's words>
 
-- **Who:** <each user: what they need from it>
-- **How it flows:** <the steps from start to finish, and which part (service/repo) does each; filled in by /irs:architecture once parts are decided>
-- **Hosting:** <where it runs, who can reach it>
-- **Growth:** now <users, data, load at launch>; next year <realistic>; maximum potential <the most it could become if it takes off>; how fast <how quickly it could get there>. Architecture builds the simplest thing that fits now and can reach the maximum potential in time.
-- **First release:** <what it must show>; chunks <1-N>
-- **Non-goals:** <not building>
+## Users
+- <who: what they need from it>
+
+## Hosting
+<where it runs, who can reach it>
+
+## Growth
+- now: <users, data, load at launch>
+- next year: <realistic>
+- maximum potential: <the most it could become if it takes off: users, data, load, features>
+- how fast: <how quickly it could get there, e.g. "weeks, if a post goes viral">
+<Architecture builds the simplest thing that fits now and can reach the maximum potential in time.>
+
+## Non-goals
+- <not building>
 
 ## Done so far
-<work that exists before or outside this plan: research (docs/research.md), owner tasks, a starter app, other repos>
+- <what already exists, e.g. a starter app; "nothing yet" if empty>
 
-### Decisions
-<written by /irs:architecture; each decision also has an ADR in docs/adr/>
+## Research
+In `docs/research.md`.
+
+## Decisions
+<written by /irs:architecture; each decision also has an ADR in docs/adr/. Always a mermaid diagram of how decisions relate, then the In force table and the Log; every architecture session updates all three.>
+
+### Decision map
+Grey = replaced (history only). Thick arrow = replaced by. Labeled dashed = amends. Plain dashed = builds on.
+
+```mermaid
+flowchart LR
+  %% one subgraph per area; one node per decision: D1["D-1 <short>"]
+  %% replaced: Dold ==>|replaced by| Dnew ; amends: Da -.->|amends| Db ; builds on: Da -.-> Db
+  classDef old fill:#eee,stroke:#bbb,color:#999
+```
+
+### In force
+| Area | Decision | In short | Replaces / amends |
+|---|---|---|---|
+
+### Log
 - test_cmd: `<one command that runs all tests from repo root>`
 
 ## Chunks
-Line item = one PR, one change, reviewable in ~15 minutes. Walking skeleton = production-quality code with bare-bones scope (tests, error handling and security are real; cut scope, never quality). Status: draft -> ready (/irs:ready) -> done. A chunk tagged `repo: <name>` belongs to another repo and moves to its plan once that repo exists.
+<written by the first /irs:architecture session; action items filled in by each chunk's /irs:grill and /irs:architecture sessions>
+Chunk = one focused piece: one subject (a component, an integration, one decision, or the first release) that one grill and one architecture session settle and about 2-6 action items build. Two subjects -> two chunks.
+Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
+Action item = one PR that changes one thing, small enough for the user to review in about 15 minutes. Two things -> two items.
+Chunk status: draft -> ready (user, via /irs:ready) -> done (last item merged).
+A chunk built in another repo ends its header with `| repo: <name>`.
 
 ### Chunk 1: <name> | status: draft
-- needs: research, architecture
+<Description (first /irs:architecture): what this chunk is for, and what it must figure out and produce; enough for its grill and architecture sessions to write the step-by-step action items. Those sessions refine it.>
 
-<2-4 sentences: what the user can see or do when this chunk is done, why it matters, and what the user said they want from it>
+Questions (for this chunk's sessions; none left before /irs:ready):
+- E-1: <question>
 
-To decide: <open questions for this chunk, if any>
-
-- user wants: <their words, added by /irs:architecture>
-- [ ] T-1: <one change>
-- [ ] T-2: Architecture page, diagram and video for chunk 1 (folders: docs/architecture/)
-
-### Chunk 2: <name> | status: draft
-- needs: grill, architecture
-
-<2-4 sentences>
-
-To decide: <question>
-
-### Later (after the first release)
-Each becomes a detailed chunk when its turn comes.
-- Chunk N: <name> (needs: <...>). <one line: what and why>
-
-## Open questions
-<noted, not asked; each tagged with its chunk>
-- E-1: <question or edge case> | chunk: 2
+- [ ] Grill session (`/irs:grill chunk 1`)
+- [ ] Architecture session (`/irs:architecture chunk 1`)

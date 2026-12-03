@@ -1,65 +1,105 @@
 ---
 name: architecture
-description: 'Decide only what the next chunk of plan.md (or one large line item) needs to be built, note everything else without asking, refine the line items, write an ADR for every decision, and end the chunk with an architecture page + diagram + video line item. Use after /irs:grill and /irs:research, before /irs:ready. args: "[chunk N | T-n]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, ending with an architecture page + diagram + video item. args: "[chunk N | T-n]"'
 model: opus
 metadata:
-  version: "1.6.0"
+  version: "2.0.0"
 ---
 
 # architecture
 
-Input: repo-root `plan.md`. Scope = `chunk N`, or `T-n` (one line item marked `needs: architecture`), else the first chunk whose `needs` includes architecture.
-
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
-## Core principle
-Build the simplest thing that fits now and can reach the Idea's **Growth** maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
 
-## Defaults
-- Python 3.12+, uv, pytest, unless the user picks otherwise.
-- Use the services the user agreed to in `docs/research.md` (older plans: `## Research`), and its earlier findings.
+## What a chunk is
+A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
+- A chunk has one subject: a component, an integration, one decision, or the first release. Two subjects make two chunks. A chunk name does not use "and" to join two subjects.
+- One grill session and one architecture session settle a chunk. About 2-6 action items build it. Each action item is one PR.
+- Each chunk builds on the chunks before it.
+- A chunk has: a header `### Chunk N: <name> | status: <status>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
+- The description tells what the chunk is for and what it must figure out and produce.
+- Status: `draft` -> `ready` (the user approves it with /irs:ready) -> `done` (its last action item is merged).
+- A chunk gets most of its action items in its own grill and architecture sessions. A later chunk can already hold action items for things the user asked for (see Rules).
+
+## Core principle
+Build the simplest thing that fits now and can reach `## Growth`'s maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
+
+## Rules (every session)
+- The user decides. Offer options with your recommendation; write down only what the user picked or said. No outside sources and no guesses in plan.md: anything you don't know, ask.
+- Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research.md`, and its earlier findings.
+- A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 
 ## Brain dump (first message of every session)
-- Show the scope's goal, line items and `to figure out` list, then ask only: "Tell me everything you already have in mind for how to build this: tech you want or don't want, constraints, things you've used before, worries. Any order, any length, or 'nothing'." No options, no other question. Stop and wait.
-- Write each stated preference to plan.md as `- user wants: <their words>` under the chunk it concerns (this scope, a later chunk, or `## Idea` if app-wide), not all under this scope.
-- Decide or discuss: never record a D-n or ADR from how confident the user sounds. Only an explicit "I've decided", "that's final", "lock it in" (or the user picking one of your offered options) is a decision. Anything else, however firm ("use Postgres", "we could...", "I think X makes sense"), ask: "Is <X> a decision you've made, or something to discuss?" Decided -> confirm in one line, record D-n + ADR. Discuss -> it becomes a question in the loop.
-- Everything after shapes around it: the research suggestion targets what the dump left open, options include what they named, questions skip what it answered.
+- First time: show plan.md's Vision and Growth in two lines. Not first time: show the chunk's description, questions and action items. Then ask only: "Tell me everything you already have in mind for how to build this: tech you want or don't want, constraints, things you've used before, worries. Any order, any length, or 'nothing'." No options, no other question. Stop and wait.
+- Append the cleaned dump (grammar and neatness only, same meaning) to `docs/brain-dump.md` under `## Architecture: <first session | chunk N> (<date>)`.
+- Decide or discuss: never record a D-n or ADR from how confident the user sounds. Only an explicit "I've decided", "that's final", "lock it in" (or the user picking one of your offered options) is a decision. Anything else, however firm ("use Postgres", "we could...", "I think X makes sense"), ask: "Is <X> a decision you've made, or something to discuss?" Decided -> confirm in one line, record D-n + ADR (Write). Discuss -> it becomes a question in the loop.
+- Everything after shapes around it: research targets what the dump left open, options include what they named, questions skip what it answered.
 
-## Research? (right after the brain dump)
-Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope's goal, covering its `to figure out` list>. Yes / no / research something else: ___".
-- Yes or a custom topic -> spawn one subagent (Agent tool): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading; add it to `docs/README.md`); build the options from them, citing the source; link them from the ADRs.
+## Research? (right after the brain dump, every session)
+Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope>. Yes / no / research something else: ___".
+- Yes or a custom topic -> spawn one subagent (Agent tool): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
 - No -> go straight to the questions.
-- Later in the session, more research only when the user says "research it" on a question.
+- Later in the session, more research only when the user says "research it".
 
-## Loop
-- Ask only what blocks this scope's line items. One question at a time: 1-2 lines of context, 2-4 options (simplest included) with a pro and a con each, your recommendation + why.
-- Edge cases, later-chunk questions, nice-to-knows: don't ask. Add to Open questions as `E-n` tagged with a chunk.
+## Which session
+Input: repo-root `plan.md`.
+- plan.md has no chunks -> **First time** (the whole project).
+- plan.md has chunks -> **Not first time**.
+
+## First time (plan.md has no chunks)
+Goal: the chunk headers and descriptions from now to project completion: how many chunks, and what each one at its core will figure out and build. Not how: no action items, no step-by-step detail (each chunk's grill and architecture sessions write those and answer its gaps).
+- Work from plan.md, `docs/brain-dump.md` and this conversation only.
+- Propose the chunk list in one message: name + one line each, in build order. Each chunk must match **What a chunk is**. The user edits, splits, merges, reorders; repeat until they agree.
+- Size: a chunk is one subject that one session can settle. Right size (video-pipeline example): "narrow down the sources", "pick the video software". Too big: "one thin video, end to end": that is many chunks. In doubt, split.
+- Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). A chunk built in another repo gets `| repo: <name>` at the end of its header.
+- Then, per chunk, the description: what this chunk is for and what it must figure out and produce, from what the user has said; enough for its grill and architecture sessions to write the step-by-step action items. A description explains; it never adds. Do not write a feature, field or behavior that the user did not say. Ask only when the chunk's core purpose or its boundary with another chunk is unclear. Don't chase details: gaps are answered in the chunk's own sessions. Never a topic the user didn't raise, never your suggestion or default written into plan.md (offer those in the conversation, record only the user's pick).
+- Project-wide choices the user makes here (language, hosting shape) -> decisions (Write).
+- Write each chunk to `## Chunks` in the template format: `### Chunk N: <name> | status: draft`, description, `Questions` (if any), `- [ ] Grill session (/irs:grill chunk N)`, `- [ ] Architecture session (/irs:architecture chunk N)`.
+
+### Done (first time)
+- Report: chunks written (name + one line each), decisions added, questions per chunk.
+- Next: `/irs:grill chunk 1`.
+
+## Not first time (plan.md has chunks)
+Pick the scope:
+- `chunk N` -> chunk N.
+- `T-n` -> one action item marked `(needs: architecture)`.
+- No arg -> the first chunk whose `- [ ] Architecture session` is unchecked.
+- The chunk's `- [ ] Grill session` is unchecked -> reply: run `/irs:grill chunk N` first. Stop.
+
+### The loop
+- Ask only what blocks this chunk's action items. One question at a time: 1-2 lines of context, 2-4 options (simplest included) with a pro and a con each, your recommendation + why.
+- Edge cases and nice-to-knows for a later chunk: don't ask; add them to that chunk's Questions.
 - Always ask (never defer): security (auth, untrusted input, secrets, PII) and anything that can lose user data.
 - One-way doors (data model, public interface, hosting, security model): probe harder; say the reversal cost.
-- The user decides (see Decide or discuss). Write each decision to plan.md `### Decisions` (under `## Done so far`; older plans: `## Decisions`) right away: `- D-n: <decision> | why: <reason> | door: one-way|two-way | chunk: N | adr: <NNNN>`. Keep the options you offered and the user's reasons: the ADR needs them.
-- A line item turns out to need its own architecture conversation (new component, new data, new outside service) -> don't hold up the chunk: mark it `(needs: architecture)` and move on.
-- Aim for the fewest questions that let the work start. User says "enough" -> stop; remaining questions -> Open questions.
+- An action item turns out to need its own architecture conversation (new component, new data, new outside service) -> mark it `(needs: architecture)` and move on.
+- Aim for the fewest questions that let the work start. User says "enough" -> stop; what this chunk still needs stays in its Questions (/irs:ready blocks on it); the rest moves to the chunk that needs it.
 
-## Check each (ask only what blocks)
-- Services and repos (chunk 1 of a new app, or when a chunk adds a service): the whole app's parts, not just this chunk: which run as separate services, which repo each lives in, and how they hand off. Then re-check every chunk against it: tag chunks of another repo `repo: <name>`, fix chunks that put work in the wrong part, reorder by dependency, write the Idea's **How it flows** line, and show the user the new chunk order (one line per chunk, with its repo) for a yes before writing it.
-- Layout: top-level folders (packages) and what each owns, drawn so a line item touches 1-2 folders. Mostly chunk 1, or when a chunk adds a folder.
+### Check each (ask only what blocks)
+- Layout: top-level folders (packages) and what each owns, drawn so an action item touches 1-2 folders. Mostly chunk 1, or when a chunk adds a folder.
 - Data: what is stored, where, rough shape.
 - Interfaces: CLI, API or UI entry points and their shapes.
 - Dependencies: which libraries and services.
 - Security: trust boundaries, where secrets live, auth.
 - Testing: `test_cmd`, what is faked.
 - Running: how it runs and deploys (chunk 1: minimal).
-- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's line items end with `(rules: ADR NNNN R-n)`.
+- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
 
-## Write
-- Decisions -> plan.md. Set `test_cmd` once decided.
-- ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons, in their words where they gave them; link any research findings used. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Line items of this scope: split anything that is more than one change, add missing ones (project skeleton, CI), order by dependency. Format: `- [ ] T-n: <change> (folders: a/, b/)`.
-- Last line item: a chunk always ends with `- [ ] T-n: Architecture page, diagram and video for chunk N (folders: docs/architecture/)`. Add it if missing; keep it last. A `T-n` scope instead gets `- [ ] T-m: Architecture page, diagram and video for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
-- Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the line item that creates the folder.
-- Remove `architecture` from the scope's `needs`.
-- A decision moves work to a new repo -> add an owner task to create it (`nr new`) and leave its chunks here tagged `repo: <name>` until it exists. Once it exists, seed its `plan.md` from `../grill/plan-template.md`: Idea (its part of the app), `## Done so far` (what its starter already gives, e.g. skeleton and CI; the decisions that bind it), its chunks with fresh IDs. Copy each binding ADR into its `docs/adr/` with its own numbering and a line `- origin: copied from <repo> ADR NNNN (date)`. Here, replace the moved chunks with one pointer line in `## Done so far`. Work on a branch there; /irs:ready commits.
+### Done (not first time)
+- Report: decisions added (id + one line), ADR files written, action item count, questions left.
+- Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs in the plan PR.
 
-## Done
-Reply: decisions added (id + one line), ADR files written, line item count, open questions added. Next: `/irs:ready chunk N` (it commits plan.md and the ADRs in the plan PR).
+## Write (every session)
+- `## Decisions` is always a mermaid diagram (the decision map) followed by the In force table and the Log; never a plain list alone. Write each decision right away to all three:
+  - Log: `- D-n: <decision> | why: <reason, the user's words where given> | door: one-way|two-way | chunk: N | adr: <NNNN>`. Set `test_cmd` once decided.
+  - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends.
+  - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
+- ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR, one change. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
+  - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
+  - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
+- Last action item: `- [ ] T-n: Architecture page, diagram and video for chunk N (folders: docs/architecture/)`. Add it if missing; keep it last. A `T-n` scope instead gets `- [ ] T-m: Architecture page, diagram and video for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
+- Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
+- Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
+- Not first time: update the description if the conversation changed what happens; tick `- [x] Architecture session`.

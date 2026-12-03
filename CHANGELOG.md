@@ -2,6 +2,17 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-03: plugin irs 2.0.0, plan by sessions per chunk
+- grill 2.0.0: first session (no plan.md) answers every header but Chunks (Vision, Users, Hosting, Growth, Non-goals, Done so far) and saves the cleaned-up brain dump (grammar only) in `docs/brain-dump.md`; writes no chunks. `chunk N` session: brain dump about the chunk, research offered, questions until each step is clear, then the chunk's action items, only from the user's words; ticks `Grill session`.
+- architecture 2.0.0: first session (plan.md has no chunks) settles how many chunks and what each one at its core will figure out and build (header + description, no step-by-step detail; gaps go to the chunk's own sessions), with `Grill session` + `Architecture session` items; the first release is a chunk. Chunk session needs the grill ticked first; `## Decisions` is always a mermaid decision map + In force table + Log, all updated per decision; research goes to `docs/research.md`; ticks `Architecture session`.
+- Template: headers Vision, Users, Hosting, Growth, Non-goals, Done so far, Research (link to docs/research.md), Decisions (map + table + log), Chunks. Dropped `## First release` (now a chunk), `## Open questions` (now Questions per chunk), and per-chunk `goal`/`needs`/`to figure out`/`user wants` (description + checklist instead).
+- ready 2.0.0: blocks unless both session items are ticked and the chunk's Questions are empty; commits docs/research.md and docs/brain-dump.md too.
+- research 1.4.0: reads the 2.0 headers; run directly, findings go to `docs/research.md`.
+- implementme 1.5.0: skips session items; reads the chunk's description.
+- grill 2.0.0 + architecture 2.0.0: new `## What a chunk is` section (same text in both). Each skill has two parts: `## First time` and `## Not first time` (chunk N, no arg, `<feature>` in grill, `T-n` in architecture), each with its own Done.
+- Cases: `grill/chunks-focused` -> `grill/first-session-no-chunks`; new `grill/chunk-session-action-items`, `architecture/first-session-chunks`; `grill/questions-only-gaps` and `architecture/asks-dump-first` updated.
+- Rebase on 1.5.0 (#17 + STE), kept from #17: decide or discuss (architecture), use agreed services (architecture Defaults), growth asked one part per message (grill), chunk size examples + description never adds (architecture first time), skeleton first + decision chunk ends in PRs (architecture action items), `docs/research.md` listed in `docs/README.md`. New: first-time architecture settles how many repos (`| repo: <name>` on a chunk header); a thing the user wants or decides becomes an action item in the chunk where it fits. Dropped from #17: `## Idea`, `### Later`, `To decide:`, `needs:`, `user wants:` lines, seeding a new repo's plan. Every file keeps the STE Writing section. Case `architecture/decide-or-discuss` moved to the 2.0 layout.
+
 ## 2026-12-03: plugin irs 1.5.0, ASD-STE100 output
 - architecture 1.6.0, grill 1.5.0, implementme 1.4.0, ready 1.2.0, research 1.3.0, retro 1.1.0, shipit 1.1.0, shipit/implementer 1.2.0, shipit/reviewer 1.2.0: new `## Writing (ASD-STE100)` section. All output (chat, reports, files) uses ASD-STE100 Simplified Technical English. Code, paths, frontmatter, quoted user words and template formats do not change.
 - CLAUDE.md: same rule for work in this repo.

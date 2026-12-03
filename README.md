@@ -22,16 +22,16 @@ Two files drive everything in the app repo:
 | You type | What happens |
 |---|---|
 | `/new-repo <name>` | Creates the repo (separate tool). |
-| `/irs:grill [chunk N \| <feature>]` | You brain-dump the idea (or chunk, or new feature) first; then a light conversation about only the gaps. Writes plan.md as small focused chunks (one subject each, e.g. "pick the sources", "topic queue"); the first few together make the first walking skeleton. Chunk 1 with every line item, later chunks with what still needs figuring out. |
-| `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. |
-| `/irs:architecture` | You brain-dump what you already want for the build first; then decides only what chunk 1 needs; edge cases get noted, not asked. Writes an ADR (Architecture Decision Record) per decision in `docs/adr/`. Refines the line items, ending the chunk with an architecture page item. |
+| `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
+| `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
+| `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and opens a plan PR (plan.md + ADRs). You merge it. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for the next line item. You review it and ask for edits. |
 | `/irs:shipit` | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
 | `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output, run the tests, open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
-After a merge, `/irs:implementme` starts the next item. When a chunk is done, run its `needs` (`/irs:grill chunk N`, `/irs:research`, `/irs:architecture chunk N`), then `/irs:ready chunk N`. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
+After a merge, `/irs:implementme` starts the next item. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
 
 ## Planning: from idea to a ready chunk
 Before any code, two conversations build `plan.md`. Nothing is committed until you approve a chunk.
@@ -39,27 +39,26 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
 ```
 /new-repo my-app                 empty repo: rules, checks, protection, plugin
   │
-/irs:grill                       you brain-dump everything first (no questions until you're done)
-  │   then a light, non-technical conversation about only what the dump left out, one question at a time
-  │   vision, users, hosting, features, what the first release must show, non-goals,
-  │   growth: now, next year, maximum potential, and how fast it could get there
-  │   edge cases are noted (E-n), not asked
-  └─► plan.md, kept light: ## Idea (core + Who/Hosting/Growth/First release/Non-goals),
-               ## Done so far, detailed first-release chunks (what + why, To decide, checklist;
-               one PR per line item), later chunks one line each under ### Later
+/irs:grill                       first session: you brain-dump everything first (no questions until you're done)
+  │   then a light, non-technical conversation about only what the dump left out, one question at a time:
+  │   vision, users, hosting, growth (now, next year, maximum potential, how fast), non-goals, done so far
+  └─► plan.md (every header but Chunks), docs/brain-dump.md (your words, grammar fixed)
   │
-/irs:research                    idea check: competitors, services to use instead of building, pursue verdict
-  └─► docs/research.md; proposed plan changes applied only if you agree
+/irs:research                    optional idea check: competitors, services to use instead of building, pursue verdict
+  └─► docs/research.md
   │
-/irs:architecture                you brain-dump the tech you want / don't want first; then a
-  │   technical conversation, only what chunk 1 needs to start
-  │   services and repos (whole app), layout, data, interfaces, dependencies, security, tests; simplest option first
-  │   never records a decision you didn't explicitly make: asks "decided, or discuss?"
-  │   security and data-loss questions always asked; everything else noted, not asked
-  │   opens with "research before we start?" (suggested topic from the chunk; yes / no / something else);
-  │   findings shape the options and get cited in the ADRs
-  └─► plan.md ### Decisions (D-n), chunks re-aligned to services/repos, new repos' plans seeded, docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
-      line items split to one change each, last item = architecture page + diagram + video
+/irs:architecture                first session: you brain-dump the tech you want / don't want; research offered;
+  │   then every chunk to completion, agreed with you (one subject each; the first release is a chunk)
+  │   and how many repos; records a decision only when you say it is decided ("decided, or discuss?")
+  └─► plan.md ## Chunks: per chunk a header, a description of what it will figure out and build, and two session items
+  │
+per chunk:
+/irs:grill chunk N               brain dump about the chunk, research offered, questions until each step is clear
+  └─► the chunk's action items (one PR each), only from what you said; Grill session ticked
+/irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
+  │   security, tests; simplest option first; security and data-loss questions always asked
+  └─► plan.md ## Decisions (map + in-force table + log), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
+      action items refined to one change each, last item = architecture page + diagram + video; session ticked
   │
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
   │                              data loss, items that are more than one change, missing ADRs)
@@ -67,7 +66,8 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   └─► your yes → status: ready, plan PR (plan.md + ADRs) → you merge = chunk approved
 ```
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
-- **You approve in chunks.** Only the next chunk gets detailed planning; later chunks stay as goals and questions until their turn: `/irs:grill chunk N` and/or `/irs:architecture chunk N` (whatever its `needs` says), then `/irs:ready chunk N`.
+- **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
+- **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks.
 - **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine.
 
 ## Inside `/irs:shipit`
@@ -111,11 +111,11 @@ One line item, one run, one PR. You stay in control at three points: approving I
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap |
-| Chunk finished, next chunk says `needs: grill` | `/irs:grill chunk N` |
+| Chunk finished, next chunk's Grill session unticked | `/irs:grill chunk N` |
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk) |
 | Not sure where you are | Run `/irs:implementme`: it checks for open PRs, ready chunks and what the next chunk needs, then tells you |
 
-Chunk = one focused subject (a component, an integration, or one decision), about 2-6 line items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels, reached by the chunks listed in the Idea's **First release** line. Cut scope, never quality.
+Chunk = one focused subject (a component, an integration, one decision, or the first release), about 2-6 action items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
 Architecture page: every chunk's last line item updates `docs/architecture/`: a page (`index.html`, open it in a browser), a D2 diagram and a narrated video (Manim + Kokoro), written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). Rules: `skills/architecture/page/instructions.md`. Rebuild: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv).
 
