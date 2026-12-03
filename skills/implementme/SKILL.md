@@ -2,7 +2,7 @@
 name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. args: "[T-n]"'
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # implementme
@@ -45,6 +45,7 @@ Rules:
 
 ## Write
 Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
+- Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
 - One change. The item turns out to be 2+ changes -> stop and propose a split of the line item (user decides; you edit plan.md).
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.

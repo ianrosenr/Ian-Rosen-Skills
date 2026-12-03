@@ -2,6 +2,8 @@
 chunk: <N> | test_cmd: `<cmd>` | implementme: <skill version>
 issue: <none until /irs:shipit>
 
+> <the plan.md line item, copied word for word: `- [ ] T-<n>: ...`>
+
 ## Change
 <2-4 lines: what changes and the user-visible effect>
 
