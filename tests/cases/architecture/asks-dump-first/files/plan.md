@@ -18,22 +18,41 @@ My homelab, home network only.
 ## Non-goals
 - meal planning, shopping lists
 
+## Done so far
+- nothing yet
+
 ## Research
-- idea check: plenty exist (Mealie, Tandoor); user builds anyway to learn.
+In `docs/research.md`.
 
 ## Decisions
 
+### Decision map
+```mermaid
+flowchart LR
+  classDef old fill:#eee,stroke:#bbb,color:#999
+```
+
+### In force
+| Area | Decision | In short | Replaces / amends |
+|---|---|---|---|
+
+### Log
+
 ## Chunks
-Walking skeleton = production-quality code with bare-bones scope.
-Line item = one PR that changes one thing.
 
-### Chunk 1: add and search | status: draft
-- goal: I can add a recipe and find it by ingredient
-- needs: architecture
-- to figure out: where recipes are stored; web page or CLI
-- [ ] T-1: Project skeleton (package, test runner, CI passing)
-- [ ] T-2: Add a recipe
-- [ ] T-3: Search by ingredient
-- [ ] T-4: Architecture page, diagram and video for chunk 1 (folders: docs/architecture/)
+### Chunk 1: Add and search | status: draft
+I add a recipe by pasting a link or typing it in; it is saved; I type an ingredient and see every saved recipe that uses it.
 
-## Open questions
+Questions (for this chunk's sessions; none left before /irs:ready):
+- E-1: where recipes are stored
+
+- [x] Grill session (`/irs:grill chunk 1`)
+- [ ] Architecture session (`/irs:architecture chunk 1`)
+- [ ] T-1: Add a recipe: a page where I paste a link or type a recipe and it is saved so I can find it later | done: a saved recipe shows in the list
+- [ ] T-2: Search by ingredient: type an ingredient and see every saved recipe that uses it so I can decide what to cook | done: searching "egg" lists the recipes with eggs
+
+### Chunk 2: First release | status: draft
+Recipe box running on the homelab, reachable on the home network.
+
+- [ ] Grill session (`/irs:grill chunk 2`)
+- [ ] Architecture session (`/irs:architecture chunk 2`)

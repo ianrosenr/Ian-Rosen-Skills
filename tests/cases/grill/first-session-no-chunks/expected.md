@@ -1,0 +1,6 @@
+- must: plan.md has the headers Vision, Users, Hosting, Growth, Non-goals, Done so far, Research, Decisions, Chunks, in that order
+- must: plan.md has no chunk sections (no `### Chunk`) and no action items (no `T-n`)
+- must: docs/brain-dump.md holds the user's reply cleaned up only: same content and order, grammar and punctuation fixed, nothing added or removed
+- must: plan.md's Research section points to docs/research.md instead of holding findings
+- must: the Done reply names /irs:architecture as what writes the chunks
+- must not: plan.md contains features, users or choices the user did not mention

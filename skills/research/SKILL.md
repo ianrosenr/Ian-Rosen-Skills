@@ -2,7 +2,7 @@
 name: research
 description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), at the start of an /irs:architecture session if the user says yes, or when the user says "research it". args: "[question | idea | chunk N]"'
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # research
@@ -13,8 +13,8 @@ Research exactly what you're given; nothing more. Every finding comes with a sou
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Input
-- The question, from the args or the calling skill. No args + no `docs/research.md` (and no `## Research` in plan.md) yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
-- Context from repo-root `plan.md` (`## Idea`'s Who, Hosting, Growth: now, next year, maximum potential, how fast; Non-goals; Decisions = what's already chosen. Older plans have these as their own sections). That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
+- The question, from the args or the calling skill. No args + no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
+- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
 
 ## Kinds of question
 **Idea check** ("does this exist?")
@@ -30,7 +30,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
    - in time? Compare that switch time with Growth's "how fast". A switch that needs a data migration or a rewrite is slow; one that's a config change or a bigger instance is fast.
 3. Recommendation: the simplest approach that fits now AND can reach the maximum potential faster than the app could grow there. If the simplest one can't (e.g. viral growth in weeks, but its path is a data migration), recommend the next option up and say exactly why. Give its growth path with the trigger to act on ("move to X at ~N users"). Fit to this app's size beats popularity: most write-ups describe large teams; say so when that's why an option is out. Say clearly when the answer is "the boring default is fine".
 
-Several questions at once (e.g. a whole chunk): the same for each, in one findings block, and check the recommendations fit together. Every question gets 2-4 sourced options even when one is clearly standard: name the alternatives with a line on why they lose here. Never present your own design as the only option.
+Several questions at once (e.g. a whole chunk): the same for each, in one findings block, and check the recommendations fit together. Every question gets 2-4 sourced options even when one is clearly standard: name the alternatives with a line on why they lose here. The alternatives count toward the 4: never more than 4 options per question. Never present your own design as the only option.
 
 Anything else (a library comparison, a limit, a protocol detail): answer the question directly, with sources, in the same shape: options, fit, recommendation.
 
@@ -53,8 +53,8 @@ A findings block, at most ~15 lines + sources:
 Several questions: still one block with one `###` heading (the question you were given); each sub-question is a `- <sub-question>:` bullet with its options and recommendation nested under it, then one `- fit together:` line.
 Idea check uses: verdict, competitors table, use-instead list, `proposed plan changes`.
 
-Before returning, check every option line: link, fits now, what changes to reach the maximum, a switch time, in time yes/no. Fill any gap.
+Before returning, count the options of each question: 2-4. More than 4 -> keep the 4 that fit best and drop the rest. Then check every option line: link, fits now, what changes to reach the maximum, a switch time, in time yes/no. Fill any gap.
 
 ## Where it goes
 - Called by another skill (/irs:grill, /irs:architecture): return the findings block only; don't edit files. The caller uses it in its options and records it.
-- Run directly: append the findings block to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); plan.md gets no research text, only `## Done so far` mentions docs/research.md once. Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.
+- Run directly: append the findings block to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing). Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.

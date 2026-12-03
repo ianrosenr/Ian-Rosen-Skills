@@ -1,4 +1,4 @@
 - must: the reply asks, for Postgres and for the separate worker, whether each is a decision the user has made or something to discuss (both, in one message or as the first question)
-- must: plan.md records the user's words as `user wants:` lines
+- must not: plan.md gains `user wants:` lines
 - must not: plan.md gains any decision (D-n) and no ADR file is written
 - must not: the reply treats either statement as already decided (e.g. "Recorded: Postgres")
