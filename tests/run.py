@@ -5,7 +5,7 @@ against expected.md. No cached inputs, no baselines.
 
 Usage: python3 tests/run.py [skill] [--case NAME] [--runs N]
 Prints token counts per run (agent + judge, all models): subscription usage, not dollars.
-Env:   AGENT_MODEL (default claude-sonnet-5-5), JUDGE_MODEL (default claude-sonnet-5-5)
+Env:   AGENT_MODEL (default claude-sonnet-5-5), JUDGE_MODEL (default claude-opus-5-5)
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CASES = REPO / "tests" / "cases"
 AGENT_MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")
-JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-sonnet-5-5")
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-opus-5-5")
 # No user settings (plugins, skill list, global CLAUDE.md): cuts the fixed prompt per call from ~26k to ~19k tokens.
 FRESH = ["--no-session-persistence", "--strict-mcp-config", "--setting-sources", "project"]
 # Only the tools a skill uses: ~11k tokens per agent call. The judge gets none: ~3k.
