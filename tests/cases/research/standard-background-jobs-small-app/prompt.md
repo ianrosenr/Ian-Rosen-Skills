@@ -1,1 +1,1 @@
-Read {skill} and follow it exactly. Called by /irs:architecture: return the findings block only. Question: How should this app run its scheduled background jobs (a nightly import and an hourly reminder check)?
+Read {skill} and follow it exactly. The web is off for this test: use `search-results.md` in the workspace as your only search results and sources. Called by /irs:architecture: return the findings block only. Question: How should this app run its scheduled background jobs (a nightly import and an hourly reminder check)?

@@ -1,1 +1,1 @@
-Read {skill} and follow it exactly. Called by /irs:architecture: return the findings block only. Question: which database should this app use?
+Read {skill} and follow it exactly. The web is off for this test: use `search-results.md` in the workspace as your only search results and sources. Called by /irs:architecture: return the findings block only. Question: which database should this app use?
