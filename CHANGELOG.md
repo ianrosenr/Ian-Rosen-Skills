@@ -3,6 +3,8 @@
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
 ## 2026-12-03: shipit token table
+- retro 1.2.0: test runs happen once, in CI on a ready PR, not also locally. Each run costs plan usage.
+- tests/run.py (not a skill): judge defaults to Sonnet; `claude -p` loads no user settings (`--setting-sources project`); the agent gets only the tools skills use; the judge gets no tools. Measured fixed prompt per call: agent ~26k -> ~11k tokens, judge ~26k -> ~3k.
 - implementer 1.3.0 (retro T-10): comments mode updates a recorded decision (plan.md Log line, line item, ADR) in the same commit when a comment contradicts it, and quotes the comment. Case `shipit/implementer-comment-changes-decision`.
 - shipit 1.2.0: `R/report.md` gets a token table per subagent run (input, cache write, output, cache read) from the subagent transcripts. Chat and PR body stay without it.
 
