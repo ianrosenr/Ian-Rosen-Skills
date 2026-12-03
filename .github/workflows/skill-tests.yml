@@ -1,0 +1,90 @@
+# Runs the live skill test cases (tests/run.py) for the skills a PR changes.
+# Auth: repo secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`), so runs use the owner's plan usage.
+# No path filter on the trigger: the job always reports, so it can be a required check.
+# Draft PRs skip the job (commit freely). "Ready for review" runs it; each later push runs it again.
+name: skill-tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: "Skill folder name (empty = all skills)"
+        required: false
+
+concurrency:
+  group: skill-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  skill-tests:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick skills to test
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SKILL: ${{ inputs.skill }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all=$(ls tests/cases)
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            skills=${INPUT_SKILL:-$all}
+          else
+            changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+            if echo "$changed" | grep -qE '^(tests/run\.py|\.github/workflows/skill-tests\.yml)$'; then
+              skills=$all
+            else
+              skills=$(echo "$changed" | sed -nE 's#^(skills|tests/cases)/([^/]+)/.*#\2#p' | sort -u)
+            fi
+          fi
+          keep=""
+          for s in $skills; do [ -d "tests/cases/$s" ] && keep="$keep $s"; done
+          echo "skills=$keep" >> "$GITHUB_OUTPUT"
+          echo "Skills to test:${keep:- none}"
+
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.skills != ''
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        if: steps.pick.outputs.skills != ''
+        with:
+          python-version: "3.12"
+
+      - name: Install Claude Code
+        if: steps.pick.outputs.skills != ''
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run skill tests
+        if: steps.pick.outputs.skills != ''
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SKILLS: ${{ steps.pick.outputs.skills }}
+        run: |
+          git config --global user.name "skill-tests"
+          git config --global user.email "skill-tests@users.noreply.github.com"
+          for s in $SKILLS; do
+            echo "::group::$s"
+            python3 tests/run.py "$s"
+            echo "::endgroup::"
+          done
+
+      - name: Upload results
+        if: always() && steps.pick.outputs.skills != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-test-results
+          path: tests/results/
+          if-no-files-found: ignore

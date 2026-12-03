@@ -144,6 +144,8 @@ Free check that every skill's frontmatter parses: `uv run --with pyyaml tests/ch
 
 Each run builds a fresh temp workspace from the case's fixture, runs the skill in a fresh `claude -p` session (never resumed, never saved), and a judge model grades the output against `expected.md`. No cached inputs, no baselines. Costs tokens. Results go to `tests/results/<time>/` (gitignored).
 
+CI: `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely; "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs the cases of each skill the PR changes (`skills/<x>/` or `tests/cases/<x>/`). A change to `tests/run.py` or the workflow runs all cases. A skill with no cases passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
+
 A case is a folder `tests/cases/<skill folder>/<case>/`:
 - `case.toml`: `skill = "shipit/reviewer.md"` (the file under test, relative to `skills/`)
 - `prompt.md`: what the agent is told; `{skill}` becomes that file's absolute path
