@@ -2,13 +2,16 @@
 name: retro
 description: 'After a /irs:shipit run that is not clean after review 2 (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, run the tests until they pass, and open a PR there. args: "[T-n]"'
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # retro
 
 Input: the run dir `$(git rev-parse --git-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat.
 Skills repo: `~/Projects/Skills` (github.com/ianrosenr/Ian-Rosen-Skills). Not there -> ask for the path.
+
+## Writing (ASD-STE100)
+Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Steps
 1. Diagnose with the user, one gap at a time. For each outstanding finding, miss_reason and flagged comment, find the step that let it through: plan (line item too big or vague), research, architecture (missing decision), implementme (missing file, decision or test), implementer (ignored its instructions), reviewer (missed it in round 1). Blame the process, never the run. Propose a root cause; the user confirms or corrects.

@@ -2,12 +2,15 @@
 name: research
 description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), at the start of an /irs:architecture session if the user says yes, or when the user says "research it". args: "[question | idea | chunk N]"'
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # research
 
 Research exactly what you're given; nothing more. Every finding comes with a source link and is judged against this app's size and growth.
+
+## Writing (ASD-STE100)
+Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Input
 - The question, from the args or the calling skill. No args + no `docs/research.md` (and no `## Research` in plan.md) yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
