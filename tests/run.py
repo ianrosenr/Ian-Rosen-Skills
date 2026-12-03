@@ -76,7 +76,7 @@ def claude(prompt: str, model: str, cwd: Path, extra: list[str]) -> dict:
     r = subprocess.run(["claude", "-p", "--model", model, "--output-format", "json", *FRESH, *extra],
                        input=prompt, cwd=cwd, capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
-        raise RuntimeError(f"claude exited {r.returncode}: {r.stderr[-2000:]}")
+        raise RuntimeError(f"claude exited {r.returncode}: {(r.stderr or r.stdout)[-2000:]}")
     return json.loads(r.stdout)
 
 
