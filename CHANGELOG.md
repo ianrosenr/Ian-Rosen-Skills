@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-03: plugin irs 1.5.0, ASD-STE100 output
+- architecture 1.6.0, grill 1.5.0, implementme 1.4.0, ready 1.2.0, research 1.3.0, retro 1.1.0, shipit 1.1.0, shipit/implementer 1.2.0, shipit/reviewer 1.2.0: new `## Writing (ASD-STE100)` section. All output (chat, reports, files) uses ASD-STE100 Simplified Technical English. Code, paths, frontmatter, quoted user words and template formats do not change.
+- CLAUDE.md: same rule for work in this repo.
+
 ## 2026-12-02: plugin irs 1.4.0, light plan.md, decide or discuss
 - grill 1.4.0: plan.md kept light: `## Idea` (core + Who, How it flows, Hosting, Growth, First release, Non-goals), `## Done so far` (with `### Decisions`), detailed first-release chunks (what + why, `To decide:`, checklist), later chunks one line each under `### Later`. Wishes filed under the chunk they concern; detail explains, never adds features; "and" never joins two parts in a chunk name; growth gaps asked one per message. Template + README updated.
 - architecture 1.5.0: decide or discuss: no D-n/ADR unless the user explicitly says it's decided; otherwise ask. `user wants` filed under the chunk it concerns. Services and repos settled for the whole app in chunk 1, chunks re-aligned (tagged `repo:`) and the new order confirmed. Seeding a new repo's plan.md and copied ADRs when work moves there. Research findings go to `docs/research.md`.

@@ -3,12 +3,15 @@ name: grill
 description: 'Starts with the user''s brain dump, then a light conversation about the gaps (vision, users, hosting, features, growth), then writes plan.md as chunks of small line items, each one PR. Use first in a new repo, for a later chunk marked `needs: grill`, or to add a new feature. args: "[chunk N | <feature>]"'
 model: opus
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # grill
 
 A conversation, not an interrogation. Keep it light and non-technical; how it is built belongs to /irs:architecture.
+
+## Writing (ASD-STE100)
+Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Input
 - No `plan.md` at repo root -> new idea: create it from `plan-template.md` in this skill's directory.

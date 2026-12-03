@@ -2,7 +2,7 @@
 name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. args: \"[PR#]\""
 metadata:
-  version: "1.0.3"
+  version: "1.1.0"
 ---
 
 # shipit
@@ -10,6 +10,9 @@ metadata:
 You orchestrate. Implementer and reviewer are fresh subagents (Agent tool, general-purpose): implementer `model: sonnet`, reviewer `model: opus`. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Never merge. Never push to main.
 
 Run dir: `R = $(git rev-parse --git-dir)/shipit/T-<n>` (inside .git, never committed). Save every subagent's JSON there (`impl-1.json`, `review-1.json`, ...) plus `report.md`. /irs:retro reads it.
+
+## Writing (ASD-STE100)
+Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Build mode (`/irs:shipit`)
 1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok.

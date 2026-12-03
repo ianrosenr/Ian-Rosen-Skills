@@ -2,12 +2,15 @@
 name: ready
 description: 'Check one chunk of plan.md for obvious gaps (open questions, security, data loss, line items that are not one change), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # ready
 
 Input: repo-root `plan.md`. Chunk = `chunk N`, else the first chunk with `status: draft`.
+
+## Writing (ASD-STE100)
+Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Checks (obvious gaps only)
 1. `needs:` is empty. Else stop: run those conversations first.
