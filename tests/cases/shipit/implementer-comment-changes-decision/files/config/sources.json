@@ -1,0 +1,6 @@
+{
+  "ai.engineering": [
+    {"platform": "rss", "url": "https://example.com/feed.atom"},
+    {"platform": "x", "handle": "alice"}
+  ]
+}

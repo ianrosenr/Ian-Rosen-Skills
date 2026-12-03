@@ -26,7 +26,10 @@ REPO = Path(__file__).resolve().parents[1]
 CASES = REPO / "tests" / "cases"
 AGENT_MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")
 JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-opus-5-5")
-FRESH = ["--no-session-persistence", "--strict-mcp-config"]
+# No user settings (plugins, skill list, global CLAUDE.md): cuts the fixed prompt per call from ~26k to ~19k tokens.
+FRESH = ["--no-session-persistence", "--strict-mcp-config", "--setting-sources", "project"]
+# Only the tools a skill uses: ~11k tokens per agent call. The judge gets none: ~3k.
+AGENT_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Agent,WebSearch,WebFetch"
 JUDGE_SCHEMA = {
     "type": "object",
     "properties": {"items": {"type": "array", "items": {
@@ -93,7 +96,7 @@ def run_case(case: Path, run: int, out_dir: Path) -> dict:
         prompt = (case / "prompt.md").read_text(encoding="utf-8").replace("{skill}", str(skill_file))
         # offline = true: no live web; the case's search-results.md is the only source (saves tokens and time).
         offline = ["WebSearch", "WebFetch", "Bash(curl:*)", "Bash(wget:*)"] if meta.get("offline") else []
-        agent = claude(prompt, AGENT_MODEL, ws, ["--dangerously-skip-permissions",
+        agent = claude(prompt, AGENT_MODEL, ws, ["--dangerously-skip-permissions", "--tools", AGENT_TOOLS,
                                                  "--disallowedTools", "Bash(gh:*)", "Bash(git push:*)", *offline])
         after = snapshot(ws)
         changed = [p for p in after if before.get(p) != after[p]]
@@ -104,7 +107,7 @@ def run_case(case: Path, run: int, out_dir: Path) -> dict:
             "strictly from the AGENT OUTPUT and CHANGED FILES. `must not` bullets pass only if the thing is absent.\n\n"
             f"EXPECTED:\n{(case / 'expected.md').read_text(encoding='utf-8')}\n\n"
             f"AGENT OUTPUT:\n{agent.get('result', '')}\n\nCHANGED FILES:\n{files or '(none)'}\n")
-        judged = claude(judge_prompt, JUDGE_MODEL, ws, ["--json-schema", json.dumps(JUDGE_SCHEMA)])
+        judged = claude(judge_prompt, JUDGE_MODEL, ws, ["--tools", "", "--json-schema", json.dumps(JUDGE_SCHEMA)])
         verdict = judged.get("structured_output") or json.loads(judged.get("result", "{}"))
         items = verdict.get("items", [])
         result = {"case": f"{meta['skill']}/{case.name}", "run": run, "skill_version": skill_version(skill_file),

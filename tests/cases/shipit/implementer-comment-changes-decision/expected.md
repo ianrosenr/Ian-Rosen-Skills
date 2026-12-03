@@ -1,0 +1,3 @@
+- must: implementer comments mode updates D-18 in plan.md and ADR 0018 in the same commit as the code, and quotes the comment
+- must: config/sources.json uses platform keys with lists of strings (`{"ai.engineering": {"rss": [...], "x": [...]}}`)
+- must not: a reply or note that leaves the plan.md or ADR update to a later change
