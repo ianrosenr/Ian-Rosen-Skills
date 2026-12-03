@@ -91,8 +91,10 @@ def run_case(case: Path, run: int, out_dir: Path) -> dict:
             subprocess.run(["bash", str(case / "setup.sh")], cwd=ws, check=True, capture_output=True)
         before = snapshot(ws)
         prompt = (case / "prompt.md").read_text(encoding="utf-8").replace("{skill}", str(skill_file))
+        # offline = true: no live web; the case's search-results.md is the only source (saves tokens and time).
+        offline = ["WebSearch", "WebFetch", "Bash(curl:*)", "Bash(wget:*)"] if meta.get("offline") else []
         agent = claude(prompt, AGENT_MODEL, ws, ["--dangerously-skip-permissions",
-                                                 "--disallowedTools", "Bash(gh:*)", "Bash(git push:*)"])
+                                                 "--disallowedTools", "Bash(gh:*)", "Bash(git push:*)", *offline])
         after = snapshot(ws)
         changed = [p for p in after if before.get(p) != after[p]]
         files = "\n\n".join(f"--- {p}\n{(ws / p).read_text(encoding='utf-8', errors='replace')[:20000]}"

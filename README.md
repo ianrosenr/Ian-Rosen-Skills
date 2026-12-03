@@ -144,10 +144,11 @@ Free check that every skill's frontmatter parses: `uv run --with pyyaml tests/ch
 
 Each run builds a fresh temp workspace from the case's fixture, runs the skill in a fresh `claude -p` session (never resumed, never saved), and a judge model grades the output against `expected.md`. No cached inputs, no baselines. Costs tokens. Results go to `tests/results/<time>/` (gitignored).
 
-CI: `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely; "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs the cases of each skill the PR changes (`skills/<x>/` or `tests/cases/<x>/`). A change to `tests/run.py` or the workflow runs all cases. A skill with no cases passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
+CI: `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely; "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs only the cases that the changed files need (`tests/pick_cases.py`): a changed skill file runs the cases that name it in `case.toml` (a template or page file runs its folder's `SKILL.md` cases), and a changed case runs that case. A change to `tests/run.py` runs all cases. No matching case -> the job passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
 
 A case is a folder `tests/cases/<skill folder>/<case>/`:
-- `case.toml`: `skill = "shipit/reviewer.md"` (the file under test, relative to `skills/`)
+- `case.toml`: `skill = "shipit/reviewer.md"` (the file under test, relative to `skills/`); optional `offline = true` turns off the agent's web tools
+- `files/search-results.md` (offline cases): fixed search results with links; the prompt tells the agent to use them as its only sources. The research cases use this, so they make no live searches.
 - `prompt.md`: what the agent is told; `{skill}` becomes that file's absolute path
 - `files/`: the fixture, copied into the workspace
 - `setup.sh` (optional): runs in the workspace after copying (e.g. builds git history)
