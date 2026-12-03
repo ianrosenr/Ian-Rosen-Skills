@@ -2,7 +2,7 @@
 name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. args: \"[PR#]\""
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # shipit
@@ -45,5 +45,6 @@ Bullets, terse:
 - Comment mode: per comment: changed | answered | disputed, one line.
 - Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
 - Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then "Next: `/irs:retro T-<n>`".
+- Tokens: a table, one row per subagent run, plus a total row. Columns: agent (e.g. implementer 1), model, calls, input, cache write, output, cache read. Above it, one line: cache read is billed at a much lower rate; input, cache write and output are billed at full rate. Get the numbers from each subagent's transcript (the `output_file` in its task notification): `jq -s '[.[] | select(.message.usage) | {id: .message.id, u: .message.usage, m: .message.model}] | unique_by(.id) | {model: .[0].m, calls: length, input: (map(.u.input_tokens) | add), cache_write: (map(.u.cache_creation_input_tokens) | add), cache_read: (map(.u.cache_read_input_tokens) | add), output: (map(.u.output_tokens) | add)}' <output_file>`. One transcript line per content block repeats the usage, so dedupe by message id. Put the table only in `R/report.md`, not in chat or the PR body.
 - PR link, or "no PR".
 - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/irs:shipit <n>`. Merged -> `/irs:implementme`."
