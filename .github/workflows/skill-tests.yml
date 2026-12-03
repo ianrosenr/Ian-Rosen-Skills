@@ -1,10 +1,12 @@
 # Runs the live skill test cases (tests/run.py) for the skills a PR changes.
 # Auth: repo secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`), so runs use the owner's plan usage.
 # No path filter on the trigger: the job always reports, so it can be a required check.
+# Draft PRs skip the job (commit freely). "Ready for review" runs it; each later push runs it again.
 name: skill-tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       skill:
@@ -20,6 +22,7 @@ permissions:
 
 jobs:
   skill-tests:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
