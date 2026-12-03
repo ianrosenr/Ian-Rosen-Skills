@@ -1,0 +1,5 @@
+{"pr": 6, "review_summary": "",
+ "threads": [
+  {"id": "PRRT_1", "path": "config/sources.json", "line": 3,
+   "comments": ["having platform every time seems wasteful. have platforms and then the values under those platforms"]}
+ ]}

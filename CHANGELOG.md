@@ -3,6 +3,7 @@
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
 ## 2026-12-03: shipit token table
+- implementer 1.3.0 (retro T-10): comments mode updates a recorded decision (plan.md Log line, line item, ADR) in the same commit when a comment contradicts it, and quotes the comment. Case `shipit/implementer-comment-changes-decision`.
 - shipit 1.2.0: `R/report.md` gets a token table per subagent run (input, cache write, output, cache read) from the subagent transcripts. Chat and PR body stay without it.
 
 ## 2026-12-03: plugin tracks main
