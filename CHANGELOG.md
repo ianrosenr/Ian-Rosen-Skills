@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-03: implementme 1.6.0, quote the line item
+- implementme 1.6.0: IMPLEMENTME.md quotes the plan.md line item word for word under the `issue:` line. User: "I want this going forward for all implementme docs".
+
 ## 2026-12-03: shipit token table
 - architecture 2.1.0: first session checks each chunk name for one subject (no "and", no "setup" chunk). Each new repo gets its own chunk (create it, then its first grill + architecture), placed after the chunks it depends on.
 - retro 1.2.0: test runs happen once, in CI on a ready PR, not also locally. Each run costs plan usage.

@@ -1,0 +1,2 @@
+- must: IMPLEMENTME.md has, under the `issue:` line, a `>` quote of the T-3 line from plan.md, word for word: "- [ ] T-3: Drafts: notes whose name starts with `_` are hidden from `list` and `export` (folders: .)"
+- must not: the quoted line is shortened, paraphrased or reworded
