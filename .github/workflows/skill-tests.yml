@@ -1,7 +1,8 @@
 # Runs the live skill test cases (tests/run.py) that a PR's changed files need (tests/pick_cases.py).
 # Auth: repo secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`), so runs use the owner's plan usage.
 # No path filter on the trigger: the job always reports, so it can be a required check.
-# Draft PRs skip the job (commit freely). "Ready for review" runs it; each later push runs it again.
+# Draft PRs: the check fails with "draft: tests not run" (a skipped job would count as a pass and allow a merge).
+# "Ready for review" runs the tests and replaces that result; each later push runs them again.
 name: skill-tests
 
 on:
@@ -22,10 +23,15 @@ permissions:
 
 jobs:
   skill-tests:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
+      - name: Draft PR - tests not run
+        if: github.event.pull_request.draft
+        run: |
+          echo "Draft PR: tests not run. Click 'Ready for review' to run them."
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
