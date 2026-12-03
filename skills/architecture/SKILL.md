@@ -3,7 +3,7 @@ name: architecture
 description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, ending with an architecture page + diagram + video item. args: "[chunk N | T-n]"'
 model: opus
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # architecture
@@ -52,7 +52,8 @@ Goal: the chunk headers and descriptions from now to project completion: how man
 - Work from plan.md, `docs/brain-dump.md` and this conversation only.
 - Propose the chunk list in one message: name + one line each, in build order. Each chunk must match **What a chunk is**. The user edits, splits, merges, reorders; repeat until they agree.
 - Size: a chunk is one subject that one session can settle. Right size (video-pipeline example): "narrow down the sources", "pick the video software". Too big: "build the whole video pipeline": that is many chunks. In doubt, split. Exception: the first release is always one chunk. It joins and ships what the earlier chunks built. Do not split it.
-- Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). A chunk built in another repo gets `| repo: <name>` at the end of its header.
+- Check before you propose or write the list: each chunk name has one subject. No "and" that joins two subjects. No "setup", "misc" or "foundation" chunk. Split or rename a chunk that fails.
+- Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). Each new repo gets its own chunk: create the repo, then run its first `/irs:grill` and `/irs:architecture`. Put that chunk after every chunk it depends on, where this project first needs the repo. One chunk per new repo: never one chunk for several repos, never a "setup and repos" chunk. A chunk built in another repo gets `| repo: <name>` at the end of its header.
 - Then, per chunk, the description: what this chunk is for and what it must figure out and produce, from what the user has said; enough for its grill and architecture sessions to write the step-by-step action items. A description explains; it never adds. Do not write a feature, field or behavior that the user did not say. Ask only when the chunk's core purpose or its boundary with another chunk is unclear. Don't chase details: gaps are answered in the chunk's own sessions. Never a topic the user didn't raise, never your suggestion or default written into plan.md (offer those in the conversation, record only the user's pick).
 - Project-wide choices the user makes here (language, hosting shape) -> decisions (Write).
 - Write each chunk to `## Chunks` in the template format: `### Chunk N: <name> | status: draft`, description, `Questions` (if any), `- [ ] Grill session (/irs:grill chunk N)`, `- [ ] Architecture session (/irs:architecture chunk N)`.
