@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-03: plugin tracks main
+- `.claude-plugin/plugin.json` has no `version`: installs track the latest commit on main. Repos set `"autoUpdate": true` on the `irskills` marketplace. Skill files keep their own versions.
+
 ## 2026-12-03: plugin irs 2.0.0, plan by sessions per chunk
 - grill 2.0.0: first session (no plan.md) answers every header but Chunks (Vision, Users, Hosting, Growth, Non-goals, Done so far) and saves the cleaned-up brain dump (grammar only) in `docs/brain-dump.md`; writes no chunks. `chunk N` session: brain dump about the chunk, research offered, questions until each step is clear, then the chunk's action items, only from the user's words; ticks `Grill session`.
 - architecture 2.0.0: first session (plan.md has no chunks) settles how many chunks and what each one at its core will figure out and build (header + description, no step-by-step detail; gaps go to the chunk's own sessions), with `Grill session` + `Architecture session` items; the first release is a chunk. Chunk session needs the grill ticked first; `## Decisions` is always a mermaid decision map + In force table + Log, all updated per decision; research goes to `docs/research.md`; ticks `Architecture session`.
