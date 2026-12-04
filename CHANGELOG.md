@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-04: retro T-28, CI checks before commit
+- implementer 1.6.0: before every commit, run the linter's auto-fix on the changed files (Python: `ruff format`, `ruff check --fix`), then each check CI runs (lint, format check, typecheck, `test_cmd`) quietly: last line on a pass, full errors on a fail. Case `shipit/implementer-runs-ci-checks` (info-collector T-28: CI `ruff format --check` failed on one blank line; shipit ran only pytest). Owner: "ruff checking and mypy should be a very low token output check. you really jsut need the bottom line from each check".
+- reviewer 1.4.0: runs the CI lint, format and typecheck commands with `test_cmd`; a fail is a finding.
+
 ## 2026-12-04: skill tests paused
 - Skill tests paused (owner): "I never want them ran". `tests/run.py` exits at start. CI `skill-tests` still runs no cases and passes. Writing cases is still fine; nothing runs them.
 - retro 1.3.0: still adds a test case per gap, but does not run tests or wait for CI.
