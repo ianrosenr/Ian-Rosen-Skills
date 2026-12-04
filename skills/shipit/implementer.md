@@ -29,7 +29,7 @@ IMPLEMENTME.md, the files it lists (touch, read, reuse), `AGENTS.md`, and the RE
 1. Write the test from Tests; run it; see it fail for the right reason.
 2. Write the minimum code to pass; run it.
 3. Clean up with tests green.
-4. Before returning: run `test_cmd`. Walk every Done-when item, decision and out-of-scope line: each one -> the test that proves it, or why it doesn't apply. Commit as `T-<n>: <what>`.
+4. Before returning: run `test_cmd`. Walk every Done-when item, decision and out-of-scope line: each one -> the test that proves it, or why it doesn't apply. A check finds a gap in a `touch` file -> fix it and check again. Never return `done` with a known gap. Commit as `T-<n>: <what>`.
 
 ## Fix
 Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. You disagree -> don't skip it: put it in `disputed` with evidence. Fix only what findings name. Commit.
