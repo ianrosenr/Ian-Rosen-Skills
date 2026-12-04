@@ -29,7 +29,7 @@ Two files drive everything in the app repo:
 | `/irs:implementme` | Writes IMPLEMENTME.md for the next line item. You review it and ask for edits. |
 | `/irs:shipit` | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
-| `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output, run the tests, open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
+| `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 After a merge, `/irs:implementme` starts the next item. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
 
@@ -135,6 +135,8 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 Each file carries its own version. CHANGELOG.md records every bump.
 
 ## Tests
+Skill tests are paused (owner). `tests/run.py` exits at start, and CI `skill-tests` runs no cases and passes. Writing new cases is still fine; nothing runs them. To run tests again, remove the `sys.exit` line in `tests/run.py` and the early `exit 0` in the workflow.
+
 ```
 python3 tests/run.py            # all cases
 python3 tests/run.py shipit     # one skill folder
@@ -143,8 +145,6 @@ python3 tests/run.py --case reviewer-missing-name-check --runs 3
 Free check that every skill's frontmatter parses: `uv run --with pyyaml tests/check_frontmatter.py`.
 
 Each run builds a fresh temp workspace from the case's fixture, runs the skill in a fresh `claude -p` session (never resumed, never saved), and a judge model grades the output against `expected.md`. No cached inputs, no baselines. Costs tokens. Results go to `tests/results/<time>/` (gitignored).
-
-CI is disabled for now: the `skill-tests` job runs no cases and passes. Run cases by hand with `tests/run.py`.
 
 CI (when on): `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely: the check fails with "draft: tests not run", so a draft never counts as tested. "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs only the cases that the changed files need (`tests/pick_cases.py`): a changed skill file runs the cases that name it in `case.toml` (a template or page file runs its folder's `SKILL.md` cases), and a changed case runs that case. A change to `tests/run.py` runs all cases. No matching case -> the job passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
 
@@ -157,3 +157,4 @@ A case is a folder `tests/cases/<skill folder>/<case>/`:
 - `expected.md`: bullets starting `must:` or `must not:`, in your words
 
 `/irs:retro` adds a case for every gap it fixes, so this set grows from real misses.
+
