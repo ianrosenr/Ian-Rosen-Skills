@@ -30,3 +30,6 @@ issue: <none until /irs:shipit>
 
 ## Questions
 - none
+
+## Learn
+<only when learn mode is on; rules in learn.md. Else delete this section.>
