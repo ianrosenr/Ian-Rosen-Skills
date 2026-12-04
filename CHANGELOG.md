@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-04: research 1.5.0, a junior engineer reads the findings
+- research 1.5.0: new section "The reader: a junior software engineer", the same reader as `architecture/page/instructions.md`. Each acronym, platform, tool and infrastructure term is explained in plain words at first use. Basics every junior knows (HTTP, JSON, API, CLI, SQL, database, git) are not explained. A final check finds unexplained terms. The findings block can be ~25 lines. Case `research/junior-reader-plain-terms`. Owner: "I dont udnerstand the research... I am a junior engineer"; "temrs every junior engineer knows do not neede to be explained".
+
 ## 2026-12-03: retro T-3, page checks and lighter shipit
 - implementme 1.7.0: an architecture page item reads every file on each walk-through's path, other repos included (shared deploy workflow, the cluster's app manifest), before it writes a walk-through. Approach lists each walk-through as numbered steps, each with its file. Case `implementme/page-reads-deploy-path` (T-3 F-1, F-2).
 - architecture 2.2.0: `page/instructions.md` gets a Checks section: a term table and a step analogy table in the implementer's `checked`; a blank cell is a defect. Case `architecture/page-term-and-analogy-tables` (T-3 F-3, F-4).

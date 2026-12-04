@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly. The web is off for this test: use `search-results.md` in the workspace as your only search results and sources. Called by /irs:architecture: return the findings block only. Question: where does this app's database run, and how is it backed up?

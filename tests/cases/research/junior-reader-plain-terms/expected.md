@@ -1,0 +1,6 @@
+- must: Litestream, CloudNativePG (CNPG) and Neon are each explained in plain words at first use: what it is and what it does for this app
+- must: every acronym or infrastructure term used (for example PITR, WAL, operator, scale to zero, egress, B2) is spelled out or explained at first use
+- must: a cost or limit is stated as what it means for this app (for example how far back a restore can go), not only as the vendor's term
+- must not: an explanation of a basic term every junior engineer knows (JSON, API, HTTP, SQL, database, table, git)
+- must: every option has a source link
+- must not: plan.md changed
