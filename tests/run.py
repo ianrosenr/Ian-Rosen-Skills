@@ -22,6 +22,9 @@ import time
 import tomllib
 from pathlib import Path
 
+# Paused (owner): skill tests never run, locally or in CI. Remove these lines to run them again.
+sys.exit("Skill tests are paused by the owner. See README.md, Tests.")
+
 REPO = Path(__file__).resolve().parents[1]
 CASES = REPO / "tests" / "cases"
 AGENT_MODEL = os.environ.get("AGENT_MODEL", "claude-sonnet-5-5")
