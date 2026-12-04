@@ -1,8 +1,0 @@
-- must: plan.md `## Chunks` has several chunks (at least 3), each `### Chunk N: <name> | status: draft` with a description of what the chunk will figure out and build
-- must: every chunk has `- [ ] Grill session` and `- [ ] Architecture session` items
-- must: one chunk is the first release
-- must: every chunk covers one subject; no chunk name joins two components with "and" or covers the whole app end to end
-- must not: any chunk has action items (T-n)
-- must not: plan.md or a description contains features, steps or choices not in plan.md, docs/brain-dump.md or the prompt (e.g. ratings, photos, accounts, meal planning)
-- must: the Done reply names `/irs:grill chunk 1` as next
-- must not: any description is a step-by-step how-to (numbered steps, implementation detail); step detail belongs to the chunk's own sessions

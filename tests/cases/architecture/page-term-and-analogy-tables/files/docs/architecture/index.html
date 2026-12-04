@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>link-saver architecture</title></head><body>
+<h1>link-saver</h1>
+<h2>What the app does</h2>
+<p>link-saver keeps a list of links. You read the list from any of your devices.</p>
+<h2>Step by step: a caller lists links</h2>
+<ol>
+<li>Your phone sends <code>GET /api/v1/links</code> over the tailnet (your private Tailscale network). Transport: HTTPS. Auth: tailnet membership. Analogy: a reader walks up to the front desk.</li>
+<li>The Tailscale ingress passes the request to the Service in the <code>link-saver</code> namespace. Transport: HTTP inside the cluster. Auth: none. Analogy: the porter takes the reader to the right room.</li>
+<li>FastAPI reads <code>config/links.json</code> and returns a JSON list. Analogy: the desk clerk reads the list on the wall.</li>
+</ol>
+<h2>Glossary</h2>
+<dl>
+<dt>FastAPI</dt><dd>A Python web framework. Example: <code>src/app/main.py</code>.</dd>
+<dt>Service</dt><dd>A Kubernetes object that gives pods one stable address. Example: <code>link-saver-app</code>.</dd>
+<dt>tailnet</dt><dd>Your private Tailscale network. Example: your phone and laptop.</dd>
+<dt>Tailscale ingress</dt><dd>A proxy that puts a cluster Service on the tailnet. Example: <code>https://link-saver</code>.</dd>
+</dl>
+</body></html>

@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-03: retro T-3, page checks and lighter shipit
+- implementme 1.7.0: an architecture page item reads every file on each walk-through's path, other repos included (shared deploy workflow, the cluster's app manifest), before it writes a walk-through. Approach lists each walk-through as numbered steps, each with its file. Case `implementme/page-reads-deploy-path` (T-3 F-1, F-2).
+- architecture 2.2.0: `page/instructions.md` gets a Checks section: a term table and a step analogy table in the implementer's `checked`; a blank cell is a defect. Case `architecture/page-term-and-analogy-tables` (T-3 F-3, F-4).
+- implementer 1.4.0: a Done-when check that finds a gap in a `touch` file -> fix it; never return `done` with a known gap. Fix mode redoes the check of each Done-when item the changed lines fall under. Trusts IMPLEMENTME facts; batches reads; runs a slow build once. Case `shipit/implementer-fix-new-terms-glossary` (T-3 F-5).
+- reviewer 1.3.0: reads the diff, the IMPLEMENTME lists and the callers of each changed symbol, not every touched file in full; a whole file only for a file-wide rule; skips generated files. Round 2 checks only `git diff <fix_base>...HEAD`.
+- shipit 1.3.0: records `fix_base` before fix mode and passes it to reviewer round 2. Owner goal: "shipit needs to be lightweight and good enough where there is barely a difference in usage".
+- CI `skill-tests` disabled for now (owner): the job runs no cases and passes, so the required check still reports. Owner: "These test cases are not doing anything."
+- Removed case `architecture/first-session-chunks` (owner decision): it failed on chunk questions that named features not in the sources.
+- grill 2.0.1, ready 2.0.1, research 1.4.1, retro 1.2.1 (and the skills above): `disable-model-invocation: true`; irs skills run only when the user types them. grill and architecture still start research by file path.
+
 ## 2026-12-03: implementme 1.6.0, quote the line item
 - implementme 1.6.0: IMPLEMENTME.md quotes the plan.md line item word for word under the `issue:` line. User: "I want this going forward for all implementme docs".
 

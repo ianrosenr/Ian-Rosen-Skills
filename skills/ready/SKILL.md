@@ -1,8 +1,9 @@
 ---
 name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that are not one change), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
+disable-model-invocation: true
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # ready

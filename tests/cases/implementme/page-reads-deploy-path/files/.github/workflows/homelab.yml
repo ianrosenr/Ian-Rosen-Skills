@@ -1,0 +1,10 @@
+name: homelab
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  deploy:
+    permissions: { contents: read, packages: write }
+    uses: acme/pipeline-templates/.github/workflows/deploy.yml@main
+    with: { app: link-saver, cluster: home }
+    secrets: inherit

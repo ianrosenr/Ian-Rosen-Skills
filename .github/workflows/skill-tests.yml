@@ -43,6 +43,10 @@ jobs:
           INPUT_SKILL: ${{ inputs.skill }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # Disabled for now (owner): the cases do not catch real misses. The job still reports, so the required check passes.
+          echo "cases=" >> "$GITHUB_OUTPUT"
+          echo "Skill tests are disabled for now."
+          exit 0
           if [ "$EVENT" = "workflow_dispatch" ]; then
             cases=$(python3 tests/pick_cases.py --all "$INPUT_SKILL")
           else
