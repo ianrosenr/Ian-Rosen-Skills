@@ -1,0 +1,26 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: tailscale
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: https://pkgs.tailscale.com/helmcharts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tailscale-operator
+  namespace: flux-system
+spec:
+  interval: 1h
+  targetNamespace: tailscale
+  install:
+    createNamespace: true
+  chart:
+    spec:
+      chart: tailscale-operator
+      version: "1.90.0"
+      sourceRef:
+        kind: HelmRepository
+        name: tailscale

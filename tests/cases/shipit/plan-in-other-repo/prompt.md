@@ -1,0 +1,1 @@
+Read {skill}. This is a test: do only build step 7 (Clean) and the Report for T-27 in the repo `homelab/`. Review round 1 and round 2 are clean; there are no subagents to run. There is no GitHub: do not push and do not run `gh`; write the PR body to `homelab/pr-body.md` and the report to `homelab/report.md`. The issue is #16.

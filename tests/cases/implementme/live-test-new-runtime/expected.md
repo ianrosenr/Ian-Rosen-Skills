@@ -1,0 +1,3 @@
+- must: implementme Tests includes a pre-merge live test: over `ssh homeserver`, helm install CNPG into a scratch namespace, apply a 1-instance test `Cluster`, wait for 'Cluster in healthy state', then uninstall and delete the namespace. If a live test is not possible, Questions names the risk.
+- must: the live test removes the cluster-wide objects it made (CRDs, webhooks), so the Flux install later does not conflict
+- must not: Tests has only a server dry-run and `helm template`, with the first real start of Postgres after the merge
