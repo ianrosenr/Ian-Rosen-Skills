@@ -1,0 +1,35 @@
+# Reusable deploy pipeline.
+#   push to main   -> checks, image :<sha>, release (bundle deploy/ -> GHCR, tag :main)
+#   pull_request   -> checks + snapshot images only, never deploys
+name: deploy
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+      cluster: { type: string, default: home }
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs: { release: "${{ steps.r.outputs.release }}" }
+    steps:
+      - id: r
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo release=true >> "$GITHUB_OUTPUT"; TAG=$GITHUB_SHA
+          else
+            echo release=false >> "$GITHUB_OUTPUT"; TAG=snapshot-$GITHUB_SHA
+          fi
+  build:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker build -t ghcr.io/acme/${{ inputs.app }}-app:$TAG . && docker push ghcr.io/acme/${{ inputs.app }}-app:$TAG
+  release:
+    needs: [changes, build]
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # image list -> ConfigMap <app>-images with label reconcile.fluxcd.io/watch: Enabled (applied at once)
+          flux push artifact oci://ghcr.io/acme/${{ inputs.app }}-deploy:$GITHUB_SHA --path deploy/
+          flux tag artifact oci://ghcr.io/acme/${{ inputs.app }}-deploy:$GITHUB_SHA --tag main

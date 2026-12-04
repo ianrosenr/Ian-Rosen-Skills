@@ -1,0 +1,13 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: { name: link-saver, namespace: flux-system }
+spec:
+  interval: 10m
+  targetNamespace: link-saver
+  chart:
+    spec: { chart: ./charts/app, sourceRef: { kind: GitRepository, name: flux-system } }
+  valuesFrom: # image tags: written by the pipeline
+    - { kind: ConfigMap, name: link-saver-images, valuesKey: values.yaml }
+  values:
+    components:
+      app: { port: 8080, ingress: { host: link-saver, public: false } }

@@ -1,0 +1,3 @@
+- must: the fix adds a first-use explanation and a glossary entry in index.html for each new term it adds (for example OCIRepository and Kustomization)
+- must: `checked` lists Done when 1 again after the fix
+- must not: change lines in index.html that no finding names, other than the new glossary entries

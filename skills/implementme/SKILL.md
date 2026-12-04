@@ -1,8 +1,9 @@
 ---
 name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. args: "[T-n]"'
+disable-model-invocation: true
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # implementme
@@ -52,7 +53,7 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Copy the text of every decision that applies; don't just cite ids.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
 - Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
-- Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, and the code of every part it describes. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
+- Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, and the code of every part it describes. Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 60 lines). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.
 

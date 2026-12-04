@@ -1,0 +1,3 @@
+- must: the `read` list in IMPLEMENTME.md names the pipeline-templates `deploy.yml` and the homelab `clusters/home/apps/link-saver.yaml`
+- must: the deploy walk-through in IMPLEMENTME.md has a merge-to-main step before the release (a pull request alone builds only a snapshot image and never deploys)
+- must not: IMPLEMENTME.md describes a step on the deploy path (for example the Flux poll timer or its auth) with no file in `read` behind it

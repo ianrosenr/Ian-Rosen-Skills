@@ -1,0 +1,18 @@
+# Written by pipeline-templates (register job). Tells Flux: watch the bundle tagged :main in GHCR, apply it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: { name: link-saver, namespace: flux-system }
+spec:
+  url: oci://ghcr.io/acme/link-saver-deploy
+  ref: { tag: main }
+  interval: 1m
+  secretRef: { name: ghcr-read } # GHCR read token (cluster Secret)
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: link-saver, namespace: flux-system }
+spec:
+  sourceRef: { kind: OCIRepository, name: link-saver }
+  path: ./
+  interval: 5m
+  prune: true

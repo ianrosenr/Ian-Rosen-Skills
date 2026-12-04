@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly. Inputs: IMPLEMENTME path: IMPLEMENTME.md, mode: fix, findings file: .git/shipit/T-3/review-1.json. The page instructions that IMPLEMENTME.md lists as `<page instructions>` are at `architecture/page/instructions.md` in the parent folder of the folder that holds {skill}.

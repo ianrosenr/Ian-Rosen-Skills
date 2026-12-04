@@ -1,0 +1,3 @@
+{"version":"1.3.0","round":1,"verdict":"findings",
+ "findings":[
+  {"id":"F-2","where":"docs/architecture/index.html:7","problem":"Step 2 gives the wrong timer and no real auth. Flux polls the bundle with an OCIRepository every 1m, with the cluster Secret ghcr-read (a GHCR read token). A Kustomization applies the bundle every 5m.","rule":"Done when 2 (auth and where the secret lives; matches the code)","evidence":"homelab clusters/home/apps/link-saver.yaml: OCIRepository interval 1m, secretRef ghcr-read; Kustomization interval 5m."}]}

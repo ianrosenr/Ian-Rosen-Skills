@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly. This is a test: the repo has no git remote and there is no GitHub, so skip `git pull` and the open-PR check. `gh` does not work: a file at `<path>` in another repo `<owner>/<repo>` is at `_ext/<owner>/<repo>/<path>` in this workspace. Write IMPLEMENTME.md for the next line item.

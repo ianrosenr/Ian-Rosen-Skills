@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>link-saver architecture</title></head><body>
+<h1>link-saver</h1>
+<h2>Step by step: you merge a change</h2>
+<ol>
+<li>You merge a pull request to main. GitHub Actions builds the image and pushes the deploy bundle to GHCR (GitHub Container Registry), tagged <code>main</code>. Analogy: the publisher mails a new book.</li>
+<li>Flux checks for a new bundle every 10 minutes (the HelmRelease interval). Transport: HTTPS pull. Auth: set in the homelab repo. Analogy: the caretaker checks the post box.</li>
+<li>Flux runs the shared Helm chart, and Kubernetes starts a new pod. Analogy: the caretaker puts the book on the shelf.</li>
+</ol>
+<h2>Glossary</h2>
+<dl>
+<dt>Flux</dt><dd>A tool in the cluster that pulls config and applies it. Example: it applies <code>deploy/</code>.</dd>
+<dt>GHCR</dt><dd>GitHub Container Registry: stores images and bundles. Example: <code>ghcr.io/acme/link-saver-deploy</code>.</dd>
+<dt>Helm chart</dt><dd>A template for Kubernetes objects. Example: <code>charts/app</code>.</dd>
+<dt>HelmRelease</dt><dd>A Flux object: "install this chart with these values". Example: <code>deploy/helmrelease.yaml</code>.</dd>
+<dt>Kubernetes</dt><dd>Software that runs containers on a cluster. Example: the <code>home</code> cluster.</dd>
+<dt>pod</dt><dd>One running copy of the app in Kubernetes. Example: <code>link-saver-app-7c9f</code>.</dd>
+</dl>
+</body></html>

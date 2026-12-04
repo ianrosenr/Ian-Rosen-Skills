@@ -1,8 +1,9 @@
 ---
 name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. args: \"[PR#]\""
+disable-model-invocation: true
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # shipit
@@ -21,7 +22,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
    - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard main`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
 4. Reviewer, round 1 (base, IMPLEMENTME.md).
-5. Findings -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result). Andon from either -> skip to 7.
+5. Findings -> record `fix_base = git rev-parse HEAD` -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result + fix_base). Andon from either -> skip to 7.
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean):
    - `git rm IMPLEMENTME.md`; check `- [x] T-<n>` in plan.md; it was the chunk's last unchecked item -> also set that chunk's `status: done`. Commit `T-<n>: done`.
