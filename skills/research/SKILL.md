@@ -3,7 +3,7 @@ name: research
 description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), at the start of an /irs:architecture session if the user says yes, or when the user says "research it". args: "[question | idea | chunk N]"'
 disable-model-invocation: true
 metadata:
-  version: "1.4.1"
+  version: "1.5.0"
 ---
 
 # research
@@ -12,6 +12,13 @@ Research exactly what you're given; nothing more. Every finding comes with a sou
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
+
+## The reader: a junior software engineer
+Knows how to code, use git and a terminal, and what HTTP, JSON, an API, a CLI and a database are. Has not used most platforms, services or infrastructure tools before. Explain those properly; don't explain the basics.
+- Spell out every acronym the first time it appears. Skip only the ones every junior knows: HTTP, URL, JSON, API, CLI, SQL, git.
+- Explain every platform, service, tool and infrastructure or security term on first use, in plain words: what it is and what it does here (e.g. "Litestream: a helper that copies each change of the SQLite file to cloud storage"). Same for jargon in numbers (PITR, WAL, CU-h, egress).
+- No bare term the reader has to look up. A word every junior knows (database, table, server, JSON, test) needs no explanation.
+- A con or a cost says what it means for this app in plain words ("the free plan undoes mistakes only from the last 6 hours"), not only the vendor's term.
 
 ## Input
 - The question, from the args or the calling skill. No args + no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
@@ -43,18 +50,18 @@ Anything else (a library comparison, a limit, a protocol detail): answer the que
 - Stay on the question. No surveys of everything nearby.
 
 ## Output
-A findings block, at most ~15 lines + sources:
+A findings block, at most ~25 lines + sources:
 ```
 ### <question> (YYYY-MM-DD)
 - context: now <...>; next year <...>; maximum potential <...> within <how fast>
-- options: <name>: <one line> | fits now: yes/no | to max: <what changes>, <switch time> | in time: yes/no | <link>
+- options: <name>: <one line, plain words, terms explained> | fits now: yes/no | to max: <what changes>, <switch time> | in time: yes/no | <link>
 - recommendation: <option>. Why now: <...>. Why it's safe if growth hits <maximum potential> within <how fast>: <...>. Growth path: <step> at <trigger>
 - sources: <links>
 ```
 Several questions: still one block with one `###` heading (the question you were given); each sub-question is a `- <sub-question>:` bullet with its options and recommendation nested under it, then one `- fit together:` line.
 Idea check uses: verdict, competitors table, use-instead list, `proposed plan changes`.
 
-Before returning, count the options of each question: 2-4. More than 4 -> keep the 4 that fit best and drop the rest. Then check every option line: link, fits now, what changes to reach the maximum, a switch time, in time yes/no. Fill any gap.
+Before returning, count the options of each question: 2-4. More than 4 -> keep the 4 that fit best and drop the rest. Then check every option line: link, fits now, what changes to reach the maximum, a switch time, in time yes/no. Fill any gap. Last, find every acronym, platform, tool and infrastructure term in the block: each is explained at its first use (see The reader). Explain any that is not.
 
 ## Where it goes
 - Called by another skill (/irs:grill, /irs:architecture): return the findings block only; don't edit files. The caller uses it in its options and records it.
