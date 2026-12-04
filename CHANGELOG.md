@@ -1,6 +1,9 @@
 # CHANGELOG
 
-Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
+Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
+
+## 2026-12-04: no local skill test runs
+- CLAUDE.md, README.md, CHANGELOG.md header (not skills): never run skill tests locally (`tests/run.py`), not even before a push. Only CI runs them. Owner: "I never want a skill test ran locally".
 
 ## 2026-12-03: retro T-3, page checks and lighter shipit
 - implementme 1.7.0: an architecture page item reads every file on each walk-through's path, other repos included (shared deploy workflow, the cluster's app manifest), before it writes a walk-through. Approach lists each walk-through as numbered steps, each with its file. Case `implementme/page-reads-deploy-path` (T-3 F-1, F-2).

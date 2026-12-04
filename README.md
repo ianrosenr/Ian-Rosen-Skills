@@ -135,6 +135,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 Each file carries its own version. CHANGELOG.md records every bump.
 
 ## Tests
+Never run these locally. CI runs them (owner rule).
 ```
 python3 tests/run.py            # all cases
 python3 tests/run.py shipit     # one skill folder
@@ -144,7 +145,7 @@ Free check that every skill's frontmatter parses: `uv run --with pyyaml tests/ch
 
 Each run builds a fresh temp workspace from the case's fixture, runs the skill in a fresh `claude -p` session (never resumed, never saved), and a judge model grades the output against `expected.md`. No cached inputs, no baselines. Costs tokens. Results go to `tests/results/<time>/` (gitignored).
 
-CI is disabled for now: the `skill-tests` job runs no cases and passes. Run cases by hand with `tests/run.py`.
+CI is disabled for now: the `skill-tests` job runs no cases and passes.
 
 CI (when on): `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely: the check fails with "draft: tests not run", so a draft never counts as tested. "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs only the cases that the changed files need (`tests/pick_cases.py`): a changed skill file runs the cases that name it in `case.toml` (a template or page file runs its folder's `SKILL.md` cases), and a changed case runs that case. A change to `tests/run.py` runs all cases. No matching case -> the job passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
 
