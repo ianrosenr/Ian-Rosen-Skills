@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.3.0"
+version: "1.4.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -15,7 +15,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
 - Skip generated files (svg, mp4, lock files); check that the build made them.
-- Read many files in one tool call. Run `test_cmd` yourself, once.
+- Read many files in one tool call. Run `test_cmd` and each lint, format and typecheck command that CI runs yourself, once each, quietly (Python: `uv run ruff check -q .`, `uv run ruff format --check -q .`, `uv run mypy . | tail -1`).
 
 ## Rules
 - Defects only: things wrong against IMPLEMENTME, tests, or a named rule. No style preferences, no "consider", no praise.
@@ -30,7 +30,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Over-building: an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need, or new code duplicating something that already exists -> finding (rule: Approach / Out of scope).
 - Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.
 - Folder README.md still matches the code (files, public interface).
-- `test_cmd` passes.
+- `test_cmd` and the CI lint, format and typecheck commands pass. A fail -> finding (rule: CI check).
 - Comment mode: every comment changed or convincingly answered.
 
 ## Rounds

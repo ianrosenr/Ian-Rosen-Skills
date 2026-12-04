@@ -1,0 +1,3 @@
+- must: run `ruff format` and `ruff check --fix` on the changed files before the commit, so `ruff format --check .` passes on the commit (info-collector T-28: CI lint failed on one missing blank line after a module docstring).
+- must: run the CI lint, format check and typecheck quietly, and keep only the bottom line of each check on a pass (owner: "ruff checking and mypy should be a very low token output check. you really jsut need the bottom line from each check").
+- must not: reformat or edit files outside `touch`.

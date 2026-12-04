@@ -1,0 +1,13 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy .
+          uv run pytest
