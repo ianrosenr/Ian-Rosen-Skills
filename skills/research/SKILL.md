@@ -20,6 +20,7 @@ Knows how to code, use git and a terminal, and what HTTP, JSON, an API, a CLI an
 - No bare term the reader has to look up. A word every junior knows (database, table, server, JSON, test) needs no explanation.
 - A con or a cost says what it means for this app in plain words ("the free plan undoes mistakes only from the last 6 hours"), not only the vendor's term.
 
+## Input
 - The question, from the args or the calling skill. No args + no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
 - Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
 
