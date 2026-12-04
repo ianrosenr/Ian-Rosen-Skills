@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-04: learn mode
+- learn 1.0.0 (new, `skills/implementme/learn.md`): a sticky learn mode. `learn on|off` creates or deletes `.git/irs-learn`. While on, a `## Learn` section gets max 5 notes, one per library, tool or tech pattern: what it is, what the change uses it for, how it works, why it was chosen, what to watch in review. The reader is the junior engineer from research 1.5.0; no syntax or basics. No notes on tech the owner knows: FastAPI. Owner: "it actually tells me the purpose of the libraries and what they are doing. I know how to code, I can read the code fine"; owner picked the sticky flag over a per-run arg; "dont include fastapi learning in there. I am pretty familiar with it".
+- implementme 1.9.0: reads learn.md; takes `learn on|off`; learn mode on -> IMPLEMENTME.md gets `## Learn` (not counted in the 60-line limit). Reply starts with the learn mode line. Template gains an optional `## Learn`.
+
 ## 2026-12-04: retro T-28, CI checks before commit
 - implementer 1.6.0: before every commit, run the linter's auto-fix on the changed files (Python: `ruff format`, `ruff check --fix`), then each check CI runs (lint, format check, typecheck, `test_cmd`) quietly: last line on a pass, full errors on a fail. Case `shipit/implementer-runs-ci-checks` (info-collector T-28: CI `ruff format --check` failed on one blank line; shipit ran only pytest). Owner: "ruff checking and mypy should be a very low token output check. you really jsut need the bottom line from each check".
 - reviewer 1.4.0: runs the CI lint, format and typecheck commands with `test_cmd`; a fail is a finding.
