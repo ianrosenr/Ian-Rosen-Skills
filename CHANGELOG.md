@@ -1,6 +1,10 @@
 # CHANGELOG
 
-Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
+Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
+
+## 2026-12-04: skill tests paused
+- Skill tests paused (owner): "I never want them ran". `tests/run.py` exits at start. CI `skill-tests` still runs no cases and passes. Writing cases is still fine; nothing runs them.
+- retro 1.3.0: still adds a test case per gap, but does not run tests or wait for CI.
 
 ## 2026-12-04: research 1.5.0, a junior engineer reads the findings
 - research 1.5.0: new section "The reader: a junior software engineer", the same reader as `architecture/page/instructions.md`. Each acronym, platform, tool and infrastructure term is explained in plain words at first use. Basics every junior knows (HTTP, JSON, API, CLI, SQL, database, git) are not explained. A final check finds unexplained terms. The findings block can be ~25 lines. Case `research/junior-reader-plain-terms`. Owner: "I dont udnerstand the research... I am a junior engineer"; "temrs every junior engineer knows do not neede to be explained".
