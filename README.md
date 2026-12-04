@@ -108,6 +108,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 | Plan PR merged, or the last item's PR merged | `/irs:implementme` |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/irs:shipit` |
+| You want to learn the tech while you review | `/irs:implementme learn on` (or `/irs:shipit learn on`). It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap |
@@ -119,6 +120,13 @@ Chunk = one focused subject (a component, an integration, one decision, or the f
 
 Architecture page: every chunk's last line item updates `docs/architecture/`: a page (`index.html`, open it in a browser), a D2 diagram and a narrated video (Manim + Kokoro), written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). Rules: `skills/architecture/page/instructions.md`. Rebuild: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv).
 
+Learn mode: a sticky switch that teaches you the tech while you review.
+- Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every implementme and shipit reply starts with `learn mode: on|off`.
+- Where: IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section.
+- Notes: max 5, one per library, tool or tech pattern the change uses. Each note gives: what it is, its use here (`file:line` in the PR), how it works, why it was chosen, and what to watch in review.
+- Not explained: code syntax, basics, and FastAPI (you know it).
+- Rules: `skills/implementme/learn.md`.
+
 Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder has a README.md (purpose, public interface, conventions). IMPLEMENTME.md points the implementer at only the folders it needs.
 
 ## Skills
@@ -128,7 +136,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | research | `skills/research/SKILL.md` |
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
 | ready | `skills/ready/SKILL.md` |
-| implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md` |
+| implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
 | shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md` |
 | retro | `skills/retro/SKILL.md` |
 
