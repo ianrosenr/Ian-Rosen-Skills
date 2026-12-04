@@ -62,9 +62,9 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 - Render: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv; first run downloads the voice model).
 
 ## Checks (the implementer writes them in `checked`)
-- Done when 1: a term table. One row per acronym and infrastructure/security term in the page and the narration: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory.
-- Done when 3: a step table. One row per step and per component: page analogy, narration analogy (`scenes.py:N`).
-- A blank cell is a defect: fix it before you mark the item checked. After any later edit to the page or the narration, redo both tables.
+- Terms item ("every acronym and infrastructure/security term"): a term table. One row per acronym and infrastructure/security term in the page and the narration: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory.
+- Analogy item ("every component and step has an analogy"): a step table. One row per step and per component: page analogy, narration analogy (`scenes.py:N`).
+- A blank cell is a defect. Fix it, also in text from an earlier chunk, then fill the cell. Never return `done` with a blank cell. After any later edit to the page or the narration, redo both tables.
 
 ## Done when (copy these into IMPLEMENTME.md)
 - Given the page, when every acronym and infrastructure/security term is checked, then each is spelled out or explained at first use and has a glossary entry.
