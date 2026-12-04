@@ -8,6 +8,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 - implementer 1.4.0: a Done-when check that finds a gap in a `touch` file -> fix it; never return `done` with a known gap. Fix mode redoes the check of each Done-when item the changed lines fall under. Trusts IMPLEMENTME facts; batches reads; runs a slow build once. Case `shipit/implementer-fix-new-terms-glossary` (T-3 F-5).
 - reviewer 1.3.0: reads the diff, the IMPLEMENTME lists and the callers of each changed symbol, not every touched file in full; a whole file only for a file-wide rule; skips generated files. Round 2 checks only `git diff <fix_base>...HEAD`.
 - shipit 1.3.0: records `fix_base` before fix mode and passes it to reviewer round 2. Owner goal: "shipit needs to be lightweight and good enough where there is barely a difference in usage".
+- CI `skill-tests` disabled for now (owner): the job runs no cases and passes, so the required check still reports. Owner: "These test cases are not doing anything."
 - Removed case `architecture/first-session-chunks` (owner decision): it failed on chunk questions that named features not in the sources.
 - grill 2.0.1, ready 2.0.1, research 1.4.1, retro 1.2.1 (and the skills above): `disable-model-invocation: true`; irs skills run only when the user types them. grill and architecture still start research by file path.
 
