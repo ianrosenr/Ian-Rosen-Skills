@@ -1,19 +1,22 @@
 ---
 name: shipit
-description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. args: \"[PR#]\""
+description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `learn on|off` toggles learn mode. args: \"[PR#] [learn on|off]\""
 disable-model-invocation: true
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # shipit
 
-You orchestrate. Implementer and reviewer are fresh subagents (Agent tool, general-purpose): implementer `model: sonnet`, reviewer `model: opus`. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Never merge. Never push to main.
+You orchestrate. Implementer and reviewer are fresh subagents (Agent tool, general-purpose): implementer `model: sonnet`, reviewer `model: opus`. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it." Never merge. Never push to main.
 
 Run dir: `R = $(git rev-parse --git-dir)/shipit/T-<n>` (inside .git, never committed). Save every subagent's JSON there (`impl-1.json`, `review-1.json`, ...) plus `report.md`. /irs:retro reads it.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
+
+## Learn mode
+Read `../implementme/learn.md` from this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
 
 ## Build mode (`/irs:shipit`)
 1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok.
@@ -26,7 +29,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean):
    - `git rm IMPLEMENTME.md`; plan.md in this repo -> check `- [x] T-<n>`; it was the chunk's last unchecked item -> also set that chunk's `status: done`. Commit `T-<n>: done`. plan.md in another repo -> do not edit it; the PR body and report say "plan.md is in <repo>. Check T-<n> there after the after-merge checks pass."
-   - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below).
+   - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below). Learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
 ## Comment mode (`/irs:shipit <PR#>`)
@@ -39,6 +42,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## Report (always; also write `R/report.md`)
 Bullets, terse:
+- The learn mode line.
 - Built: what changed (files), tests added.
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
 - Review 2: clean, or each outstanding finding (id, one line). Not run -> say so.
