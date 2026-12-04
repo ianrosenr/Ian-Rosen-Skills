@@ -10,26 +10,33 @@ on:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    outputs: { release: "${{ steps.r.outputs.release }}" }
+    outputs:
+      release: ${{ steps.r.outputs.release }}
+      tag: ${{ steps.r.outputs.tag }}
     steps:
       - id: r
         run: |
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo release=true >> "$GITHUB_OUTPUT"; TAG=$GITHUB_SHA
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "tag=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           else
-            echo release=false >> "$GITHUB_OUTPUT"; TAG=snapshot-$GITHUB_SHA
+            echo "release=false" >> "$GITHUB_OUTPUT"; echo "tag=snapshot-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           fi
   build:
     needs: changes
     runs-on: ubuntu-latest
+    env: { IMAGE: "ghcr.io/acme/${{ inputs.app }}-app:${{ needs.changes.outputs.tag }}" }
     steps:
-      - run: docker build -t ghcr.io/acme/${{ inputs.app }}-app:$TAG . && docker push ghcr.io/acme/${{ inputs.app }}-app:$TAG
+      - run: docker build -t "$IMAGE" . && docker push "$IMAGE"
   release:
     needs: [changes, build]
     if: needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
+    env: { APP: "${{ inputs.app }}", TAG: "${{ needs.changes.outputs.tag }}" }
     steps:
       - run: |
-          # image list -> ConfigMap <app>-images with label reconcile.fluxcd.io/watch: Enabled (applied at once)
-          flux push artifact oci://ghcr.io/acme/${{ inputs.app }}-deploy:$GITHUB_SHA --path deploy/
-          flux tag artifact oci://ghcr.io/acme/${{ inputs.app }}-deploy:$GITHUB_SHA --tag main
+          # image list: Flux applies a ConfigMap with this label at once
+          kubectl create configmap "$APP-images" --dry-run=client -o yaml \
+            --from-literal=values.yaml="components: { app: { image: ghcr.io/acme/$APP-app:$TAG } }" \
+            | kubectl label --local -f - reconcile.fluxcd.io/watch=Enabled -o yaml > deploy/images.yaml
+          flux push artifact "oci://ghcr.io/acme/$APP-deploy:$TAG" --path deploy/ --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision "$TAG"
+          flux tag artifact "oci://ghcr.io/acme/$APP-deploy:$TAG" --tag main
