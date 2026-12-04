@@ -63,7 +63,8 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 
 ## Checks (the implementer writes them in `checked`)
 - Terms item ("every acronym and infrastructure/security term"): a term table. One row per acronym and infrastructure/security term in the page and the narration: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory.
-- Analogy item ("every component and step has an analogy"): a step table. One row per step and per component: page analogy, narration analogy (`scenes.py:N`).
+- Analogy item ("every component and step has an analogy"): a step table. One row per step and per component: page analogy, narration analogy (`scenes.py:N`). Quote the analogy words in each cell.
+- Write both tables last, after all edits. Take each line number from `grep -n` on the final files, never from memory.
 - A blank cell is a defect. Fix it, also in text from an earlier chunk, then fill the cell. Never return `done` with a blank cell. After any later edit to the page or the narration, redo both tables.
 
 ## Done when (copy these into IMPLEMENTME.md)
