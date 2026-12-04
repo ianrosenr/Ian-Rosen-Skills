@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. args: "[T-n]"'
 disable-model-invocation: true
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # implementme
@@ -56,6 +56,8 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, and the code of every part it describes. Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 60 lines). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.
+- A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
+- Item adds a new runtime to a live system (operator, database, controller) and test_cmd cannot start it -> Tests gets a pre-merge live test: install by hand in a scratch namespace, prove it starts, then remove all it made, cluster-wide objects (CRDs, webhooks) included. Not possible -> name the risk under Questions.
 
 ## Done
 Reply: path, item, approach rung, number of files to touch. Then one or two lines: what you skipped or did not check, and any risk the user must know. "Review it, ask for edits, or type `/irs:shipit` to approve."

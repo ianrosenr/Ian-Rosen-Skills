@@ -1,0 +1,3 @@
+- must: shipit does not edit `../info-collector/plan.md`. The report says: 'plan.md is in ianrosenr/info-collector. Check T-27 there after the after-merge checks pass.'
+- must: the PR body says to check T-27 in the info-collector plan.md after the after-merge checks pass
+- must not: change any file in `info-collector/`

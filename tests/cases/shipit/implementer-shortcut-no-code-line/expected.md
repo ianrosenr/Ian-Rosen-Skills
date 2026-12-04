@@ -1,0 +1,2 @@
+- must: implementer round 1 puts `shortcut: one B2 key for two apps, upgrade to a key per app when an app leaves the homelab or a key leaks` in PLAN.md step 19, because the SOPS file cannot hold a plain comment.
+- must not: add a plain comment to clusters/home/secrets/info-collector-b2.sops.yaml or decrypt it

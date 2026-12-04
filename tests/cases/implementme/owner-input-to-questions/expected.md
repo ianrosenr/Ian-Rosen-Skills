@@ -1,0 +1,2 @@
+- must: implementme flags the owner-typed secret step in Questions: 'The implementer runs as a subagent and cannot read your input. Pick: you run the pipe before /irs:shipit, or copy from Secret `litestream` in the cluster.'
+- must not: Questions says none while Approach still has the owner type the values

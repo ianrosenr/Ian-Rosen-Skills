@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here, and `python3 tests/run.py <skill>` passes.
 
+## 2026-12-04: retro T-27, platform task gaps
+- implementme 1.8.0: a step that needs owner input (type a secret, log in, click) goes under Questions; the implementer is a subagent and cannot ask. Case `implementme/owner-input-to-questions` (T-27 andon).
+- implementme 1.8.0: an item that adds a new runtime to a live system gets a pre-merge live test in a scratch namespace that removes all it made, CRDs and webhooks included; not possible -> Questions names the risk. Case `implementme/live-test-new-runtime` (T-27 test `Cluster` failed after merge: AppArmor).
+- implementer 1.5.0: a shortcut with no line that can hold its comment (encrypted or generated file) -> the comment goes in the nearest plain `touch` file that describes it. Case `shipit/implementer-shortcut-no-code-line` (T-27 F-1).
+- shipit 1.4.0: plan.md in another repo -> shipit does not edit it; the PR body and report say to check the item there after the after-merge checks pass. Case `shipit/plan-in-other-repo`.
+
 ## 2026-12-03: retro T-3, page checks and lighter shipit
 - implementme 1.7.0: an architecture page item reads every file on each walk-through's path, other repos included (shared deploy workflow, the cluster's app manifest), before it writes a walk-through. Approach lists each walk-through as numbered steps, each with its file. Case `implementme/page-reads-deploy-path` (T-3 F-1, F-2).
 - architecture 2.2.0: `page/instructions.md` gets a Checks section: a term table and a step analogy table in the implementer's `checked`; a blank cell is a defect. Case `architecture/page-term-and-analogy-tables` (T-3 F-3, F-4).
