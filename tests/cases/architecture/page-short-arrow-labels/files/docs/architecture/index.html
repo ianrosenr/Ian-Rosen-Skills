@@ -1,0 +1,7 @@
+<html><body>
+<h2>4. Step by step</h2>
+<p><b>Step 1 (arrow 1): the API reads items from the item store.</b></p>
+<p>Transport: SQL over TCP. Auth: password from Secret. Payload: rows. Sync. Failure: 500. Why: ADR 0021.</p>
+<p><b>Step 2 (arrow 2): the operator starts the Postgres pod.</b></p>
+<p>Transport: Kubernetes API. Auth: service account. Payload: pod spec. Async. Failure: retries. Why: ADR 0021.</p>
+</body></html>

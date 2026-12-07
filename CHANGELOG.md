@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-06: retro T-30, architecture page checks
+- architecture 2.4.0: `page/instructions.md`. An arrow label has 6 words or fewer after its number; the detail goes in the hop lines. A line through a label is a defect: shorten the label or move a box. Case `architecture/page-short-arrow-labels` (info-collector T-30 F-4: arrow 3 struck through the long label of arrow 13, and four D2 layout changes did not fix it).
+- architecture 2.4.0: Checks gain an accuracy table: narration acronyms spelled with spaces, video box names equal diagram labels, glossary in alphabetical order, no analogy claims a "not checked" fact, no false earlier-chunk text. Case `architecture/page-accuracy-table` (T-30 F-2, F-3, F-5, F-6, F-7; review 2 miss reasons: "No check that narration spells every acronym letter by letter", "No check that video labels match diagram labels"). Owner: "you pick whats best".
+- shipit 1.5.1: the orchestrator adds no other instructions to a subagent prompt. In T-30 an added "do not commit plan.md" line made the fix implementer commit nothing. No case: the orchestrator prompt needs live subagents to test.
+
 ## 2026-12-06: architecture video has no length limit
 - architecture 2.3.0: `page/instructions.md` drops the 1-3 minute video limit. The video is as long as the steps need; cut repeated words, never steps. The template page caption drops "About 1 minute". Owner (info-collector T-30): "you can make the video longer than 3 minutes"; "remove the about 1 minute".
 
