@@ -1,6 +1,6 @@
 <!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready commits it in a plan PR; each /irs:shipit PR checks off its action item.
      IDs: D-n decisions, T-n action items, E-n questions. Never renumber; deleted IDs stay retired.
-     Brain dumps: docs/brain-dump.md. Research: docs/research.md. Decision records: docs/adr/. -->
+     Brain dumps: docs/brain-dump.md. Research: docs/research.md. Decision records: docs/adr/. Decision log: docs/decisions-log.md. -->
 # <app name>
 
 ## Vision
@@ -29,7 +29,7 @@
 In `docs/research.md`.
 
 ## Decisions
-<written by /irs:architecture; each decision also has an ADR in docs/adr/. Always a mermaid diagram of how decisions relate, then the In force table and the Log; every architecture session updates all three.>
+<written by /irs:architecture; each decision also has an ADR in docs/adr/. Always a mermaid diagram of how decisions relate, then the In force table. The Log (one line per decision, with its why and its history) is in `docs/decisions-log.md`, not here. Every architecture session updates all three.>
 
 ### Decision map
 Grey = replaced (history only). Thick arrow = replaced by. Labeled dashed = amends. Plain dashed = builds on.
@@ -45,7 +45,6 @@ flowchart LR
 | Area | Decision | In short | Replaces / amends |
 |---|---|---|---|
 
-### Log
 - test_cmd: `<one command that runs all tests from repo root>`
 
 ## Chunks

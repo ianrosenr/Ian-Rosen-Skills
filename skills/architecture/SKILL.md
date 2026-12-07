@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.11.0"
+  version: "2.12.0"
 ---
 
 # architecture
@@ -98,9 +98,10 @@ Pick the scope:
 - Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs in the plan PR.
 
 ## Write (every session)
-- `## Decisions` is always a mermaid diagram (the decision map) followed by the In force table and the Log; never a plain list alone. Write each decision right away to all three:
-  - Log: `- D-n: <decision> | why: <reason, the user's words where given> | door: one-way|two-way | chunk: N | adr: <NNNN>`. Set `test_cmd` once decided.
-  - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends.
+- `## Decisions` in plan.md is always a mermaid diagram (the decision map) followed by the In force table and the `- test_cmd:` line; never a plain list alone. The Log is `docs/decisions-log.md` (create it with a `# Decision log` heading and add it to `docs/README.md` if missing). It keeps plan.md small: each /irs:implementme run reads plan.md in full. Write each decision right away to all three:
+  - Log (`docs/decisions-log.md`): append `- D-n: <decision> | why: <reason, the user's words where given> | door: one-way|two-way | chunk: N | adr: <NNNN>`. Never read the whole Log to decide; the In force table and the ADRs hold what applies now.
+  - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends. "In short" must state the full rule that is in force, because /irs:implementme reads this row and not the Log. Set `test_cmd` under the table once decided.
+  - Old plan.md with a `### Log` heading -> move its `D-n` lines to `docs/decisions-log.md`, word for word. Delete the heading. Keep the `- test_cmd:` line under the In force table.
   - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
 - ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
 - Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.

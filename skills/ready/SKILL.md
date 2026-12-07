@@ -3,7 +3,7 @@ name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that split one feature or pass the size limit), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
 disable-model-invocation: true
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # ready
@@ -22,7 +22,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 5. Chunk size: 2-5 action items (owner tasks not counted). One item -> propose a merge into a related chunk next to it (not a decision chunk, a new-repo chunk or the first release). More than 5, or a plan PR the user cannot review in about one hour (count the decisions and ADRs) -> propose a split. Action items: each is one feature end to end and under the size limit (plan.md Action item rule); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
 6. Decisions conflict with each other or with Non-goals.
 7. The chunk has an `Architecture page:` line. `rework` -> the last action item is `Architecture page and diagram for chunk N`. `skip: <why>` -> no page item, and no item adds or removes a component, adds or changes a hop, or adds a trust boundary (else propose rework). Every action item marked `(needs: architecture)` has had its `/irs:architecture T-n`.
-8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, In force table and Log.
+8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, the In force table and the Log (`docs/decisions-log.md`). plan.md still has a `### Log` heading -> blocker: `/irs:architecture chunk N` moves it.
 9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 
 Not blockers: naming, details the implementme step can settle from the code, rare edge cases (add as `E-n` to a later chunk's Questions).
@@ -33,4 +33,4 @@ Not blockers: naming, details the implementme step can settle from the code, rar
 
 ## Done
 - Block -> list blockers. Next: answer them (in this chat for small ones, or `/irs:architecture chunk N` / `/irs:grill chunk N`), then `/irs:ready chunk N` again.
-- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/research.md`, `docs/brain-dump.md` and AGENTS.md (if changed) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.
+- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/decisions-log.md`, `docs/README.md`, `docs/research.md`, `docs/brain-dump.md` and AGENTS.md (if changed) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.

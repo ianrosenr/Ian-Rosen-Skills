@@ -57,7 +57,7 @@ per chunk:
   └─► the chunk's action items (one PR each), only from what you said; Grill session ticked
 /irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
   │   security, tests; simplest option first; security and data-loss questions always asked
-  └─► plan.md ## Decisions (map + in-force table + log), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
+  └─► plan.md ## Decisions (map + in-force table), docs/decisions-log.md, docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
       action items refined to one feature each, Architecture page line (rework | skip);
       rework -> last item = architecture page + diagram; session ticked
   │

@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.6.1"
+version: "1.6.2"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -36,7 +36,7 @@ IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of ea
 Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. You disagree -> don't skip it: put it in `disputed` with evidence. Fix only what findings name. Commit.
 
 ## Comments
-Per comment: a change request -> change the code (with a test when behavior changes); a question -> answer it, no code; you disagree -> reply with the reason, no change. A change that contradicts a recorded decision (plan.md Log line, line item text, ADR) -> update each of them in the same commit, quote the comment as the reason; never leave it for a later change. Commit. Never resolve threads.
+Per comment: a change request -> change the code (with a test when behavior changes); a question -> answer it, no code; you disagree -> reply with the reason, no change. A change that contradicts a recorded decision (plan.md In force row, `docs/decisions-log.md` line, line item text, ADR) -> update each of them in the same commit, quote the comment as the reason; never leave it for a later change. Commit. Never resolve threads.
 
 ## Return (JSON only)
 ```json
