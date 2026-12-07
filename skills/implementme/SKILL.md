@@ -22,13 +22,14 @@ Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it s
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line.
 
-## Read (as little as possible)
+## Read
+Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
 - `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output.
 - `AGENTS.md` `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
 - Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`.
 - What the change could break for users: data it could destroy or expose, callers that stop working.
-- Never read the whole repo.
+- Not sure what an item is for -> read more docs (ADRs, `docs/research.md`, `docs/brain-dump.md`) or ask. Never read the whole repo.
 
 ## Check the whole picture (before Choose and Write)
 The implementer gets one narrow task. You must know what the repo is for. Check the item against plan.md:
