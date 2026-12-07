@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # architecture

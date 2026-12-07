@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-06: architecture video has no length limit
+- architecture 2.3.0: `page/instructions.md` drops the 1-3 minute video limit. The video is as long as the steps need; cut repeated words, never steps. The template page caption drops "About 1 minute". Owner (info-collector T-30): "you can make the video longer than 3 minutes"; "remove the about 1 minute".
+
 ## 2026-12-04: learn mode
 - learn 1.0.0 (new, `skills/implementme/learn.md`): a sticky learn mode. `learn on|off` creates or deletes `.git/irs-learn`. While on, a `## Learn` section gets max 5 notes, one per library, tool or tech pattern: what it is, what the change uses it for, how it works, why it was chosen, what to watch in review. The reader is the junior engineer from research 1.5.0; no syntax or basics. No notes on tech the owner knows: FastAPI. Owner: "it actually tells me the purpose of the libraries and what they are doing. I know how to code, I can read the code fine"; owner picked the sticky flag over a per-run arg; "dont include fastapi learning in there. I am pretty familiar with it".
 - implementme 1.9.0: reads learn.md; takes `learn on|off`; learn mode on -> IMPLEMENTME.md gets `## Learn` (not counted in the 60-line limit). Reply starts with the learn mode line. Template gains an optional `## Learn`.
