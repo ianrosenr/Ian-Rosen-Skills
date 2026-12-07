@@ -8,7 +8,7 @@ metadata:
 
 # shipit
 
-You orchestrate. Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts at about 9k tokens, not 29k. Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it." Add no other instructions: the subagent files hold the rules. Never merge. Never push to main.
+You orchestrate. Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts with a much smaller prompt (see CHANGELOG). Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it." Add no other instructions: the subagent files hold the rules. Never merge. Never push to main.
 
 Run dir: `R = $(git rev-parse --git-dir)/shipit/T-<n>` (inside .git, never committed). Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`. Never shorten, rewrite or summarize it. /irs:retro reads it.
 
