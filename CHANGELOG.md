@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: bring old plan.md rules up to date
+- grill 2.4.0, architecture 2.10.0: when they write action items, an old plan.md gets the template's `Action item =` line and `Architecture page:` rule in its `## Chunks` header, and the user is told. Case: info-collector plan.md still says "Two things -> two items", so the next chunk would split features again.
+
 ## 2026-12-07: architecture page without video, reworked only for larger changes
 - architecture 2.9.0: the architecture page has no video. `page/instructions.md` drops the Video section, the narration checks and the video Done-when items. `page/templates/` drops `video/`; `build.sh` builds only the SVG (needs only `brew install d2`). An older `video/` folder or `architecture.mp4` is deleted by the next page item. Item name: "Architecture page and diagram for chunk N". Case: info-collector T-30 and T-33 each read 8-10M cached tokens in shipit, 10-20x a code item, mostly diagram and video fix loops. Owner picked "Drop the video".
 - grill 2.3.0 (`plan-template.md`), architecture 2.9.0, ready 2.3.0: each chunk has a line `Architecture page: rework` or `Architecture page: skip: <why>`, set by /irs:architecture chunk N with the user. Rework only for a larger change: a component added or removed, a hop added or changed, or a new trust boundary. Only a rework chunk ends with the page item. ready checks the line and proposes rework when a skip chunk makes a larger change. Owner: "drop video but keep the architecture updated per chunk. in the plan.md, it should specify if that chunk should rework the index.html architecture file"; "only on larger changes it should impact it".
