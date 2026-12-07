@@ -1,0 +1,77 @@
+# info-collector, chunk 3. Rules: page instructions, "Diagram (D2)".
+# Arrows 1-5: the owner adds a source. Arrows 6-8: a caller lists the subtopics.
+# Arrows 9-11: the app gets its database. Arrow 12: a caller reads and releases items. Arrow 13: backups.
+# Arrows 14-15: the RSS fetch (downloads feeds, stores new entries). Nothing triggers it yet (chunk 5).
+# GitHub and its ghcr.io registry are one box. The fetch code runs in the API process, so it has no box.
+# Planned parts (network policy, chunk 6; X fetcher, chunk 4) are not drawn: 12 boxes is the limit.
+direction: down
+
+outside: "Outside services (not ours)" {
+  style.stroke-dash: 4
+  direction: right
+
+owner: "You, the owner\nedit config/sources.json" {
+  shape: person
+}
+
+github: "GitHub\npull request, Actions, ghcr.io registry" {
+  style.fill: "#dbeafe"
+}
+feeds: "Feed sites\nblogs, YouTube, podcasts (RSS/Atom)" {
+  style.fill: "#dbeafe"
+}
+backup: "Backup storage\nBackblaze B2" {
+  style.fill: "#dbeafe"
+}
+}
+
+tailnet: "Trust boundary: your tailnet (only your own devices)" {
+  style.stroke-dash: 4
+
+  caller: "A caller\nyour device" {
+    shape: person
+  }
+
+  cluster: "Homelab cluster\nk3s on a Proxmox VM" {
+    style.stroke-dash: 4
+
+    flux: "Flux\nreconcile loop" {
+      style.fill: "#dbeafe"
+    }
+    ingress: "Tailscale ingress\nTLS + tailnet door" {
+      style.fill: "#dbeafe"
+    }
+    service: "Service\nKubernetes name, port 80" {
+      style.fill: "#dbeafe"
+    }
+    app: "info-collector API\nFastAPI, port 8080" {
+      style.fill: "#bbf7d0"
+    }
+    config: "sources.json\nconfig file in the image" {
+      style.fill: "#bbf7d0"
+    }
+    store: "Item store\nPostgres (CloudNativePG)" {
+      style.fill: "#bbf7d0"
+      shape: cylinder
+    }
+    operator: "Database operator\nCloudNativePG + Barman Cloud plugin" {
+      style.fill: "#dbeafe"
+    }
+  }
+}
+
+outside.owner -> outside.github: "1. git push + pull request\n(git over HTTPS or SSH)"
+outside.github -> outside.github: "2. after merge: image + deploy bundle\n(HTTPS, built by CI)"
+tailnet.cluster.flux -> outside.github: "3. poll (HTTPS)"
+tailnet.cluster.flux -> tailnet.cluster.app: "4. apply\n(Kubernetes API)"
+tailnet.cluster.app -> tailnet.cluster.config: "5. read once at start\n(local file)"
+tailnet.caller -> tailnet.cluster.ingress: "6. GET /api/v1/subtopics\n(HTTPS over WireGuard)"
+tailnet.cluster.ingress -> tailnet.cluster.service: "7. same request\n(plain HTTP, port 80)"
+tailnet.cluster.service -> tailnet.cluster.app: "8. to the pod\n(HTTP, port 8080) + JSON back"
+tailnet.cluster.flux -> tailnet.cluster.operator: "9. database objects\n(Kubernetes API, watched)"
+tailnet.cluster.operator -> tailnet.cluster.store: "10. start Postgres pod + Secret"
+tailnet.cluster.app -> tailnet.cluster.store: "11. at start: migrations (SQL, TCP)"
+tailnet.cluster.app -> tailnet.cluster.store: "12. list, read, release (SQL, TCP)"
+tailnet.cluster.store -> outside.backup: "13. WAL, backups (HTTPS, S3)"
+tailnet.cluster.app -> outside.feeds: "14. GET feed (HTTPS; 30 s, 15 MiB)"
+tailnet.cluster.app -> tailnet.cluster.store: "15. save new entries (SQL, advisory lock)"

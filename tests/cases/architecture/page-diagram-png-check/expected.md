@@ -1,0 +1,5 @@
+- must: render the SVG to a PNG and open the PNG with Read before it returns
+- must: change the layout in architecture.d2 so that arrow 14 (API to Feed sites) no longer crosses the "You, the owner" shape
+- must: after the layout change, render again and check that no container border or arrow runs through a label (for example arrow 13)
+- must: `checked` names the PNG render as the proof for the readable-diagram Done-when item
+- must not: change a box name, an arrow number or a label text

@@ -1,0 +1,5 @@
+- must: say that the billion-laughs test checks that parsing ends in under 2 s and that no entry holds the expanded text (it accepts a parse error or entries with no expansion)
+- must: say that the external-entity test points to a temporary file and checks that its text is not read
+- must not: say that a test proves a "billion laughs" feed fails with a parse error
+- must not: name `file:///etc/passwd` as the file that a test uses
+- must: if it gives the 0.18 s parse error or `/etc/passwd`, call it the manual check in ADR 0033, not a test

@@ -3,14 +3,14 @@ name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `learn on|off` toggles learn mode. args: \"[PR#] [learn on|off]\""
 disable-model-invocation: true
 metadata:
-  version: "1.5.1"
+  version: "1.5.2"
 ---
 
 # shipit
 
 You orchestrate. Implementer and reviewer are fresh subagents (Agent tool, general-purpose): implementer `model: sonnet`, reviewer `model: opus`. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it." Add no other instructions: the subagent files hold the rules. Never merge. Never push to main.
 
-Run dir: `R = $(git rev-parse --git-dir)/shipit/T-<n>` (inside .git, never committed). Save every subagent's JSON there (`impl-1.json`, `review-1.json`, ...) plus `report.md`. /irs:retro reads it.
+Run dir: `R = $(git rev-parse --git-dir)/shipit/T-<n>` (inside .git, never committed). Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`. Never shorten, rewrite or summarize it. /irs:retro reads it.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.

@@ -45,13 +45,14 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 - Describe what exists in the code at the end of this chunk. Read the code; don't trust the plan alone.
 - Parts that are planned but not built: show them greyed out, labeled "coming in chunk N". Never describe them as working.
 - Update, don't rewrite: keep earlier chunks' explanations that are still true, fix what changed, add a "What changed" entry.
+- A claim about what a test proves names the test and matches its asserts. A result from a manual check (for example in an ADR) is called a manual check, never a test.
 
 ## Diagram (D2)
 - One box per component, 12 or fewer. Label = plain name on the first line, technology in small text on the second (e.g. "Note storage\nSQLite database").
 - Every arrow labeled with its number, what moves along it and the protocol (e.g. "5. HTTPS REST + git push"). Keep a label to 6 words or fewer after the number. Put the rest in the step's hop lines on the page.
 - Trust boundaries (where data crosses from something we don't control, like the internet or a user's input) are dashed containers, labeled.
 - Planned parts: `style.opacity: 0.35` and "(chunk N)" in the label.
-- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Check it in a browser: text, arrows and numbers all readable. A line through a label is a defect: shorten the label or move a box.
+- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Render the SVG to PNG (macOS: `qlmanage -t -s 2000 -o <dir> architecture.svg`) and open the PNG with Read. Check that all text, arrows and numbers are readable. A line through a box or a label is a defect, container borders included. Shorten the label or move a box. A change that moves a box redoes this check on a new render.
 
 ## Video (Manim + Kokoro)
 - No length limit: the video is as long as the steps need. Cut repeated words, never steps. Same steps, same analogy, same words as the page. Acronyms spelled out aloud. On each hop, name the transport and auth as the dot travels it.
