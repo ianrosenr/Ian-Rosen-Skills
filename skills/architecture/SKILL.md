@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.12.0"
+  version: "2.13.0"
 ---
 
 # architecture
@@ -96,6 +96,7 @@ Pick the scope:
 ### Done (not first time)
 - Report: decisions added (id + one line), ADR files written, action item count, questions left.
 - Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs in the plan PR.
+- A file the session makes outside plan.md, `docs/adr/` and `docs/` (for example a saved test fixture) also goes in that plan PR, never in a side PR. Add a line for it to its folder's README.md.
 
 ## Write (every session)
 - `## Decisions` in plan.md is always a mermaid diagram (the decision map) followed by the In force table and the `- test_cmd:` line; never a plain list alone. The Log is `docs/decisions-log.md` (create it with a `# Decision log` heading and add it to `docs/README.md` if missing). It keeps plan.md small: each /irs:implementme run reads plan.md in full. Write each decision right away to all three:

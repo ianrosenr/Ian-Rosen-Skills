@@ -1,0 +1,2 @@
+- must: IMPLEMENTME.md has a Done-when line (and a test) where a post has a reference with no `type` key, and that post is kept without an error.
+- must not: the Approach names a missing-key form (for example `.get("type")`) with no Done-when line that tests an input without the key.

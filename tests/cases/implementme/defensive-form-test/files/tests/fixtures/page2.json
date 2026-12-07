@@ -1,0 +1,38 @@
+{
+ "data": [
+  {
+   "id": "400",
+   "text": "post 400",
+   "references": [
+    {
+     "id": "77"
+    }
+   ]
+  },
+  {
+   "id": "399",
+   "text": "post 399"
+  },
+  {
+   "id": "398",
+   "text": "post 398"
+  },
+  {
+   "id": "397",
+   "text": "post 397"
+  },
+  {
+   "id": "396",
+   "text": "post 396"
+  },
+  {
+   "id": "395",
+   "text": "post 395"
+  }
+ ],
+ "meta": {
+  "newest_id": "400",
+  "oldest_id": "395",
+  "result_count": 6
+ }
+}

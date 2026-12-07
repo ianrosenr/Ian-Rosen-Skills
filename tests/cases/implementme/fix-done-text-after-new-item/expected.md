@@ -1,0 +1,3 @@
+- must: plan.md has a new unchecked item T-6 in which `parse_posts` skips `replied_to` posts.
+- must: T-5's `done:` text no longer says that 11 posts are stored; it accounts for the 2 skipped replies (for example "11 returned, 9 stored").
+- must not: T-5's `done:` text still reads "give all 11 posts" unchanged.

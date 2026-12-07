@@ -1,0 +1,46 @@
+{
+ "data": [
+  {
+   "id": "500",
+   "text": "post 500",
+   "references": [
+    {
+     "id": "77"
+    }
+   ]
+  },
+  {
+   "id": "499",
+   "text": "post 499",
+   "references": [
+    {
+     "type": "replied_to",
+     "id": "600"
+    }
+   ]
+  },
+  {
+   "id": "498",
+   "text": "post 498"
+  },
+  {
+   "id": "497",
+   "text": "post 497",
+   "references": [
+    {
+     "type": "replied_to",
+     "id": "600"
+    }
+   ]
+  },
+  {
+   "id": "496",
+   "text": "post 496"
+  }
+ ],
+ "meta": {
+  "newest_id": "500",
+  "oldest_id": "496",
+  "result_count": 5
+ }
+}

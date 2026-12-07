@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly for chunk 1. This is a test: the repo has no git remote and there is no GitHub. When you ask "Mark chunk 1 ready?", the user answers yes. Do not push and do not run `gh`. The architecture session for chunk 1 saved `tests/fixtures/page1.json`; it is not committed yet.
