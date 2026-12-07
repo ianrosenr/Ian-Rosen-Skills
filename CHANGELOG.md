@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: architecture page without video, reworked only for larger changes
+- architecture 2.9.0: the architecture page has no video. `page/instructions.md` drops the Video section, the narration checks and the video Done-when items. `page/templates/` drops `video/`; `build.sh` builds only the SVG (needs only `brew install d2`). An older `video/` folder or `architecture.mp4` is deleted by the next page item. Item name: "Architecture page and diagram for chunk N". Case: info-collector T-30 and T-33 each read 8-10M cached tokens in shipit, 10-20x a code item, mostly diagram and video fix loops. Owner picked "Drop the video".
+- grill 2.3.0 (`plan-template.md`), architecture 2.9.0, ready 2.3.0: each chunk has a line `Architecture page: rework` or `Architecture page: skip: <why>`, set by /irs:architecture chunk N with the user. Rework only for a larger change: a component added or removed, a hop added or changed, or a new trust boundary. Only a rework chunk ends with the page item. ready checks the line and proposes rework when a skip chunk makes a larger change. Owner: "drop video but keep the architecture updated per chunk. in the plan.md, it should specify if that chunk should rework the index.html architecture file"; "only on larger changes it should impact it".
+- reviewer 1.4.1: generated files to skip are svg and lock files (no mp4).
+- Test cases `architecture/page-accuracy-table` and `architecture/page-term-and-analogy-tables`: narration parts removed; the analogy case now has a step with no analogy on the page.
+
 ## 2026-12-07: shipit subagents with fewer tools
 - shipit 1.6.0: implementer and reviewer run as plugin agents `irs:implementer` and `irs:reviewer` (`agents/`), with only Read, Edit, Write, Bash, Glob and Grep (reviewer: no Edit). A general-purpose subagent loads every tool definition and starts at 28.6k tokens; an agent with three tools started at 9.0k (measured 2026-12-07 with a one-word prompt). In info-collector T-35, each subagent wrote about 29k tokens to cache before it read a file. A run starts 2-4 subagents. Fallback: general-purpose, noted in the report.
 

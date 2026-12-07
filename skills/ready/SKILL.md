@@ -3,7 +3,7 @@ name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that split one feature or pass the size limit), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
 disable-model-invocation: true
 metadata:
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # ready
@@ -21,7 +21,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 4. Data: an action item can lose or corrupt user data with no decision.
 5. Action items: each is one feature end to end and under the size limit (plan.md Action item rule); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
 6. Decisions conflict with each other or with Non-goals.
-7. The chunk's last action item is `Architecture page, diagram and video for chunk N`; every action item marked `(needs: architecture)` has had its `/irs:architecture T-n` and is followed by its own architecture page item.
+7. The chunk has an `Architecture page:` line. `rework` -> the last action item is `Architecture page and diagram for chunk N`. `skip: <why>` -> no page item, and no item adds or removes a component, adds or changes a hop, or adds a trust boundary (else propose rework). Every action item marked `(needs: architecture)` has had its `/irs:architecture T-n`.
 8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, In force table and Log.
 9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 

@@ -6,7 +6,7 @@
 <h2>Step by step: a caller lists links</h2>
 <ol>
 <li>Your phone sends <code>GET /api/v1/links</code> over the tailnet (your private Tailscale network). Transport: HTTPS. Auth: tailnet membership. Analogy: a reader walks up to the front desk.</li>
-<li>The Tailscale ingress passes the request to the Service in the <code>link-saver</code> namespace. Transport: HTTP inside the cluster. Auth: none. Analogy: the porter takes the reader to the right room.</li>
+<li>The Tailscale ingress passes the request to the Service in the <code>link-saver</code> namespace. Transport: HTTP inside the cluster. Auth: none.</li>
 <li>FastAPI reads <code>config/links.json</code> and returns a JSON list. Analogy: the desk clerk reads the list on the wall.</li>
 </ol>
 <h2>Glossary</h2>

@@ -29,8 +29,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin: 12px 0; }
   .diagram { background: #fff; border-radius: 12px; border: 1px solid var(--line); padding: 12px; }
   .diagram img { width: 100%; height: auto; display: block; max-height: 85vh; object-fit: contain; }
-  video { display: block; width: 100%; max-height: 85vh; background: #000; border-radius: 8px; }
-  img, video { max-width: 100%; }
+  img { max-width: 100%; }
   code { overflow-wrap: anywhere; }
   .analogy { border-left: 4px solid var(--accent); padding: 4px 0 4px 14px; color: var(--muted); }
   .analogy::before { content: "Like: "; font-weight: 600; color: var(--text); }
@@ -57,7 +56,7 @@
   <h1>How Notes works</h1>
   <p class="sub">Updated after chunk 1 (EXAMPLE). Written for a junior software engineer.</p>
   <nav>
-    <a href="#what">What it does</a><a href="#picture">Big picture</a><a href="#video">Video</a>
+    <a href="#what">What it does</a><a href="#picture">Big picture</a>
     <a href="#steps">Step by step</a><a href="#parts">The parts</a><a href="#glossary">Glossary</a>
     <a href="#decisions">Decisions</a><a href="#changes">What changed</a>
   </nav>
@@ -70,11 +69,7 @@
   <p class="meta">Click the diagram to open it full size and zoom.</p>
   <p><strong>The analogy we use everywhere: a library.</strong> You are a visitor. The program is the librarian. The notes folder is the shelf. You ask the librarian for something; the librarian walks to the shelf and brings it back.</p>
 
-  <h2 id="video">3. Video</h2>
-  <video controls preload="metadata" src="architecture.mp4"></video>
-  <p class="meta">Narrated. Same steps as below.</p>
-
-  <h2 id="steps">4. Step by step: you ask to see a note</h2>
+  <h2 id="steps">3. Step by step: you ask to see a note</h2>
   <ol class="steps">
     <li><strong>You type <code>notes show todo</code> and press Enter.</strong> The terminal hands your words to the Notes program. Data: the words "show" and "todo".
       <p class="analogy">You walk up to the librarian's desk and ask for the book called "todo".</p></li>
@@ -94,7 +89,7 @@
       <p class="analogy">The librarian hands you the book.</p></li>
   </ol>
 
-  <h2 id="parts">5. The parts</h2>
+  <h2 id="parts">4. The parts</h2>
   <div class="parts">
     <div class="card"><h3>The Notes program</h3>
       <p>A CLI (Command Line Interface: a program you use by typing commands). Written in Python, a popular programming language.</p>
@@ -109,7 +104,7 @@
       <p class="analogy">The library catalogue.</p></div>
   </div>
 
-  <h2 id="glossary">6. Glossary</h2>
+  <h2 id="glossary">5. Glossary</h2>
   <dl class="glossary">
     <dt>ADR (Architecture Decision Record)</dt>
     <dd>A short document that records one decision about how the app is built: the options, the choice, and why. <span class="eg">Example: "store notes as files, not in a database".</span></dd>
@@ -121,17 +116,17 @@
     <dd>A window where you type instructions to the computer. <span class="eg">Example: the Terminal app on a Mac.</span></dd>
   </dl>
 
-  <h2 id="decisions">7. Decisions</h2>
+  <h2 id="decisions">6. Decisions</h2>
   <ul>
     <li><a href="../adr/0001-cli-first.md">0001</a>: A command line program first, a website later.</li>
     <li><a href="../adr/0002-files-not-database.md">0002</a>: Notes are plain files, not a database.</li>
   </ul>
 
-  <h2 id="changes">8. What changed</h2>
+  <h2 id="changes">7. What changed</h2>
   <ul>
     <li><strong>Chunk 1:</strong> First version: list and show notes.</li>
   </ul>
-  <p class="meta">Rebuild the diagram and video: <code>docs/architecture/build.sh</code></p>
+  <p class="meta">Rebuild the diagram: <code>docs/architecture/build.sh</code></p>
 </main>
 </body>
 </html>

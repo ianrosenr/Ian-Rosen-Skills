@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.2.0"
+  version: "2.3.0"
 ---
 
 # grill

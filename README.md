@@ -58,7 +58,8 @@ per chunk:
 /irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
   │   security, tests; simplest option first; security and data-loss questions always asked
   └─► plan.md ## Decisions (map + in-force table + log), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
-      action items refined to one feature each, last item = architecture page + diagram + video; session ticked
+      action items refined to one feature each, Architecture page line (rework | skip);
+      rework -> last item = architecture page + diagram; session ticked
   │
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
   │                              data loss, items that split one feature or are too big, missing ADRs)
@@ -118,7 +119,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 
 Chunk = one focused subject (a component, an integration, one decision, or the first release), about 2-6 action items. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
-Architecture page: every chunk's last line item updates `docs/architecture/`: a page (`index.html`, open it in a browser), a D2 diagram and a narrated video (Manim + Kokoro), written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). Rules: `skills/architecture/page/instructions.md`. Rebuild: `docs/architecture/build.sh` (needs `brew install d2 cairo pango pkgconf espeak-ng` and uv).
+Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A rework chunk's last line item updates the page. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
 Learn mode: a sticky switch that teaches you the tech while you review.
 - Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every implementme and shipit reply starts with `learn mode: on|off`.
