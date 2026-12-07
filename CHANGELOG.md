@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: shipit subagents with fewer tools
+- shipit 1.6.0: implementer and reviewer run as plugin agents `irs:implementer` and `irs:reviewer` (`agents/`), with only Read, Edit, Write, Bash, Glob and Grep (reviewer: no Edit). A general-purpose subagent loads every tool definition and starts at 28.6k tokens; an agent with three tools started at 9.0k (measured 2026-12-07 with a one-word prompt). In info-collector T-35, each subagent wrote about 29k tokens to cache before it read a file. A run starts 2-4 subagents. Fallback: general-purpose, noted in the report.
+
 ## 2026-12-07: one line item per feature
 - grill 2.2.0, architecture 2.8.0, ready 2.2.0, implementme 1.12.0: an action item is one feature end to end, not one change. Split only when the PR is hard to review: about 300+ changed lines (tests counted; fixtures, lock files and generated files not), or two independent parts of the code. Never split one feature into a store item and a return item. `plan-template.md` holds the rule. grill drops "in doubt, split". ready and implementme propose a merge when two items finish one feature. Case: info-collector T-34 (store `title`, `url`, `media_url`, `published_at`) and T-35 (return them) were one feature in two runs, plus plan PR #36. T-35 added 15 src lines; its shipit run alone wrote 90k tokens to cache. Owner: "it just feels like its a bit slow and token heavy to write pretty basic functions".
 - implementme 1.12.0: IMPLEMENTME.md may be about 80 lines (was 60), because items are bigger.
