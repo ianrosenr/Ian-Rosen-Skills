@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.10.0"
+  version: "2.11.0"
 ---
 
 # architecture
@@ -15,8 +15,8 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
-- A chunk has one subject: a component, an integration, one decision, or the first release. Two subjects make two chunks. A chunk name does not use "and" to join two subjects.
-- One grill session and one architecture session settle a chunk. About 2-6 action items build it. Each action item is one PR.
+- A chunk is one capability: something the user can see or check when it is done (a component, an integration, one decision, or the first release). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
+- Size: 2-5 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan PR (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 5 -> split.
 - Each chunk builds on the chunks before it.
 - A chunk has: a header `### Chunk N: <name> | status: <status>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.
@@ -53,8 +53,8 @@ Input: repo-root `plan.md`.
 Goal: the chunk headers and descriptions from now to project completion: how many chunks, and what each one at its core will figure out and build. Not how: no action items, no step-by-step detail (each chunk's grill and architecture sessions write those and answer its gaps).
 - Work from plan.md, `docs/brain-dump.md` and this conversation only.
 - Propose the chunk list in one message: name + one line each, in build order. Each chunk must match **What a chunk is**. The user edits, splits, merges, reorders; repeat until they agree.
-- Size: a chunk is one subject that one session can settle. Right size (video-pipeline example): "narrow down the sources", "pick the video software". Too big: "build the whole video pipeline": that is many chunks. In doubt, split. Exception: the first release is always one chunk. It joins and ships what the earlier chunks built. Do not split it.
-- Check before you propose or write the list: each chunk name has one subject. No "and" that joins two subjects. No "setup", "misc" or "foundation" chunk. Split or rename a chunk that fails.
+- Size: a chunk is one capability that one session can settle. Right size (video-pipeline example): "collect the sources" (pick them and fetch them), "pick the video software". Too small: "add a network policy" (one PR: put it in the chunk that deploys the service). Too big: "build the whole video pipeline": that is many chunks. In doubt between too small and right, merge. Exception: the first release is always one chunk. It joins and ships what the earlier chunks built. Do not split it.
+- Check before you propose or write the list: each chunk is one capability. No "setup", "misc" or "foundation" chunk. No chunk that one action item builds (exceptions above). Merge, split or rename a chunk that fails.
 - Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). Each new repo gets its own chunk: create the repo, then run its first `/irs:grill` and `/irs:architecture`. Put that chunk after every chunk it depends on, where this project first needs the repo. One chunk per new repo: never one chunk for several repos, never a "setup and repos" chunk. A chunk built in another repo gets `| repo: <name>` at the end of its header.
 - Then, per chunk, the description: what this chunk is for and what it must figure out and produce, from what the user has said; enough for its grill and architecture sessions to write the step-by-step action items. A description explains; it never adds. Do not write a feature, field or behavior that the user did not say. Ask only when the chunk's core purpose or its boundary with another chunk is unclear. Don't chase details: gaps are answered in the chunk's own sessions. Never a topic the user didn't raise, never your suggestion or default written into plan.md (offer those in the conversation, record only the user's pick).
 - Project-wide choices the user makes here (language, hosting shape) -> decisions (Write).
@@ -103,7 +103,7 @@ Pick the scope:
   - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends.
   - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
 - ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Action item =` line or no `Architecture page:` rule -> copy both lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
 - Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
