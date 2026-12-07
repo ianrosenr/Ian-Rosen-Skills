@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: fixed report template and cost breakdown
+- shipit 1.7.0: `R/report.md` follows `report-template.md`: fixed headings in a fixed order (Facts, Task, Outcome, Steps, Change size, Review findings, Deviations from the skill, Cost, Time, Skill changes suggested, Next). New facts: item type, plugin commit, skill versions, agent types, review rounds, andons, owner steps, change size, finding type, run time. Case: 16 reports in `~/Projects/shipit-reports/` used about 30 different headings, so agents could not compare them.
+- shipit 1.7.0: new `cost.py` replaces the jq token command. Per agent: calls, start prompt, tokens, minutes. Then where the cache read went: start prompt, needed reads and edits, checks and git, fluff candidates (reread, unlisted read, error, long output), own replies. Then each fluff candidate with its carried tokens; the orchestrator marks each one keep (why) or cut (skill change). Step sizes come from exact usage growth between calls; images are counted by pixels. Case: info-collector T-33 review 1 read a saved 18k-token tool output that later calls carried 362k times. Owner: "removing the fluff while still giving everything the agents need to be great is the key".
+- shipit 1.7.0: step 1 records the start time and copies IMPLEMENTME.md to R.
+
 ## 2026-12-07: bring old plan.md rules up to date
 - grill 2.4.0, architecture 2.10.0: when they write action items, an old plan.md gets the template's `Action item =` line and `Architecture page:` rule in its `## Chunks` header, and the user is told. Case: info-collector plan.md still says "Two things -> two items", so the next chunk would split features again.
 

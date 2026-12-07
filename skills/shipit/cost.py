@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Cost breakdown of one /irs:shipit run, for R/report.md.
+
+Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl> ...
+Labels match the JSON files in R: impl-1, review-1, impl-2, review-2.
+
+Each tool result stays in the agent's context. The next call writes it to the
+cache, and every call after that reads it again. "carried" = its tokens x those reads.
+Each step's size is exact: the growth of the prompt from one call to the next.
+Inside a step with several results, the split is an estimate: text = characters / 4,
+an image = width x height / 750 after the API scales it down.
+"""
+
+import base64
+import json
+import re
+import struct
+import sys
+from datetime import datetime
+from pathlib import Path
+
+LONG = 2000  # tokens: a command output above this is a fluff candidate
+CHECK = re.compile(
+    r"pytest|ruff|mypy|build\.sh|tsc\b|npm (run )?test|cargo test|go test"
+)
+READ_CMD = re.compile(r"^\s*(cd [^;&]+[;&]+\s*)?(cat|sed|head|tail|less|nl|awk)\b")
+PATH = re.compile(r"[\w.\-/]+\.[A-Za-z0-9]{1,5}\b")
+FLUFF = ("reread", "unlisted read", "error", "long output")
+
+
+def image_tokens(source: dict) -> int:
+    """Estimate the tokens of one base64 image block from its PNG size."""
+    try:
+        head = base64.b64decode(source.get("data", "")[:48])
+        w, h = struct.unpack(">II", head[16:24])
+    except (ValueError, struct.error):
+        return 1600
+    scale = min(1.0, 1568 / max(w, h), (1_150_000 / (w * h)) ** 0.5)
+    return int(w * scale * h * scale / 750)
+
+
+def estimate(content) -> int:
+    """Estimate the tokens of one tool result."""
+    if isinstance(content, list):
+        total = 0
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "image":
+                total += image_tokens(block.get("source") or {})
+            else:
+                total += len(json.dumps(block)) // 4
+        return total
+    return len(json.dumps(content)) // 4
+
+
+def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
+    """Paths the agent was told to read or touch, or said it read."""
+    paths = {
+        "IMPLEMENTME.md",
+        "AGENTS.md",
+        "implementer.md",
+        "reviewer.md",
+        "instructions.md",
+    }
+    for line in implementme.read_text().splitlines():
+        if re.match(r"\s*- (touch|read|reuse)", line):
+            paths |= {p.split(":")[0] for p in re.findall(r"`([^`]+)`", line)}
+    result = run_dir / f"{label}.json"
+    if result.exists():
+        data = json.loads(result.read_text())
+        paths |= set(data.get("read", [])) | set(data.get("files_changed", []))
+    touched_dirs = {str(Path(p).parent) for p in paths if "/" in p}
+    paths |= {f"{d}/README.md" for d in touched_dirs}
+    return paths
+
+
+def is_listed(path: str, listed: set[str]) -> bool:
+    if ".git/shipit/" in path or re.search(r"(impl|review|comments)-\d+\.json$", path):
+        return True  # the run's own files
+    return any(path.endswith(p) or p.endswith(path) for p in listed)
+
+
+def classify(
+    name: str, inp: dict, error: bool, tokens: int, listed: set[str], seen: set[str]
+) -> tuple[str, str]:
+    """Return (what, tag) for one tool call."""
+    if name == "Read":
+        path = inp.get("file_path", "")
+        short = "/".join(path.split("/")[-2:])
+        if error:
+            return f"Read {short}", "error"
+        if path in seen:
+            return f"Read {short}", "reread"
+        seen.add(path)
+        return f"Read {short}", "needed" if is_listed(path, listed) else "unlisted read"
+    if name in ("Edit", "Write", "MultiEdit"):
+        return (
+            f"{name} {Path(inp.get('file_path', '')).name}",
+            "error" if error else "edit",
+        )
+    if name == "Bash":
+        raw = inp.get("command", "")
+        cmd = " ".join(
+            raw.split("<<")[0].split()
+        )  # heredoc bodies are data, not commands
+        what = f"Bash {' '.join(raw.split())[:70]}"
+        if error:
+            return what, "error"
+        if "<<" in raw and re.search(r"(cat|tee)\s+>|python3? -", cmd):
+            tag = "edit"
+        elif CHECK.search(cmd):
+            tag = "check"
+        elif (
+            cmd.startswith(("git", "cd"))
+            and " git " in f" {cmd} "
+            and not READ_CMD.search(cmd)
+        ):
+            tag = "git"
+        elif READ_CMD.search(cmd) or re.search(r"\bgrep\b", cmd):
+            files = [
+                p
+                for p in PATH.findall(cmd)
+                if "/" in p or p.endswith((".md", ".py", ".json", ".toml"))
+            ]
+            new = [p for p in files if p in seen]
+            seen.update(files)
+            if files and len(new) == len(files):
+                tag = "reread"
+            elif all(is_listed(p, listed) for p in files):
+                tag = "needed"
+            else:
+                tag = "unlisted read"
+        else:
+            tag = "command"
+        if tag in ("check", "git", "command") and tokens > LONG:
+            tag = "long output"
+        return what, tag
+    return name, "error" if error else "tool"
+
+
+def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
+    rows = [json.loads(line) for line in transcript.open()]
+    calls, uses, items, seen, stamps = [], {}, [], set(), []
+    for row in rows:
+        if row.get("timestamp"):
+            stamps.append(datetime.fromisoformat(row["timestamp"]))
+        msg = row.get("message") or {}
+        if row.get("type") == "assistant":
+            if msg.get("usage") and msg.get("id") not in {c["id"] for c in calls}:
+                calls.append(
+                    {"id": msg["id"], "model": msg.get("model", ""), "u": msg["usage"]}
+                )
+            for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    uses[block["id"]] = (block["name"], block.get("input") or {})
+        elif row.get("type") == "user" and isinstance(msg.get("content"), list):
+            for block in msg["content"]:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    name, inp = uses.get(block.get("tool_use_id"), ("?", {}))
+                    tokens = estimate(block.get("content"))
+                    what, tag = classify(
+                        name, inp, bool(block.get("is_error")), tokens, listed, seen
+                    )
+                    items.append(
+                        {"what": what, "tag": tag, "tokens": tokens, "at": len(calls)}
+                    )
+    n = len(calls)
+    ctx = [
+        sum(
+            c["u"].get(k, 0)
+            for k in (
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+            )
+        )
+        for c in calls
+    ]
+    for at in {i["at"] for i in items if 0 < i["at"] < n}:
+        step = [i for i in items if i["at"] == at]
+        grown = ctx[at] - ctx[at - 1] - calls[at - 1]["u"].get("output_tokens", 0)
+        est = sum(i["tokens"] for i in step) or 1
+        for i in step:  # scale estimates so the step matches the exact growth
+            i["tokens"] = max(0, round(i["tokens"] * grown / est))
+    for item in items:
+        item["carried"] = item["tokens"] * max(n - item["at"] - 1, 0)
+    first = calls[0]["u"] if calls else {}
+    start = sum(
+        first.get(k, 0)
+        for k in (
+            "input_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        )
+    )
+
+    def total(key: str) -> int:
+        return sum(c["u"].get(key, 0) for c in calls)
+
+    return {
+        "label": label,
+        "model": calls[0]["model"].replace("claude-", "") if calls else "",
+        "calls": n,
+        "start": start,
+        "start_carried": start * max(n - 1, 0),
+        "input": total("input_tokens"),
+        "write": total("cache_creation_input_tokens"),
+        "output": total("output_tokens"),
+        "read": total("cache_read_input_tokens"),
+        "minutes": round((max(stamps) - min(stamps)).total_seconds() / 60, 1)
+        if stamps
+        else 0,
+        "items": items,
+    }
+
+
+def main() -> None:
+    implementme, run_dir, pairs = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+    agents = []
+    for pair in pairs:
+        label, transcript = pair.split("=", 1)
+        agents.append(
+            analyse(label, Path(transcript), listed_paths(implementme, run_dir, label))
+        )
+
+    print(
+        "Cache read is billed at a much lower rate. Input, cache write and output are billed at the full rate."
+    )
+    print(
+        "start = the agent's first prompt (system prompt, tools, task), paid before any work.\n"
+    )
+    print(
+        "| agent | model | calls | start | input | cache write | output | cache read | minutes |"
+    )
+    print("|---|---|---|---|---|---|---|---|---|")
+    keys = ("calls", "start", "input", "write", "output", "read", "minutes")
+    for a in agents:
+        print(
+            f"| {a['label']} | {a['model']} | "
+            + " | ".join(f"{a[k]:,}" for k in keys)
+            + " |"
+        )
+    sums = {k: round(sum(a[k] for a in agents), 1) for k in keys}
+    print("| total | | " + " | ".join(f"{sums[k]:,}" for k in keys) + " |\n")
+
+    print(
+        "Where the cache read went. carried = tokens x later cache reads. The columns add up to the agent's cache read, within a few percent; own replies 0 = the estimate is a little high.\n"
+    )
+    print(
+        "| agent | start prompt | needed reads and edits | checks and git | fluff candidates | own replies (rest) | fluff share |"
+    )
+    print("|---|---|---|---|---|---|---|")
+    for a in agents:
+
+        def by(tags: tuple[str, ...], a: dict = a) -> int:
+            return sum(i["carried"] for i in a["items"] if i["tag"] in tags)
+
+        fluff = by(FLUFF)
+        rest = max(
+            a["read"] - a["start_carried"] - sum(i["carried"] for i in a["items"]), 0
+        )
+        print(
+            f"| {a['label']} | {a['start_carried']:,} | {by(('needed', 'edit', 'tool')):,} | "
+            f"{by(('check', 'git', 'command')):,} | {fluff:,} | {rest:,} | {100 * fluff // (a['read'] or 1)}% |"
+        )
+
+    print(
+        "\nFluff candidates (tags: reread, unlisted read, error, long output). Judge each: keep (why) or cut (skill change).\n"
+    )
+    print("| agent | step | tokens | carried | tag |")
+    print("|---|---|---|---|---|")
+    rows = [(a["label"], i) for a in agents for i in a["items"] if i["tag"] in FLUFF]
+    for label, i in sorted(rows, key=lambda r: -r[1]["carried"]):
+        print(
+            f"| {label} | `{i['what']}` | {i['tokens']:,} | {i['carried']:,} | {i['tag']} |"
+        )
+    if not rows:
+        print("| none | | | | |")
+
+    print("\nBiggest context items (top 8 per agent by carried tokens).\n")
+    print("| agent | step | tokens | carried | tag |")
+    print("|---|---|---|---|---|")
+    for a in agents:
+        for i in sorted(a["items"], key=lambda i: -i["carried"])[:8]:
+            print(
+                f"| {a['label']} | `{i['what']}` | {i['tokens']:,} | {i['carried']:,} | {i['tag']} |"
+            )
+
+
+if __name__ == "__main__":
+    main()
