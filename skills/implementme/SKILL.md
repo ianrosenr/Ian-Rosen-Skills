@@ -35,7 +35,7 @@ Purpose first, then code. Read all the docs that tell what the repo is for. Read
 The implementer gets one narrow task. You must know what the repo is for. Check the item against plan.md:
 - Goal: this item and the plan's other items, together, give each user in Users what Vision says. A part with no item -> gap.
 - Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
-- Stored data: each field has an action item that reads or returns it -> else gap.
+- Stored data: each field is returned by this service's API or used by its own later code, through an action item -> else gap. Judge it by this service's job, never by a named caller.
 - Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`.
 - Not sure it is a gap -> ask. A short pause costs less than a missed field.
 

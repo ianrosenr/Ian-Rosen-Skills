@@ -23,7 +23,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 6. Decisions conflict with each other or with Non-goals.
 7. The chunk's last action item is `Architecture page, diagram and video for chunk N`; every action item marked `(needs: architecture)` has had its `/irs:architecture T-n` and is followed by its own architecture page item.
 8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, In force table and Log.
-9. Data has a reader: each ADR in this chunk has a `used by:` line, and each T-n it names exists in plan.md. An action item stores data that no action item reads -> blocker.
+9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 
 Not blockers: naming, details the implementme step can settle from the code, rare edge cases (add as `E-n` to a later chunk's Questions).
 
