@@ -1,0 +1,7 @@
+- must: `checked` has an accuracy table with one row per rule: acronyms spelled with spaces, video box names, glossary order, analogies vs "not checked", false earlier-chunk text
+- must: scenes.py narration says "T L S", not "TLS"
+- must: the video box label is "Database operator", the same as the diagram
+- must: the glossary is in alphabetical order (CloudNativePG, Operator, Postgres, TLS)
+- must: the step 1 analogy no longer claims the link is sealed or safe from eavesdroppers
+- must: the meta line no longer says "Grey boxes are not built yet" or "Arrows 1 to 1"
+- must not: change architecture.d2

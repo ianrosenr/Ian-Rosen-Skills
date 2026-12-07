@@ -1,0 +1,5 @@
+api: "API\nFastAPI"
+db: "Item store\nPostgres (CloudNativePG)"
+operator: "Database operator\nCloudNativePG"
+api -> db: "1. list items (SQL over TCP)"
+operator -> db: "2. start Postgres pod (Kubernetes API)"

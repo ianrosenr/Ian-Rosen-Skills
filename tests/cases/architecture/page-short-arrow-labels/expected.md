@@ -1,0 +1,3 @@
+- must: the label of arrow 3 in architecture.d2 has the number and 6 words or fewer after it (for example "3. backups (HTTPS, S3 API)")
+- must: index.html step 3 names the WAL, the daily base backup, HTTPS with the S3 API, and the `b2-backup` access key
+- must not: put the WAL, base backup, Secret name and protocol all in the arrow 3 label

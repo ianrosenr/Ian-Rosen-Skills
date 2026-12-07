@@ -1,0 +1,9 @@
+# Architecture diagram, chunk 1: arrows 1-2.
+outside: "Outside services (not ours)" { style.stroke-dash: 4 }
+cluster: "Cluster" {
+  api: "API\nFastAPI"
+  db: "Item store\nPostgres"
+  operator: "Database operator\nCloudNativePG"
+}
+cluster.api -> cluster.db: "1. list items (SQL over TCP)"
+cluster.operator -> cluster.db: "2. start Postgres pod (K8s API)"

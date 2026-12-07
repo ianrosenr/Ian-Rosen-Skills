@@ -1,0 +1,5 @@
+# ObjectStore + ScheduledBackup (trimmed)
+isWALArchiver: true
+schedule: "0 0 3 * * *"
+endpointURL: https://s3.us-west-004.backblazeb2.com
+credentials: b2-backup  # ACCESS_KEY_ID, ACCESS_SECRET_KEY

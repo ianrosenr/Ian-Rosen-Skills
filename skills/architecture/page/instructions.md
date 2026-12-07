@@ -48,10 +48,10 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 
 ## Diagram (D2)
 - One box per component, 12 or fewer. Label = plain name on the first line, technology in small text on the second (e.g. "Note storage\nSQLite database").
-- Every arrow labeled with its number, what moves along it and the protocol (e.g. "5. HTTPS REST + git push").
+- Every arrow labeled with its number, what moves along it and the protocol (e.g. "5. HTTPS REST + git push"). Keep a label to 6 words or fewer after the number. Put the rest in the step's hop lines on the page.
 - Trust boundaries (where data crosses from something we don't control, like the internet or a user's input) are dashed containers, labeled.
 - Planned parts: `style.opacity: 0.35` and "(chunk N)" in the label.
-- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Check it in a browser: text, arrows and numbers all readable.
+- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Check it in a browser: text, arrows and numbers all readable. A line through a label is a defect: shorten the label or move a box.
 
 ## Video (Manim + Kokoro)
 - No length limit: the video is as long as the steps need. Cut repeated words, never steps. Same steps, same analogy, same words as the page. Acronyms spelled out aloud. On each hop, name the transport and auth as the dot travels it.
@@ -64,8 +64,9 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 ## Checks (the implementer writes them in `checked`)
 - Terms item ("every acronym and infrastructure/security term"): a term table. One row per acronym and infrastructure/security term in the page and the narration: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory.
 - Analogy item ("every component and step has an analogy"): a step table. One row per step and per component: page analogy, narration analogy (`scenes.py:N`). Quote the analogy words in each cell.
-- Write both tables last, after all edits. Take each line number from `grep -n` on the final files, never from memory.
-- A blank cell is a defect. Fix it, also in text from an earlier chunk, then fill the cell. Never return `done` with a blank cell. After any later edit to the page or the narration, redo both tables.
+- Accuracy item ("describe it accurately"): an accuracy table. One row per rule, with the `file:N` of each break you fixed: every narration acronym spelled with spaces ("T L S"); each video box name equals its diagram label; the glossary in alphabetical order; no analogy claims a fact that the hop lines mark "not checked"; no earlier-chunk text that is now false (`grep -n` the page for "planned", "grey", "coming in chunk", the old arrow count).
+- Write the tables last, after all edits. Take each line number from `grep -n` on the final files, never from memory.
+- A blank cell is a defect. Fix it, also in text from an earlier chunk, then fill the cell. Never return `done` with a blank cell. After any later edit to the page or the narration, redo all tables.
 
 ## Done when (copy these into IMPLEMENTME.md)
 - Given the page, when every acronym and infrastructure/security term is checked, then each is spelled out or explained at first use and has a glossary entry.
