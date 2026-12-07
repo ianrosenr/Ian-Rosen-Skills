@@ -52,7 +52,7 @@ flowchart LR
 <written by the first /irs:architecture session; action items filled in by each chunk's /irs:grill and /irs:architecture sessions>
 Chunk = one focused piece: one subject (a component, an integration, one decision, or the first release) that one grill and one architecture session settle and about 2-6 action items build. Two subjects -> two chunks.
 Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
-Action item = one PR that changes one thing, small enough for the user to review in about 15 minutes. Two things -> two items.
+Action item = one PR that delivers one feature end to end, e.g. a field stored and returned by the API. Split an item only when its PR is hard to review: about 300 or more changed lines (tests counted; fixtures, lock files and generated files not), or two parts of the code that do not depend on each other. Never split one feature into a store item and a return item.
 Chunk status: draft -> ready (user, via /irs:ready) -> done (last item merged).
 A chunk built in another repo ends its header with `| repo: <name>`.
 

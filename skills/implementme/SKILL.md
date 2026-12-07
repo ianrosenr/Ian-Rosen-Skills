@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.11.0"
+  version: "1.12.0"
 ---
 
 # implementme
@@ -59,14 +59,14 @@ Rules:
 ## Write
 Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
 - Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
-- One change. The item turns out to be 2+ changes -> stop and propose a split of the line item (user decides; you edit plan.md).
+- One feature, end to end (plan.md Action item rule). The item is two features, or about 300+ changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.
 - Copy the text of every decision that applies; don't just cite ids.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
 - Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
-- Fits one screen (about 60 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
+- Fits one screen (about 80 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.
 - A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
 - Item adds a new runtime to a live system (operator, database, controller) and test_cmd cannot start it -> Tests gets a pre-merge live test: install by hand in a scratch namespace, prove it starts, then remove all it made, cluster-wide objects (CRDs, webhooks) included. Not possible -> name the risk under Questions.

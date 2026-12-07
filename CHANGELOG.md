@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: one line item per feature
+- grill 2.2.0, architecture 2.8.0, ready 2.2.0, implementme 1.12.0: an action item is one feature end to end, not one change. Split only when the PR is hard to review: about 300+ changed lines (tests counted; fixtures, lock files and generated files not), or two independent parts of the code. Never split one feature into a store item and a return item. `plan-template.md` holds the rule. grill drops "in doubt, split". ready and implementme propose a merge when two items finish one feature. Case: info-collector T-34 (store `title`, `url`, `media_url`, `published_at`) and T-35 (return them) were one feature in two runs, plus plan PR #36. T-35 added 15 src lines; its shipit run alone wrote 90k tokens to cache. Owner: "it just feels like its a bit slow and token heavy to write pretty basic functions".
+- implementme 1.12.0: IMPLEMENTME.md may be about 80 lines (was 60), because items are bigger.
+
 ## 2026-12-07: retro T-33, diagram render check and test claims
 - shipit 1.5.2: the orchestrator saves each subagent's JSON word for word; it never shortens, rewrites or summarizes it. Case: info-collector T-33 F-6. The orchestrator saved a shortened `impl-1.json` without the implementer's `checked` list, and review 1 reported the tables as missing. No case: the orchestrator step needs live subagents to test.
 - architecture 2.7.0: `page/instructions.md` Diagram: render the SVG to PNG and open it with Read, not "check it in a browser" (a subagent has no browser). A line through a box or a label is a defect, container borders included. A change that moves a box redoes the check on a new render. Case `architecture/page-diagram-png-check` (T-33 F-4: arrow 14 crossed the owner shape; F-9: the F-4 fix put a container border through the arrow 13 label).

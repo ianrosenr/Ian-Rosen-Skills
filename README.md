@@ -16,7 +16,7 @@ Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest).
 
 ## The flow
 Two files drive everything in the app repo:
-- `plan.md`: vision, research, decisions, and chunks of line items. One line item = one PR = one change.
+- `plan.md`: vision, research, decisions, and chunks of line items. One line item = one PR = one feature, end to end.
 - `IMPLEMENTME.md`: exact instructions for the one line item being built. It becomes the GitHub issue, and the PR deletes it.
 
 | You type | What happens |
@@ -58,10 +58,10 @@ per chunk:
 /irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
   │   security, tests; simplest option first; security and data-loss questions always asked
   └─► plan.md ## Decisions (map + in-force table + log), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
-      action items refined to one change each, last item = architecture page + diagram + video; session ticked
+      action items refined to one feature each, last item = architecture page + diagram + video; session ticked
   │
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
-  │                              data loss, items that are more than one change, missing ADRs)
+  │                              data loss, items that split one feature or are too big, missing ADRs)
   │   gaps → answer them (in chat or another /irs:architecture), re-run /irs:ready
   └─► your yes → status: ready, plan PR (plan.md + ADRs) → you merge = chunk approved
 ```
