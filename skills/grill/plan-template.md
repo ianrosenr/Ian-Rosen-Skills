@@ -54,6 +54,7 @@ Walking skeleton = production-quality code with bare-bones scope: the smallest e
 Action item = one PR that delivers one feature end to end, e.g. a field stored and returned by the API. Aim for 200 or fewer changed lines (tests counted; fixtures, lock files and generated files not): reviews find the most defects there. Split an item only above about 400 changed lines, or for two parts of the code that do not depend on each other. Never split one feature into a store item and a return item.
 Architecture page: each chunk has the line `Architecture page: rework` or `Architecture page: skip: <why>`, set by its /irs:architecture session. Rework only for a larger change: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. Rework -> the chunk's last item updates `docs/architecture/` (page and diagram, no video). Skip -> no page item; the next rework describes the code as it is then.
 Chunk status: draft -> ready (user, via /irs:ready) -> done (last item merged).
+Done chunk: the next /irs:ready shortens it to its header, its description and one line per action item (`- [x] T-n: <short name>`). The description says what exists now. The full item text is in git history.
 A chunk built in another repo ends its header with `| repo: <name>`.
 
 ### Chunk 1: <name> | status: draft

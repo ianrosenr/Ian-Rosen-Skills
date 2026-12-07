@@ -3,7 +3,7 @@ name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that split one feature or pass the size limit), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
 disable-model-invocation: true
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # ready
@@ -33,4 +33,5 @@ Not blockers: naming, details the implementme step can settle from the code, rar
 
 ## Done
 - Block -> list blockers. Next: answer them (in this chat for small ones, or `/irs:architecture chunk N` / `/irs:grill chunk N`), then `/irs:ready chunk N` again.
-- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/decisions-log.md`, `docs/README.md`, `docs/research.md`, `docs/brain-dump.md` and AGENTS.md (if changed) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.
+- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; shorten each done chunk (below); create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/decisions-log.md`, `docs/README.md`, `docs/research.md`, `docs/brain-dump.md` and AGENTS.md (if changed) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.
+- Shorten a done chunk: each chunk with `status: done` that still has full item lines keeps only its header, its description and one line per action item: `- [x] T-n: <short name>`. Delete the rest of each item line, the two session items, the `Architecture page:` line and the Questions list. Never change the description, a `T-n` id, or a chunk that is not done. The full text stays in git history and in the chunk report. Why: /irs:implementme reads plan.md in full for each item; the code shows how a done item works.
