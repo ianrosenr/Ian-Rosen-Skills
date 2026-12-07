@@ -52,12 +52,15 @@ flowchart LR
 <written by the first /irs:architecture session; action items filled in by each chunk's /irs:grill and /irs:architecture sessions>
 Chunk = one focused piece: one subject (a component, an integration, one decision, or the first release) that one grill and one architecture session settle and about 2-6 action items build. Two subjects -> two chunks.
 Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
-Action item = one PR that changes one thing, small enough for the user to review in about 15 minutes. Two things -> two items.
+Action item = one PR that delivers one feature end to end, e.g. a field stored and returned by the API. Split an item only when its PR is hard to review: about 300 or more changed lines (tests counted; fixtures, lock files and generated files not), or two parts of the code that do not depend on each other. Never split one feature into a store item and a return item.
+Architecture page: each chunk has the line `Architecture page: rework` or `Architecture page: skip: <why>`, set by its /irs:architecture session. Rework only for a larger change: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. Rework -> the chunk's last item updates `docs/architecture/` (page and diagram, no video). Skip -> no page item; the next rework describes the code as it is then.
 Chunk status: draft -> ready (user, via /irs:ready) -> done (last item merged).
 A chunk built in another repo ends its header with `| repo: <name>`.
 
 ### Chunk 1: <name> | status: draft
 <Description (first /irs:architecture): what this chunk is for, and what it must figure out and produce; enough for its grill and architecture sessions to write the step-by-step action items. Those sessions refine it.>
+
+Architecture page: <rework | skip: why; set by /irs:architecture chunk 1>
 
 Questions (for this chunk's sessions; none left before /irs:ready):
 - E-1: <question>

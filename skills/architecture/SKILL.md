@@ -1,10 +1,10 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, ending with an architecture page + diagram + video item. args: "[chunk N | T-n]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.7.0"
+  version: "2.10.0"
 ---
 
 # architecture
@@ -103,10 +103,10 @@ Pick the scope:
   - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends.
   - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
 - ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR, one change. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Action item =` line or no `Architecture page:` rule -> copy both lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
-- Last action item: `- [ ] T-n: Architecture page, diagram and video for chunk N (folders: docs/architecture/)`. Add it if missing; keep it last. A `T-n` scope instead gets `- [ ] T-m: Architecture page, diagram and video for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
+- Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
 - Not first time: update the description if the conversation changed what happens; tick `- [x] Architecture session`.

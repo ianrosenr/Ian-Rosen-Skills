@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.1.0"
+  version: "2.4.0"
 ---
 
 # grill
@@ -66,7 +66,7 @@ Goal: the chunk's action items, in as much step-by-step detail as the conversati
 1. First message: show the chunk's description, its questions and its action items, then ask only: "Tell me everything you have in mind about this chunk: what should happen, step by step, what you want or don't want. Any order, any length, or 'nothing'." Stop and wait.
 2. Append the cleaned dump to `docs/brain-dump.md` under `## Chunk N: <name> (<date>)`.
 3. Ask until each of the chunk's questions is answered and every step of what happens in the chunk is clear: what the user sees or gets, what goes in and comes out, the edge cases they care about. Not how it is built.
-4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR, one change; in doubt, split. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation.
+4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Old plan.md: its `## Chunks` header has a different `Action item =` line or no `Architecture page:` rule -> copy both lines from `plan-template.md` in this skill's directory, and tell the user. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation.
    - Too vague: `T-9: Endpoint to read stored items per topic`
    - Clear: `T-9: Read stored items: an endpoint returns one topic's stored items, newest first, so the idea step and later consumers read them without touching storage | done: asking for topic "ai" returns the items T-7 stored`
 5. Questions: an answered one leaves the chunk (its answer lives in the description or an action item). One this chunk doesn't need -> move it to the chunk that does. One this chunk needs and the user left open -> keep it; /irs:ready blocks on it.

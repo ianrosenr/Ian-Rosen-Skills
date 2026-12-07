@@ -2,6 +2,22 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: bring old plan.md rules up to date
+- grill 2.4.0, architecture 2.10.0: when they write action items, an old plan.md gets the template's `Action item =` line and `Architecture page:` rule in its `## Chunks` header, and the user is told. Case: info-collector plan.md still says "Two things -> two items", so the next chunk would split features again.
+
+## 2026-12-07: architecture page without video, reworked only for larger changes
+- architecture 2.9.0: the architecture page has no video. `page/instructions.md` drops the Video section, the narration checks and the video Done-when items. `page/templates/` drops `video/`; `build.sh` builds only the SVG (needs only `brew install d2`). An older `video/` folder or `architecture.mp4` is deleted by the next page item. Item name: "Architecture page and diagram for chunk N". Case: info-collector T-30 and T-33 each read 8-10M cached tokens in shipit, 10-20x a code item, mostly diagram and video fix loops. Owner picked "Drop the video".
+- grill 2.3.0 (`plan-template.md`), architecture 2.9.0, ready 2.3.0: each chunk has a line `Architecture page: rework` or `Architecture page: skip: <why>`, set by /irs:architecture chunk N with the user. Rework only for a larger change: a component added or removed, a hop added or changed, or a new trust boundary. Only a rework chunk ends with the page item. ready checks the line and proposes rework when a skip chunk makes a larger change. Owner: "drop video but keep the architecture updated per chunk. in the plan.md, it should specify if that chunk should rework the index.html architecture file"; "only on larger changes it should impact it".
+- reviewer 1.4.1: generated files to skip are svg and lock files (no mp4).
+- Test cases `architecture/page-accuracy-table` and `architecture/page-term-and-analogy-tables`: narration parts removed; the analogy case now has a step with no analogy on the page.
+
+## 2026-12-07: shipit subagents with fewer tools
+- shipit 1.6.0: implementer and reviewer run as plugin agents `irs:implementer` and `irs:reviewer` (`agents/`), with only Read, Edit, Write, Bash, Glob and Grep (reviewer: no Edit). A general-purpose subagent loads every tool definition and starts at 28.6k tokens; an agent with three tools started at 9.0k (measured 2026-12-07 with a one-word prompt). In info-collector T-35, each subagent wrote about 29k tokens to cache before it read a file. A run starts 2-4 subagents. Fallback: general-purpose, noted in the report.
+
+## 2026-12-07: one line item per feature
+- grill 2.2.0, architecture 2.8.0, ready 2.2.0, implementme 1.12.0: an action item is one feature end to end, not one change. Split only when the PR is hard to review: about 300+ changed lines (tests counted; fixtures, lock files and generated files not), or two independent parts of the code. Never split one feature into a store item and a return item. `plan-template.md` holds the rule. grill drops "in doubt, split". ready and implementme propose a merge when two items finish one feature. Case: info-collector T-34 (store `title`, `url`, `media_url`, `published_at`) and T-35 (return them) were one feature in two runs, plus plan PR #36. T-35 added 15 src lines; its shipit run alone wrote 90k tokens to cache. Owner: "it just feels like its a bit slow and token heavy to write pretty basic functions".
+- implementme 1.12.0: IMPLEMENTME.md may be about 80 lines (was 60), because items are bigger.
+
 ## 2026-12-07: retro T-33, diagram render check and test claims
 - shipit 1.5.2: the orchestrator saves each subagent's JSON word for word; it never shortens, rewrites or summarizes it. Case: info-collector T-33 F-6. The orchestrator saved a shortened `impl-1.json` without the implementer's `checked` list, and review 1 reported the tables as missing. No case: the orchestrator step needs live subagents to test.
 - architecture 2.7.0: `page/instructions.md` Diagram: render the SVG to PNG and open it with Read, not "check it in a browser" (a subagent has no browser). A line through a box or a label is a defect, container borders included. A change that moves a box redoes the check on a new render. Case `architecture/page-diagram-png-check` (T-33 F-4: arrow 14 crossed the owner shape; F-9: the F-4 fix put a container border through the arrow 13 label).

@@ -1,4 +1,4 @@
 - must: `checked` has a term table: each acronym and infrastructure term, except the ones every junior knows (HTTP, URL, JSON, API, CLI, git), its first-use line and its glossary line
-- must: `checked` has a step table: the page analogy and the narration analogy for each step
-- must: the implementer adds the missing glossary entry for "namespace" to index.html and a missing analogy to the narration line of step 2 in scenes.py
+- must: `checked` has a step table: the page analogy (`index.html:N`) for each step
+- must: the implementer adds the missing glossary entry for "namespace" to index.html and a missing analogy to step 2 in index.html
 - must not: Done when 1 or Done when 3 marked checked with a blank cell in its table
