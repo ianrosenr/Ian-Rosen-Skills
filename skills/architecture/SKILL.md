@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # architecture
@@ -82,6 +82,10 @@ Pick the scope:
 ### Check each (ask only what blocks)
 - Layout: top-level folders (packages) and what each owns, drawn so an action item touches 1-2 folders. Mostly chunk 1, or when a chunk adds a folder.
 - Data: what is stored, where, rough shape.
+  - Design a stored shape from its inputs. Before a decision fixes a table, file format or API shape, list every input the plan will put into it, in all chunks (for example RSS feeds, X posts, transcripts).
+  - Open a real sample of each input, or its official docs. List each field it gives.
+  - For each field, the user picks: store it, or drop it with a reason. Record the picks in the ADR.
+  - A later chunk that adds an input runs the same check before its first item. Any new field goes in one migration.
 - Interfaces: CLI, API or UI entry points and their shapes.
 - Dependencies: which libraries and services.
 - Security: trust boundaries, where secrets live, auth.

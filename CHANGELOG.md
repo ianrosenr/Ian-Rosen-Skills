@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-06: design a stored shape from its inputs
+- architecture 2.6.0: "Check each" -> Data: before a decision fixes a table, file format or API shape, list every input the plan puts into it (all chunks), open a real sample or the docs, and let the user pick store or drop for each field. Record the picks in the ADR. A later chunk with a new input runs the check before its first item. Case: info-collector chunk 2 fixed `items` without a real feed; chunk 3 then added D-37, D-38 and a second migration within two days, before one real item was stored. Owner: "having such a large drift so quickly".
+
 ## 2026-12-06: stored data is output
 - grill 2.1.0, architecture 2.5.0: new rule "Stored data is output". Each field the service stores is returned by its own API or used by its own later code, through an action item. The API follows the service's job, never a named caller: callers pick what they need, and config joins services. Both skills write action items, so both get the rule. Owner: "a mircoservice is just responsible for something and doesnt need to know more"; "make sure the coupling is logical, and not engineered in a poor way". Case: info-collector D-37 stored `title`, `url` and `media_url` "for chunks 9 and 10 and for the owner", but no action item gave them to the owner. Owner: "catching it in ready is good but not needing to catch it most of the time because instructions are clear is better"; "I want grill and architecture to both be able to write the line items".
 - architecture 2.5.0: `adr-template.md` Consequences gains a required `exposed by:` line (this service's endpoint or later code and its T-n, or `n/a`).
