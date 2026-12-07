@@ -3,7 +3,7 @@ name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that are not one change), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
 disable-model-invocation: true
 metadata:
-  version: "2.0.1"
+  version: "2.1.0"
 ---
 
 # ready
@@ -23,6 +23,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 6. Decisions conflict with each other or with Non-goals.
 7. The chunk's last action item is `Architecture page, diagram and video for chunk N`; every action item marked `(needs: architecture)` has had its `/irs:architecture T-n` and is followed by its own architecture page item.
 8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, In force table and Log.
+9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 
 Not blockers: naming, details the implementme step can settle from the code, rare edge cases (add as `E-n` to a later chunk's Questions).
 

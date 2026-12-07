@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 # implementme
@@ -22,13 +22,22 @@ Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it s
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line.
 
-## Read (as little as possible)
-- `plan.md` in full: checked items = done work; Decisions; this chunk's description.
+## Read
+Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
+- `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output.
 - `AGENTS.md` `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
 - Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`.
 - What the change could break for users: data it could destroy or expose, callers that stop working.
-- Never read the whole repo.
+- Not sure what an item is for -> read more docs (ADRs, `docs/research.md`, `docs/brain-dump.md`) or ask. Never read the whole repo.
+
+## Check the whole picture (before Choose and Write)
+The implementer gets one narrow task. You must know what the repo is for. Check the item against plan.md:
+- Goal: this item and the plan's other items, together, give each user in Users what Vision says. A part with no item -> gap.
+- Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
+- Stored data: each field is returned by this service's API or used by its own later code, through an action item -> else gap. Judge it by this service's job, never by a named caller.
+- Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`.
+- Not sure it is a gap -> ask. A short pause costs less than a missed field.
 
 ## Choose the approach
 Take the first rung that fully works:
