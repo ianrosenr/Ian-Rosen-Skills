@@ -3,7 +3,7 @@ name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `learn on|off` toggles learn mode. args: \"[PR#] [learn on|off]\""
 disable-model-invocation: true
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # shipit
@@ -19,7 +19,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 Read `../implementme/learn.md` from this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
 
 ## Build mode (`/irs:shipit`)
-1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok.
+1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok. Record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
 2. Issue:
    - `issue:` line is none -> `gh issue create --title "T-<n>: <title>" --body-file IMPLEMENTME.md`; write the number into the `issue:` line.
    - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard main`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`.
@@ -40,8 +40,8 @@ Read `../implementme/learn.md` from this skill's directory. Handle the `learn on
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
 6. Not clean -> no push, no replies.
 
-## Report (always; also write `R/report.md`)
-Bullets, terse:
+## Report (always)
+Chat reply, terse bullets:
 - The learn mode line.
 - Built: what changed (files), tests added.
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
@@ -50,6 +50,11 @@ Bullets, terse:
 - Comment mode: per comment: changed | answered | disputed, one line.
 - Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
 - Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then "Next: `/irs:retro T-<n>`".
-- Tokens: a table, one row per subagent run, plus a total row. Columns: agent (e.g. implementer 1), model, calls, input, cache write, output, cache read. Above it, one line: cache read is billed at a much lower rate; input, cache write and output are billed at full rate. Get the numbers from each subagent's transcript (the `output_file` in its task notification): `jq -s '[.[] | select(.message.usage) | {id: .message.id, u: .message.usage, m: .message.model}] | unique_by(.id) | {model: .[0].m, calls: length, input: (map(.u.input_tokens) | add), cache_write: (map(.u.cache_creation_input_tokens) | add), cache_read: (map(.u.cache_read_input_tokens) | add), output: (map(.u.output_tokens) | add)}' <output_file>`. One transcript line per content block repeats the usage, so dedupe by message id. Put the table only in `R/report.md`, not in chat or the PR body.
 - PR link, or "no PR".
 - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/irs:shipit <n>`. Merged -> `/irs:implementme`."
+
+`R/report.md`: follow `report-template.md` in this skill's directory. Keep its headings and their order; write "none" in an empty section.
+- Cost: run `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ...` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. Paste its output unchanged. Then judge each fluff candidate above 5% of its agent's cache read: keep (why the agent needed it) or cut (skill change).
+- Change size: `git diff --numstat <base>...HEAD`, summed into src, tests and other.
+- Finding type: bug, missing test, security, naming, docs or out of scope.
+- Put the cost tables only in `R/report.md`, not in chat or the PR body.

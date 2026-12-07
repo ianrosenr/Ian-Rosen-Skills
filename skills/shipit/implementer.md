@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.6.0"
+version: "1.6.1"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -11,7 +11,7 @@ Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` |
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Read
-IMPLEMENTME.md, the files it lists (touch, read, reuse), `AGENTS.md`, and the README.md of each folder you touch. Read anything else only to call existing code, and list it in `read`.
+IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of each folder you touch. Read `AGENTS.md` only when the repo's CLAUDE.md does not import it (`@AGENTS.md`); else it is already in your context. Read anything else only to call existing code, and list it in `read`.
 - Trust the facts IMPLEMENTME gives. Do not read a source again to confirm them, unless the change needs more than IMPLEMENTME says.
 - Read many files in one tool call. Run a slow build (e.g. `build.sh`) once after all edits, not after each edit.
 
