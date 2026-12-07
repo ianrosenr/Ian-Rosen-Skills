@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>How info-collector works</title></head>
+<body>
+<main>
+  <h2 id="steps">4. Step by step</h2>
+  <h3>Walk-through F: the app fetches a subtopic's feeds</h3>
+  <ol class="steps">
+    <li data-n="15"><strong>The app parses each feed and saves new entries (arrow 15: API to Item store).</strong> Part: <code>parse_feed</code> in <code>src/app/feeds.py</code> and <code>save_items</code> in <code>src/app/items.py</code>.
+      <dl class="hop">
+        <dt>Failure</dt><dd>TODO</dd>
+      </dl></li>
+  </ol>
+
+  <h2 id="glossary">6. Glossary</h2>
+  <dl class="glossary">
+    <dt>Egress</dt>
+    <dd>Traffic that leaves the cluster. <span class="eg">Example: the GET of a feed.</span></dd>
+    <dt>XML (Extensible Markup Language)</dt>
+    <dd>A text format of nested tags. <span class="eg">Example: an RSS feed.</span></dd>
+  </dl>
+</main>
+</body>
+</html>

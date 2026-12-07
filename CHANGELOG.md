@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-07: retro T-33, diagram render check and test claims
+- shipit 1.5.2: the orchestrator saves each subagent's JSON word for word; it never shortens, rewrites or summarizes it. Case: info-collector T-33 F-6. The orchestrator saved a shortened `impl-1.json` without the implementer's `checked` list, and review 1 reported the tables as missing. No case: the orchestrator step needs live subagents to test.
+- architecture 2.7.0: `page/instructions.md` Diagram: render the SVG to PNG and open it with Read, not "check it in a browser" (a subagent has no browser). A line through a box or a label is a defect, container borders included. A change that moves a box redoes the check on a new render. Case `architecture/page-diagram-png-check` (T-33 F-4: arrow 14 crossed the owner shape; F-9: the F-4 fix put a container border through the arrow 13 label).
+- architecture 2.7.0: `page/instructions.md` Accuracy: a claim about what a test proves names the test and matches its asserts; a manual check in an ADR is called a manual check. Case `architecture/page-test-claims-match-asserts` (T-33 F-2, F-3: the page said tests prove a parse error and use `/etc/passwd`; both came from the manual check in ADR 0033).
+- implementme 1.11.0: an architecture page item lists the tests of each described part under `read`, so the page's claims about tests come from them.
+
 ## 2026-12-06: design a stored shape from its inputs
 - architecture 2.6.0: "Check each" -> Data: before a decision fixes a table, file format or API shape, list every input the plan puts into it (all chunks), open a real sample or the docs, and let the user pick store or drop for each field. Record the picks in the ADR. A later chunk with a new input runs the check before its first item. Case: info-collector chunk 2 fixed `items` without a real feed; chunk 3 then added D-37, D-38 and a second migration within two days, before one real item was stored. Owner: "having such a large drift so quickly".
 
