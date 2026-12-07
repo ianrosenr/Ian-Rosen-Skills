@@ -23,12 +23,20 @@ Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it s
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line.
 
 ## Read (as little as possible)
-- `plan.md` in full: checked items = done work; Decisions; this chunk's description.
+- `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output.
 - `AGENTS.md` `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
 - Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`.
 - What the change could break for users: data it could destroy or expose, callers that stop working.
 - Never read the whole repo.
+
+## Check the whole picture (before Choose and Write)
+The implementer gets one narrow task. You must know what the repo is for. Check the item against plan.md:
+- Goal: this item and the plan's other items, together, give each user in Users what Vision says. A part with no item -> gap.
+- Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
+- Stored data: each field has an action item that reads or returns it -> else gap.
+- Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`.
+- Not sure it is a gap -> ask. A short pause costs less than a missed field.
 
 ## Choose the approach
 Take the first rung that fully works:
@@ -59,7 +67,6 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, and the code of every part it describes. Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 60 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.
-- The item stores data that no action item in plan.md reads or returns -> Questions, not Out of scope.
 - A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
 - Item adds a new runtime to a live system (operator, database, controller) and test_cmd cannot start it -> Tests gets a pre-merge live test: install by hand in a scratch namespace, prove it starts, then remove all it made, cluster-wide objects (CRDs, webhooks) included. Not possible -> name the risk under Questions.
 
