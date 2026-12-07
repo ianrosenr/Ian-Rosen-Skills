@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.13.0"
+  version: "1.15.0"
 ---
 
 # implementme
@@ -24,7 +24,8 @@ Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it s
 
 ## Read
 Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
-- `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output.
+- Read many files in one tool call: plan.md, `AGENTS.md` and the folder READMEs together, then the code files together, then all the greps together. Each call reads the whole conversation again, so fewer calls cost less. Read `AGENTS.md` only when the repo's CLAUDE.md does not import it (`@AGENTS.md`); else it is already in your context.
+- `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output. A decision that applies to the item -> read its ADR for the why and the detail. Never read `docs/decisions-log.md`: it is history, and the In force table and the ADRs hold what applies now.
 - `AGENTS.md` `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
 - Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`.

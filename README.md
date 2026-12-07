@@ -57,7 +57,7 @@ per chunk:
   └─► the chunk's action items (one PR each), only from what you said; Grill session ticked
 /irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
   │   security, tests; simplest option first; security and data-loss questions always asked
-  └─► plan.md ## Decisions (map + in-force table + log), docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
+  └─► plan.md ## Decisions (map + in-force table), docs/decisions-log.md, docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
       action items refined to one feature each, Architecture page line (rework | skip);
       rework -> last item = architecture page + diagram; session ticked
   │
@@ -69,7 +69,7 @@ per chunk:
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
 - **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks.
-- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine.
+- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme` and each `/irs:shipit`, because every model call reads the whole conversation again.
 
 ## Inside `/irs:shipit`
 One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (typing `/irs:shipit` is the approval), reading the report, and merging the PR.

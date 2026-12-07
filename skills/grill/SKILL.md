@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # grill
@@ -43,7 +43,7 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 Goal: every plan.md header except Chunks answered, plus the cleaned brain dump. No chunks, no action items, no decisions.
 1. First message asks for the brain dump and nothing else: "Tell me everything you have in mind about the idea: what it is, who it's for, what it must do, anything you already know you want or don't want. Any order, any length." No options, no other question. Stop and wait.
 2. Write `docs/brain-dump.md`: `# Brain dump`, then `## First session (<date>)` and the cleaned dump.
-3. Create plan.md from `plan-template.md` in this skill's directory (its `## Decisions` keeps the empty mermaid decision map, In force table and Log for /irs:architecture). Fill each header from the dump, in the user's words. What the app must do goes in Vision.
+3. Create plan.md from `plan-template.md` in this skill's directory (its `## Decisions` keeps the empty mermaid decision map and In force table for /irs:architecture). Fill each header from the dump, in the user's words. What the app must do goes in Vision.
 4. Check the dump against the headers: Vision, Users, Hosting (where it runs, who can reach it), Growth, Non-goals, Done so far. Ask only about what it left out, left vague, or contradicts; blank headers first (often Growth). Build each question on their words ("You said X. ..."). Never re-ask what the dump answered.
    - Growth is four answers, all recorded: now, next year, maximum potential (the most it could become if it takes off), and how fast it could get there. Push for a real number on the last two; "it could go viral" is an answer (then: how big, how soon?). Ask one missing growth part per message, never two in one reply (not "is 10 the max? and how fast?").
    - An answer with "for now" or "later" is answered: record the later part under its header in the user's words.
