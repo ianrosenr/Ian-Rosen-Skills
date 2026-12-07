@@ -25,5 +25,6 @@
 
 ## Consequences
 - <what this commits us to; what gets easier; what gets harder>
+- used by: <each reader of the new data and the T-n that gives it to them> | n/a: no new stored data
 - door: <one-way | two-way>: <what reversing it would cost>
 - growth path: <what changes, and roughly when, if Growth needs more than this>

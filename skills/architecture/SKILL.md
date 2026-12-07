@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # architecture
@@ -30,6 +30,7 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - The user decides. Offer options with your recommendation; write down only what the user picked or said. No outside sources and no guesses in plan.md: anything you don't know, ask.
 - Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research.md`, and its earlier findings.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
+- Data needs a reader: an action item that stores or keeps data names each reader of that data (the owner, a caller, a later chunk). Each reader gets an action item that gives them the data, in this chunk or in the chunk where it fits. Reader not known -> ask. The ADR's `used by:` line names each reader and its T-n.
 
 ## Brain dump (first message of every session)
 - First time: show plan.md's Vision and Growth in two lines. Not first time: show the chunk's description, questions and action items. Then ask only: "Tell me everything you already have in mind for how to build this: tech you want or don't want, constraints, things you've used before, worries. Any order, any length, or 'nothing'." No options, no other question. Stop and wait.

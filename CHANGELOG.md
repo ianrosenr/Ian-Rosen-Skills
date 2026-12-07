@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-06: data needs a reader
+- grill 2.1.0, architecture 2.5.0: new rule "Data needs a reader". An action item that stores data names each reader of that data. Each reader gets an action item that gives them the data. Reader not known -> ask. Both skills write action items, so both get the rule. Case: info-collector D-37 stored `title`, `url` and `media_url` "for chunks 9 and 10 and for the owner", but no action item gave them to the owner. Owner: "catching it in ready is good but not needing to catch it most of the time because instructions are clear is better"; "I want grill and architecture to both be able to write the line items".
+- architecture 2.5.0: `adr-template.md` Consequences gains a required `used by:` line (each reader and its T-n, or `n/a`).
+- ready 2.1.0: check 9: each ADR has a `used by:` line and its T-n exist; stored data with no reader is a blocker. Backstop only.
+- implementme 1.10.0: stored data that no action item reads goes under Questions, not Out of scope. In info-collector T-34 it went under Out of scope.
+
 ## 2026-12-06: retro T-30, architecture page checks
 - architecture 2.4.0: `page/instructions.md`. An arrow label has 6 words or fewer after its number; the detail goes in the hop lines. A line through a label is a defect: shorten the label or move a box. Case `architecture/page-short-arrow-labels` (info-collector T-30 F-4: arrow 3 struck through the long label of arrow 13, and four D2 layout changes did not fix it).
 - architecture 2.4.0: Checks gain an accuracy table: narration acronyms spelled with spaces, video box names equal diagram labels, glossary in alphabetical order, no analogy claims a "not checked" fact, no false earlier-chunk text. Case `architecture/page-accuracy-table` (T-30 F-2, F-3, F-5, F-6, F-7; review 2 miss reasons: "No check that narration spells every acronym letter by letter", "No check that video labels match diagram labels"). Owner: "you pick whats best".
