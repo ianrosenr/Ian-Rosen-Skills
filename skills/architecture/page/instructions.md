@@ -54,7 +54,7 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 - Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Check it in a browser: text, arrows and numbers all readable.
 
 ## Video (Manim + Kokoro)
-- 1-3 minutes. Same steps, same analogy, same words as the page. Acronyms spelled out aloud. On each hop, name the transport and auth as the dot travels it.
+- No length limit: the video is as long as the steps need. Cut repeated words, never steps. Same steps, same analogy, same words as the page. Acronyms spelled out aloud. On each hop, name the transport and auth as the dot travels it.
 - Structure: what the app does -> build the diagram up one part at a time (each part appears as the narration explains it) -> walk the numbered steps with a moving dot or highlight -> recap in one sentence.
 - One idea per narration line. Each `self.say(...)` returns its length; give animations that run time so picture and voice stay in sync.
 - Shapes and labels only; no clip art. Text at least 24pt. Plain-name labels match the diagram.
