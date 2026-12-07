@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.12.0"
+  version: "1.13.0"
 ---
 
 # implementme
@@ -59,7 +59,7 @@ Rules:
 ## Write
 Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
 - Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
-- One feature, end to end (plan.md Action item rule). The item is two features, or about 300+ changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
+- One feature, end to end (plan.md Action item rule). The item is two features, or more than about 400 changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.
 - Copy the text of every decision that applies; don't just cite ids.
