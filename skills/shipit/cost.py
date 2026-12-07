@@ -137,10 +137,45 @@ def classify(
     return name, "error" if error else "tool"
 
 
+def harness_parts(row: dict) -> list[tuple[str, int]]:
+    """Name and token estimate of a message Claude Code adds (not a tool result)."""
+    att = row.get("attachment")
+    if row.get("type") == "attachment" and isinstance(att, dict):
+        if att.get("type") == "prompt_snapshot":
+            return []  # a log copy of the system prompt, not new context
+        if att.get("type") == "instructions":
+            return [
+                (f"instructions {f.get('path', '?')}", len(f.get("content", "")) // 4)
+                for f in att.get("files", [])
+            ]
+        return [(att.get("type", "attachment"), len(json.dumps(att)) // 4)]
+    msg = row.get("message") or {}
+    if row.get("type") == "user" and isinstance(msg.get("content"), str):
+        text = msg["content"]
+        name = (
+            "system reminder"
+            if text.lstrip().startswith("<system-reminder>")
+            else "task prompt"
+        )
+        return [(name, len(text) // 4)]
+    return []
+
+
 def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
     rows = [json.loads(line) for line in transcript.open()]
-    calls, uses, items, seen, stamps = [], {}, [], set(), []
+    calls, uses, items, seen, stamps, start_parts = [], {}, [], set(), [], []
+    system_text = 0
     for row in rows:
+        att = row.get("attachment")
+        if isinstance(att, dict) and att.get("type") == "prompt_snapshot":
+            system_text = system_text or len(json.dumps(att.get("systemPrompt"))) // 4
+        for name, tokens in harness_parts(row):
+            if not calls:
+                start_parts.append({"what": name, "tokens": tokens})
+            else:
+                items.append(
+                    {"what": name, "tag": "harness", "tokens": tokens, "at": len(calls)}
+                )
         if row.get("timestamp"):
             stamps.append(datetime.fromisoformat(row["timestamp"]))
         msg = row.get("message") or {}
@@ -193,6 +228,22 @@ def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
         )
     )
 
+    small = [p for p in start_parts if p["tokens"] < 200]
+    start_parts = [p for p in start_parts if p["tokens"] >= 200]
+    if small:
+        names = ", ".join(sorted({p["what"].split("/")[-1] for p in small}))
+        start_parts.append(
+            {
+                "what": f"small parts ({names})",
+                "tokens": sum(p["tokens"] for p in small),
+            }
+        )
+    if system_text:
+        start_parts.append({"what": "system prompt text", "tokens": system_text})
+    named = sum(p["tokens"] for p in start_parts)
+    rest = "tool definitions (rest)" if system_text else "system prompt + tools (rest)"
+    start_parts.append({"what": rest, "tokens": max(start - named, 0)})
+
     def total(key: str) -> int:
         return sum(c["u"].get(key, 0) for c in calls)
 
@@ -210,6 +261,7 @@ def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
         if stamps
         else 0,
         "items": items,
+        "start_parts": start_parts,
     }
 
 
@@ -259,7 +311,7 @@ def main() -> None:
             a["read"] - a["start_carried"] - sum(i["carried"] for i in a["items"]), 0
         )
         print(
-            f"| {a['label']} | {a['start_carried']:,} | {by(('needed', 'edit', 'tool')):,} | "
+            f"| {a['label']} | {a['start_carried']:,} | {by(('needed', 'edit', 'tool', 'harness')):,} | "
             f"{by(('check', 'git', 'command')):,} | {fluff:,} | {rest:,} | {100 * fluff // (a['read'] or 1)}% |"
         )
 
@@ -276,13 +328,23 @@ def main() -> None:
     if not rows:
         print("| none | | | | |")
 
-    print("\nBiggest context items (top 8 per agent by carried tokens).\n")
-    print("| agent | step | tokens | carried | tag |")
-    print("|---|---|---|---|---|")
+    print(
+        "\nStart prompt parts (paid on every call). Parts are estimates; the rest is exact.\n"
+    )
+    print("| agent | part | tokens | carried |")
+    print("|---|---|---|---|")
     for a in agents:
-        for i in sorted(a["items"], key=lambda i: -i["carried"])[:8]:
+        for p in a["start_parts"]:
+            carried = p["tokens"] * max(a["calls"] - 1, 0)
+            print(f"| {a['label']} | {p['what']} | {p['tokens']:,} | {carried:,} |")
+
+    print("\nAll context items, in order (call = the call after which it entered).\n")
+    print("| agent | call | step | tokens | carried | tag |")
+    print("|---|---|---|---|---|---|")
+    for a in agents:
+        for i in a["items"]:
             print(
-                f"| {a['label']} | `{i['what']}` | {i['tokens']:,} | {i['carried']:,} | {i['tag']} |"
+                f"| {a['label']} | {i['at']} | `{i['what']}` | {i['tokens']:,} | {i['carried']:,} | {i['tag']} |"
             )
 
 
