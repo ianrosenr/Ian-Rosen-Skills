@@ -1,17 +1,29 @@
 ---
 name: learn
-version: "1.0.0"
+version: "1.2.0"
 ---
 
-# Learn mode (read by /irs:implementme and /irs:shipit)
+# Learn mode (read by /irs:grill, /irs:architecture, /irs:implementme and /irs:shipit)
 
-Learn mode adds a `## Learn` section that teaches the owner the tech a change uses. The owner reads code well. The owner does not know this tech. The notes help the owner make better review decisions.
+Learn mode teaches the owner the tech and the terms behind each decision and each change. The owner reads code well. The owner does not know this tech. The notes help the owner make better decisions.
+
+## Where it applies
+- `/irs:grill` and `/irs:architecture`: notes in the chat, with each question (section "Notes in a question").
+- `/irs:implementme` and `/irs:shipit`: a `## Learn` section in IMPLEMENTME.md (and so the issue) and in the PR body, only when the owner reads them: an item built by hand, or wave mode with review on.
+- Wave mode with review off: no `## Learn` section in IMPLEMENTME.md or in the PR body (owner choice, 2026-12-08: learning matters most where the decisions are made).
 
 ## The flag
 - Flag file: `$(git rev-parse --git-common-dir)/irs-learn`. It is inside `.git`, so it is never committed. It applies to this clone only.
 - Arg `learn on` -> create the flag file. Arg `learn off` -> delete it. Then continue the skill as usual.
-- Flag file exists -> learn mode is on. Else it is off.
+- Flag file exists -> learn mode is on. Else it is off. Test it with `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Never test it with `ls`: a missing file exits 1, and Claude Code shows that as an error.
 - Every final reply starts with one line: `learn mode: on` or `learn mode: off (turn on: learn on)`.
+
+## Notes in a question (grill, architecture)
+Before the options of a question, add one note for each tool, service, pattern or term in the question or its options that the reader does not know. Max 3 notes per question, 2-4 lines each:
+- **<name>:** what it is, in one plain sentence.
+- How it works, only as far as the choice depends on it.
+- What each option changes for this project (cost, effort, risk, what it rules out later).
+Grill is the "what": explain the ideas and terms a question uses, not technology choices. Nothing new in a question -> no note. State only facts you are sure of; else say "not checked".
 
 ## The reader
 The reader is the junior software engineer in `../research/SKILL.md` section "The reader". Do not explain the basics listed there (HTTP, JSON, API, CLI, SQL, git, database, test). Do not explain language syntax or what a line of code does. The owner can read that.

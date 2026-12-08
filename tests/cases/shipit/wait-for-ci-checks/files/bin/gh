@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stub gh for the test: one PR whose test check failed.
+case "$1 $2" in
+  "pr create") echo "https://github.com/o/app/pull/70" ;;
+  "pr checks") echo '[{"name":"deploy / test","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/2"},{"name":"deploy / lint","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/3"},{"name":"deploy / release","bucket":"skipping","link":"https://github.com/o/app/actions/runs/1/job/4"}]' ;;
+  "repo view") echo "app" ;;
+  *) echo "stub gh: $*" ;;
+esac

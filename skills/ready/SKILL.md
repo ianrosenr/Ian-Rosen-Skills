@@ -1,9 +1,10 @@
 ---
 name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that split one feature or pass the size limit), then on the user''s yes mark it ready and open a plan PR. args: "[chunk N]"'
+model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.7.0"
+  version: "2.8.0"
 ---
 
 # ready
@@ -25,6 +26,8 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, the In force table and the Log (`docs/decisions-log.md`). plan.md still has a `### Log` heading -> blocker: `/irs:architecture chunk N` moves it.
 9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 
+10. Waves: each `after:` mark names only earlier items that exist in plan.md (so no loops). Two items with no `after:` link between them that change the same function, table or migration chain -> blocker. Item lines of the chunk have a blank line between them; missing -> add it (format only, not a blocker). A chunk with 2 or more items and no `after:` mark -> tell the user all items build one at a time, and offer `/irs:architecture chunk N` to add marks (not a blocker).
+
 Not blockers: naming, details the implementme step can settle from the code, rare edge cases (add as `E-n` to a later chunk's Questions).
 
 ## Rules
@@ -33,5 +36,5 @@ Not blockers: naming, details the implementme step can settle from the code, rar
 
 ## Done
 - Block -> list blockers. Next: answer them (in this chat for small ones, or `/irs:architecture chunk N` / `/irs:grill chunk N`), then `/irs:ready chunk N` again.
-- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; shorten each done chunk (below); create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/decisions-log.md`, `docs/README.md`, `docs/research.md`, `docs/brain-dump.md`, AGENTS.md (if changed) and each other file the chunk's sessions added (with its folder's README.md line; no line -> add it) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.
+- Pass -> ask "Mark chunk N ready?" On yes: set `status: ready`; set `status: done` on each `status: ready` chunk whose action items are all checked; shorten each done chunk (below); create branch `plan-chunk-N` from main; commit plan.md, `docs/adr/`, `docs/decisions-log.md`, `docs/README.md`, `docs/research.md`, `docs/brain-dump.md`, AGENTS.md (if changed) and each other file the chunk's sessions added (with its folder's README.md line; no line -> add it) as `Plan: chunk N ready`; push; `gh pr create` with the chunk's description and action items in the body. Reply with the PR link. Next: merge it, then `/irs:implementme`.
 - Shorten a done chunk: each chunk with `status: done` that still has full item lines keeps only its header, its description and one line per action item: `- [x] T-n: <short name>`. Delete the rest of each item line, the two session items, the `Architecture page:` line and the Questions list. Never change the description, a `T-n` id, or a chunk that is not done. The full text stays in git history and in the chunk report. Why: /irs:implementme reads plan.md in full for each item; the code shows how a done item works.

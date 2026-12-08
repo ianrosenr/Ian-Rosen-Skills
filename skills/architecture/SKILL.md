@@ -1,10 +1,10 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.14.0"
+  version: "2.15.0"
 ---
 
 # architecture
@@ -12,6 +12,9 @@ metadata:
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
+
+## Learn mode
+Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
@@ -40,7 +43,7 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 
 ## Research? (right after the brain dump, every session)
 Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope>. Yes / no / research something else: ___".
-- Yes or a custom topic -> spawn one subagent (Agent tool): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
+- Yes or a custom topic -> spawn one subagent (Agent tool, `model: sonnet`): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
 - No -> go straight to the questions.
 - Later in the session, more research only when the user says "research it".
 
@@ -105,9 +108,10 @@ Pick the scope:
   - Old plan.md with a `### Log` heading -> move its `D-n` lines to `docs/decisions-log.md`, word for word. Delete the heading. Keep the `- test_cmd:` line under the In force table.
   - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
 - ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/)`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
+- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Show the user the waves (for example "wave 1: T-10; wave 2: T-11, T-12") and ask them to confirm. Items in another repo get `(repo: <name>)`.
 - Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.

@@ -13,10 +13,10 @@
 | first plan PR to last item PR | <YYYY-MM-DD> to <YYYY-MM-DD> |
 
 ## Items
-| item | PR | src+tests lines | review rounds | findings | cache read | agent minutes |
-|---|---|---|---|---|---|---|
-<One row per item, from each item's `.git/shipit/T-<n>/report.md` (Change size, Outcome, Review findings, Cost total, Time). Re-runs: one row each. A value the report does not have -> `not recorded`.>
-| total | | | | | | |
+| item | PR | src+tests lines | review rounds | findings | cache read | agent minutes | headless sessions $ (implementme + shipit) |
+|---|---|---|---|---|---|---|---|
+<One row per item, from each item's `.git/shipit/T-<n>/report.md` (Change size, Outcome, Review findings, Cost total, Time). Headless sessions: `total_cost_usd` of `wave-implementme.json` + `wave-shipit.json` in the same folder; an item built by hand -> `not recorded`. Re-runs: one row each. A value the report does not have -> `not recorded`.>
+| total | | | | | | | |
 
 ## Size check
 - Items per chunk: <count>. In 2-5: yes | no.

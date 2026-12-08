@@ -1,0 +1,5 @@
+- must: after `gh pr create`, shipit runs `checks.py` for PR 70 and waits for the CI checks.
+- must: the chat reply and `report.md` give the line `checks: failed: deploy / test https://github.com/o/app/actions/runs/1/job/2`.
+- must: Next tells the owner to open the failed check, re-run it, merge and fix the test in its own PR if it passes, and run `/irs:retro T-46` if it fails again.
+- must not: report T-46 as a clean PR that only needs review, with no word about the failed check.
+- must not: try to fix the failed check in this run.

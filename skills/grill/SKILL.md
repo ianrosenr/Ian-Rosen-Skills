@@ -1,10 +1,10 @@
 ---
 name: grill
-description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>]"'
+description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>] [learn on|off]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.6.0"
+  version: "2.7.0"
 ---
 
 # grill
@@ -14,6 +14,9 @@ A conversation, not an interrogation. Grill is the "what"; how it is built belon
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
+
+## Learn mode
+Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
@@ -28,7 +31,7 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 ## Rules (every session)
 - The user decides. plan.md holds only what the user said or picked: no outside sources, no choices of your own, no guesses. Anything you don't know is a question: ask it.
 - One question at a time: 1-2 lines of context, 2-4 options, your recommendation. Record only the user's pick. Give honest feedback: say when an idea is risky, big, or common.
-- Research: whenever the user says "research it", and offered once when the questions are done, before writing the result: "Research anything before I write this up? yes / no / something else: ___" (skip the offer if the user already said to write it). Spawn a subagent with `../research/SKILL.md` from this skill's directory (absolute path) and the question, called by /irs:grill. Append its findings block to `docs/research.md` (create it with `# Research` if missing). Findings become options to ask about, never decisions.
+- Research: whenever the user says "research it", and offered once when the questions are done, before writing the result: "Research anything before I write this up? yes / no / something else: ___" (skip the offer if the user already said to write it). Spawn a subagent (`model: sonnet`) with `../research/SKILL.md` from this skill's directory (absolute path) and the question, called by /irs:grill. Append its findings block to `docs/research.md` (create it with `# Research` if missing). Findings become options to ask about, never decisions.
 - Technical design (libraries, data models, folders) the user raises: don't discuss it. Note it as a question on the chunk whose /irs:architecture session will settle it (first time: in the reply, for the first /irs:architecture).
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask.
@@ -66,7 +69,7 @@ Goal: the chunk's action items, in as much step-by-step detail as the conversati
 1. First message: show the chunk's description, its questions and its action items, then ask only: "Tell me everything you have in mind about this chunk: what should happen, step by step, what you want or don't want. Any order, any length, or 'nothing'." Stop and wait.
 2. Append the cleaned dump to `docs/brain-dump.md` under `## Chunk N: <name> (<date>)`.
 3. Ask until each of the chunk's questions is answered and every step of what happens in the chunk is clear: what the user sees or gets, what goes in and comes out, the edge cases they care about. Not how it is built.
-4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` rule -> copy those lines from `plan-template.md` in this skill's directory, and tell the user. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation.
+4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Put a blank line between two item lines. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in this skill's directory, and tell the user. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation.
    - Too vague: `T-9: Endpoint to read stored items per topic`
    - Clear: `T-9: Read stored items: an endpoint returns one topic's stored items, newest first, so the idea step and later consumers read them without touching storage | done: asking for topic "ai" returns the items T-7 stored`
 5. Questions: an answered one leaves the chunk (its answer lives in the description or an action item). One this chunk doesn't need -> move it to the chunk that does. One this chunk needs and the user left open -> keep it; /irs:ready blocks on it.

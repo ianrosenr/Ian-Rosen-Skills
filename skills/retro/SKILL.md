@@ -1,14 +1,15 @@
 ---
 name: retro
 description: 'After a /irs:shipit run that is not clean after review 2 (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, and open a PR there. Never runs the tests. args: "[T-n]"'
+model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # retro
 
-Input: the run dir `$(git rev-parse --git-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat.
+Input: the run dir `$(git rev-parse --git-common-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat.
 Skills repo: `~/Projects/Skills` (github.com/ianrosenr/Ian-Rosen-Skills). Not there -> ask for the path.
 
 ## Writing (ASD-STE100)
@@ -24,4 +25,4 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 Skill tests are paused. Do not run `tests/run.py`. Do not wait for CI.
 
 ## Done
-Reply: PR link, gaps -> edits -> cases. Next, in the app repo after the retro PR merges: implementme was the gap -> `/irs:implementme T-<n>` (rewrites the file; review it), then `/irs:shipit`. Otherwise `/irs:shipit` (re-runs the same IMPLEMENTME.md from a clean branch).
+Reply: PR link, gaps -> edits -> cases. Next, in the app repo after the retro PR merges: implementme was the gap -> `/irs:implementme T-<n>` (rewrites the file; review it), then `/irs:shipit`. Otherwise `/irs:shipit` (re-runs the same IMPLEMENTME.md from a clean branch). The item ran in a wave (its folder `<repo>-worktrees/T-<n>` exists next to the repo) -> run these commands in that folder.
