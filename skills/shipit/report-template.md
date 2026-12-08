@@ -12,6 +12,7 @@
 | date | <YYYY-MM-DD> |
 | result | clean after round 1 \| clean after round 2 \| not clean \| andon |
 | PR | #<n> \| no PR |
+| CI checks | pass \| failed: <check names> \| not done after <n> s \| no PR |
 | plugin commit | <sha> |
 | skill versions | shipit <v>, implementer <v>, reviewer <v>, implementme <v> (from IMPLEMENTME.md) |
 | agent types | irs:implementer, irs:reviewer \| general-purpose (fallback: <why>) |
