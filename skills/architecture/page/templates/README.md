@@ -1,6 +1,6 @@
 # docs/architecture/
 
-How the app is built, explained for someone who has never written code. Open `index.html` in a browser.
+How the app is built, explained for a junior software engineer. Open `index.html` in a browser.
 
 - `index.html`: the page.
 - `architecture.d2` -> `architecture.svg`: the diagram (D2 source, rendered SVG).

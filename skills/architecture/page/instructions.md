@@ -14,6 +14,7 @@ No video. A `video/` folder or `architecture.mp4` from an older version -> delet
 
 ## The reader: a junior software engineer
 Knows how to code, use git and a terminal, and what HTTP, JSON, an API and a CLI are. Doesn't yet know infrastructure, security or distributed-systems details. Explain those properly; don't explain the basics.
+- When unsure whether a term needs an explanation, explain it. Too much explanation is better than a term the reader must look up.
 - Spell out every acronym the first time it appears in each section ("OCI (Open Container Initiative)"). Skip only the ones every junior knows: HTTP, URL, JSON, API, CLI, git.
 - Explain every infrastructure or security term on first use (container registry, reconcile loop, installation token, certificate pinning...). Each one gets a glossary entry.
 - One analogy family for the whole app, chosen once and reused across the page. Keep analogies to one line: they anchor the idea, the protocol detail carries it.
