@@ -23,23 +23,26 @@ NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 
 def parse_plan(text):
     """Chunks with their items. An item with no `after:` mark depends on the item above it in plan.md."""
-    chunks, last = [], None
+    chunks, current, last = [], None, None
     for line in text.splitlines():
         if m := CHUNK.match(line):
             repo = re.search(r"\| repo: (\S+)", m.group(3))
-            chunks.append({"n": int(m.group(1)), "status": m.group(2), "repo": repo and repo.group(1), "items": []})
-        elif (m := ITEM.match(line)) and chunks:
+            current = {"n": int(m.group(1)), "status": m.group(2), "repo": repo and repo.group(1), "items": []}
+            chunks.append(current)
+        elif line.startswith("#"):
+            current = None  # another heading (for example `### Later`) ends the chunk
+        elif (m := ITEM.match(line)) and current:
             after, repo = AFTER.search(m.group(3)), REPO.search(m.group(3))
             if after:
                 deps = [] if after.group(1).strip() == "none" else [d.strip() for d in after.group(1).split(",")]
             else:
                 deps = [last] if last else []
-            chunks[-1]["items"].append({
+            current["items"].append({
                 "id": m.group(2),
                 "done": m.group(1) == "x",
                 "deps": deps,
-                "owner": "(owner task)" in m.group(3),
-                "repo": repo.group(1) if repo else chunks[-1]["repo"],
+                "owner": "owner task" in m.group(3).lower(),
+                "repo": repo.group(1) if repo else current["repo"],
             })
             last = m.group(2)
     return chunks

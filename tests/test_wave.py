@@ -87,3 +87,13 @@ def test_questions_none():
 
 def test_overlap_holds_the_later_item():
     assert hold_overlaps([("T-11", {"src/a.py"}), ("T-12", {"src/b.py"}), ("T-13", {"src/a.py", "src/c.py"})]) == {"T-13": "T-11"}
+
+
+def test_items_under_another_heading_are_not_in_the_chunk():
+    text = "### Chunk 1: A | status: ready\n- [x] T-1: a\n### Later (after the first release)\n- [ ] T-9: someday\n"
+    assert wave_of(text)[0] == [] and parse_plan(text)[0]["items"][-1]["id"] == "T-1"
+
+
+def test_owner_task_prefix_form_is_an_owner_task():
+    wave, notes, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-17: Owner task: create the VM\n")
+    assert wave == [] and notes[0]["state"] == "owner task"
