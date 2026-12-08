@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-08: waves: auto-approve and parallel items
+- shipit 1.10.0: `/irs:shipit` with no IMPLEMENTME.md runs `wave.py` (wave mode). A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. Each item gets a git worktree and two fresh `claude -p` sessions (`/irs:implementme T-n wave`, then `/irs:shipit`), with `--permission-mode auto` and no limit on parallel items. Why: the owner rarely changed an IMPLEMENTME.md, and from merge to the next PR took 6-15 min of owner steps per item (info-collector PRs #17-#64), while agents took 1-5 min (owner, 2026-12-08).
+- shipit 1.10.0: `review on|off` flag (`<git-common-dir>/irs-review`). Off (default): the `/irs:ready` yes approves the items. On: each new IMPLEMENTME.md waits for the owner. Why: the owner wants auto-approve by default and a setting that forces approval.
+- shipit 1.10.0, retro 1.4.0: the run dir moves to `$(git rev-parse --git-common-dir)/shipit/T-<n>`. Why: a worktree's own git dir is deleted with the worktree, and /irs:retro needs the run data.
+- shipit 1.10.0, ready 2.8.0: an item PR checks off only its own line. Wave mode writes the chunk report; `/irs:ready` sets `status: done`. Why: parallel PRs cannot know which one merges last.
+- implementme 1.18.0: arg `wave`: no AskUserQuestion; gaps, splits and owner steps go under Questions, and wave.py stops the item. Never edits plan.md. Precondition 2 blocks only on a PR for this item or an item it needs, and a worktree skips precondition 1.
+- architecture 2.15.0, grill 2.7.0, ready 2.8.0: items get `(after: T-a, T-b)` or `(after: none)`; no mark = after the item above. A blank line separates item lines. Why: a test showed git merges checkbox edits on adjacent lines with a conflict, and with one blank line between them without one. ready checks the marks and flags two unlinked items that change the same function, table or migration chain. Why: two parallel migrations `0003` pass CI alone and break main together (info-collector T-5 report shows the migration-number test).
+- New `skills/shipit/wave.py` and `tests/test_wave.py` (free: `uv run --with pytest pytest tests/test_wave.py`).
+
 ## 2026-12-08: one reader, explain more
 - architecture 2.14.0: `page/templates/README.md` now says "explained for a junior software engineer". It said "someone who has never written code", which did not match the page reader rule. Why: info-collector T-42 review finding F-1.
 - architecture 2.14.0, research 1.6.0: the reader rule adds "When unsure whether a term needs an explanation, explain it." Why: the owner wants the junior engineer reader used everywhere, with a tendency to explain too much (owner, 2026-12-08).
