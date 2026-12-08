@@ -1,0 +1,16 @@
+{
+  "description": "Block /irs:shipit in a session that has earlier work",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_session.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

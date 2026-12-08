@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-08: fresh session for shipit; one Bash call per job
+- shipit 1.9.0, implementme 1.17.0, README: `/irs:shipit` runs only in a fresh session. It stops with "Run `/clear`" when the conversation has earlier work. The implementme reply and the shipit "Next" line now say `/clear` first. Why: in 33 measured runs the first shipit call had a median context of 83k tokens, against 48k for implementme, and each later call reads it again.
+- New plugin hook `hooks/fresh_session.py` (`hooks/hooks.json`, event `UserPromptSubmit`): it blocks `/irs:shipit` and `/shipit` when the session transcript has an assistant message, and shows "Run /clear". Why: the rule in the skill text depends on the model; the hook does not. The skill rule stays as a backup for runs without plugin hooks (`--bare`).
+- shipit 1.9.0: the orchestrator does each stage (steps 1-3, step 7, the report data) in one Bash call and sends independent tool calls in one reply. Why: a median run made 13 model calls, and about 5 are necessary.
+- implementme 1.17.0: preconditions 1 and 2, the branch list and `cat plan.md` run in one Bash call. Why: a median run made 13 model calls on Opus.
+- shipit/implementer 1.7.0, shipit/reviewer 1.5.0: one job, one Bash call. The implementer puts all edits of a step in one script that counts each old text before it writes, and runs the checks in the same call. The reviewer runs all checks in one call and all caller greps in one call. Why: in 47 implementer runs a check call came directly after a different check call 49 times (reviewer: 22 in 46 runs). Source: Philipp Schmid, "How Foundational Models Became Superhuman in Bash".
+
 ## 2026-12-07: retro of info-collector T-43 and T-5 planning
 - implementme 1.16.0: a defensive form that the Approach names (for example `.get` for a key that can be missing) gets a Done-when line with an input that lacks it. Case: info-collector T-43 asked for `ref.get("type")` with no test; the implementer wrote `ref["type"]`, and review round 2 was needed. Case `implementme/defensive-form-test`.
 - implementme 1.16.0: after it records a gap answer in plan.md, implementme re-reads the `done:` text of this item and the later items in the chunk and fixes each one the change makes wrong. Case: T-43 made the parser skip 2 self-replies, but T-5 still said "give all 11 posts" (9 are stored). Case `implementme/fix-done-text-after-new-item`.

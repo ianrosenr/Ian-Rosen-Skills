@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.6.2"
+version: "1.7.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -25,6 +25,9 @@ IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of ea
 - Follow Approach. Each shortcut it names gets a code comment `shortcut: <limit>, <when to upgrade>`. No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step). No other shortcuts: a known limit Approach doesn't name -> andon.
 - Code you move or merge keeps its error handling and validation.
 - Before every commit: run the linter's auto-fix on the files you changed (Python: `uv run ruff format <files>` and `uv run ruff check --fix <files>`). Then run each check CI runs: lint, format check, typecheck and `test_cmd`. Find them in `.github/workflows/` and any shared workflow it calls. Run them quietly (`-q`, `| tail -1`). On a pass, keep only each check's last line. On a fail, read the full errors and fix them.
+- One job, one Bash call. Each model call reads the whole conversation again.
+  - Edits: put all the changes of a step in one script (Python in a quoted heredoc). The script counts each old text first. A wrong count -> it exits before it writes a file.
+  - Checks: run the auto-fix and all the checks in the same call as the edits, joined with `;` so each check runs. Never use one call per check.
 
 ## Build (TDD, per "Done when" item)
 1. Write the test from Tests; run it; see it fail for the right reason.

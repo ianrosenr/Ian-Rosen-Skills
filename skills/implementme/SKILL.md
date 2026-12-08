@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.16.0"
+  version: "1.17.0"
 ---
 
 # implementme
@@ -17,6 +17,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> IMPLEMENTME.md gets a `## Learn` section about the tech this item uses.
 
 ## Preconditions (in order; stop with a message on the first one that fails)
+Run steps 1 and 2, `git branch --list 't-*'` (for step 4) and `cat plan.md` (for step 3 and Read) in one Bash call, chained with `&&`. Run step 5 in the same call as the first code read. Never use one call per command.
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Then delete local branches whose remote branch is gone (merged PR; GitHub deleted it): `git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}' | xargs -n1 git branch -D`. Never delete a branch that has no upstream (unpushed work).
 2. No open PR from a `t-*` branch (`gh pr list --state open --json number,headRefName`). Open -> "Review and merge PR #n first."
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
@@ -75,4 +76,4 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Item adds a new runtime to a live system (operator, database, controller) and test_cmd cannot start it -> Tests gets a pre-merge live test: install by hand in a scratch namespace, prove it starts, then remove all it made, cluster-wide objects (CRDs, webhooks) included. Not possible -> name the risk under Questions.
 
 ## Done
-Reply: the learn mode line, then path, item, approach rung, number of files to touch. Then one or two lines: what you skipped or did not check, and any risk the user must know. "Review it, ask for edits, or type `/irs:shipit` to approve."
+Reply: the learn mode line, then path, item, approach rung, number of files to touch. Then one or two lines: what you skipped or did not check, and any risk the user must know. "Review it and ask for edits here. To approve: run `/clear`, then type `/irs:shipit` (it runs only in a fresh session)."
