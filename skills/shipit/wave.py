@@ -133,8 +133,8 @@ def main():
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
     if (top / run("git", "rev-parse", "--git-dir", cwd=top)).resolve() != common:
         stop("This is a worktree. Run /irs:shipit in the repo's main folder.")
-    if run("git", "status", "--porcelain", cwd=top):
-        stop("The working tree is not clean. Commit or stash, then run again.")
+    if run("git", "status", "--porcelain", "--untracked-files=no", cwd=top):  # untracked files stay out of the worktrees
+        stop("The working tree has changes to tracked files. Commit or stash them, then run again.")
     run("git", "checkout", "main", cwd=top)
     run("git", "pull", "--ff-only", cwd=top)
     run("git", "fetch", "--prune", cwd=top)

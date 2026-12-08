@@ -175,7 +175,7 @@ Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A
 | Problem | Cause | Fix |
 |---|---|---|
 | "Run /clear, then type /irs:shipit again" | The session has earlier messages. | Type `/clear`, then the command again. |
-| "The working tree is not clean" | Your repo folder has changes that are not committed. | Commit or stash them, then run again. |
+| "The working tree has changes to tracked files" | Your repo folder has changes to tracked files that are not committed. Untracked files do not stop a wave. | Commit or stash them, then run again. |
 | The wave is empty | No ready chunk, or each next item waits for an open PR. | Merge the open PRs, or run `/irs:ready` for the next chunk. |
 | A PR cannot merge: "branch is out of date" | Another PR of the wave merged first. | Click Update branch and wait for the checks. |
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
