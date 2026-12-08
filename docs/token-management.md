@@ -53,10 +53,10 @@ Estimate (2026-12-08): about 18k shared tokens per item, so about $0.14 saved pe
 
 Not built because the saving is small and the full-path work is more likely to go wrong. Look at it again when waves often have 5 or more items, or when plan.md grows a lot.
 
-### Smaller fixes (open)
+## Smaller fixes (done 2026-12-08)
 
-- Record each headless session's cost (`total_cost_usd`, number of calls, minutes) from its JSON in the wave summary and the chunk report. Today the reports say "orchestrator not recorded".
-- implementme: read plan.md with the Read tool. A `cat` of plan.md with other files gave 42KB of output. Claude Code saved it to a file, and the session needed an extra call to read it.
-- implementme: get its own version in the first Bash call, not with 2 extra calls that read its SKILL.md.
-- learn.md: test the flag with `[ -e ]`, not `ls`. `ls` on a missing file exits 1, and Claude Code shows that as an error.
-- When an item needs the owner, keep its draft IMPLEMENTME.md, so that the answer does not cost a second planning run (about $1.50).
+- The wave summary gives each headless session's cost (`total_cost_usd`), number of model calls, minutes and cache lifetime (`sessions` in the wave.py output). The chunk report has a column for it.
+- implementme reads plan.md and its template with the Read tool. Before, a `cat` of plan.md with other files gave 42KB of output. Claude Code saved it to a file, and the session needed an extra call to read it.
+- implementme gets its own version in its first Bash call. Before, it used 2 extra calls to read its SKILL.md.
+- learn.md tests the flag with `[ -e ]`, not `ls`. `ls` on a missing file exits 1, and Claude Code shows that as an error.
+- An item that needs the owner keeps its draft IMPLEMENTME.md in its worktree. `/irs:implementme T-n` in that worktree asks the questions and updates the draft, so the answer does not cost a second planning run (about $1.50).

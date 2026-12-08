@@ -111,8 +111,20 @@ def stop(message):
     sys.exit(1)
 
 
+def session_stats(reply):
+    """Cost, calls, minutes and cache lifetime of one headless session, from its JSON output."""
+    cache = (reply.get("usage") or {}).get("cache_creation") or {}
+    m5, h1 = cache.get("ephemeral_5m_input_tokens", 0), cache.get("ephemeral_1h_input_tokens", 0)
+    return {
+        "usd": round(reply.get("total_cost_usd") or 0, 2),
+        "calls": reply.get("num_turns"),
+        "minutes": round((reply.get("duration_ms") or 0) / 60000, 1),
+        "cache": "5m" if m5 and not h1 else "1h" if h1 and not m5 else "mixed" if m5 else "none",
+    }
+
+
 def claude(wt, prompt, out, env=None):
-    """One fresh headless session. Save its JSON; return (ok, last part of its reply)."""
+    """One fresh headless session. Save its JSON; return (ok, last part of its reply, session stats)."""
     r = subprocess.run(
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json"],
         cwd=wt, capture_output=True, text=True, env={**os.environ, **(env or {})},
@@ -121,9 +133,9 @@ def claude(wt, prompt, out, env=None):
     out.write_text(r.stdout or r.stderr)
     try:
         reply = json.loads(r.stdout)
-        return r.returncode == 0 and not reply.get("is_error"), str(reply.get("result", ""))[-400:]
+        return r.returncode == 0 and not reply.get("is_error"), str(reply.get("result", ""))[-400:], session_stats(reply)
     except json.JSONDecodeError:
-        return False, (r.stderr or r.stdout)[-400:]
+        return False, (r.stderr or r.stdout)[-400:], {}
 
 
 def remove(wt, top):
@@ -171,19 +183,24 @@ def main():
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), "main", cwd=top)
             new.append(tid)
 
+    sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     with ThreadPoolExecutor(max_workers=max(len(new), 1)) as pool:
         results = dict(zip(new, pool.map(lambda t: claude(wt[t], f"/irs:implementme {t} wave", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV), new)))
     for tid in new:
-        path = wt[tid] / "IMPLEMENTME.md"
-        if not path.exists():
+        sessions.setdefault(tid, {})["implementme"] = results[tid][2]
+        if not (wt[tid] / "IMPLEMENTME.md").exists():
             summary.append({"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {results[tid][1]}"})
             remove(wt[tid], top)
-        elif not questions_none(path.read_text()):
-            (shipit(tid) / "IMPLEMENTME-questions.md").write_text(path.read_text())
-            summary.append({"item": tid, "state": "needs you", "detail": f"questions in {shipit(tid) / 'IMPLEMENTME-questions.md'}; run /irs:implementme {tid}"})
-            remove(wt[tid], top)
 
-    ready = [t for t in wave if t in planned or (t in new and (wt[t] / "IMPLEMENTME.md").exists())]
+    ready = []
+    for tid in [t for t in wave if t in planned or t in new]:
+        path = wt[tid] / "IMPLEMENTME.md"
+        if not path.exists():
+            continue
+        if questions_none(path.read_text()):
+            ready.append(tid)
+        else:  # keep the draft: the owner answers its questions in the worktree, and the next wave builds it
+            summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid} in {wt[tid]}; then /irs:shipit in the main folder"})
     held = hold_overlaps([(t, touch_files((wt[t] / "IMPLEMENTME.md").read_text())) for t in ready])
     for tid, other in held.items():
         summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
@@ -198,6 +215,7 @@ def main():
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
         results = dict(zip(build, pool.map(lambda t: claude(wt[t], "/irs:shipit", shipit(t) / "wave-shipit.json"), build)))
     for tid in build:
+        sessions.setdefault(tid, {})["shipit"] = results[tid][2]
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
         pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=top, check=False)
         if pr:
@@ -208,6 +226,9 @@ def main():
 
     order = {t: i for i, t in enumerate(wave)}
     summary.sort(key=lambda s: order.get(s["item"], -1))
+    for s in summary:
+        if s["item"] in sessions:
+            s["sessions"] = sessions[s["item"]]
     print(json.dumps({"review_on": review_on, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, indent=1))
 
 

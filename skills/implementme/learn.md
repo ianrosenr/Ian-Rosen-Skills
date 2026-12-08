@@ -1,6 +1,6 @@
 ---
 name: learn
-version: "1.0.0"
+version: "1.1.0"
 ---
 
 # Learn mode (read by /irs:implementme and /irs:shipit)
@@ -10,7 +10,7 @@ Learn mode adds a `## Learn` section that teaches the owner the tech a change us
 ## The flag
 - Flag file: `$(git rev-parse --git-common-dir)/irs-learn`. It is inside `.git`, so it is never committed. It applies to this clone only.
 - Arg `learn on` -> create the flag file. Arg `learn off` -> delete it. Then continue the skill as usual.
-- Flag file exists -> learn mode is on. Else it is off.
+- Flag file exists -> learn mode is on. Else it is off. Test it with `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Never test it with `ls`: a missing file exits 1, and Claude Code shows that as an error.
 - Every final reply starts with one line: `learn mode: on` or `learn mode: off (turn on: learn on)`.
 
 ## The reader

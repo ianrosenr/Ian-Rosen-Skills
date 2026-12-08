@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import find_wave, hold_overlaps, parse_plan, questions_none, touch_files  # noqa: E402
+from wave import find_wave, hold_overlaps, parse_plan, questions_none, session_stats, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -102,3 +102,11 @@ def test_owner_task_prefix_form_is_an_owner_task():
 def test_owner_task_in_the_item_text_is_not_an_owner_task():
     wave, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-5: Runbook: the steps for each owner task | done: x\n")
     assert wave == ["T-5"]
+
+
+def test_session_stats_reads_cost_calls_minutes_and_cache_lifetime():
+    reply = {"total_cost_usd": 1.4729, "num_turns": 11, "duration_ms": 202579,
+             "usage": {"cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 73789}}}
+    assert session_stats(reply) == {"usd": 1.47, "calls": 11, "minutes": 3.4, "cache": "1h"}
+    reply["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 5, "ephemeral_1h_input_tokens": 0}
+    assert session_stats(reply)["cache"] == "5m"

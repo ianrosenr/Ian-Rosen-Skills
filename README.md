@@ -121,7 +121,7 @@ Build of one item:
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Plan PR merged, or a wave's PRs merged | `/clear`, then `/irs:shipit` |
-| A wave item needs you | `/irs:implementme T-n` answers its questions; then `/clear`, `/irs:shipit` |
+| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions; then `/clear`, `/irs:shipit` in the main folder |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit review on` (off again: `review off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |

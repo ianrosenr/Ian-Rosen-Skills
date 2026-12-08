@@ -66,7 +66,7 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. The first run builds T-1
 |---|---|---|
 | `PR` | The item passed review. Its PR is open. | Review the PR on GitHub and merge it. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
-| `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). | Run `/irs:implementme T-<n>` in your repo folder. Answer its questions. Then `/clear` and `/irs:shipit`. |
+| `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then `/clear` and `/irs:shipit` in your repo folder: the next wave builds the item. |
 | `held` | The item changes a file that an earlier item in the same wave also changes. | Nothing. It runs in the next wave, after the earlier item merges. |
 | `review` | `review on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. |
 | `no PR` | The build stopped. The review found problems after two rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then run `/irs:retro T-<n>`. |
@@ -168,7 +168,7 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 
 ## Cost
 
-Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent.
+Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent. The wave summary gives each headless session's cost, number of model calls, minutes and cache lifetime, and the total cost of the wave.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 
