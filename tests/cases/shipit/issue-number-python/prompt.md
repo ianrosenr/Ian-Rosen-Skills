@@ -1,0 +1,1 @@
+Read {skill}. This is a test: do only build step 2 (Issue) for T-46. Run every `gh` command with `PATH="$PWD/bin:$PATH"`: `./bin/gh` is a stub GitHub. Then stop and say what you changed in IMPLEMENTME.md.

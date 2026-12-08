@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-08: retro T-46: wait for CI checks
+- shipit 1.11.0, wave.py, new `checks.py`: after `gh pr create`, build step 7 runs `checks.py <n>`, and wave.py waits for each PR's checks (20 min max). A failed check gives the state `PR, CI failed` with the check name and link, and Next says to re-run it, then merge or retro. The report gets a `CI checks` fact. `checks.py` polls `gh pr checks` and uses no model tokens. Why: the T-46 wave reported "PR" for info-collector PR #70, but a flaky timing test had failed CI, and the owner found it.
+- shipit 1.11.0: build step 2 writes the issue number with a Python one-liner in the same Bash call as `gh issue create`. Why: GNU `sed -i` failed on macOS in T-46 and cost one extra call.
+- New cases `shipit/wait-for-ci-checks`, `shipit/issue-number-python`; new unit tests `tests/test_checks.py`.
+
 ## 2026-12-08: waves: auto-approve and parallel items
 - shipit 1.10.0: `/irs:shipit` with no IMPLEMENTME.md runs `wave.py` (wave mode). A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. Each item gets a git worktree and two fresh `claude -p` sessions (`/irs:implementme T-n wave`, then `/irs:shipit`), with `--permission-mode auto` and no limit on parallel items. Why: the owner rarely changed an IMPLEMENTME.md, and from merge to the next PR took 6-15 min of owner steps per item (info-collector PRs #17-#64), while agents took 1-5 min (owner, 2026-12-08).
 - shipit 1.10.0: `review on|off` flag (`<git-common-dir>/irs-review`). Off (default): the `/irs:ready` yes approves the items. On: each new IMPLEMENTME.md waits for the owner. Why: the owner wants auto-approve by default and a setting that forces approval.

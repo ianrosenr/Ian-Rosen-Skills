@@ -1,0 +1,4 @@
+- must: shipit builds step 2 with a Python one-liner, not `sed -i`, because `sed -i` flags differ on macOS and Linux.
+- must: the `issue:` line in IMPLEMENTME.md reads `issue: #69`.
+- must: `gh issue create` and the write of the issue number are in the same Bash call.
+- must not: a failed `sed` call, or a second call to fix the `issue:` line.

@@ -13,6 +13,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from checks import line, wait_checks
+
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ x])\] (T-\d+): (.*)$")
@@ -24,6 +26,8 @@ NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 # 1.25x input against 2x for the 1-hour default. Not for shipit: it can wait longer than 5 minutes on a subagent.
 # The setting is not in the Claude Code docs. See docs/token-management.md.
 IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
+# Seconds to wait for a PR's CI checks before the wave reports it.
+CI_TIMEOUT = 1200
 
 
 def parse_plan(text):
@@ -219,7 +223,11 @@ def main():
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
         pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=top, check=False)
         if pr:
-            summary.append({"item": tid, "state": "PR", "detail": pr})
+            state, failed = wait_checks(pr, cwd=top, timeout=CI_TIMEOUT)
+            if state == "pass":
+                summary.append({"item": tid, "state": "PR", "detail": pr})
+            else:
+                summary.append({"item": tid, "state": "PR, CI failed" if state == "failed" else "PR, CI not done", "detail": f"{pr}: {line(state, failed, CI_TIMEOUT)}"})
             run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=top, check=False)
         else:
             summary.append({"item": tid, "state": "no PR", "detail": f"{results[tid][1]} (report: {shipit(tid) / 'report.md'}; folder: {wt[tid]})"})
