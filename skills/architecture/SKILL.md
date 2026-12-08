@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off]"'
 model: opus
 disable-model-invocation: true
 metadata:
@@ -12,6 +12,9 @@ metadata:
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
+
+## Learn mode
+Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.

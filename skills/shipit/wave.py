@@ -213,7 +213,7 @@ def main():
             summary.append({"item": tid, "state": "review", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'}, then run /irs:shipit again"})
 
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
-        results = dict(zip(build, pool.map(lambda t: claude(wt[t], "/irs:shipit", shipit(t) / "wave-shipit.json"), build)))
+        results = dict(zip(build, pool.map(lambda t: claude(wt[t], "/irs:shipit wave-item", shipit(t) / "wave-shipit.json"), build)))
     for tid in build:
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)

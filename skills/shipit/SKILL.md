@@ -1,6 +1,6 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. args: \"[PR#] [review on|off] [learn on|off]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. `wave-item`: set by wave.py for one item's build. args: \"[PR#] [review on|off] [learn on|off] [wave-item]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
@@ -17,7 +17,7 @@ Run dir: `R = $(git rev-parse --git-common-dir)/shipit/T-<n>` (inside the main .
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Learn mode
-Read `../implementme/learn.md` from this skill's directory only when the Start call prints `learn: on` in build or comment mode, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
+Read `../implementme/learn.md` from this skill's directory only when the Start call prints `learn: on` in build or comment mode, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7). Exception: arg `wave-item` and the Start call prints `review: off` -> no `## Learn` section (owner choice: learning matters most in grill and architecture).
 
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time. Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo. In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.

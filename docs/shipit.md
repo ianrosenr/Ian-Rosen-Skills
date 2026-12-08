@@ -148,7 +148,7 @@ shipit never runs a third review round. If two rounds do not fix the problems, a
 | Setting | Turn on | Turn off | Stored in |
 |---|---|---|---|
 | Read each IMPLEMENTME.md first | `/irs:shipit review on` | `/irs:shipit review off` | `.git/irs-review` |
-| Learn mode: notes that teach the tech each PR uses | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
+| Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with review off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
 
 Both files are inside `.git`, so they apply only to this clone and are never committed.
 

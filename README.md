@@ -125,7 +125,7 @@ Build of one item:
 | You want to read each IMPLEMENTME.md first | `/irs:shipit review on` (off again: `review off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |
-| You want to learn the tech while you review | `/irs:implementme learn on` (or `/irs:shipit learn on`). It stays on in this clone until `learn off`. |
+| You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap. A wave item: run them in its `<repo>-worktrees/T-n` folder |
@@ -137,9 +137,9 @@ Chunk = one capability you can see or check when it is done (a component, an int
 
 Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A rework chunk's last line item updates the page. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
-Learn mode: a sticky switch that teaches you the tech while you review.
-- Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every implementme and shipit reply starts with `learn mode: on|off`.
-- Where: IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section.
+Learn mode: a sticky switch that teaches you the tech while you decide and review.
+- Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture, implementme and shipit reply starts with `learn mode: on|off`.
+- Where: grill and architecture add short notes to each question that uses a tech or term you may not know. IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section, except in wave mode with review off (learning matters most in grill and architecture, where you decide).
 - Notes: max 5, one per library, tool or tech pattern the change uses. Each note gives: what it is, its use here (`file:line` in the PR), how it works, why it was chosen, and what to watch in review.
 - Not explained: code syntax, basics, and FastAPI (you know it).
 - Rules: `skills/implementme/learn.md`.

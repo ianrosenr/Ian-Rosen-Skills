@@ -1,6 +1,6 @@
 ---
 name: grill
-description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>]"'
+description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>] [learn on|off]"'
 model: opus
 disable-model-invocation: true
 metadata:
@@ -14,6 +14,9 @@ A conversation, not an interrogation. Grill is the "what"; how it is built belon
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
+
+## Learn mode
+Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
