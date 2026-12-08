@@ -170,6 +170,8 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 
 Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent.
 
+The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
+
 ## Problems and fixes
 
 | Problem | Cause | Fix |

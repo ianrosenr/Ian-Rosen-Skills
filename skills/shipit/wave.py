@@ -6,6 +6,7 @@ Items whose `touch` files overlap an earlier item wait for the next wave. The sc
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +20,10 @@ AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
 TOUCH = re.compile(r"^- touch: `([^`]+)`", re.M)
 NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
+# 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
+# 1.25x input against 2x for the 1-hour default. Not for shipit: it can wait longer than 5 minutes on a subagent.
+# The setting is not in the Claude Code docs. See docs/token-management.md.
+IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 
 
 def parse_plan(text):
@@ -106,11 +111,11 @@ def stop(message):
     sys.exit(1)
 
 
-def claude(wt, prompt, out):
+def claude(wt, prompt, out, env=None):
     """One fresh headless session. Save its JSON; return (ok, last part of its reply)."""
     r = subprocess.run(
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json"],
-        cwd=wt, capture_output=True, text=True,
+        cwd=wt, capture_output=True, text=True, env={**os.environ, **(env or {})},
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.stdout or r.stderr)
@@ -167,7 +172,7 @@ def main():
             new.append(tid)
 
     with ThreadPoolExecutor(max_workers=max(len(new), 1)) as pool:
-        results = dict(zip(new, pool.map(lambda t: claude(wt[t], f"/irs:implementme {t} wave", shipit(t) / "wave-implementme.json"), new)))
+        results = dict(zip(new, pool.map(lambda t: claude(wt[t], f"/irs:implementme {t} wave", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV), new)))
     for tid in new:
         path = wt[tid] / "IMPLEMENTME.md"
         if not path.exists():
