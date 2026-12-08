@@ -3,7 +3,7 @@ name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `learn on|off` toggles learn mode. args: \"[PR#] [learn on|off]\""
 disable-model-invocation: true
 metadata:
-  version: "1.8.1"
+  version: "1.9.0"
 ---
 
 # shipit
@@ -17,6 +17,16 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## Learn mode
 Read `../implementme/learn.md` from this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
+
+## Fresh session (both modes, before any tool call)
+`/irs:shipit` must start the conversation. Your context has an earlier user request, tool call, tool result, or a summary of them -> stop. Make no tool call. Reply: "Run `/clear`, then type `/irs:shipit` again. Each model call reads the whole conversation again, so a fresh session costs less." Session-start text (CLAUDE.md, memory, system notes) does not count.
+
+## Few calls
+Each model call reads the whole conversation again. Do each stage in one Bash call, never one call per command.
+- Stages: build steps 1-3; step 7; the report data (`cost.py`, `git diff --numstat`, the report copies). Comment mode: steps 1-3; step 5.
+- Chain the commands with `&&`, so a failed step stops the stage and prints its error. Print one short line per step (for example `gh issue create ... | tail -1`, `git rev-parse HEAD`).
+- Write a file (a subagent's JSON, the PR body) with a quoted heredoc in the same call as the commands that use it.
+- Send tool calls that do not depend on each other in one reply: save `impl-1.json` and start the reviewer together.
 
 ## Build mode (`/irs:shipit`)
 1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok. Record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
@@ -51,7 +61,7 @@ Chat reply, terse bullets:
 - Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
 - Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then "Next: `/irs:retro T-<n>`".
 - PR link, or "no PR". A chunk report written -> its path.
-- Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/irs:shipit <n>`. Merged -> `/irs:implementme`."
+- Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:implementme`."
 
 `R/report.md`: follow `report-template.md` in this skill's directory. Keep its headings and their order; write "none" in an empty section.
 - Cost: run `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ...` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. Paste its output unchanged. Then judge each fluff candidate above 5% of its agent's cache read: keep (why the agent needed it) or cut (skill change).
