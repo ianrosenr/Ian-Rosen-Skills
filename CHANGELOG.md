@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-08: one reader, explain more
+- architecture 2.14.0: `page/templates/README.md` now says "explained for a junior software engineer". It said "someone who has never written code", which did not match the page reader rule. Why: info-collector T-42 review finding F-1.
+- architecture 2.14.0, research 1.6.0: the reader rule adds "When unsure whether a term needs an explanation, explain it." Why: the owner wants the junior engineer reader used everywhere, with a tendency to explain too much (owner, 2026-12-08).
+
 ## 2026-12-08: fresh session for shipit; one Bash call per job
 - shipit 1.9.0, implementme 1.17.0, README: `/irs:shipit` runs only in a fresh session. It stops with "Run `/clear`" when the conversation has earlier work. The implementme reply and the shipit "Next" line now say `/clear` first. Why: in 33 measured runs the first shipit call had a median context of 83k tokens, against 48k for implementme, and each later call reads it again.
 - New plugin hook `hooks/fresh_session.py` (`hooks/hooks.json`, event `UserPromptSubmit`): it blocks `/irs:shipit` and `/shipit` when the session transcript has an assistant message, and shows "Run /clear". Why: the rule in the skill text depends on the model; the hook does not. The skill rule stays as a backup for runs without plugin hooks (`--bare`).
