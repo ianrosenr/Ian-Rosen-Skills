@@ -1,0 +1,89 @@
+"""Free unit tests for skills/shipit/wave.py. Run: uv run --with pytest pytest tests/test_wave.py"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+from wave import find_wave, hold_overlaps, parse_plan, questions_none, touch_files  # noqa: E402
+
+PLAN = """
+### Chunk 1: Done one | status: done
+- [x] T-1: Old thing
+
+### Chunk 2: Example | status: ready
+- [x] Grill session (`/irs:grill chunk 2`)
+
+- [ ] T-10: One: a | done: b (folders: src/)
+
+- [ ] T-11: Two: a | done: b (folders: src/) (after: T-10)
+
+- [ ] T-12: Three: a | done: b (folders: src/) (after: T-10)
+
+- [ ] T-13: Four: a | done: b (folders: src/) (after: T-10)
+
+- [ ] T-14: Five: a | done: b (folders: src/) (after: T-11, T-12, T-13)
+
+### Chunk 3: Later | status: draft
+- [ ] T-20: Not ready yet
+"""
+
+
+def wave_of(text):
+    return find_wave(parse_plan(text), "app")
+
+
+def test_first_wave_is_the_item_with_no_open_dependency():
+    assert wave_of(PLAN)[0] == ["T-10"]
+
+
+def test_second_wave_is_the_three_independent_items():
+    assert wave_of(PLAN.replace("[ ] T-10", "[x] T-10"))[0] == ["T-11", "T-12", "T-13"]
+
+
+def test_last_item_waits_for_all_three():
+    text = PLAN.replace("[ ] T-10", "[x] T-10").replace("[ ] T-11", "[x] T-11").replace("[ ] T-12", "[x] T-12")
+    assert wave_of(text)[0] == ["T-13"]
+
+
+def test_no_mark_means_after_the_item_above():
+    text = "### Chunk 1: A | status: ready\n- [ ] T-1: a\n\n- [ ] T-2: b\n"
+    assert wave_of(text)[0] == ["T-1"]
+
+
+def test_after_none_runs_at_once():
+    text = "### Chunk 1: A | status: ready\n- [ ] T-1: a\n\n- [ ] T-2: b (after: none)\n"
+    assert wave_of(text)[0] == ["T-1", "T-2"]
+
+
+def test_first_item_of_a_chunk_waits_for_the_chunk_above():
+    text = "### Chunk 1: A | status: ready\n- [ ] T-1: a\n### Chunk 2: B | status: ready\n- [ ] T-2: b\n"
+    assert wave_of(text)[0] == ["T-1"]
+
+
+def test_owner_task_and_other_repo_items_are_notes_not_wave():
+    text = "### Chunk 1: A | status: ready\n- [ ] T-1: Account (owner task) (after: none)\n- [ ] T-2: Secret (repo: me/homelab) (after: none)\n"
+    wave, notes, _ = wave_of(text)
+    assert wave == []
+    assert [(n["item"], n["state"]) for n in notes] == [("T-1", "owner task"), ("T-2", "other repo")]
+
+
+def test_unknown_dependency_blocks():
+    wave, notes, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-1: a (after: T-99)\n")
+    assert wave == [] and notes[0]["state"] == "blocked"
+
+
+def test_ready_chunk_with_every_item_checked_is_finished():
+    assert wave_of("### Chunk 4: A | status: ready\n- [x] T-1: a\n")[2] == [4]
+
+
+def test_touch_files_skip_plan_and_implementme():
+    text = "## Files\n- touch: `src/a.py` (edit): x\n- touch: `plan.md` (edit): tick\n- read: `src/b.py`: y\n"
+    assert touch_files(text) == {"src/a.py"}
+
+
+def test_questions_none():
+    assert questions_none("## Questions\n- none\n\n## Learn\nx")
+    assert not questions_none("## Questions\n- Q-1: which one?\n")
+
+
+def test_overlap_holds_the_later_item():
+    assert hold_overlaps([("T-11", {"src/a.py"}), ("T-12", {"src/b.py"}), ("T-13", {"src/a.py", "src/c.py"})]) == {"T-13": "T-11"}
