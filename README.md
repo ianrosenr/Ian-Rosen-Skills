@@ -69,7 +69,7 @@ per chunk:
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
 - **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks.
-- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme` and each `/irs:shipit`, because every model call reads the whole conversation again.
+- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme`, because every model call reads the whole conversation again. `/irs:shipit` runs only in a fresh session: a plugin hook blocks it and asks for `/clear` when the conversation has earlier work.
 
 ## Inside `/irs:shipit`
 One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (typing `/irs:shipit` is the approval), reading the report, and merging the PR.
@@ -108,7 +108,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Plan PR merged, or the last item's PR merged | `/irs:implementme` |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
-| IMPLEMENTME.md looks right | `/irs:shipit` |
+| IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |
 | You want to learn the tech while you review | `/irs:implementme learn on` (or `/irs:shipit learn on`). It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | `/irs:retro` |
@@ -138,7 +138,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
-| shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost) |
+| shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost); hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
 | retro | `skills/retro/SKILL.md` |
 
 Each file carries its own version. CHANGELOG.md records every bump.
