@@ -40,7 +40,7 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 
 ## Research? (right after the brain dump, every session)
 Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope>. Yes / no / research something else: ___".
-- Yes or a custom topic -> spawn one subagent (Agent tool): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
+- Yes or a custom topic -> spawn one subagent (Agent tool, `model: sonnet`): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
 - No -> go straight to the questions.
 - Later in the session, more research only when the user says "research it".
 

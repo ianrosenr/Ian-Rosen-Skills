@@ -1,6 +1,7 @@
 ---
 name: shipit
 description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. args: \"[PR#] [review on|off] [learn on|off]\""
+model: sonnet
 disable-model-invocation: true
 metadata:
   version: "1.10.0"

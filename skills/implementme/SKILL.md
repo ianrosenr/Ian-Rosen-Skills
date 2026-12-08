@@ -1,6 +1,7 @@
 ---
 name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `wave`: run by /irs:shipit wave mode, no questions to the user. `learn on|off` toggles learn mode. args: "[T-n] [wave] [learn on|off]"'
+model: opus
 disable-model-invocation: true
 metadata:
   version: "1.18.0"
