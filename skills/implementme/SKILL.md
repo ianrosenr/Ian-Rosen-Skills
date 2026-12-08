@@ -1,9 +1,9 @@
 ---
 name: implementme
-description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
+description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `wave`: run by /irs:shipit wave mode, no questions to the user. `learn on|off` toggles learn mode. args: "[T-n] [wave] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # implementme
@@ -16,11 +16,19 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Learn mode
 Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> IMPLEMENTME.md gets a `## Learn` section about the tech this item uses.
 
+## Wave mode (arg `wave`)
+`/irs:shipit` wave mode runs you in a headless session (`claude -p`) in a git worktree, while other items build at the same time. Nobody can answer you.
+- Skip preconditions 1 and 2: wave.py did them. Item = the `T-n` given. Run step 5.
+- The worktree is at main with no branch. Create branch `t-<n>-<slug>` with `git checkout -b`.
+- Never use AskUserQuestion. Write each gap, split or merge proposal, new dependency or owner step under Questions: the problem, 2-4 options, your recommendation. wave.py stops the item and the user answers in `/irs:implementme T-n`.
+- Never edit plan.md. Other items' PRs change it at the same time.
+- Done reply: one line: the path and the number of Questions.
+
 ## Preconditions (in order; stop with a message on the first one that fails)
-Run steps 1 and 2, `git branch --list 't-*'` (for step 4) and `cat plan.md` (for step 3 and Read) in one Bash call, chained with `&&`. Run step 5 in the same call as the first code read. Never use one call per command.
+Run steps 1 and 2, `git branch --list 't-*'` (for step 4) and `cat plan.md` (for step 3 and Read) in one Bash call, chained with `&&`. In a git worktree (`git rev-parse --git-dir` differs from `--git-common-dir`), skip step 1: main is checked out in the main folder. Run step 5 in the same call as the first code read. Never use one call per command.
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Then delete local branches whose remote branch is gone (merged PR; GitHub deleted it): `git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}' | xargs -n1 git branch -D`. Never delete a branch that has no upstream (unpushed work).
-2. No open PR from a `t-*` branch (`gh pr list --state open --json number,headRefName`). Open -> "Review and merge PR #n first."
-3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
+2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
+3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line.
 5. Each file the line item names (a fixture, a config file) exists on main. Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
 
