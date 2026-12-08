@@ -9,6 +9,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 - shipit 1.10.0, ready 2.8.0: an item PR checks off only its own line. Wave mode writes the chunk report; `/irs:ready` sets `status: done`. Why: parallel PRs cannot know which one merges last.
 - implementme 1.18.0: arg `wave`: no AskUserQuestion; gaps, splits and owner steps go under Questions, and wave.py stops the item. Never edits plan.md. Precondition 2 blocks only on a PR for this item or an item it needs, and a worktree skips precondition 1.
 - architecture 2.15.0, grill 2.7.0, ready 2.8.0: items get `(after: T-a, T-b)` or `(after: none)`; no mark = after the item above. A blank line separates item lines. Why: a test showed git merges checkbox edits on adjacent lines with a conflict, and with one blank line between them without one. ready checks the marks and flags two unlinked items that change the same function, table or migration chain. Why: two parallel migrations `0003` pass CI alone and break main together (info-collector T-5 report shows the migration-number test).
+- shipit 1.10.0: the report takes the repo name from `gh repo view`, never from the folder name. Why: a wave item runs in a folder named `T-<n>`, and the report copies in `~/Projects/shipit-reports` use the repo name.
 - New `skills/shipit/wave.py` and `tests/test_wave.py` (free: `uv run --with pytest pytest tests/test_wave.py`).
 
 ## 2026-12-08: one reader, explain more

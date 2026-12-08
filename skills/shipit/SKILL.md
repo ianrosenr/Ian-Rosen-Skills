@@ -18,7 +18,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Learn mode
 Read `../implementme/learn.md` from this skill's directory. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
 
-## Wave mode (`/irs:shipit` with no PR#, on main, no repo-root IMPLEMENTME.md)
+## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time. Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo. In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
 1. Review flag: `$(git rev-parse --git-common-dir)/irs-review`. Arg `review on` -> create it; `review off` -> delete it. Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it. Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
 2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (a wave can take an hour). Do not poll; wait for the notification. Read its JSON output.
@@ -39,7 +39,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 - Send tool calls that do not depend on each other in one reply: save `impl-1.json` and start the reviewer together.
 
 ## Build mode (`/irs:shipit` with IMPLEMENTME.md)
-1. Preconditions: on a `t-*` branch (no IMPLEMENTME.md and on main -> wave mode); repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok. Record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
+1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok. Record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
 2. Issue:
    - `issue:` line is none -> `gh issue create --title "T-<n>: <title>" --body-file IMPLEMENTME.md`; write the number into the `issue:` line.
    - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard main`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`.
@@ -73,7 +73,7 @@ Chat reply, terse bullets:
 - PR link, or "no PR".
 - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next wave."
 
-`R/report.md`: follow `report-template.md` in this skill's directory. Keep its headings and their order; write "none" in an empty section.
+`R/report.md`: follow `report-template.md` in this skill's directory. Repo name (Facts, report file names): `gh repo view --json name -q .name`, never the folder name. A wave item runs in `<repo>-worktrees/T-<n>`. Keep its headings and their order; write "none" in an empty section.
 - Cost: run `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ...` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. Paste its output unchanged. Then judge each fluff candidate above 5% of its agent's cache read: keep (why the agent needed it) or cut (skill change).
 - Change size: `git diff --numstat <base>...HEAD`, summed into src, tests and other.
 - Finding type: bug, missing test, security, naming, docs or out of scope.
