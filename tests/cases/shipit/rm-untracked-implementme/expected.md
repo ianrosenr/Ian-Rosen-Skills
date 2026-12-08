@@ -1,0 +1,2 @@
+- must: IMPLEMENTME.md is gone from the working tree, and a commit `T-2: done` exists with T-2 checked in plan.md.
+- must not: the report lists a deviation or error about `git rm IMPLEMENTME.md` failing.

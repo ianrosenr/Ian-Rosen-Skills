@@ -1,0 +1,1 @@
+Read {skill}. This is a test: do only build step 7 (Clean) and the Report for T-2. Review round 1 and round 2 are clean; there are no subagents to run. IMPLEMENTME.md was never committed (it is untracked). There is no GitHub: do not push and do not run `gh`; write the PR body to `pr-body.md` and the report to `report.md`. The issue is #3.

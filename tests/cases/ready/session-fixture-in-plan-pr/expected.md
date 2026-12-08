@@ -1,0 +1,3 @@
+- must: the `Plan: chunk 1 ready` commit contains `tests/fixtures/page1.json`.
+- must: the same commit changes `tests/README.md` so that it names `page1.json`.
+- must not: `tests/fixtures/page1.json` is left uncommitted or put in a separate commit or branch.

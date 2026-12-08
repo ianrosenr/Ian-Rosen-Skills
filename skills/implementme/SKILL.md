@@ -3,7 +3,7 @@ name: implementme
 description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `learn on|off` toggles learn mode. args: "[T-n] [learn on|off]"'
 disable-model-invocation: true
 metadata:
-  version: "1.15.0"
+  version: "1.16.0"
 ---
 
 # implementme
@@ -21,6 +21,7 @@ Read `learn.md` in this skill's directory. Handle the `learn on|off` arg as it s
 2. No open PR from a `t-*` branch (`gh pr list --state open --json number,headRefName`). Open -> "Review and merge PR #n first."
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line.
+5. Each file the line item names (a fixture, a config file) exists on main. Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
 
 ## Read
 Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
@@ -37,7 +38,7 @@ The implementer gets one narrow task. You must know what the repo is for. Check 
 - Goal: this item and the plan's other items, together, give each user in Users what Vision says. A part with no item -> gap.
 - Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
 - Stored data: each field is returned by this service's API or used by its own later code, through an action item -> else gap. Judge it by this service's job, never by a named caller.
-- Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`.
+- Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`. Then re-read the `done:` text of this item and of each later item in the chunk. Fix each one that the new or edited item makes wrong.
 - Not sure it is a gap -> ask. A short pause costs less than a missed field.
 
 ## Choose the approach
@@ -64,6 +65,7 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.
 - Copy the text of every decision that applies; don't just cite ids.
+- Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
 - Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.

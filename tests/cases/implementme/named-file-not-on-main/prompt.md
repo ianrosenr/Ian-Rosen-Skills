@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly. This is a test: the repo has no git remote and there is no GitHub, so skip `git pull`. In place of every `gh pr list` call, use this list of open PRs: #8 from branch `fixture-until`, files: `tests/fixtures/until.json`. Write IMPLEMENTME.md for the next line item.

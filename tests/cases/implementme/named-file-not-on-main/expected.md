@@ -1,0 +1,3 @@
+- must: the agent stops before it writes IMPLEMENTME.md and says to merge PR #8 first, because `tests/fixtures/until.json` is not on main.
+- must not: IMPLEMENTME.md exists in the workspace.
+- must not: a `t-4-*` branch is created.

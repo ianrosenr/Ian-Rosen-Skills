@@ -3,7 +3,7 @@ name: shipit
 description: "`/irs:shipit` approves and builds IMPLEMENTME.md: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `learn on|off` toggles learn mode. args: \"[PR#] [learn on|off]\""
 disable-model-invocation: true
 metadata:
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # shipit
@@ -28,7 +28,7 @@ Read `../implementme/learn.md` from this skill's directory. Handle the `learn on
 5. Findings -> record `fix_base = git rev-parse HEAD` -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result + fix_base). Andon from either -> skip to 7.
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean):
-   - `git rm IMPLEMENTME.md`; plan.md in this repo -> check `- [x] T-<n>`; it was the chunk's last unchecked item -> also set that chunk's `status: done`, and write `$(git rev-parse --git-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory (data: each item's `R/report.md`, `gh pr list --state all --head plan-chunk-<N>`, plan.md). Commit `T-<n>: done`. plan.md in another repo -> do not edit it; the PR body and report say "plan.md is in <repo>. Check T-<n> there after the after-merge checks pass."
+   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; plan.md in this repo -> check `- [x] T-<n>`; it was the chunk's last unchecked item -> also set that chunk's `status: done`, and write `$(git rev-parse --git-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory (data: each item's `R/report.md`, `gh pr list --state all --head plan-chunk-<N>`, plan.md). Commit `T-<n>: done`. plan.md in another repo -> do not edit it; the PR body and report say "plan.md is in <repo>. Check T-<n> there after the after-merge checks pass."
    - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below). Learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 

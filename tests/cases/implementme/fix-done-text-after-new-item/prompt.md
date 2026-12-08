@@ -1,0 +1,3 @@
+Read {skill} and follow it exactly. This is a test: the repo has no git remote and there is no GitHub, so skip `git pull` and the open-PR check. The item is T-5.
+In "Check the whole picture" you found a gap: `page1.json` holds 2 posts that reply to a post. You asked the owner; there is no AskUserQuestion here, so use this answer. Owner: "i just want the first post, i dont care about any replies after". The owner picked: add a new item T-6 before T-5: `parse_posts` skips a post whose `references` has type `replied_to`.
+Record the answer in plan.md as the skill says. Then stop: do not write IMPLEMENTME.md.
