@@ -97,3 +97,8 @@ def test_items_under_another_heading_are_not_in_the_chunk():
 def test_owner_task_prefix_form_is_an_owner_task():
     wave, notes, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-17: Owner task: create the VM\n")
     assert wave == [] and notes[0]["state"] == "owner task"
+
+
+def test_owner_task_in_the_item_text_is_not_an_owner_task():
+    wave, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-5: Runbook: the steps for each owner task | done: x\n")
+    assert wave == ["T-5"]

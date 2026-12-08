@@ -41,7 +41,7 @@ def parse_plan(text):
                 "id": m.group(2),
                 "done": m.group(1) == "x",
                 "deps": deps,
-                "owner": "owner task" in m.group(3).lower(),
+                "owner": "owner task" in m.group(3).split(": ", 1)[0].lower(),  # in the short name only
                 "repo": repo.group(1) if repo else current["repo"],
             })
             last = m.group(2)
@@ -131,6 +131,8 @@ def remove(wt, top):
 def main():
     top = Path(run("git", "rev-parse", "--show-toplevel"))
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
+    if (top / run("git", "rev-parse", "--git-dir", cwd=top)).resolve() != common:
+        stop("This is a worktree. Run /irs:shipit in the repo's main folder.")
     if run("git", "status", "--porcelain", cwd=top):
         stop("The working tree is not clean. Commit or stash, then run again.")
     run("git", "checkout", "main", cwd=top)

@@ -53,7 +53,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
    2. starts a headless session that writes IMPLEMENTME.md (`/irs:implementme T-<n> wave`);
    3. compares the files that each item will change. Two items that change the same file: the later one waits for the next wave;
    4. starts a second headless session that builds the item (`/irs:shipit`): issue, code and tests, review, at most one fix and a second review, PR.
-4. A wave can take up to an hour. You can do other work. shipit tells you when the wave is done.
+4. A wave can take up to an hour. Keep this Claude Code session open until shipit tells you the wave is done. If you close it, the wave can stop with items half made (an issue with no PR, a worktree with no commit).
 5. Read the summary: one line per item. The next section says what to do for each line.
 6. Review each PR on GitHub. Merge the PRs (see "Merge the PRs of a wave").
 7. Type `/clear`, then `/irs:shipit` for the next wave.
@@ -76,7 +76,9 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. The first run builds T-1
 | `blocked` | Its `after:` mark names an item that is not in plan.md. | Fix the mark with `/irs:architecture`. |
 | `failed` | implementme wrote no IMPLEMENTME.md. | Run `/irs:implementme T-<n>` in your repo folder to see the error. |
 
-When the last item of a chunk is checked off on `main`, the next run writes a chunk report in `.git/shipit/chunk-<N>.md`. The next `/irs:ready` sets the chunk to `status: done`.
+When the last item of a chunk is checked off on `main`, the next `/irs:shipit` run writes a chunk report in `.git/shipit/chunk-<N>.md`. The next `/irs:ready` sets the chunk to `status: done`.
+
+> Warning: run `/irs:shipit` once after the last PR of a chunk merges, before `/irs:ready` for the next chunk. A chunk that `/irs:ready` already set to `done` gets no chunk report.
 
 ## Merge the PRs of a wave
 
@@ -88,7 +90,7 @@ With "up to date before merging" on, merge one PR at a time:
 
 You can merge the PRs in any order. Each PR checks off only its own line in plan.md, and a blank line separates the item lines, so these edits do not conflict.
 
-> Warning: if a PR has a merge conflict in a code file after Update branch, do not fix it on GitHub. The review checked the code before the conflict. Close the PR, delete its branch, and let the next wave build the item again.
+> Warning: if a PR has a merge conflict in a code file after Update branch, do not fix it on GitHub. The review checked the code before the conflict. Close the PR and its issue, delete its branch, and let the next wave build the item again.
 
 ## Plan the waves: `after:` marks
 
@@ -177,4 +179,5 @@ Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A
 | The wave is empty | No ready chunk, or each next item waits for an open PR. | Merge the open PRs, or run `/irs:ready` for the next chunk. |
 | A PR cannot merge: "branch is out of date" | Another PR of the wave merged first. | Click Update branch and wait for the checks. |
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
-| `no PR`, and the report shows a failed `git push` | Items that push at the same time can collide on a git lock file. | Run `/irs:shipit` in that item's worktree. |
+| `no PR`, and `report.md` says the review was clean | The build finished, but the push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Open a session in `<repo>-worktrees/T-<n>`. Ask Claude to push the branch and open the PR with the title and body that `report.md` gives. The next wave run shows this item as `not clean` until the PR is open. |
+| "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |
