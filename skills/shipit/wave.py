@@ -2,6 +2,8 @@
 
 A wave is the unchecked items of ready chunks whose `after:` items are all checked on main.
 Each item gets its own git worktree and two fresh `claude -p` sessions: /irs:implementme, then /irs:shipit.
+An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
+Once that PR merges, it counts as done, and the next wave's PRs here check it in plan.md.
 Items whose `touch` files overlap an earlier item wait for the next wave. The script prints one JSON summary.
 """
 
@@ -57,17 +59,23 @@ def parse_plan(text):
     return chunks
 
 
-def find_wave(chunks, this_repo):
-    """Return (wave ids, notes for items you or another repo must do, ready chunks with every item checked)."""
+def find_wave(chunks, merged=frozenset()):
+    """Return (wave ids, notes for items you must do, ready chunks with every item checked, tick ids).
+
+    merged: unchecked items whose PR in another repo is merged. They count as done, and the wave's PRs check them.
+    """
     items = [i for c in chunks for i in c["items"]]
-    done, known = {i["id"] for i in items if i["done"]}, {i["id"] for i in items}
-    wave, notes, finished = [], [], []
+    done, known = {i["id"] for i in items if i["done"]} | set(merged), {i["id"] for i in items}
+    wave, notes, finished, tick = [], [], [], []
     for c in chunks:
         if c["status"] != "ready":
             continue
         if all(i["done"] for i in c["items"]):
             finished.append(c["n"])
         for i in c["items"]:
+            if i["id"] in merged and not i["done"]:
+                tick.append(i["id"])
+                continue
             unknown = [d for d in i["deps"] if d not in known]
             if i["done"] or (not unknown and any(d not in done for d in i["deps"])):
                 continue
@@ -75,11 +83,9 @@ def find_wave(chunks, this_repo):
                 notes.append({"item": i["id"], "state": "blocked", "detail": f"after: {', '.join(unknown)} is not in plan.md"})
             elif i["owner"]:
                 notes.append({"item": i["id"], "state": "owner task", "detail": "do it, then check it in plan.md"})
-            elif i["repo"] and i["repo"].split("/")[-1] != this_repo:
-                notes.append({"item": i["id"], "state": "other repo", "detail": f"build it in {i['repo']}"})
             else:
                 wave.append(i["id"])
-    return wave, notes, finished
+    return wave, notes, finished, tick
 
 
 def touch_files(implementme):
@@ -127,10 +133,11 @@ def session_stats(reply):
     }
 
 
-def claude(wt, prompt, out, env=None):
+def claude(wt, prompt, out, env=None, add_dir=None):
     """One fresh headless session. Save its JSON; return (ok, last part of its reply, session stats)."""
     r = subprocess.run(
-        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json"],
+        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json"]
+        + (["--add-dir", str(add_dir)] if add_dir else []),
         cwd=wt, capture_output=True, text=True, env={**os.environ, **(env or {})},
     )
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -149,6 +156,10 @@ def remove(wt, top):
         run("git", "branch", "-D", branch, cwd=top, check=False)
 
 
+def common_dir(path):
+    return (path / run("git", "rev-parse", "--git-common-dir", cwd=path)).resolve()
+
+
 def main():
     top = Path(run("git", "rev-parse", "--show-toplevel"))
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
@@ -163,38 +174,79 @@ def main():
         if ref.endswith(" [gone]"):
             run("git", "branch", "-D", ref.split()[0], cwd=top, check=False)  # fails for a branch in a worktree: kept
 
-    this_repo = run("gh", "repo", "view", "--json", "name", "-q", ".name", cwd=top)
-    wave, summary, finished = find_wave(parse_plan((top / "plan.md").read_text()), this_repo)
+    this_full = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=top)
+    this_repo = this_full.split("/")[-1]
+    chunks = parse_plan((top / "plan.md").read_text())
+    items = {i["id"]: i for c in chunks for i in c["items"]}
+    # An item built in another repo: its PR body says this line (shipit build step 7). Several apps can share
+    # that repo and reuse T-numbers, so the line, not the branch name, tells that the PR is for this plan.
+    marker = f"plan.md is in {this_full}."
+    elsewhere = {}  # item -> name of the other repo it is built in
+    for tid, i in items.items():
+        name = i["repo"] and i["repo"].split("/")[-1]
+        if name and name != this_repo:
+            elsewhere[tid] = name
+    clones = {n: top.parent / n for n in set(elsewhere.values()) if (top.parent / n / ".git").exists()}
+    for clone in clones.values():  # never checkout or pull there: its main folder can have the owner's changes
+        run("git", "fetch", "-q", "--prune", "origin", cwd=clone)
+    other_prs = {}  # item built elsewhere -> its PRs in that repo
+    for tid, name in elsewhere.items():
+        if not items[tid]["done"] and name in clones:
+            prs = json.loads(run("gh", "pr", "list", "--state", "all", "--search", f"{tid} in:title", "--json", "state,title,body,url", cwd=clones[name]))
+            other_prs[tid] = [p for p in prs if p["title"].startswith(f"{tid}:") and marker in (p["body"] or "")]
+    merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}
+    wave, summary, finished, tick = find_wave(chunks, merged)
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
     review_on = (common / "irs-review").exists()
-    wt_root = top.parent / f"{top.name}-worktrees"
-    wt = {tid: wt_root / tid for tid in wave}
-    shipit = lambda tid: common / "shipit" / tid  # noqa: E731
+
+    root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
+    for tid in wave:
+        name = elsewhere.get(tid)
+        if name and name not in clones:
+            owner_repo = items[tid]["repo"] if "/" in items[tid]["repo"] else f"{this_full.split('/')[0]}/{name}"
+            summary.append({"item": tid, "state": "no clone", "detail": f"gh repo clone {owner_repo} {top.parent / name}; then /irs:shipit again"})
+            continue
+        root[tid] = clones[name] if name else top
+        commons[tid] = common_dir(root[tid]) if name else common
+        base[tid] = "origin/main" if name else "main"
+        wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
+    shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
     new, planned = [], []
-    for tid in wave:
-        pr = next((p["number"] for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-")), None)
+    for tid in wt:
+        if tid in elsewhere:
+            pr = next((p["url"] for p in other_prs.get(tid, []) if p["state"] == "OPEN"), None)
+        else:
+            pr = next((f"#{p['number']}" for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-")), None)
         if pr:
-            summary.append({"item": tid, "state": "PR open", "detail": f"#{pr}: review and merge it"})
+            summary.append({"item": tid, "state": "PR open", "detail": f"{pr}: review and merge it"})
         elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
-            summary.append({"item": tid, "state": "not clean", "detail": f"/irs:retro {tid}, then /irs:shipit in {wt[tid]}"})
+            summary.append({"item": tid, "state": "not clean", "detail": f"/irs:retro {tid} in {root[tid]}, then /irs:shipit in {wt[tid]}"})
         elif (wt[tid] / "IMPLEMENTME.md").exists():
-            run("git", "merge", "-q", "--ff-only", "main", cwd=wt[tid], check=False)
+            run("git", "merge", "-q", "--ff-only", base[tid], cwd=wt[tid], check=False)
             planned.append(tid)
         else:
             if wt[tid].exists():
-                remove(wt[tid], top)
-            run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), "main", cwd=top)
+                remove(wt[tid], root[tid])
+            run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             new.append(tid)
+
+    def plan_arg(t):
+        # The other repo has no plan.md of this project (homelab has its own PLAN.md), so give the path.
+        return f" plan={top / 'plan.md'}" if t in elsewhere else ""
+
+    def implementme(t):
+        add_dir = top if t in elsewhere else None  # the headless session can then read plan.md and the ADRs here
+        return claude(wt[t], f"/irs:implementme {t} wave{plan_arg(t)}", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
 
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     with ThreadPoolExecutor(max_workers=max(len(new), 1)) as pool:
-        results = dict(zip(new, pool.map(lambda t: claude(wt[t], f"/irs:implementme {t} wave", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV), new)))
+        results = dict(zip(new, pool.map(implementme, new)))
     for tid in new:
         sessions.setdefault(tid, {})["implementme"] = results[tid][2]
         if not (wt[tid] / "IMPLEMENTME.md").exists():
             summary.append({"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {results[tid][1]}"})
-            remove(wt[tid], top)
+            remove(wt[tid], root[tid])
 
     ready = []
     for tid in [t for t in wave if t in planned or t in new]:
@@ -204,33 +256,43 @@ def main():
         if questions_none(path.read_text()):
             ready.append(tid)
         else:  # keep the draft: the owner answers its questions in the worktree, and the next wave builds it
-            summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid} in {wt[tid]}; then /irs:shipit in the main folder"})
-    held = hold_overlaps([(t, touch_files((wt[t] / "IMPLEMENTME.md").read_text())) for t in ready])
+            summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}"})
+    held = hold_overlaps([(t, {(root[t], f) for f in touch_files((wt[t] / "IMPLEMENTME.md").read_text())}) for t in ready])
     for tid, other in held.items():
         summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
-        remove(wt[tid], top)
+        remove(wt[tid], root[tid])
     ready = [t for t in ready if t not in held]
 
     build = [t for t in ready if not (review_on and t in new)]
     for tid in ready:
         if tid not in build:
-            summary.append({"item": tid, "state": "review", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'}, then run /irs:shipit again"})
+            summary.append({"item": tid, "state": "review", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"})
+
+    def build_item(t):
+        # A PR in this repo also checks each item that merged in another repo: the same line in each PR, so no conflict.
+        ticks = f" tick {','.join(tick)}" if tick and t not in elsewhere else ""
+        return claude(wt[t], f"/irs:shipit wave-item{ticks}", shipit(t) / "wave-shipit.json")
 
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
-        results = dict(zip(build, pool.map(lambda t: claude(wt[t], "/irs:shipit wave-item", shipit(t) / "wave-shipit.json"), build)))
+        results = dict(zip(build, pool.map(build_item, build)))
+    carried = False  # a PR in this repo checks the tick items
     for tid in build:
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
-        pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=top, check=False)
+        pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
         if pr:
-            state, failed = wait_checks(pr, cwd=top, timeout=CI_TIMEOUT)
+            carried = carried or tid not in elsewhere
+            state, failed = wait_checks(pr, cwd=root[tid], timeout=CI_TIMEOUT)
             if state == "pass":
                 summary.append({"item": tid, "state": "PR", "detail": pr})
             else:
                 summary.append({"item": tid, "state": "PR, CI failed" if state == "failed" else "PR, CI not done", "detail": f"{pr}: {line(state, failed, CI_TIMEOUT)}"})
-            run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=top, check=False)
+            run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=root[tid], check=False)
         else:
             summary.append({"item": tid, "state": "no PR", "detail": f"{results[tid][1]} (report: {shipit(tid) / 'report.md'}; folder: {wt[tid]})"})
+    for tid in tick:
+        detail = "this wave's PRs check it in plan.md" if carried else "no PR of this wave checks it in plan.md: the next wave that builds an item here does, or check it by hand"
+        summary.append({"item": tid, "state": f"merged in {elsewhere[tid]}", "detail": detail})
 
     order = {t: i for i, t in enumerate(wave)}
     summary.sort(key=lambda s: order.get(s["item"], -1))

@@ -27,8 +27,8 @@ PLAN = """
 """
 
 
-def wave_of(text):
-    return find_wave(parse_plan(text), "app")
+def wave_of(text, merged=frozenset()):
+    return find_wave(parse_plan(text), merged)
 
 
 def test_first_wave_is_the_item_with_no_open_dependency():
@@ -59,15 +59,32 @@ def test_first_item_of_a_chunk_waits_for_the_chunk_above():
     assert wave_of(text)[0] == ["T-1"]
 
 
-def test_owner_task_and_other_repo_items_are_notes_not_wave():
+def test_owner_task_is_a_note_and_other_repo_item_is_in_the_wave():
     text = "### Chunk 1: A | status: ready\n- [ ] T-1: Account (owner task) (after: none)\n- [ ] T-2: Secret (repo: me/homelab) (after: none)\n"
-    wave, notes, _ = wave_of(text)
-    assert wave == []
-    assert [(n["item"], n["state"]) for n in notes] == [("T-1", "owner task"), ("T-2", "other repo")]
+    wave, notes, _, _ = wave_of(text)
+    assert wave == ["T-2"]
+    assert [(n["item"], n["state"]) for n in notes] == [("T-1", "owner task")]
+
+
+OTHER = "### Chunk 1: A | status: ready\n- [ ] T-1: Chart (repo: homelab) (after: none)\n\n- [ ] T-2: Use it (after: T-1)\n"
+
+
+def test_item_merged_in_other_repo_counts_as_done_and_is_ticked():
+    wave, _, finished, tick = wave_of(OTHER, merged={"T-1"})
+    assert wave == ["T-2"] and tick == ["T-1"] and finished == []
+
+
+def test_item_not_merged_in_other_repo_blocks_its_dependents():
+    wave, _, _, tick = wave_of(OTHER)
+    assert wave == ["T-1"] and tick == []
+
+
+def test_checked_item_is_not_ticked_again():
+    assert wave_of(OTHER.replace("[ ] T-1", "[x] T-1"), merged={"T-1"})[3] == []
 
 
 def test_unknown_dependency_blocks():
-    wave, notes, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-1: a (after: T-99)\n")
+    wave, notes, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-1: a (after: T-99)\n")
     assert wave == [] and notes[0]["state"] == "blocked"
 
 
@@ -95,12 +112,12 @@ def test_items_under_another_heading_are_not_in_the_chunk():
 
 
 def test_owner_task_prefix_form_is_an_owner_task():
-    wave, notes, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-17: Owner task: create the VM\n")
+    wave, notes, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-17: Owner task: create the VM\n")
     assert wave == [] and notes[0]["state"] == "owner task"
 
 
 def test_owner_task_in_the_item_text_is_not_an_owner_task():
-    wave, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-5: Runbook: the steps for each owner task | done: x\n")
+    wave, _, _, _ = wave_of("### Chunk 1: A | status: ready\n- [ ] T-5: Runbook: the steps for each owner task | done: x\n")
     assert wave == ["T-5"]
 
 
