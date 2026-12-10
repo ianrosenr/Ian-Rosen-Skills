@@ -1,10 +1,10 @@
 ---
 name: implementme
-description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `wave`: run by /irs:shipit wave mode, no questions to the user. `learn on|off` toggles learn mode. args: "[T-n] [wave] [learn on|off]"'
+description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready chunk in plan.md: the smallest complete change, every file it must reach (callers included), code to reuse, tests. Reads only the parts of the repo the item needs. The user reviews it; /irs:shipit approves it. `wave`: run by /irs:shipit wave mode, no questions to the user. `learn on|off` toggles learn mode. args: "[T-n] [wave] [plan=<path>] [learn on|off]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.18.0"
+  version: "1.19.0"
 ---
 
 # implementme
@@ -25,12 +25,15 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 - Never edit plan.md. Other items' PRs change it at the same time.
 - Done reply: one line: the path and the number of Questions.
 
+## Plan in another repo (arg `plan=<path>`, all modes)
+The item is built in another repo, and its plan.md is in this project's repo. Read plan.md at that path, everywhere this skill says plan.md. Never read a plan file in this repo: homelab has its own `PLAN.md`, and macOS file names ignore case. Read the ADRs and docs that plan.md names in that path's repo. Under `issue:`, write `plan: <owner/repo>` (`gh repo view --json nameWithOwner -q .nameWithOwner` in that path's folder).
+
 ## Preconditions (in order; stop with a message on the first one that fails)
 Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' <this skill's dir>/SKILL.md` (for the `implementme:` line) and `c=$(git rev-parse --git-common-dir); [ -e "$c/irs-learn" ] && echo 'learn: on' || echo 'learn: off'; [ -e "$c/irs-review" ] && echo 'review: on' || echo 'review: off'` in one Bash call, chained with `&&`. In the same reply, read plan.md and `implementme-template.md` with the Read tool, not `cat`: Bash output over about 30k characters goes to a file and costs one more call. In a git worktree (`git rev-parse --git-dir` differs from `--git-common-dir`), skip step 1: main is checked out in the main folder. Run step 5 in the same call as the first code read. Never use one call per command.
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Then delete local branches whose remote branch is gone (merged PR; GitHub deleted it): `git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}' | xargs -n1 git branch -D`. Never delete a branch that has no upstream (unpushed work).
 2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
-4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` line. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to none. Plan again only the parts an answer changes.
+4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` and `plan:` lines. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to none. Plan again only the parts an answer changes.
 5. Each file the line item names (a fixture, a config file) exists on main. Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
 
 ## Read

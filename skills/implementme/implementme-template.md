@@ -1,6 +1,7 @@
 # T-<n>: <title>
 chunk: <N> | test_cmd: `<cmd>` | implementme: <skill version>
 issue: <none until /irs:shipit>
+plan: <owner/repo of plan.md; write this line only with the arg plan=<path>>
 
 > <the plan.md line item, copied word for word: `- [ ] T-<n>: ...`>
 

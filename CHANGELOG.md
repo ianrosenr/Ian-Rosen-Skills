@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-09: waves build items of other repos
+- shipit 1.12.0, wave.py: an item with `(repo: <name>)` is no longer a note. wave.py builds it in the clone `../<name>`, in the worktree `<name>-worktrees/<this repo>-T-<n>` from `origin/main`. It never runs checkout or pull in that clone. The issue, PR and run dir are in that repo. No clone -> state `no clone` with the clone command. Why: the owner wants the wave to build homelab items too (info-collector T-47, 2026-12-09).
+- shipit 1.12.0, wave.py: an item whose PR in the other repo is merged counts as done, so its dependents build in the same wave. Each build in this repo gets `wave-item tick T-<n>` and checks that line too. Two PRs that check the same line make the same edit, so git merges them with no conflict. No PR here carries the tick -> state `merged in <repo>`, and the owner checks it by hand or waits. Why: owner choice, "no extra PR to merge".
+- shipit 1.12.0: build step 7 finds the plan from the IMPLEMENTME.md `plan:` line, not from a file test. The PR body sentence "plan.md is in <owner/repo>. ..." is fixed: wave.py finds the PR by it, with the title `T-<n>:`. Why: homelab has its own `PLAN.md`, macOS file names ignore case, and several apps can use the same T-number in homelab.
+- implementme 1.19.0, template: arg `plan=<path>`, in all modes, reads plan.md at that path and writes `plan: <owner/repo>` under `issue:`. A re-run keeps that line. wave.py gives the headless session `--add-dir <this repo>`, so it can read plan.md and the ADRs. The `needs you` and `review` lines give the full command with `plan=`.
+- Unit tests: `tests/test_wave.py` checks the tick list and that a repo item is in the wave. Limit: the `no clone` path and the PR search call `gh`, so they have no unit test.
+
 ## 2026-12-08: retro T-46: wait for CI checks
 - shipit 1.11.0, wave.py, new `checks.py`: after `gh pr create`, build step 7 runs `checks.py <n>`, and wave.py waits for each PR's checks (20 min max). A failed check gives the state `PR, CI failed` with the check name and link, and Next says to re-run it, then merge or retro. The report gets a `CI checks` fact. `checks.py` polls `gh pr checks` and uses no model tokens. Why: the T-46 wave reported "PR" for info-collector PR #70, but a flaky timing test had failed CI, and the owner found it.
 - shipit 1.11.0: build step 2 writes the issue number with a Python one-liner in the same Bash call as `gh issue create`. Why: GNU `sed -i` failed on macOS in T-46 and cost one extra call.

@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. `wave-item`: set by wave.py for one item's build. args: \"[PR#] [review on|off] [learn on|off] [wave-item]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [review on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.11.0"
+  version: "1.12.0"
 ---
 
 # shipit
@@ -21,13 +21,14 @@ Read `../implementme/learn.md` from this skill's directory only when the Start c
 
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time. Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo. In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
+An item with `(repo: <name>)` builds in the clone `../<name>` next to this repo, in the worktree `<name>-worktrees/<this repo>-T-<n>`. Its issue, PR and R are in that repo. Its PR merged -> it counts as done, and wave.py gives each build here `tick T-<n>`.
 1. Review flag: `$(git rev-parse --git-common-dir)/irs-review`. Arg `review on` -> create it; `review off` -> delete it. Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it. Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
 2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (a wave can take an hour). Do not poll; wait for the notification. Read its JSON output.
 3. `stop` -> show the message; nothing ran. `chunk_reports_needed` -> for each chunk N, write `$(git rev-parse --git-common-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory (data: each item's `R/report.md`, each item's `sessions` in the wave.py output or its `R/wave-implementme.json` and `R/wave-shipit.json` (`total_cost_usd`), `gh pr list --state all --head plan-chunk-<N>`, plan.md).
 4. Reply: the learn mode line; the total cost of the wave's headless sessions (sum of each item's `sessions` usd); the review line (`review: on` or `review: off (turn on: review on)`); one line per item: `T-<n>: <state>: <detail>`; each chunk report path. Then Next:
    - PR, CI failed or PR, CI not done: "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> `/irs:retro T-<n>`."
    - PRs: "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave."
-   - needs you: "Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`: it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." not clean or no PR: "`/irs:retro T-<n>`." held: "It runs in the next wave." review: "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`."
+   - needs you: "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." not clean or no PR: "`/irs:retro T-<n>`." held: "It runs in the next wave." review: "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." no clone: "Run the clone command in the line. Then `/clear` and `/irs:shipit`." merged in <repo>: the wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here."
    - Empty wave and no PR open -> say what is next, as `/irs:implementme` precondition 3 does.
 
 ## Fresh session (all modes, before any tool call)
@@ -57,7 +58,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 5. Findings -> record `fix_base = git rev-parse HEAD` -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result + fix_base). Andon from either -> skip to 7.
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean):
-   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; plan.md in this repo -> check `- [x] T-<n>`. Change no other plan.md line: other items' PRs change it at the same time. (Wave mode writes the chunk report; `/irs:ready` sets `status: done`.) Commit `T-<n>: done`. plan.md in another repo -> do not edit it; the PR body and report say "plan.md is in <repo>. Check T-<n> there after the after-merge checks pass."
+   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; IMPLEMENTME.md has no `plan:` line -> in plan.md, check `- [x] T-<n>` and each item of the `tick` arg. Change no other plan.md line: other items' PRs change it at the same time. (Wave mode writes the chunk report; `/irs:ready` sets `status: done`.) Commit `T-<n>: done`. A `plan: <owner/repo>` line -> plan.md is in that repo: edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case). The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
    - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below). Learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - Wait for the PR's CI checks: `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line: `checks: pass`, `checks: failed: <name> <link>` or `checks: not done after 570 s`. Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.

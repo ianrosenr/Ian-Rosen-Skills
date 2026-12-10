@@ -72,7 +72,8 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. The first run builds T-1
 | `no PR` | The build stopped. The review found problems after two rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then run `/irs:retro T-<n>`. |
 | `not clean` | An earlier run of this item stopped. Its folder and report are still there. | Run `/irs:retro T-<n>`. Then run `/irs:shipit` in `<repo>-worktrees/T-<n>`. |
 | `owner task` | The item is work that only you can do (for example, create an account). | Do it. Then check it off in plan.md. |
-| `other repo` | The item is built in another repo. | Run shipit in that repo. Then check the item off here. |
+| `merged in <repo>` | The item was built in another repo, and its PR there is merged. It counts as done. | Nothing, when the line says this wave's PRs check it in plan.md. Else check it in plan.md in a small PR, or wait for a wave that builds an item in your repo. |
+| `no clone` | The item is built in another repo, and that repo has no folder next to yours. | Run the clone command in the line. Then `/clear` and `/irs:shipit`. |
 | `blocked` | Its `after:` mark names an item that is not in plan.md. | Fix the mark with `/irs:architecture`. |
 | `failed` | implementme wrote no IMPLEMENTME.md. | Run `/irs:implementme T-<n>` in your repo folder to see the error. |
 
@@ -105,8 +106,9 @@ You can merge the PRs in any order. Each PR checks off only its own line in plan
 
 An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file). It also needs it when both change the same function or the same chain of database migrations. When you are not sure, add the mark. A wrong `none` can give two PRs that break `main` together. A mark that is not needed only costs time.
 
-Two other marks tell shipit to skip an item:
-- `(repo: <name>)`: the item is built in another repo.
+`(repo: <name>)`: the item is built in another repo. shipit builds it in the clone of that repo next to yours (`../<name>`), in the worktree `<name>-worktrees/<your repo>-T-<n>`. The issue and the PR go to that repo. After that PR merges, the item counts as done, and the next wave's PRs in your repo check it in plan.md.
+
+One other mark tells shipit to skip an item:
 - `owner task` in the item name: only you can do it.
 
 `/irs:ready` checks the marks. Each mark must name an earlier item that exists. Two items with no link between them must not change the same function, table or migration chain.
