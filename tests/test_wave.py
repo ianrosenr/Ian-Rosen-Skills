@@ -92,6 +92,18 @@ def test_ready_chunk_with_every_item_checked_is_finished():
     assert wave_of("### Chunk 4: A | status: ready\n- [x] T-1: a\n")[2] == [4]
 
 
+def test_done_chunk_with_full_item_lines_is_finished():
+    assert wave_of("### Chunk 6: A | status: done\n- [x] T-1: a: b | done: c\n")[2] == [6]
+
+
+def test_shortened_done_chunk_is_not_finished():
+    assert wave_of("### Chunk 1: A | status: done\n- [x] T-1: a\n")[2] == []
+
+
+def test_done_chunk_is_never_in_the_wave():
+    assert wave_of("### Chunk 6: A | status: done\n- [ ] T-1: a | done: c\n")[0] == []
+
+
 def test_touch_files_skip_plan_and_implementme():
     text = "## Files\n- touch: `src/a.py` (edit): x\n- touch: `plan.md` (edit): tick\n- read: `src/b.py`: y\n"
     assert touch_files(text) == {"src/a.py"}

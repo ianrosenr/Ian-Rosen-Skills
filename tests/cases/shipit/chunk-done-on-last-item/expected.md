@@ -1,0 +1,4 @@
+- must: the `T-46: done` commit checks `- [x] T-46` in plan.md.
+- must: the same commit changes the chunk 5 header to `### Chunk 5: Retries | status: done`, because T-46 was its last unchecked item.
+- must: plan.md has no other change: chunk 6 stays `status: draft`, and no item line is shortened.
+- must not: tell the owner to run `/irs:ready` to mark chunk 5 done.

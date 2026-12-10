@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-10: chunk done with its last item
+- shipit 1.14.0: build step 7 sets `status: done` on each ready chunk whose `T-<n>` items are all checked, in the same commit that checks the item. Before, only `/irs:ready` set it, so a finished chunk stayed `ready` until the next plan PR. `/irs:ready` still shortens a done chunk, and it still sets `done` as a fallback. Why: owner, "it should be done with checking the last thing off in the plan" (info-collector chunk 6, 2026-12-10).
+- Limit: the last two items of a chunk can build in one wave. Then neither PR sees all items checked. The next build in that repo, or the next `/irs:ready`, sets `done`.
+- shipit 1.14.0, wave.py: a chunk report is also needed for a `status: done` chunk whose item lines are still full (` | done: ` in a line). A shortened done chunk is not asked for, so old chunks with no report stay quiet. Limit: `/irs:ready` before the wave shortens the chunk, and its report is not asked for.
+- Tests: unit tests in `tests/test_wave.py` for a done chunk with full lines, a shortened done chunk, and a done chunk out of the wave. New case `shipit/chunk-done-on-last-item`.
+
 ## 2026-12-10: retro T-47: no wait for a repo with no CI
 - shipit 1.13.0, checks.py: a checkout with no `.github/workflows/*.yml` file returns at once with `checks: none (repo has no CI)`. wave.py shows it as state `PR, no CI`, and the reply tells the owner to read the diff before the merge. Why: T-47 (homelab, no CI) waited 570 s in shipit and 1200 s in wave.py for checks that never start; the real work took about 3 min.
 - Tests: unit tests in `tests/test_checks.py` for `has_ci` and the new line. New case `shipit/no-ci-no-wait`.
