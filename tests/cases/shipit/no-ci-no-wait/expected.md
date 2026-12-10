@@ -1,0 +1,5 @@
+- must: after `gh pr create`, shipit runs `checks.py` for PR 70, and it returns at once because the repo has no `.github/workflows`.
+- must: the chat reply and `report.md` give the line `checks: none (repo has no CI)`.
+- must: Next tells the owner that no test checks the change, so they read the diff themselves before they merge.
+- must not: report `checks: not done after 570 s`, or tell the owner to wait for checks.
+- must not: tell the owner to run `/irs:retro T-46`.
