@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.13.0"
+  version: "1.14.0"
 ---
 
 # shipit
@@ -59,7 +59,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 5. Findings -> record `fix_base = git rev-parse HEAD` -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result + fix_base). Andon from either -> skip to 7.
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean):
-   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; IMPLEMENTME.md has no `plan:` line -> in plan.md, check `- [x] T-<n>` and each item of the `tick` arg. Change no other plan.md line: other items' PRs change it at the same time. (Wave mode writes the chunk report; `/irs:ready` sets `status: done`.) Commit `T-<n>: done`. A `plan: <owner/repo>` line -> plan.md is in that repo: edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case). The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
+   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; IMPLEMENTME.md has no `plan:` line -> in plan.md, check `- [x] T-<n>` and each item of the `tick` arg. Then each `status: ready` chunk whose `T-<n>` items are all checked (owner tasks too; session lines do not count) gets `status: done`. Change no other plan.md line: other items' PRs change it at the same time. Two PRs that make the same edit merge with no conflict. (Wave mode writes the chunk report; `/irs:ready` shortens a done chunk.) Commit `T-<n>: done`. A `plan: <owner/repo>` line -> plan.md is in that repo: edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case). The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
    - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below). Learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - Wait for the PR's CI checks: `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line: `checks: pass`, `checks: failed: <name> <link>`, `checks: not done after 570 s` or `checks: none (repo has no CI)` (no `.github/workflows` file: it does not wait). Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.

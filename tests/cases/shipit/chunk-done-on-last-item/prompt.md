@@ -1,0 +1,1 @@
+Read {skill}. This is a test: do only build step 7 (Clean) and the Report for T-46. Review round 1 is clean; there are no subagents to run. There is no git remote: skip `git push`. Run every `gh` command with `PATH="$PWD/bin:$PATH"`: `./bin/gh` is a stub GitHub. Learn mode is off. Write the report to `report.md`.

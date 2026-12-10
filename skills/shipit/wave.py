@@ -38,7 +38,7 @@ def parse_plan(text):
     for line in text.splitlines():
         if m := CHUNK.match(line):
             repo = re.search(r"\| repo: (\S+)", m.group(3))
-            current = {"n": int(m.group(1)), "status": m.group(2), "repo": repo and repo.group(1), "items": []}
+            current = {"n": int(m.group(1)), "status": m.group(2), "repo": repo and repo.group(1), "items": [], "full": False}
             chunks.append(current)
         elif line.startswith("#"):
             current = None  # another heading (for example `### Later`) ends the chunk
@@ -55,12 +55,16 @@ def parse_plan(text):
                 "owner": "owner task" in m.group(3).split(": ", 1)[0].lower(),  # in the short name only
                 "repo": repo.group(1) if repo else current["repo"],
             })
+            current["full"] = current["full"] or " | done: " in m.group(3)  # /irs:ready cuts it when it shortens a done chunk
             last = m.group(2)
     return chunks
 
 
 def find_wave(chunks, merged=frozenset()):
-    """Return (wave ids, notes for items you must do, ready chunks with every item checked, tick ids).
+    """Return (wave ids, notes for items you must do, finished chunks, tick ids).
+
+    finished: chunks with every item checked that still need a chunk report: `status: ready`, or `status: done`
+    with full item lines. shipit sets `done` in the PR that checks the last item; /irs:ready shortens a done chunk later.
 
     merged: unchecked items whose PR in another repo is merged. They count as done, and the wave's PRs check them.
     """
@@ -68,10 +72,10 @@ def find_wave(chunks, merged=frozenset()):
     done, known = {i["id"] for i in items if i["done"]} | set(merged), {i["id"] for i in items}
     wave, notes, finished, tick = [], [], [], []
     for c in chunks:
+        if all(i["done"] for i in c["items"]) and (c["status"] == "ready" or (c["status"] == "done" and c["full"])):
+            finished.append(c["n"])
         if c["status"] != "ready":
             continue
-        if all(i["done"] for i in c["items"]):
-            finished.append(c["n"])
         for i in c["items"]:
             if i["id"] in merged and not i["done"]:
                 tick.append(i["id"])
