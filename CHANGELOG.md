@@ -4,6 +4,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 
 ## 2026-12-10: ready pulls main first
 - ready 2.9.0: new `## Start` step. Before the checks, ready brings local main up to date with `git pull --ff-only`. It stashes the sessions' uncommitted plan edits first and restores them after. A conflict or a failed pull stops the run. Why: in info-collector, PR #82 ("Plan: chunk 6 done") was merged on GitHub, and `/irs:ready chunk 7` found local main 1 commit behind. Only implementme pulled main before.
+- ready 2.9.0: the "Next" line after the plan PR now says `/clear`, then `/irs:shipit`, which builds the chunk in waves. Before, it said `/irs:implementme`, which writes one item's IMPLEMENTME.md in the session. Why: owner, "i want shipit in waves".
 
 ## 2026-12-10: chunk done with its last item
 - shipit 1.14.0: build step 7 sets `status: done` on each ready chunk whose `T-<n>` items are all checked, in the same commit that checks the item. Before, only `/irs:ready` set it, so a finished chunk stayed `ready` until the next plan PR. `/irs:ready` still shortens a done chunk, and it still sets `done` as a fallback. Why: owner, "it should be done with checking the last thing off in the plan" (info-collector chunk 6, 2026-12-10).
