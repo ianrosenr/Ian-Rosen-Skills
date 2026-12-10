@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-10: ready points to shipit waves
+- ready 2.10.0: the "Next" line after the plan PR says `/clear`, then `/irs:shipit`, which builds the chunk in waves. It also says that `/irs:shipit review on` gives more control: each IMPLEMENTME.md waits for the user. Before, it said `/irs:implementme`. Why: owner keeps review off and builds in waves.
+
 ## 2026-12-10: ready pulls main first
 - ready 2.9.0: new `## Start` step. Before the checks, ready brings local main up to date with `git pull --ff-only`. It stashes the sessions' uncommitted plan edits first and restores them after. A conflict or a failed pull stops the run. Why: in info-collector, PR #82 ("Plan: chunk 6 done") was merged on GitHub, and `/irs:ready chunk 7` found local main 1 commit behind. Only implementme pulled main before.
 
