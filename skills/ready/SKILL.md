@@ -4,7 +4,7 @@ description: 'Check one chunk of plan.md for obvious gaps (sessions not done, qu
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.8.0"
+  version: "2.9.0"
 ---
 
 # ready
@@ -14,6 +14,13 @@ Input: repo-root `plan.md`. Chunk = `chunk N`, else the first chunk with `status
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
+
+## Start
+1. Bring local main up to date before the checks. The sessions' plan edits are not committed yet, so keep them:
+   `git checkout main && git fetch && git stash -u && git pull --ff-only && git stash pop`.
+   Skip the stash steps when `git status --porcelain` is empty.
+2. `git stash pop` gives a conflict, or `git pull --ff-only` fails -> stop. Tell the user which files conflict. Do not fix them.
+Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 commit behind. The plan branch would start from an old main.
 
 ## Checks (obvious gaps only)
 1. `- [x] Grill session` and `- [x] Architecture session` are both ticked. Else stop: run those sessions first.
