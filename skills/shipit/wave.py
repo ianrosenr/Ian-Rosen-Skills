@@ -285,6 +285,8 @@ def main():
             state, failed = wait_checks(pr, cwd=root[tid], timeout=CI_TIMEOUT)
             if state == "pass":
                 summary.append({"item": tid, "state": "PR", "detail": pr})
+            elif state == "none":
+                summary.append({"item": tid, "state": "PR, no CI", "detail": f"{pr}: {line(state, failed, CI_TIMEOUT)}"})
             else:
                 summary.append({"item": tid, "state": "PR, CI failed" if state == "failed" else "PR, CI not done", "detail": f"{pr}: {line(state, failed, CI_TIMEOUT)}"})
             run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=root[tid], check=False)

@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-10: retro T-47: no wait for a repo with no CI
+- shipit 1.13.0, checks.py: a checkout with no `.github/workflows/*.yml` file returns at once with `checks: none (repo has no CI)`. wave.py shows it as state `PR, no CI`, and the reply tells the owner to read the diff before the merge. Why: T-47 (homelab, no CI) waited 570 s in shipit and 1200 s in wave.py for checks that never start; the real work took about 3 min.
+- Tests: unit tests in `tests/test_checks.py` for `has_ci` and the new line. New case `shipit/no-ci-no-wait`.
+
 ## 2026-12-09: waves build items of other repos
 - shipit 1.12.0, wave.py: an item with `(repo: <name>)` is no longer a note. wave.py builds it in the clone `../<name>`, in the worktree `<name>-worktrees/<this repo>-T-<n>` from `origin/main`. It never runs checkout or pull in that clone. The issue, PR and run dir are in that repo. No clone -> state `no clone` with the clone command. Why: the owner wants the wave to build homelab items too (info-collector T-47, 2026-12-09).
 - shipit 1.12.0, wave.py: an item whose PR in the other repo is merged counts as done, so its dependents build in the same wave. Each build in this repo gets `wave-item tick T-<n>` and checks that line too. Two PRs that check the same line make the same edit, so git merges them with no conflict. No PR here carries the tick -> state `merged in <repo>`, and the owner checks it by hand or waits. Why: owner choice, "no extra PR to merge".

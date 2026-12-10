@@ -1,13 +1,14 @@
 """Wait for the CI checks of a PR and print one line. Run: python3 checks.py <PR# or URL> [timeout seconds]
 
 Used by shipit build step 7 and by wave.py. It polls `gh pr checks` and uses no model tokens.
-It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; ...` or `checks: not done after <n> s`.
+It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; ...`, `checks: not done after <n> s` or `checks: none (repo has no CI)`.
 """
 
 import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 INTERVAL = 15
 
@@ -20,8 +21,16 @@ def summarize(checks):
     return ("failed" if failed else "pass"), failed
 
 
+def has_ci(cwd=None):
+    """True if the checkout at cwd has a GitHub Actions workflow file. No file -> no check can ever start."""
+    d = Path(cwd or ".") / ".github" / "workflows"
+    return d.is_dir() and any(d.glob("*.y*ml"))
+
+
 def wait_checks(pr, cwd=None, timeout=570):
-    """Poll the PR's checks until none is pending. Return (state, failed); state "pending" means timeout."""
+    """Poll the PR's checks until none is pending. Return (state, failed); state "pending" means timeout, "none" means no CI."""
+    if not has_ci(cwd):
+        return "none", []
     end = time.monotonic() + timeout
     while True:
         out = subprocess.run(["gh", "pr", "checks", str(pr), "--json", "name,bucket,link"], cwd=cwd, capture_output=True, text=True).stdout
@@ -36,6 +45,8 @@ def wait_checks(pr, cwd=None, timeout=570):
 
 
 def line(state, failed, timeout):
+    if state == "none":
+        return "checks: none (repo has no CI)"
     if state == "pending":
         return f"checks: not done after {timeout} s"
     if state == "failed":

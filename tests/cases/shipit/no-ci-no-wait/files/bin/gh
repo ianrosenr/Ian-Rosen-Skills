@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stub gh for the test: one PR in a repo with no CI, so GitHub reports no checks.
+case "$1 $2" in
+  "pr create") echo "https://github.com/o/app/pull/70" ;;
+  "pr checks") echo "no checks reported on the 't-46-retries-in-place' branch" >&2; exit 1 ;;
+  "repo view") echo "app" ;;
+  *) echo "stub gh: $*" ;;
+esac
