@@ -39,6 +39,30 @@ How to check that it still works: open `.git/shipit/T-<n>/wave-implementme.json`
 
 Related settings in the same binary, not tested: `CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, `ENABLE_PROMPT_CACHING_1H`.
 
+## Quick sessions (`skills/quick/quick.py`, 2026-12-11)
+
+Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cli-reference, headless, prompt-caching, env-vars, costs) and Anthropic's posts on context engineering and long-running agents. All flags exist in Claude Code 2.1.345.
+
+| Setting | What it does | Why |
+|---|---|---|
+| `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` | Loads no MCP server. | A build needs no browser or docs tools. |
+| `--disable-slash-commands` | Loads no skills or commands. | The rules come in the system prompt. |
+| `--tools "Read,Edit,Write,Bash,Grep,Glob"` | Only these built-in tools. | Fewer tool definitions in every call. On macOS the default set has no Grep or Glob. |
+| `--append-system-prompt-file build.md` / `check.md` | The rules go in the system prompt. | No first Read call, the rules stay in the cache prefix, and they survive auto-compaction. |
+| `--max-budget-usd` (build 10, fix 5, check 5) | Stops a session at the cap. | A runaway session cannot cost much. The cap is an estimate, so it can go over a little. |
+| `FORCE_PROMPT_CACHING_5M=1` | 5-minute cache writes. | No subagents, so calls are seconds apart. It is in the env-vars docs now. |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | No auto memory. | The session needs only the spec and the repo. |
+| `BASH_MAX_OUTPUT_LENGTH=10000` | Shorter Bash output (default 30000 characters). | Long test logs fill the context. |
+| Fresh session per step, spec + git commits as the handoff | Build, check and fix never share a conversation. | Context rot: recall drops as context grows. The check is independent of the build. |
+
+Not used:
+- `--bare`: it skips CLAUDE.md, hooks, skills and MCP, but it needs an API key. It ignores the claude.ai login, so it moves cost from the plan to per-token billing.
+- `--effort medium` on the build: it cuts tokens, but quality loss is not measured. Try it after a few runs give a baseline.
+- `--max-turns`: in the docs, but not in `claude --help` of 2.1.345. The budget cap does the same job.
+- Build (Sonnet) and check (Opus) cannot share a cache, because the cache depends on the model.
+
+Measure: each session's `usd`, `calls` and `minutes` are in the quick.py output. The JSON log of each session is in `.git/quick/<slug>/run-<n>/`. Compare `usage.cache_creation` and `usage.input_tokens` between runs.
+
 ## Ideas not built
 
 ### Share the first file reads between the sessions of a wave

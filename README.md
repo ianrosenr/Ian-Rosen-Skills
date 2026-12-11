@@ -30,6 +30,7 @@ Two files drive everything in the app repo:
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
+| `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean and no security or cost item applies. |
 | `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 After you merge a wave's PRs, `/irs:shipit` starts the next wave. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
@@ -110,9 +111,35 @@ Build of one item:
 - Your PR comments: `/irs:shipit <PR#>` runs the same loop on them (fix, review, at most 2 rounds), replies on each thread and pushes. Questions get answers, not code. You resolve threads.
 - Every run's details are saved in `.git/shipit/T-<n>/` (never committed) for `/irs:retro`.
 
+## Quick flow for small tools
+Use `/irs:quick` for a tool where you do not care how the code looks inside. Use the full flow for important work.
+
+```
+/irs:quick                       in a repo made by `nr new`
+  1. brain dump                  what goes in, what comes out, who uses it, where it runs
+  2. questions                   architecture and logistics only, one at a time, with a recommendation
+                                 (runtime, how it starts, where it runs, input, output, storage, services, end-to-end check)
+                                 Claude picks code structure, names and libraries itself
+  3. stop list                   secrets, auth, exposed port or URL, personal data, deleting data,
+                                 paid service, paid dependency; each one that applies -> asked; any yes -> automerge: no
+  4. spec                        docs/quick/<slug>.md; you say "build it"
+  5. quick.py (background)       branch quick-<slug>, then fresh claude -p sessions:
+                                 build (sonnet: tests first, end-to-end test, README)
+                                 check (opus: tests, CI checks, end-to-end run, stop list)
+                                 findings -> fix -> check round 2 (never a third)
+  6. one PR                      merges by itself when: automerge: yes, check clean, CI passes or no CI
+                                 else it waits for you, with the reason
+```
+- A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
+- Tests never call a paid or real outside service.
+- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
+- Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
+- No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
+
 ## What to use when
 | Situation | Use |
 |---|---|
+| Small tool, you do not care about the code inside | `nr new` in your terminal, then `/irs:quick` in the new repo |
 | New app idea, no repo yet | `/new-repo <name>`, then `/irs:grill` in it |
 | Repo exists but has no plan.md | `/irs:grill` |
 | Idea talked through, not sure it's worth building | `/irs:research` |
@@ -156,6 +183,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
 | shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost); hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
 | retro | `skills/retro/SKILL.md` |
+| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md` and `check.md`, runner `quick.py` |
 
 Each file carries its own version. CHANGELOG.md records every bump.
 

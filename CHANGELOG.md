@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-11: quick flow for small tools
+- quick 1.0.0 (new), quick-build 1.0.0, quick-check 1.0.0, quick.py: `/irs:quick` asks only architecture and logistics questions and a fixed security and cost stop list. It writes `docs/quick/<slug>.md`. `quick.py` then runs fresh `claude -p` sessions: build, check, at most one fix and a second check. It opens one PR and merges it when the spec says `automerge: yes`, the check is clean and CI passes. Why: owner wants small tools built fast, with no review, "as long as there is no security risk or cost risk". The full flow stays for important work.
+- Owner choices (2026-12-11): one PR per tool, not waves; auto-merge in this flow only; the standard stop list (token cost not included); name `/irs:quick`.
+- quick.py starts each headless session lean: no MCP servers, no skills, 6 built-in tools, rules in the system prompt (`--append-system-prompt-file`), a budget cap per session, a 5-minute cache, no auto memory, shorter Bash output. Details and sources: `docs/token-management.md`, "Quick sessions". Why: owner asked for the most token-efficient session handling.
+- Limits: no skill test cases yet. The build uses the repo's main folder, so the owner must not edit files there during a build.
+
 ## 2026-12-10: ready points to shipit waves
 - ready 2.10.0: the "Next" line after the plan PR says `/clear`, then `/irs:shipit`, which builds the chunk in waves. It also says that `/irs:shipit review on` gives more control: each IMPLEMENTME.md waits for the user. Before, it said `/irs:implementme`. Why: owner keeps review off and builds in waves.
 
