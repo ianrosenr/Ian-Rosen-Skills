@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.15.0"
+  version: "2.16.0"
 ---
 
 # architecture
@@ -93,7 +93,7 @@ Pick the scope:
 - Dependencies: which libraries and services.
 - Security: trust boundaries, where secrets live, auth.
 - Testing: `test_cmd`, what is faked.
-- Running: how it runs and deploys (chunk 1: minimal).
+- Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, B2 call budget, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
 - States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
 
 ### Done (not first time)

@@ -4,7 +4,7 @@ description: 'Research what it is given, sized to this app: whether an idea alre
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # research
@@ -24,7 +24,7 @@ Knows how to code, use git and a terminal, and what HTTP, JSON, an API, a CLI an
 
 ## Input
 - The question, from the args or the calling skill. No args + no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
-- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
+- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. A question about hosting, deployment, databases or backups: also read `ianrosenr/pipeline-templates` README.md (decisions already made). Treat each one as a Decision; research only what it leaves open. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
 
 ## Kinds of question
 **Idea check** ("does this exist?")
