@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-12: read the deployment decisions first
+- architecture 2.16.0: the Running check reads `ianrosenr/pipeline-templates` README.md first. It uses the decisions there and does not ask them again. A need the shared chart cannot meet becomes a chart change in homelab. Why: info-collector wrote its own Postgres files and missed a setting; the B2 cap ran out each day. Owner: deployments must reuse decisions already made.
+- research 1.8.0: a hosting, deployment, database or backup question also reads that README and treats each entry as a Decision.
+
 ## 2026-12-11: quick flow for small tools
 - quick 1.0.0 (new), quick-build 1.0.0, quick-check 1.0.0, quick.py: `/irs:quick` asks only architecture and logistics questions and a fixed security and cost stop list. It writes `docs/quick/<slug>.md`. `quick.py` then runs fresh `claude -p` sessions: build, check, at most one fix and a second check. It opens one PR and merges it when the spec says `automerge: yes`, the check is clean and CI passes. Why: owner wants small tools built fast, with no review, "as long as there is no security risk or cost risk". The full flow stays for important work.
 - Owner choices (2026-12-11): one PR per tool, not waves; auto-merge in this flow only; the standard stop list (token cost not included); name `/irs:quick`.
