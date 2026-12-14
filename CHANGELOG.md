@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-14: approved stop list items merge by themselves
+- quick 1.1.0, quick.py: a stop list item that the owner approves in the talk no longer sets `automerge: no`. The PR merges by itself when the check is clean, the code has no stop list item beyond the approved list (verdict `risk`), and CI passes. `automerge: no` now means only "the owner wants to read the PR". Why: owner: "only stop items should wait for my approval. other items should merge automatically." The owner approves each item one by one before the build, so a second approval at the PR added only wait time.
+- Limit: code for an approved item (for example a login) now merges with no human read. The check session is the only reader.
+
 ## 2026-12-12: read the deployment decisions first
 - architecture 2.16.0: the Running check reads `ianrosenr/pipeline-templates` README.md first. It uses the decisions there and does not ask them again. A need the shared chart cannot meet becomes a chart change in homelab. Why: info-collector wrote its own Postgres files and missed a setting; the B2 cap ran out each day. Owner: deployments must reuse decisions already made.
 - research 1.8.0: a hosting, deployment, database or backup question also reads that README and treats each entry as a Decision.

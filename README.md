@@ -121,13 +121,13 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  (runtime, how it starts, where it runs, input, output, storage, services, end-to-end check)
                                  Claude picks code structure, names and libraries itself
   3. stop list                   secrets, auth, exposed port or URL, personal data, deleting data,
-                                 paid service, paid dependency; each one that applies -> asked; any yes -> automerge: no
+                                 paid service, paid dependency; each one that applies -> asked and approved; automerge: yes unless you ask to read the PR
   4. spec                        docs/quick/<slug>.md; you say "build it"
   5. quick.py (background)       branch quick-<slug>, then fresh claude -p sessions:
                                  build (sonnet: tests first, end-to-end test, README)
                                  check (opus: tests, CI checks, end-to-end run, stop list)
                                  findings -> fix -> check round 2 (never a third)
-  6. one PR                      merges by itself when: automerge: yes, check clean, CI passes or no CI
+  6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI
                                  else it waits for you, with the reason
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
