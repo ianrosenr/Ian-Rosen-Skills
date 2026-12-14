@@ -2,7 +2,8 @@
 
 It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
 build -> check round 1 -> (findings: fix -> check round 2). Then it pushes and opens one PR.
-The PR merges by itself only when the spec says `automerge: yes`, the last check is clean and CI passes.
+The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
+beyond the spec's approved list) and CI passes.
 Run files go to .git/quick/<slug>/run-<n>/ (never committed). It prints one JSON summary.
 """
 
@@ -173,7 +174,7 @@ def main():
     if locked(spec.read_text()) != locked(text):
         reason = "the build changed the spec's automerge line or Security and cost section"
     elif not automerge:
-        reason = "the spec has a security or cost item (automerge: no)"
+        reason = "the owner asked to read the PR (automerge: no)"
     elif verdict == "risk":
         reason = "the check found a security or cost item the spec does not approve"
     elif verdict != "clean":

@@ -4,7 +4,7 @@ description: 'Quick flow for small tools. One conversation settles only architec
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # quick
@@ -43,8 +43,9 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
    - End-to-end check: one command a user runs, and what they must see.
 3. Do not ask about code structure, names, libraries or test layout. Pick the simplest option yourself and write it under Decisions.
 4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap). Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
-   - Any `yes` -> `automerge: no`. Tell the owner: "The PR will wait for you to read and merge it."
-   - All `no` -> `automerge: yes`.
+   - Each `yes` that the owner confirms is approved. An approved item does not stop the merge.
+   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes and the code has no stop list item beyond this list. Else it waits for you."
+   - Set `automerge: no` only when the owner asks to read the PR before it merges.
 5. Spec. Pick a short slug (`[a-z0-9-]`). Write `docs/quick/<slug>.md` from `spec-template.md` in this skill's directory. Write only what the owner said or picked, plus your Decisions. Leave it uncommitted.
 6. Show the spec path and a 5-line summary. Ask: "Build it?" Change the spec on any edit request, then ask again.
 
@@ -57,7 +58,7 @@ On yes:
 ## Resume (a build stopped with a question)
 1. Read `result.json` and the spec. Ask the owner each question in it, with its options.
 2. `git checkout quick-<slug>`. Write the answers into the spec: under Decisions, or the stop list. Set Questions to `- none`.
-3. An answer approves a stop list item (`yes: <what>`) -> set `automerge: no` in the header. Tell the owner: "The PR will wait for you to read and merge it."
+3. An answer approves a stop list item: write `yes: <what>` in the stop list. Do not change `automerge`.
 4. Commit `quick: <slug>: answers`.
 5. Run **Build** step 2 again. quick.py continues on the same branch.
 
@@ -69,6 +70,6 @@ On yes:
 - Total cost of the headless sessions (sum of `usd`).
 - Next:
   - merged: "Run `git checkout main && git pull` to use it."
-  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (stop list item, check not clean, or CI failed).
+  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (unapproved stop list item, check not clean, CI failed, or `automerge: no`).
   - stopped: "Answer the questions: run `/irs:quick` in this repo."
   - failed: the error and the run dir path.
