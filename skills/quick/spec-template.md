@@ -17,7 +17,7 @@ slug: <slug> | automerge: <yes|no> | test_cmd: `<cmd>` | quick: <skill version>
 - <one line per answer or choice; mark your own choices "(Claude)">
 
 ## Security and cost
-- secrets: <no | yes: what, where it comes from>
+- secrets: <no | yes: what, where it comes from, login method (OAuth, OIDC, CLI login, or static key: why no other login)>
 - auth: <no | yes: what>
 - exposed: <no | yes: port or URL>
 - personal data: <no | yes: what>

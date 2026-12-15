@@ -4,7 +4,7 @@ description: 'Quick flow for small tools. One conversation settles only architec
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # quick
@@ -42,7 +42,8 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
    - Outside services it calls.
    - End-to-end check: one command a user runs, and what they must see.
 3. Do not ask about code structure, names, libraries or test layout. Pick the simplest option yourself and write it under Decisions.
-4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap). Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
+4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap).
+   - Secrets or auth for an outside service or tool: recommend a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) first, whatever the setup work (owner rule). Offer a static API key or personal access token only when the service has no other login. Write the login method on the spec's `secrets` line. Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
    - Each `yes` that the owner confirms is approved. An approved item does not stop the merge.
    - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes and the code has no stop list item beyond this list. Else it waits for you."
    - Set `automerge: no` only when the owner asks to read the PR before it merges.

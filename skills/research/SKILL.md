@@ -4,7 +4,7 @@ description: 'Research what it is given, sized to this app: whether an idea alre
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.8.0"
+  version: "1.9.0"
 ---
 
 # research
@@ -50,6 +50,7 @@ Anything else (a library comparison, a limit, a protocol detail): answer the que
 - Before saying "no source", look where design guidance lives: the framework's own docs (e.g. FastAPI, Django, SQLAlchemy), standards and security guides (OWASP cheat sheets, RFCs), and well-known engineering write-ups. Patterns like a join table for permissions are documented there.
 - Propose, don't decide. The user decides in the conversation that asked.
 - Stay on the question. No surveys of everything nearby.
+- Access to an outside service or tool: list each login it offers, with a link. Put a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) first, and recommend it, whatever the setup work (owner rule). Recommend a static API key or personal access token only when the service has no other login.
 
 ## Output
 A findings block, at most ~25 lines + sources:

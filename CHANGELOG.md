@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-14: login rule: no static API key when another login exists
+- architecture 2.17.0, research 1.9.0, implementme 1.20.0, shipit implementer 1.8.0, shipit reviewer 1.6.0, quick 1.2.0, quick spec-template: new login rule. A service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or its own CLI or app login) -> use that login, whatever the setup work. A static key only when the service has no other login, with the reason recorded. It applies to app code, CI, deploys and scripts. Why: owner: "when there is a non api token option for authentication to always do that regardless of the amount of setup work."
+- implementme: never pick a static key to avoid a login step. The login step goes under Questions, and the owner does it before /irs:shipit. The implementer stops (andon) on a static key with no reason. The reviewer reports it as a finding.
+
 ## 2026-12-14: approved stop list items merge by themselves
 - quick 1.1.0, quick.py: a stop list item that the owner approves in the talk no longer sets `automerge: no`. The PR merges by itself when the check is clean, the code has no stop list item beyond the approved list (verdict `risk`), and CI passes. `automerge: no` now means only "the owner wants to read the PR". Why: owner: "only stop items should wait for my approval. other items should merge automatically." The owner approves each item one by one before the build, so a second approval at the PR added only wait time.
 - Limit: code for an approved item (for example a login) now merges with no human read. The check session is the only reader.
