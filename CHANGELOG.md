@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-15: the folder-docs check is gone
+- quick-build 1.0.1, quick-page 1.0.1: the README rules no longer name the CI check `folder-docs`. The rules stay the same. Why: the app repos removed that check to use fewer CI minutes.
+
 ## 2026-12-14: quick writes an architecture page at the end
 - quick 1.3.0, quick-page 1.0.0 (new), quick.py: after the last check, a fresh `claude -p` session (sonnet, $5 cap) writes `docs/architecture/` (page and D2 diagram, no video) for the final code. It follows `skills/architecture/page/instructions.md`, with the spec's Decisions in place of ADRs and no chunks. The page goes in the same PR. Why: owner: "make sure the quick skill makes an architecture html file at the end like shipit does per chunk. this architecture file will just be when the entire project completes, and no video required".
 - quick.py blocks the merge when the page commit changes a file outside `docs/architecture/`, `docs/README.md` and `AGENTS.md`. Why: no check session reads that commit. A page that fails or is incomplete does not block the merge (Claude choice): the tool itself works.
