@@ -1,6 +1,6 @@
 ---
 name: quick-build
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 # quick build (headless session of /irs:quick)
@@ -28,7 +28,7 @@ The spec, `AGENTS.md`, `README.md`, `git log --oneline -20`, and only the code t
 1. Write tests first for each part of the Goal. Then write the code.
 2. Add one end-to-end test. It runs the tool as a user does (for example with `subprocess`), with the spec's End-to-end check input, and asserts the expected result.
 3. README.md: what the tool does, how to install it, how to run it, and each environment variable it needs.
-4. Each folder where this branch adds, removes or renames a file, and that has a README.md: update that README.md (the CI check `folder-docs` needs it). This includes `docs/README.md` for the spec in `docs/quick/`.
+4. Each folder where this branch adds, removes or renames a file, and that has a README.md: update that README.md. This includes `docs/README.md` for the spec in `docs/quick/`.
 5. Run the linter auto-fix (Python: `uv run ruff format .` and `uv run ruff check --fix .`). Run `test_cmd`, each check in `.github/workflows/`, and the spec's End-to-end check `run` command. Fix each failure.
 6. Commit as `quick: <slug>: <what>`. Commit the spec too, if you changed it.
 

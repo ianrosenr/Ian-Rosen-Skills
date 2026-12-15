@@ -1,6 +1,6 @@
 ---
 name: quick-page
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 # quick page (headless session of /irs:quick)
@@ -23,7 +23,7 @@ The page instructions file, the spec, `AGENTS.md`, `README.md`, every file in `d
 - The page describes the whole repo, not only this tool. `docs/architecture/` exists -> update the page. Keep text that is still true. Do not rewrite it.
 - `docs/architecture/` missing -> copy every file from the templates path into `docs/architecture/`. Then fill them in.
 - Write only in `docs/architecture/`, `docs/README.md` and the `## Layout` section of `AGENTS.md`. Never edit the spec, the code or the tests. quick.py blocks the merge when this commit changes another file.
-- `docs/README.md` exists and has no line for `architecture/` -> add one (the CI check `folder-docs` needs it).
+- `docs/README.md` exists and has no line for `architecture/` -> add one.
 - `d2` is not installed -> do not install it. Write the page without the SVG, and set status `failing` with the reason.
 - One job, one Bash call. Each model call reads the whole conversation again.
 
