@@ -127,13 +127,15 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  build (sonnet: tests first, end-to-end test, README)
                                  check (opus: tests, CI checks, end-to-end run, stop list)
                                  findings -> fix -> check round 2 (never a third)
+                                 page (sonnet: architecture page + diagram of the final code, no video)
   6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI
                                  else it waits for you, with the reason
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
 - Tests never call a paid or real outside service.
-- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
+- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md`, `check.md` and `page.md` (headless sessions), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
 - Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
+- The page session writes `docs/architecture/` once, at the end, with the full flow's page kit (`skills/architecture/page/`). The Decisions section lists the spec's Decisions. It may change only `docs/architecture/`, `docs/README.md` and `AGENTS.md`; a change elsewhere blocks the merge. A page that fails does not block the merge. Needs `brew install d2`.
 - No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
 
 ## What to use when
@@ -162,7 +164,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 
 Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-5 feature-sized action items, so you can review its plan PR in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
-Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A rework chunk's last line item updates the page. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
+Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A rework chunk's last line item updates the page. `/irs:quick` writes the page once, when the tool build ends. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
 Learn mode: a sticky switch that teaches you the tech while you decide and review.
 - Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture, implementme and shipit reply starts with `learn mode: on|off`.
@@ -183,7 +185,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
 | shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost); hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
 | retro | `skills/retro/SKILL.md` |
-| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md` and `check.md`, runner `quick.py` |
+| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |
 
 Each file carries its own version. CHANGELOG.md records every bump.
 
