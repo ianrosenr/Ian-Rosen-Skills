@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-14: quick writes an architecture page at the end
+- quick 1.3.0, quick-page 1.0.0 (new), quick.py: after the last check, a fresh `claude -p` session (sonnet, $5 cap) writes `docs/architecture/` (page and D2 diagram, no video) for the final code. It follows `skills/architecture/page/instructions.md`, with the spec's Decisions in place of ADRs and no chunks. The page goes in the same PR. Why: owner: "make sure the quick skill makes an architecture html file at the end like shipit does per chunk. this architecture file will just be when the entire project completes, and no video required".
+- quick.py blocks the merge when the page commit changes a file outside `docs/architecture/`, `docs/README.md` and `AGENTS.md`. Why: no check session reads that commit. A page that fails or is incomplete does not block the merge (Claude choice): the tool itself works.
+- quick Start checks for `d2` and tells the owner to run `brew install d2`. Why: the page session cannot ask, and `build.sh` needs `d2`.
+
 ## 2026-12-14: login rule: no static API key when another login exists
 - architecture 2.17.0, research 1.9.0, implementme 1.20.0, shipit implementer 1.8.0, shipit reviewer 1.6.0, quick 1.2.0, quick spec-template: new login rule. A service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or its own CLI or app login) -> use that login, whatever the setup work. A static key only when the service has no other login, with the reason recorded. It applies to app code, CI, deploys and scripts. Why: owner: "when there is a non api token option for authentication to always do that regardless of the amount of setup work."
 - implementme: never pick a static key to avoid a login step. The login step goes under Questions, and the owner does it before /irs:shipit. The implementer stops (andon) on a static key with no reason. The reviewer reports it as a finding.
