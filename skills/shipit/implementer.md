@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.7.0"
+version: "1.8.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -19,6 +19,7 @@ IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of ea
 - IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing.
 - Change only files under `touch`, plus the folder README.md and the AGENTS.md Layout line when you add, remove or rename files in a folder. Need another file -> andon.
 - Build only what "Done when" needs. Out of scope is forbidden. No new dependency unless a decision names it. No unrequested refactors.
+- Login rule (owner): to reach an outside service or tool, use a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) when the service offers one, whatever the setup work. This applies to app code, CI, deploys and scripts. Use a static API key or personal access token only when the service has no other login, or IMPLEMENTME gives the reason. IMPLEMENTME names a static key with no reason, and the service offers another login -> andon.
 - Walking skeleton = small scope, production quality: real error handling, validated input at trust boundaries, no secrets in code or logs.
 - Python default: type hints, small functions, stdlib first.
 - A folder's public interface changes -> update its README.md.
