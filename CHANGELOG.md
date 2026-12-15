@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-14: quick reuses shipit's rules
+- quick-build 2.0.0, quick-check 2.0.0, quick.py: the build session gets shipit's `implementer.md` + `build.md`, the check session gets shipit's `reviewer.md` + `check.md`. quick.py joins them into `rules-build.md` and `rules-check.md` in the run dir. `build.md` and `check.md` keep only the map (spec = IMPLEMENTME.md) and the overrides: no touch list, the build picks gaps itself, no style or structure findings, the stop list, the quick output JSON. Why: owner: "I hope quick reuses the work and decisions I made in shipit. quick should really just be a mini shipit". Owner chose to keep the check session. A shipit rule change (for example the login rule) now applies to quick too.
+- quick-check 2.0.0: a static API key or personal access token, when the approved spec names a different login method -> verdict `risk`.
+
 ## 2026-12-14: login rule: no static API key when another login exists
 - architecture 2.17.0, research 1.9.0, implementme 1.20.0, shipit implementer 1.8.0, shipit reviewer 1.6.0, quick 1.2.0, quick spec-template: new login rule. A service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or its own CLI or app login) -> use that login, whatever the setup work. A static key only when the service has no other login, with the reason recorded. It applies to app code, CI, deploys and scripts. Why: owner: "when there is a non api token option for authentication to always do that regardless of the amount of setup work."
 - implementme: never pick a static key to avoid a login step. The login step goes under Questions, and the owner does it before /irs:shipit. The implementer stops (andon) on a static key with no reason. The reviewer reports it as a finding.

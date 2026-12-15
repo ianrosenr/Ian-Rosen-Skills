@@ -124,15 +124,16 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  paid service, paid dependency; each one that applies -> asked and approved; automerge: yes unless you ask to read the PR
   4. spec                        docs/quick/<slug>.md; you say "build it"
   5. quick.py (background)       branch quick-<slug>, then fresh claude -p sessions:
-                                 build (sonnet: tests first, end-to-end test, README)
-                                 check (opus: tests, CI checks, end-to-end run, stop list)
+                                 build (sonnet: shipit's implementer rules + quick build.md)
+                                 check (opus: shipit's reviewer rules + quick check.md: bugs, security, stop list)
                                  findings -> fix -> check round 2 (never a third)
   6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI
                                  else it waits for you, with the reason
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
 - Tests never call a paid or real outside service.
-- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
+- quick reuses shipit's rules. A fix to shipit's implementer or reviewer also applies to quick. quick changes only what differs: no touch list, the build picks gaps itself, no style or structure findings, the stop list.
+- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions: each adds to shipit's `implementer.md` or `reviewer.md` and overrides it where they differ), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
 - Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
 - No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
 

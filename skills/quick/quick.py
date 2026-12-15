@@ -1,7 +1,7 @@
 """Runner for /irs:quick. Run it from the repo's main folder: python3 quick.py docs/quick/<slug>.md
 
 It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
-build -> check round 1 -> (findings: fix -> check round 2). Then it pushes and opens one PR.
+build (shipit implementer rules + build.md) -> check round 1 (shipit reviewer rules + check.md) -> (findings: fix -> check round 2). Then it pushes and opens one PR.
 The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
 beyond the spec's approved list) and CI passes.
 Run files go to .git/quick/<slug>/run-<n>/ (never committed). It prints one JSON summary.
@@ -15,7 +15,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "shipit"))
+SHIPIT = HERE.parent / "shipit"
+sys.path.insert(0, str(SHIPIT))
 from checks import line, wait_checks
 
 CI_TIMEOUT = 1200  # seconds to wait for the PR's CI checks
@@ -120,18 +121,23 @@ def main():
     approved = R / "spec.md"  # the owner's copy: the check reads the stop list from it, never from the branch
     approved.write_text(text)
     sessions = {}
+    # Each session gets shipit's subagent rules first, then the quick file that maps and overrides them.
+    rules = {}
+    for name, base in (("build", "implementer.md"), ("check", "reviewer.md")):
+        rules[name] = R / f"rules-{name}.md"
+        rules[name].write_text((SHIPIT / base).read_text() + "\n\n" + (HERE / f"{name}.md").read_text())
 
     def build(mode, k, findings=None):
         out = R / f"{mode}-{k}.json"
         extra = f", findings file {findings}" if findings else ""
         prompt = f"Follow the quick build rules in your system prompt. Inputs: spec {spec_abs}, mode {mode}{extra}, output {out}."
-        sessions[f"{mode}-{k}"], reply = claude(prompt, HERE / "build.md", R / f"{mode}-{k}.log.json", BUILD_MODEL, BUDGET_USD[mode])
+        sessions[f"{mode}-{k}"], reply = claude(prompt, rules["build"], R / f"{mode}-{k}.log.json", BUILD_MODEL, BUDGET_USD[mode])
         return read(out, reply, "status") or {"status": "failing", "detail": "the session wrote no output file"}
 
     def check(k, extra=""):
         out = R / f"check-{k}.json"
         prompt = f"Follow the quick check rules in your system prompt. Inputs: spec {spec_abs}, approved spec {approved}, base {base}, round {k}{extra}, output {out}."
-        sessions[f"check-{k}"], reply = claude(prompt, HERE / "check.md", R / f"check-{k}.log.json", CHECK_MODEL, BUDGET_USD["check"])
+        sessions[f"check-{k}"], reply = claude(prompt, rules["check"], R / f"check-{k}.log.json", CHECK_MODEL, BUDGET_USD["check"])
         return read(out, reply, "verdict") or {"verdict": "findings", "findings": [{"id": "F-0", "problem": "the check session wrote no output file"}]}
 
     def andon(b):

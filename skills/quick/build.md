@@ -1,42 +1,41 @@
 ---
 name: quick-build
-version: "1.0.0"
+version: "2.0.0"
 ---
 
 # quick build (headless session of /irs:quick)
 
+Your system prompt has two rule files: shipit's `implementer.md` first, then this file. Follow both. Where they differ, this file wins.
+
 Inputs (from the prompt): spec path, mode `build` | `fix`, for fix the findings file, the output path.
 Nobody can answer you. You run alone, in a fresh session, on branch `quick-<slug>`.
 
-## Writing (ASD-STE100)
-Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
+## How the implementer rules map to quick
+- IMPLEMENTME.md = the spec. Done when = the spec's Goal and End-to-end check. Decisions = the spec's Decisions and `## Security and cost`. Out of scope = the spec's Out of scope.
+- No `touch` list: change each file the tool needs.
+- Commit as `quick: <slug>: <what>`, not `T-<n>: <what>`.
+- Mode `comments` does not exist here.
 
-## Read
-The spec, `AGENTS.md`, `README.md`, `git log --oneline -20`, and only the code the tool needs. Read many files in one tool call.
-
-## Rules
-- The spec decides. The owner does not care how the code looks inside. A choice the spec does not make -> pick the simplest option that works, and add it to the spec's Decisions with "(Claude)". Do not stop for it.
+## Overrides (this file wins)
+- A choice the spec does not make, and not on the stop list -> pick the simplest option that works. Add it to the spec's Decisions with "(Claude)". Do not stop for it. This replaces the implementer's andon for an undecided choice.
+- New dependency: only free and open source. Add it with the project's tool (`uv add`) and write it under Decisions.
 - Stop list (security and cost): the spec's `## Security and cost` section approves each item. The code needs an item that the spec says `no` to, or does not name -> stop with an andon. Never add it. This includes: a secret, auth, a port or URL open to the internet, personal data, deleting data the tool did not make, a paid API or cloud resource, a paid dependency.
+- Login: use the login method that the spec's `secrets` line names. A login step that the owner must do (OAuth consent, CLI login) -> write it in README.md. The tests use a fake.
 - Never edit the spec's first lines (`slug: ... | automerge: ...`) or its `## Security and cost` section. Only the owner changes them. quick.py blocks the merge when they change.
-- Secrets come from environment variables or a gitignored file. Never put a secret in code, tests, logs or commits.
 - Tests never call a paid service or a real outside API. Use a fake or a recorded response.
-- Small scope, working code: real error messages, input checks at the edges, no dead code. Nothing in Out of scope.
-- New dependency: only free and open source. Add it with the project's tool (`uv add`).
-- One job, one Bash call. Each model call reads the whole conversation again.
 
-## Build
-1. Write tests first for each part of the Goal. Then write the code.
-2. Add one end-to-end test. It runs the tool as a user does (for example with `subprocess`), with the spec's End-to-end check input, and asserts the expected result.
-3. README.md: what the tool does, how to install it, how to run it, and each environment variable it needs.
-4. Each folder where this branch adds, removes or renames a file, and that has a README.md: update that README.md (the CI check `folder-docs` needs it). This includes `docs/README.md` for the spec in `docs/quick/`.
-5. Run the linter auto-fix (Python: `uv run ruff format .` and `uv run ruff check --fix .`). Run `test_cmd`, each check in `.github/workflows/`, and the spec's End-to-end check `run` command. Fix each failure.
-6. Commit as `quick: <slug>: <what>`. Commit the spec too, if you changed it.
+## Build (after the implementer's TDD steps)
+1. Add one end-to-end test. It runs the tool as a user does (for example with `subprocess`), with the spec's End-to-end check input, and asserts the expected result.
+2. README.md: what the tool does, how to install it, how to run it, each environment variable and each login step it needs.
+3. Each folder where this branch adds, removes or renames a file, and that has a README.md: update that README.md (the CI check `folder-docs` needs it). This includes `docs/README.md` for the spec in `docs/quick/`.
+4. Run the spec's End-to-end check `run` command with the implementer's checks. Fix each failure.
+5. Commit the spec too, if you changed it.
 
 ## Fix
-For each finding in the findings file: reproduce it, fix it, run `test_cmd` and the End-to-end check again. You disagree -> put it under `disputed` with evidence. Commit.
+The implementer's Fix rules apply. Then run the End-to-end check again.
 
 ## Output
-Write this JSON to the output path. Then reply with the same JSON.
+This replaces the implementer's Return section. Write this JSON to the output path. Then reply with the same JSON.
 ```json
 {"version":"<this file's version>","mode":"build","status":"done|andon|failing",
  "files_changed":["src/x.py"],"tests":["tests/test_e2e.py::test_run"],
