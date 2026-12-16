@@ -30,7 +30,7 @@ Two files drive everything in the app repo:
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
-| `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean and no security or cost item applies. |
+| `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean, the architecture page is complete and no security or cost item applies. |
 | `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 After you merge a wave's PRs, `/irs:shipit` starts the next wave. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
@@ -127,14 +127,17 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  build (sonnet: shipit's implementer rules + quick build.md)
                                  check (opus: shipit's reviewer rules + quick check.md: bugs, security, stop list)
                                  findings -> fix -> check round 2 (never a third)
-  6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI
+                                 page (sonnet: architecture page + diagram of the final code, no video)
+  6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI,
+                                 architecture page complete
                                  else it waits for you, with the reason
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
 - Tests never call a paid or real outside service.
-- quick reuses shipit's rules. A fix to shipit's implementer or reviewer also applies to quick. quick changes only what differs: no touch list, the build picks gaps itself, no style or structure findings, the stop list.
-- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions: each adds to shipit's `implementer.md` or `reviewer.md` and overrides it where they differ), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
+- quick reuses shipit's rules. A fix to shipit's implementer or reviewer also applies to quick. quick changes only what differs: no touch list, the build picks gaps itself, no style or structure findings, the stop list, and the architecture page comes from its own last session.
+- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions: each adds to shipit's `implementer.md` or `reviewer.md` and overrides it where they differ), `page.md` (the page session, used alone), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
 - Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
+- The page session writes `docs/architecture/` once, at the end, with the full flow's page kit (`skills/architecture/page/`). The Decisions section lists the spec's Decisions. It may change only `docs/architecture/`, `docs/README.md` and `AGENTS.md`; a change elsewhere blocks the merge. A page that fails or is incomplete also blocks the merge. Needs `brew install d2`.
 - No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
 
 ## What to use when
@@ -163,7 +166,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 
 Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-5 feature-sized action items, so you can review its plan PR in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
-Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A rework chunk's last line item updates the page. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
+Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. Each PR that makes such a change updates an existing page before its commit; the implementer does it and the reviewer checks it. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
 Learn mode: a sticky switch that teaches you the tech while you decide and review.
 - Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture, implementme and shipit reply starts with `learn mode: on|off`.
@@ -184,7 +187,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
 | shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost); hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
 | retro | `skills/retro/SKILL.md` |
-| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md` and `check.md`, runner `quick.py` |
+| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |
 
 Each file carries its own version. CHANGELOG.md records every bump.
 

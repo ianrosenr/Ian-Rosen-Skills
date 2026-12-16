@@ -2,9 +2,25 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
-## 2026-12-14: quick reuses shipit's rules
-- quick-build 2.0.0, quick-check 2.0.0, quick.py: the build session gets shipit's `implementer.md` + `build.md`, the check session gets shipit's `reviewer.md` + `check.md`. quick.py joins them into `rules-build.md` and `rules-check.md` in the run dir. `build.md` and `check.md` keep only the map (spec = IMPLEMENTME.md) and the overrides: no touch list, the build picks gaps itself, no style or structure findings, the stop list, the quick output JSON. Why: owner: "I hope quick reuses the work and decisions I made in shipit. quick should really just be a mini shipit". Owner chose to keep the check session. A shipit rule change (for example the login rule) now applies to quick too.
+## 2026-12-15: quick reuses shipit's rules
+- quick 1.5.0, quick-build 2.0.0, quick-check 2.0.0, quick.py: the build session gets shipit's `implementer.md` + `build.md`, the check session gets shipit's `reviewer.md` + `check.md`. quick.py joins them into `rules-build.md` and `rules-check.md` in the run dir. `build.md` and `check.md` keep only the map (spec = IMPLEMENTME.md) and the overrides: no touch list, the build picks gaps itself, no style or structure findings, the stop list, the quick output JSON. Why: owner: "I hope quick reuses the work and decisions I made in shipit. quick should really just be a mini shipit". Owner chose to keep the check session. A shipit rule change (for example the login rule) now applies to quick too.
 - quick-check 2.0.0: a static API key or personal access token, when the approved spec names a different login method -> verdict `risk`.
+- quick-build, quick-check: skip shipit's architecture page rule. Why: quick's page session writes the page after the last check, so the check would report a missing page each time.
+
+## 2026-12-15: quick: a failed architecture page blocks the merge
+- quick 1.4.0, quick.py: the PR waits for the owner when the page session writes no page or an incomplete page. The reason names the problem. Before, the PR merged without the page. Why: owner said yes to "must a failed architecture page stop the automatic merge in `/irs:quick`?". The status site shows this page for each app, so a missing page must not pass unseen.
+
+## 2026-12-15: the architecture page changes with the code
+- architecture 2.18.0, page/instructions.md, page/templates/README.md, grill 2.7.1 (plan-template), implementme 1.21.0, shipit implementer 1.9.0, shipit reviewer 1.7.0: each PR that changes the architecture updates `docs/architecture/` before its commit. Before, only the last item of a `rework` chunk updated the page. That item stays and checks the whole page. Why: owner: "before commits, if it changes the architecture, the architecture.html file is updated every time. no job needed to check for it, we can rely on the skill".
+- page/instructions.md: new section "Update with the change": a small update with no check tables.
+
+## 2026-12-15: the folder-docs check is gone
+- quick-build 1.0.1, quick-page 1.0.1: the README rules no longer name the CI check `folder-docs`. The rules stay the same. Why: the app repos removed that check to use fewer CI minutes.
+
+## 2026-12-14: quick writes an architecture page at the end
+- quick 1.3.0, quick-page 1.0.0 (new), quick.py: after the last check, a fresh `claude -p` session (sonnet, $5 cap) writes `docs/architecture/` (page and D2 diagram, no video) for the final code. It follows `skills/architecture/page/instructions.md`, with the spec's Decisions in place of ADRs and no chunks. The page goes in the same PR. Why: owner: "make sure the quick skill makes an architecture html file at the end like shipit does per chunk. this architecture file will just be when the entire project completes, and no video required".
+- quick.py blocks the merge when the page commit changes a file outside `docs/architecture/`, `docs/README.md` and `AGENTS.md`. Why: no check session reads that commit. A page that fails or is incomplete does not block the merge (Claude choice): the tool itself works.
+- quick Start checks for `d2` and tells the owner to run `brew install d2`. Why: the page session cannot ask, and `build.sh` needs `d2`.
 
 ## 2026-12-14: login rule: no static API key when another login exists
 - architecture 2.17.0, research 1.9.0, implementme 1.20.0, shipit implementer 1.8.0, shipit reviewer 1.6.0, quick 1.2.0, quick spec-template: new login rule. A service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or its own CLI or app login) -> use that login, whatever the setup work. A static key only when the service has no other login, with the reason recorded. It applies to app code, CI, deploys and scripts. Why: owner: "when there is a non api token option for authentication to always do that regardless of the amount of setup work."

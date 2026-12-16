@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.17.0"
+  version: "2.18.0"
 ---
 
 # architecture
@@ -113,7 +113,7 @@ Pick the scope:
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
 - Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Show the user the waves (for example "wave 1: T-10; wave 2: T-11, T-12") and ask them to confirm. Items in another repo get `(repo: <name>)`.
-- Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
+- Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`page/instructions.md`, Update with the change); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
 - Not first time: update the description if the conversation changed what happens; tick `- [x] Architecture session`.

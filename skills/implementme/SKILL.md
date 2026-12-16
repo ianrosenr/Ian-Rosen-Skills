@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.20.0"
+  version: "1.21.0"
 ---
 
 # implementme
@@ -81,6 +81,7 @@ Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implemen
 - Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
 - Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
+- Any other item that changes the architecture (a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary), and `docs/architecture/` exists -> `touch` gets `docs/architecture/index.html`, `architecture.d2` and `architecture.svg`; `read` gets `../architecture/page/instructions.md` from this skill's directory (absolute path); Done when gets: "Given the change, then the architecture page and diagram describe it, and `docs/architecture/build.sh` runs without errors."
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 80 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.

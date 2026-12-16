@@ -1,9 +1,10 @@
 """Runner for /irs:quick. Run it from the repo's main folder: python3 quick.py docs/quick/<slug>.md
 
 It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
-build (shipit implementer rules + build.md) -> check round 1 (shipit reviewer rules + check.md) -> (findings: fix -> check round 2). Then it pushes and opens one PR.
+build (shipit implementer rules + build.md) -> check round 1 (shipit reviewer rules + check.md) -> (findings: fix -> check round 2)
+-> architecture page (page.md). Then it pushes and opens one PR.
 The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
-beyond the spec's approved list) and CI passes.
+beyond the spec's approved list), CI passes and the architecture page is complete.
 Run files go to .git/quick/<slug>/run-<n>/ (never committed). It prints one JSON summary.
 """
 
@@ -20,14 +21,17 @@ sys.path.insert(0, str(SHIPIT))
 from checks import line, wait_checks
 
 CI_TIMEOUT = 1200  # seconds to wait for the PR's CI checks
-BUILD_MODEL, CHECK_MODEL = "sonnet", "opus"
-BUDGET_USD = {"build": 10, "fix": 5, "check": 5}  # cap per session; a runaway session stops at it
+BUILD_MODEL, CHECK_MODEL, PAGE_MODEL = "sonnet", "opus", "sonnet"
+BUDGET_USD = {"build": 10, "fix": 5, "check": 5, "page": 5}  # cap per session; a runaway session stops at it
 # Lean start for each headless session (docs/token-management.md, "quick sessions"): no MCP servers, no skills,
 # only the tools a build needs. Not --bare: it needs an API key and ignores the claude.ai login.
 LEAN = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands",
         "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
 # 5-minute cache: no subagents, so model calls are seconds apart. Short Bash output keeps test logs small.
 LEAN_ENV = {"FORCE_PROMPT_CACHING_5M": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "BASH_MAX_OUTPUT_LENGTH": "10000"}
+PAGE_KIT = HERE.parent / "architecture" / "page"  # the full flow's page instructions and templates
+# the only files the page session may change; a change elsewhere blocks the merge (nothing checks this commit)
+PAGE_PATHS = re.compile(r"^(docs/architecture/.*|docs/README\.md|AGENTS\.md)$")
 HEADER = r"^slug: ([a-z0-9-]+) \| automerge: (yes|no)"
 
 
@@ -159,6 +163,22 @@ def main():
     if run("git", "rev-parse", "HEAD") == start:
         finish({"state": "failed", "detail": "the build made no commit", "sessions": sessions, "run_dir": str(R)}, result_file)
 
+    # The architecture page comes last, so it describes the final code. A failed page blocks the merge.
+    page_start = run("git", "rev-parse", "HEAD")
+    out = R / "page.json"
+    prompt = (f"Follow the quick page rules in your system prompt. Inputs: spec {spec_abs}, page instructions {PAGE_KIT / 'instructions.md'}, "
+              f"templates {PAGE_KIT / 'templates'}, output {out}.")
+    sessions["page"], reply = claude(prompt, HERE / "page.md", R / "page.log.json", PAGE_MODEL, BUDGET_USD["page"])
+    p = read(out, reply, "status") or {"status": "failing", "detail": "the page session wrote no output file"}
+    page_files = run("git", "diff", "--name-only", page_start, "HEAD").splitlines()
+    page_outside = [f for f in page_files if not PAGE_PATHS.match(f)]
+    if not page_files:
+        page_ok, page = False, f"not written: {p.get('detail', 'the page session made no commit')}"
+    elif p.get("status") != "done":
+        page_ok, page = False, f"docs/architecture/index.html (incomplete: {p.get('detail', 'no detail')})"
+    else:
+        page_ok, page = True, "docs/architecture/index.html"
+
     verdict = c.get("verdict")
     run("git", "push", "-q", "-u", "origin", branch)
     pr = run("gh", "pr", "list", "--head", branch, "--json", "url", "-q", ".[0].url")
@@ -168,7 +188,7 @@ def main():
         risk = "\n".join(f"- {r.get('item')}: {r.get('where')}: {r.get('detail')}" for r in c.get("risk", [])) or "- none"
         body = (
             f"{goal}\n\nSpec: `{spec}`\n\n## Check\n- verdict: {verdict}\n- end-to-end: {c.get('e2e', 'not run')}\n"
-            f"- tests: {c.get('test_output', 'not run')}\n\n## Open findings\n{findings}\n\n## Stop list hits\n{risk}\n\n"
+            f"- tests: {c.get('test_output', 'not run')}\n- architecture page: {page}\n\n## Open findings\n{findings}\n\n## Stop list hits\n{risk}\n\n"
             f"automerge: {'yes' if automerge else 'no'}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
         )
         (R / "pr-body.md").write_text(body)
@@ -179,6 +199,8 @@ def main():
     reason = None
     if locked(spec.read_text()) != locked(text):
         reason = "the build changed the spec's automerge line or Security and cost section"
+    elif page_outside:
+        reason = f"the page session changed files outside the page files: {', '.join(page_outside)}"
     elif not automerge:
         reason = "the owner asked to read the PR (automerge: no)"
     elif verdict == "risk":
@@ -187,6 +209,8 @@ def main():
         reason = "the check is not clean after round 2"
     elif ci_state not in ("pass", "none"):
         reason = checks_line
+    elif not page_ok:
+        reason = f"the architecture page is not complete: {page}"
     if not reason:
         for method in ("--squash", "--merge", "--rebase"):  # the repo can turn off some merge methods
             r = subprocess.run(["gh", "pr", "merge", pr, method, "--delete-branch"], check=False, capture_output=True, text=True)
@@ -200,7 +224,7 @@ def main():
         run("git", "pull", "-q", "--ff-only", check=False)
     finish({
         "state": state, "reason": reason, "pr": pr, "checks": checks_line, "verdict": verdict,
-        "findings": c.get("findings", []), "risk": c.get("risk", []), "e2e": c.get("e2e"),
+        "findings": c.get("findings", []), "risk": c.get("risk", []), "e2e": c.get("e2e"), "page": page,
         "sessions": sessions, "total_usd": round(sum(s.get("usd", 0) for s in sessions.values()), 2), "run_dir": str(R),
     }, result_file)
 

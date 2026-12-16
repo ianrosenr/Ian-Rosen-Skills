@@ -1,5 +1,19 @@
 # Architecture page: instructions
 
+Two ways to use this file:
+- Update with the change: any PR that changes the architecture. See the next section.
+- Full pass: the architecture page line item, or a repo with no page yet. Use the rest of this file.
+
+## Update with the change (before each commit)
+The architecture changes when the diff has: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. No such change -> leave the page alone.
+1. Change only the parts of `index.html` and `architecture.d2` that the diff makes false or incomplete: steps, parts, glossary, decisions. Add one "What changed" line.
+2. Run `docs/architecture/build.sh`. Render the SVG to PNG and look at it (section Diagram).
+3. Commit the page, the `.d2` and the `.svg` in the same PR as the code.
+- The rules in The reader, How each hop works, Accuracy and Diagram apply to the changed parts. The tables in Checks do not.
+- `docs/architecture/` missing: in a chunk whose last item is the page, leave it to that item. Else do the full pass in this PR.
+- A merge conflict in `architecture.svg`: fix `architecture.d2`, then run `build.sh` again. Never edit the SVG by hand.
+
+## Full pass
 For the line item "Architecture page and diagram for chunk N" (older plans say "Architecture page, diagram and video": same item, no video). Only a chunk whose plan.md line says `Architecture page: rework` has this item. Output lives in the app repo at `docs/architecture/`:
 
 | File | What it is |

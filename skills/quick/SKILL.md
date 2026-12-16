@@ -1,17 +1,17 @@
 ---
 name: quick
-description: 'Quick flow for small tools. One conversation settles only architecture and logistics, plus a fixed security and cost check. Then fresh headless sessions build the whole tool, test it end to end, check it, and open one PR. The PR merges by itself when the check is clean and no security or cost item applies. args: "[what the tool does]"'
+description: 'Quick flow for small tools. One conversation settles only architecture and logistics, plus a fixed security and cost check. Then fresh headless sessions build the whole tool, test it end to end, check it, write an architecture page, and open one PR. The PR merges by itself when the check is clean, the page is complete and no security or cost item applies. args: "[what the tool does]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.2.0"
+  version: "1.5.0"
 ---
 
 # quick
 
 The slim version of the build flow. Use it for tools where the owner does not care how the code looks inside. The owner answers architecture and logistics questions once. Fresh sessions do the rest. Security and cost are the only things the owner must always see.
 
-Compared to the full flow: no plan.md, no chunks, no ADRs, no IMPLEMENTME.md, no issue, one PR per tool, auto-merge.
+Compared to the full flow: no plan.md, no chunks, no ADRs, no IMPLEMENTME.md, no issue, one PR per tool, auto-merge. The architecture page (`docs/architecture/index.html` and its diagram, no video) is written once, at the end of the build.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
@@ -27,9 +27,10 @@ These items always go to the owner, even when the owner says "don't care":
 7. Paid dependency: a library or tool with a license fee or a usage fee.
 
 ## Start (first tool call)
-Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls docs/quick 2>/dev/null; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; true`.
+Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls docs/quick 2>/dev/null; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
 - Not a git repo, or no GitHub repo -> stop. Reply: "Make the repo first: run `nr new` in your terminal. Then open the new repo and run `/irs:quick` there."
 - A run dir `.git/quick/<slug>/result.json` has `"state": "andon"` -> go to **Resume**.
+- `d2: missing` -> tell the owner: "Run `brew install d2` before the build. The architecture page needs it to draw the diagram." D2 is a tool that turns a text file into a diagram.
 
 ## Talk
 1. Brain dump. Ask only: "Tell me what the tool should do: what goes in, what comes out, who uses it, where it runs. Any order, any length." Stop and wait. Skip this step when the args already say it.
@@ -45,7 +46,7 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap).
    - Secrets or auth for an outside service or tool: recommend a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) first, whatever the setup work (owner rule). Offer a static API key or personal access token only when the service has no other login. Write the login method on the spec's `secrets` line. Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
    - Each `yes` that the owner confirms is approved. An approved item does not stop the merge.
-   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes and the code has no stop list item beyond this list. Else it waits for you."
+   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes, the architecture page is complete and the code has no stop list item beyond this list. Else it waits for you."
    - Set `automerge: no` only when the owner asks to read the PR before it merges.
 5. Spec. Pick a short slug (`[a-z0-9-]`). Write `docs/quick/<slug>.md` from `spec-template.md` in this skill's directory. Write only what the owner said or picked, plus your Decisions. Leave it uncommitted.
 6. Show the spec path and a 5-line summary. Ask: "Build it?" Change the spec on any edit request, then ask again.
@@ -68,9 +69,10 @@ On yes:
 - PR link and the CI checks line.
 - What the tool does now and how to run it (the spec's End-to-end check).
 - Each check finding and whether it was fixed.
+- Architecture page: the `page` value from the JSON. Written -> "Open it: `open docs/architecture/index.html`." A page that is not written or is incomplete blocks the merge: the PR waits for the owner.
 - Total cost of the headless sessions (sum of `usd`).
 - Next:
   - merged: "Run `git checkout main && git pull` to use it."
-  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (unapproved stop list item, check not clean, CI failed, or `automerge: no`).
+  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (unapproved stop list item, check not clean, CI failed, architecture page not complete, or `automerge: no`).
   - stopped: "Answer the questions: run `/irs:quick` in this repo."
   - failed: the error and the run dir path.

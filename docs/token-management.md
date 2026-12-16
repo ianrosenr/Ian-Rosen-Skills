@@ -48,8 +48,8 @@ Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cl
 | `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` | Loads no MCP server. | A build needs no browser or docs tools. |
 | `--disable-slash-commands` | Loads no skills or commands. | The rules come in the system prompt. |
 | `--tools "Read,Edit,Write,Bash,Grep,Glob"` | Only these built-in tools. | Fewer tool definitions in every call. On macOS the default set has no Grep or Glob. |
-| `--append-system-prompt-file rules-build.md` / `rules-check.md` | The rules go in the system prompt. quick.py writes each file to the run dir: shipit's `implementer.md` + `build.md`, or shipit's `reviewer.md` + `check.md`. | No first Read call, the rules stay in the cache prefix, and they survive auto-compaction. |
-| `--max-budget-usd` (build 10, fix 5, check 5) | Stops a session at the cap. | A runaway session cannot cost much. The cap is an estimate, so it can go over a little. |
+| `--append-system-prompt-file rules-build.md` / `rules-check.md` / `page.md` | The rules go in the system prompt. quick.py writes the two `rules-` files to the run dir: shipit's `implementer.md` + `build.md`, or shipit's `reviewer.md` + `check.md`. | No first Read call, the rules stay in the cache prefix, and they survive auto-compaction. |
+| `--max-budget-usd` (build 10, fix 5, check 5, page 5) | Stops a session at the cap. | A runaway session cannot cost much. The cap is an estimate, so it can go over a little. |
 | `FORCE_PROMPT_CACHING_5M=1` | 5-minute cache writes. | No subagents, so calls are seconds apart. It is in the env-vars docs now. |
 | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | No auto memory. | The session needs only the spec and the repo. |
 | `BASH_MAX_OUTPUT_LENGTH=10000` | Shorter Bash output (default 30000 characters). | Long test logs fill the context. |
