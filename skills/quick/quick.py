@@ -3,7 +3,7 @@
 It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
 build -> check round 1 -> (findings: fix -> check round 2) -> architecture page. Then it pushes and opens one PR.
 The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
-beyond the spec's approved list) and CI passes.
+beyond the spec's approved list), CI passes and the architecture page is complete.
 Run files go to .git/quick/<slug>/run-<n>/ (never committed). It prints one JSON summary.
 """
 
@@ -156,7 +156,7 @@ def main():
     if run("git", "rev-parse", "HEAD") == start:
         finish({"state": "failed", "detail": "the build made no commit", "sessions": sessions, "run_dir": str(R)}, result_file)
 
-    # The architecture page comes last, so it describes the final code. A failed page does not block the merge.
+    # The architecture page comes last, so it describes the final code. A failed page blocks the merge.
     page_start = run("git", "rev-parse", "HEAD")
     out = R / "page.json"
     prompt = (f"Follow the quick page rules in your system prompt. Inputs: spec {spec_abs}, page instructions {PAGE_KIT / 'instructions.md'}, "
@@ -166,11 +166,11 @@ def main():
     page_files = run("git", "diff", "--name-only", page_start, "HEAD").splitlines()
     page_outside = [f for f in page_files if not PAGE_PATHS.match(f)]
     if not page_files:
-        page = f"not written: {p.get('detail', 'the page session made no commit')}"
+        page_ok, page = False, f"not written: {p.get('detail', 'the page session made no commit')}"
     elif p.get("status") != "done":
-        page = f"docs/architecture/index.html (incomplete: {p.get('detail', 'no detail')})"
+        page_ok, page = False, f"docs/architecture/index.html (incomplete: {p.get('detail', 'no detail')})"
     else:
-        page = "docs/architecture/index.html"
+        page_ok, page = True, "docs/architecture/index.html"
 
     verdict = c.get("verdict")
     run("git", "push", "-q", "-u", "origin", branch)
@@ -202,6 +202,8 @@ def main():
         reason = "the check is not clean after round 2"
     elif ci_state not in ("pass", "none"):
         reason = checks_line
+    elif not page_ok:
+        reason = f"the architecture page is not complete: {page}"
     if not reason:
         for method in ("--squash", "--merge", "--rebase"):  # the repo can turn off some merge methods
             r = subprocess.run(["gh", "pr", "merge", pr, method, "--delete-branch"], check=False, capture_output=True, text=True)
