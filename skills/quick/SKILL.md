@@ -1,10 +1,10 @@
 ---
 name: quick
-description: 'Quick flow for small tools. One conversation settles only architecture and logistics, plus a fixed security and cost check. Then fresh headless sessions build the whole tool, test it end to end, check it, write an architecture page, and open one PR. The PR merges by itself when the check is clean and no security or cost item applies. args: "[what the tool does]"'
+description: 'Quick flow for small tools. One conversation settles only architecture and logistics, plus a fixed security and cost check. Then fresh headless sessions build the whole tool, test it end to end, check it, write an architecture page, and open one PR. The PR merges by itself when the check is clean, the page is complete and no security or cost item applies. args: "[what the tool does]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # quick
@@ -46,7 +46,7 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap).
    - Secrets or auth for an outside service or tool: recommend a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) first, whatever the setup work (owner rule). Offer a static API key or personal access token only when the service has no other login. Write the login method on the spec's `secrets` line. Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
    - Each `yes` that the owner confirms is approved. An approved item does not stop the merge.
-   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes and the code has no stop list item beyond this list. Else it waits for you."
+   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes, the architecture page is complete and the code has no stop list item beyond this list. Else it waits for you."
    - Set `automerge: no` only when the owner asks to read the PR before it merges.
 5. Spec. Pick a short slug (`[a-z0-9-]`). Write `docs/quick/<slug>.md` from `spec-template.md` in this skill's directory. Write only what the owner said or picked, plus your Decisions. Leave it uncommitted.
 6. Show the spec path and a 5-line summary. Ask: "Build it?" Change the spec on any edit request, then ask again.
@@ -69,10 +69,10 @@ On yes:
 - PR link and the CI checks line.
 - What the tool does now and how to run it (the spec's End-to-end check).
 - Each check finding and whether it was fixed.
-- Architecture page: the `page` value from the JSON. Written -> "Open it: `open docs/architecture/index.html`." A page that is not written or is incomplete does not block the merge.
+- Architecture page: the `page` value from the JSON. Written -> "Open it: `open docs/architecture/index.html`." A page that is not written or is incomplete blocks the merge: the PR waits for the owner.
 - Total cost of the headless sessions (sum of `usd`).
 - Next:
   - merged: "Run `git checkout main && git pull` to use it."
-  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (unapproved stop list item, check not clean, CI failed, or `automerge: no`).
+  - PR waits for you: "Read the PR, then merge it on GitHub." Add the reason (unapproved stop list item, check not clean, CI failed, architecture page not complete, or `automerge: no`).
   - stopped: "Answer the questions: run `/irs:quick` in this repo."
   - failed: the error and the run dir path.

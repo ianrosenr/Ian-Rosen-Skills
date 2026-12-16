@@ -30,7 +30,7 @@ Two files drive everything in the app repo:
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
-| `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean and no security or cost item applies. |
+| `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean, the architecture page is complete and no security or cost item applies. |
 | `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 After you merge a wave's PRs, `/irs:shipit` starts the next wave. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
@@ -128,14 +128,15 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  check (opus: tests, CI checks, end-to-end run, stop list)
                                  findings -> fix -> check round 2 (never a third)
                                  page (sonnet: architecture page + diagram of the final code, no video)
-  6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI
+  6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI,
+                                 architecture page complete
                                  else it waits for you, with the reason
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
 - Tests never call a paid or real outside service.
 - Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md`, `check.md` and `page.md` (headless sessions), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
 - Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
-- The page session writes `docs/architecture/` once, at the end, with the full flow's page kit (`skills/architecture/page/`). The Decisions section lists the spec's Decisions. It may change only `docs/architecture/`, `docs/README.md` and `AGENTS.md`; a change elsewhere blocks the merge. A page that fails does not block the merge. Needs `brew install d2`.
+- The page session writes `docs/architecture/` once, at the end, with the full flow's page kit (`skills/architecture/page/`). The Decisions section lists the spec's Decisions. It may change only `docs/architecture/`, `docs/README.md` and `AGENTS.md`; a change elsewhere blocks the merge. A page that fails or is incomplete also blocks the merge. Needs `brew install d2`.
 - No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
 
 ## What to use when
