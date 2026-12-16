@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.9.0"
+version: "1.10.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -25,7 +25,7 @@ IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of ea
 - A folder's public interface changes -> update its README.md.
 - Follow Approach. Each shortcut it names gets a code comment `shortcut: <limit>, <when to upgrade>`. No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step). No other shortcuts: a known limit Approach doesn't name -> andon.
 - Code you move or merge keeps its error handling and validation.
-- Architecture page rule (owner): before every commit, check if the diff changes the architecture: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. Yes, and `docs/architecture/` exists -> update the page and the diagram in the same PR. Follow "Update with the change" in `../architecture/page/instructions.md` from this file's directory. This applies in each mode, also when IMPLEMENTME does not name the page.
+- Architecture page rule (owner): you decide if a commit changes the architecture. Typical changes: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. It does, and `docs/architecture/` exists -> update the page and the diagram in the same PR. It does not (most commits) -> leave the page alone, and do not report it. Follow "Update with the change" in `../architecture/page/instructions.md` from this file's directory. This applies in each mode, also when IMPLEMENTME does not name the page.
 - Before every commit: run the linter's auto-fix on the files you changed (Python: `uv run ruff format <files>` and `uv run ruff check --fix <files>`). Then run each check CI runs: lint, format check, typecheck and `test_cmd`. Find them in `.github/workflows/` and any shared workflow it calls. Run them quietly (`-q`, `| tail -1`). On a pass, keep only each check's last line. On a fail, read the full errors and fix them.
 - One job, one Bash call. Each model call reads the whole conversation again.
   - Edits: put all the changes of a step in one script (Python in a quoted heredoc). The script counts each old text first. A wrong count -> it exits before it writes a file.
