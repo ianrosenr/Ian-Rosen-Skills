@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-16: backups are in Google Cloud Storage
+- architecture 2.18.1: the list of decisions in the `pipeline-templates` README says "backup storage", not "B2 call budget". Why: the backups moved from Backblaze B2 to Google Cloud Storage.
+
 ## 2026-12-16: Claude decides when the architecture page needs an update
 - shipit implementer 1.10.0, shipit reviewer 1.8.0, implementme 1.21.1, page/instructions.md: no page check before every commit. The implementer decides if a commit changes the architecture, and only then updates the page. The reviewer reports only a page statement that the diff makes false, not a missing update. Why: owner: "shipit archtecture should not be after every commit. just after every architecture changing commit which claude will use at its disgretion".
 

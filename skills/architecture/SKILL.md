@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.18.0"
+  version: "2.18.1"
 ---
 
 # architecture
@@ -94,7 +94,7 @@ Pick the scope:
 - Security: trust boundaries, where secrets live, auth.
   - Login rule (owner): an outside service or tool offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> recommend that login, whatever the setup work. This applies to the app, CI, deploys and scripts. Offer a static API key or personal access token only when the service has no other login. Record why in the ADR. The tokens that such a login issues and refreshes by itself are part of the login, not static keys.
 - Testing: `test_cmd`, what is faked.
-- Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, B2 call budget, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
+- Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, backup storage, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
 - States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
 
 ### Done (not first time)
