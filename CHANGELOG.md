@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-15: quick reuses shipit's rules
+- quick 1.5.0, quick-build 2.0.0, quick-check 2.0.0, quick.py: the build session gets shipit's `implementer.md` + `build.md`, the check session gets shipit's `reviewer.md` + `check.md`. quick.py joins them into `rules-build.md` and `rules-check.md` in the run dir. `build.md` and `check.md` keep only the map (spec = IMPLEMENTME.md) and the overrides: no touch list, the build picks gaps itself, no style or structure findings, the stop list, the quick output JSON. Why: owner: "I hope quick reuses the work and decisions I made in shipit. quick should really just be a mini shipit". Owner chose to keep the check session. A shipit rule change (for example the login rule) now applies to quick too.
+- quick-check 2.0.0: a static API key or personal access token, when the approved spec names a different login method -> verdict `risk`.
+- quick-build, quick-check: skip shipit's architecture page rule. Why: quick's page session writes the page after the last check, so the check would report a missing page each time.
+
 ## 2026-12-15: quick: a failed architecture page blocks the merge
 - quick 1.4.0, quick.py: the PR waits for the owner when the page session writes no page or an incomplete page. The reason names the problem. Before, the PR merged without the page. Why: owner said yes to "must a failed architecture page stop the automatic merge in `/irs:quick`?". The status site shows this page for each app, so a missing page must not pass unseen.
 
