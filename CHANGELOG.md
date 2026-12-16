@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-15: the architecture page changes with the code
+- architecture 2.18.0, page/instructions.md, page/templates/README.md, grill 2.7.1 (plan-template), implementme 1.21.0, shipit implementer 1.9.0, shipit reviewer 1.7.0: each PR that changes the architecture updates `docs/architecture/` before its commit. Before, only the last item of a `rework` chunk updated the page. That item stays and checks the whole page. Why: owner: "before commits, if it changes the architecture, the architecture.html file is updated every time. no job needed to check for it, we can rely on the skill".
+- page/instructions.md: new section "Update with the change": a small update with no check tables.
+
 ## 2026-12-15: the folder-docs check is gone
 - quick-build 1.0.1, quick-page 1.0.1: the README rules no longer name the CI check `folder-docs`. The rules stay the same. Why: the app repos removed that check to use fewer CI minutes.
 
