@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.7.0"
+version: "1.8.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -28,7 +28,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Edge cases the change implies: empty, missing, invalid, boundaries, error paths. Errors not swallowed.
 - Security at trust boundaries: input validation, injection (SQL, shell, path, template), path traversal, authz, secrets or PII in code or logs.
 - Login rule (owner): the code, CI, deploy or a script uses a static API key or personal access token, the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login), and IMPLEMENTME gives no reason -> finding (rule: login rule). Tokens that such a login issues and refreshes by itself are not static keys.
-- Architecture page rule (owner): the diff changes the architecture (a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary), `docs/architecture/` exists, and the page or the diagram does not describe the change -> finding (rule: architecture page).
+- Architecture page rule (owner): the implementer decides if a change needs a page update. Only a page or diagram statement that the diff makes false -> finding (rule: architecture page). A page that only lacks the change is not a finding.
 - Only `touch` files changed (plus folder README / AGENTS.md Layout / `docs/architecture/` for the architecture page rule). Nothing out of scope. No undecided dependency.
 - Over-building: an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need, or new code duplicating something that already exists -> finding (rule: Approach / Out of scope).
 - Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.

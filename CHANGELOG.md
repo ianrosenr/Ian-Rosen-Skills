@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-16: Claude decides when the architecture page needs an update
+- shipit implementer 1.10.0, shipit reviewer 1.8.0, implementme 1.21.1, page/instructions.md: no page check before every commit. The implementer decides if a commit changes the architecture, and only then updates the page. The reviewer reports only a page statement that the diff makes false, not a missing update. Why: owner: "shipit archtecture should not be after every commit. just after every architecture changing commit which claude will use at its disgretion".
+
 ## 2026-12-15: quick reuses shipit's rules
 - quick 1.5.0, quick-build 2.0.0, quick-check 2.0.0, quick.py: the build session gets shipit's `implementer.md` + `build.md`, the check session gets shipit's `reviewer.md` + `check.md`. quick.py joins them into `rules-build.md` and `rules-check.md` in the run dir. `build.md` and `check.md` keep only the map (spec = IMPLEMENTME.md) and the overrides: no touch list, the build picks gaps itself, no style or structure findings, the stop list, the quick output JSON. Why: owner: "I hope quick reuses the work and decisions I made in shipit. quick should really just be a mini shipit". Owner chose to keep the check session. A shipit rule change (for example the login rule) now applies to quick too.
 - quick-check 2.0.0: a static API key or personal access token, when the approved spec names a different login method -> verdict `risk`.

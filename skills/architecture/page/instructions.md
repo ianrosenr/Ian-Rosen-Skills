@@ -4,8 +4,8 @@ Two ways to use this file:
 - Update with the change: any PR that changes the architecture. See the next section.
 - Full pass: the architecture page line item, or a repo with no page yet. Use the rest of this file.
 
-## Update with the change (before each commit)
-The architecture changes when the diff has: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. No such change -> leave the page alone.
+## Update with the change (only when the architecture changes)
+You decide if a commit changes the architecture. Typical changes: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. No such change (most commits) -> leave the page alone.
 1. Change only the parts of `index.html` and `architecture.d2` that the diff makes false or incomplete: steps, parts, glossary, decisions. Add one "What changed" line.
 2. Run `docs/architecture/build.sh`. Render the SVG to PNG and look at it (section Diagram).
 3. Commit the page, the `.d2` and the `.svg` in the same PR as the code.
