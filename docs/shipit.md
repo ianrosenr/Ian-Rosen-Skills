@@ -10,7 +10,7 @@ This guide tells you how to set up a repo for shipit, how to run it, and what to
 |---|---|
 | plan.md | The file at the repo root that holds the vision, the decisions and the action items. `/irs:grill` and `/irs:architecture` write it. |
 | Action item (item) | One line in plan.md, for example `- [ ] T-12: ...`. One item = one feature = one PR. Its id is `T-<n>`. |
-| Chunk | A group of 2-5 items in plan.md. `/irs:ready` marks a chunk `status: ready`. shipit builds only items of ready chunks. |
+| Chunk | A group of 2-10 items in plan.md. `/irs:ready` marks a chunk `status: ready`. shipit builds only items of ready chunks. |
 | IMPLEMENTME.md | The exact instructions for one item: files to change, tests, decisions. `/irs:implementme` writes it. |
 | `after:` mark | The end of an item line, for example `(after: T-10)`. It names the items that must be merged first. |
 | Wave | All items that can start now: their chunk is ready, and every item in their `after:` mark is checked off on `main`. |

@@ -4,7 +4,7 @@ description: 'Check one chunk of plan.md for obvious gaps (sessions not done, qu
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.12.1"
+  version: "2.13.0"
 ---
 
 # ready
@@ -27,7 +27,7 @@ Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 
 2. The chunk's Questions list is empty. Each one left is a blocker.
 3. Security: untrusted input, auth, secrets or PII touched by an action item with no decision.
 4. Data: an action item can lose or corrupt user data with no decision.
-5. Chunk size: 2-5 action items (owner tasks not counted). One item -> propose a merge into a related chunk next to it (not a decision chunk, a new-repo chunk or the first release). More than 5, or a plan commit the user cannot review in about one hour (count the decisions and ADRs) -> propose a split. Action items: each is one feature end to end and under the size limit (plan.md Action item rule); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
+5. Chunk size: 2-10 action items (owner tasks not counted). One item -> propose a merge into a related chunk next to it (not a decision chunk, a new-repo chunk or the first release). More than 10, or a plan commit the user cannot review in about one hour (count the decisions and ADRs) -> propose a split. Action items: each is one feature end to end and under the size limit (plan.md Action item rule); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
 6. Decisions conflict with each other or with Non-goals.
 7. The chunk has an `Architecture page:` line. `rework` -> the last action item is `Architecture page and diagram for chunk N`. `skip: <why>` -> no page item, and no item adds or removes a component, adds or changes a hop, or adds a trust boundary (else propose rework). Every action item marked `(needs: architecture)` has had its `/irs:architecture T-n`.
 8. Every decision in this chunk has its ADR in `docs/adr/` and appears in the Decisions map, the In force table and the Log (`docs/decisions-log.md`). plan.md still has a `### Log` heading -> blocker: `/irs:architecture chunk N` moves it.
