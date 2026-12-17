@@ -20,7 +20,7 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 ## Wave mode (arg `wave`)
 `/irs:shipit` wave mode runs you in a headless session (`claude -p`) in a git worktree, while other items build at the same time. Nobody can answer you.
 - Skip preconditions 1 and 2: wave.py did them. Item = the `T-n` given. Run step 5.
-- The worktree is at main with no branch. Create branch `t-<n>-<slug>` with `git checkout -b`.
+- The worktree is at main, or at the plan commit for the item that carries the plan, with no branch. Create branch `t-<n>-<slug>` with `git checkout -b` and no start point, so it starts from HEAD.
 - Never use AskUserQuestion. Write each gap, split or merge proposal, new dependency or owner step under Questions: the problem, 2-4 options, your recommendation. wave.py stops the item and keeps its worktree; the user answers in `/irs:implementme T-n` in that worktree.
 - Never edit plan.md. Other items' PRs change it at the same time.
 - Done reply: one line: the path and the number of Questions.
@@ -72,7 +72,7 @@ Rules:
 - Never cut: validation at trust boundaries, error handling that prevents data loss, security, anything the line item asks for.
 
 ## Write
-Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
+Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktree starts at). Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
 - Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
 - One feature, end to end (plan.md Action item rule). The item is two features, or more than about 400 changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
