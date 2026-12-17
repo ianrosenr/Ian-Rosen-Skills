@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-17: a page shows the planned waves
+- architecture 2.19.0, ready 2.11.0, new `skills/shipit/waves_html.py`: before the user confirms the waves, the skill writes `docs/waves.html`. The page has one column per wave and one row per chunk. It marks tasks with fake data, tasks of draft chunks, owner tasks and tasks with no `after:` mark. It warns about a task that waits for the chunk above only because it has no mark, two tasks in one wave on one folder, and marks that never resolve. The model adds notes in plain words. `/irs:ready` draws it again and commits it in the plan PR. Why: owner: "Can we make a rule within ShipIt that we need a separate MD file ... so that when the plan is created, I can evaluate it using some sort of a visual representation because that was very helpful to me ... Let's actually do HTML".
+
 ## 2026-12-16: an andon goes to the not-clean step
 - shipit 1.14.2: build step 5 sends an andon to step 8 (not clean: no PR), not to step 7 (clean: opens a PR). Why: step 8 already names the andon case, so step 5 had the wrong number.
 

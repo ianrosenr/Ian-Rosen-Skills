@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.18.1"
+  version: "2.19.0"
 ---
 
 # architecture
@@ -112,7 +112,11 @@ Pick the scope:
 - Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
-- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Show the user the waves (for example "wave 1: T-10; wave 2: T-11, T-12") and ask them to confirm. Items in another repo get `(repo: <name>)`.
+- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
+- Waves page: draw the waves before the user confirms them.
+  1. Write notes for the user to `$(git rev-parse --git-common-dir)/waves-notes.md`, in plain words. Say what each wave builds and why; the longest chain of tasks; each fake that a later task replaces; each "Check these" warning and what to do about it. `## ` starts a heading and `- ` a list item.
+  2. From the repo root, run `python3 <this skill's dir>/../shipit/waves_html.py --notes <that file>`. It writes `docs/waves.html`: one column per wave, one row per chunk.
+  3. Show the waves in one line (for example "wave 1: T-10; wave 2: T-11, T-12"). Tell the user to open the page (`open docs/waves.html`). Ask them to confirm.
 - Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`page/instructions.md`, Update with the change); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
