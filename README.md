@@ -25,7 +25,7 @@ Two files drive everything in the app repo:
 | `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
 | `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
-| `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and opens a plan PR (plan.md + ADRs). You merge it. |
+| `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and commits the plan (plan.md + ADRs) to a local branch. No plan PR: the plan rides in the first item PR. |
 | `/irs:shipit` (no IMPLEMENTME.md) | Runs a wave: each ready item whose `after:` items are merged builds at the same time, in its own worktree with fresh sessions, one PR each. Your `/irs:ready` yes approves the items. `review on` makes you approve each IMPLEMENTME.md first. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
@@ -66,7 +66,7 @@ per chunk:
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
   │                              data loss, items that split one feature or are too big, missing ADRs)
   │   gaps → answer them (in chat or another /irs:architecture), re-run /irs:ready
-  └─► your yes → status: ready, plan PR (plan.md + ADRs) → you merge = chunk approved
+  └─► your yes → status: ready = chunk approved; plan (plan.md + ADRs) rides in the first item PR
 ```
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
@@ -166,7 +166,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk) |
 | Not sure where you are | Run `/irs:implementme`: it checks for open PRs, ready chunks and what the next chunk needs, then tells you |
 
-Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-5 feature-sized action items, so you can review its plan PR in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
+Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-5 feature-sized action items, so you can review its plan commit in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
 Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A PR that makes such a change also updates an existing page. Claude decides if a commit needs it; most commits do not. The reviewer reports only a page statement that the change makes false. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 

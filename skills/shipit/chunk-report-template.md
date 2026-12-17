@@ -1,6 +1,6 @@
 # Chunk report: <repo> chunk <N> <name>
 
-<!-- Fixed headings, in this order, in every chunk report. A section with nothing to say gets "none". Agents compare chunk reports to tune the chunk size (2-5 items, plan PR reviewable in about one hour). -->
+<!-- Fixed headings, in this order, in every chunk report. A section with nothing to say gets "none". Agents compare chunk reports to tune the chunk size (2-5 items, plan commit reviewable in about one hour). -->
 
 ## Facts
 | fact | value |
@@ -8,9 +8,9 @@
 | repo | <owner/repo> |
 | chunk | <N>: <name> |
 | items | <count of PR items>; owner tasks: <count> |
-| plan PR | #<n> (branch `plan-chunk-<N>`): <files> files, <lines added> lines added; open <hours> h from created to merged |
+| plan | carried by PR #<n> (commit `Plan: chunk <N> ready`; an old repo: plan PR #<n>): <files> plan files, <lines added> lines added; open <hours> h from created to merged |
 | decisions | <count of D-n with `chunk: <N>`>; ADRs: <count> |
-| first plan PR to last item PR | <YYYY-MM-DD> to <YYYY-MM-DD> |
+| plan commit to last item PR | <YYYY-MM-DD> to <YYYY-MM-DD> |
 
 ## Items
 | item | PR | src+tests lines | review rounds | findings | cache read | agent minutes | headless sessions $ (implementme + shipit) |

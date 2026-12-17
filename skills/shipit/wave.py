@@ -5,6 +5,8 @@ Each item gets its own git worktree and two fresh `claude -p` sessions: /irs:imp
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next wave's PRs here check it in plan.md.
 Items whose `touch` files overlap an earlier item wait for the next wave. The script prints one JSON summary.
+/irs:ready commits a chunk's plan to a local `plan-chunk-N` branch, with no PR. Until main has that plan, the wave
+builds only its first item of this repo, from that branch, so the plan commit rides in that item's PR.
 """
 
 import json
@@ -23,6 +25,7 @@ ITEM = re.compile(r"^- \[([ x])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
 TOUCH = re.compile(r"^- touch: `([^`]+)`", re.M)
+PLAN_BRANCH = "plan-chunk-"
 NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
 # 1.25x input against 2x for the 1-hour default. Not for shipit: it can wait longer than 5 minutes on a subagent.
@@ -90,6 +93,17 @@ def find_wave(chunks, merged=frozenset()):
             else:
                 wave.append(i["id"])
     return wave, notes, finished, tick
+
+
+def plan_landed(main_plan, n):
+    """True when main's plan.md shows chunk n as ready or done. A squash merge breaks `git branch --merged`."""
+    return any(c["n"] == n and c["status"] in ("ready", "done") for c in parse_plan(main_plan))
+
+
+def carrier(wave, elsewhere):
+    """The item whose PR carries the plan commit: the first item of the wave that builds in this repo.
+    Each other item waits: two PRs that each add the plan and check a different item conflict in plan.md."""
+    return next((t for t in wave if t not in elsewhere), None)
 
 
 def touch_files(implementme):
@@ -178,9 +192,25 @@ def main():
         if ref.endswith(" [gone]"):
             run("git", "branch", "-D", ref.split()[0], cwd=top, check=False)  # fails for a branch in a worktree: kept
 
+    main_plan = (top / "plan.md").read_text()
+    carry = None  # the local plan-chunk-N branch whose plan main does not have yet
+    for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines():
+        if plan_landed(main_plan, int(branch[len(PLAN_BRANCH):])):
+            run("git", "branch", "-D", branch, cwd=top, check=False)
+        elif carry:
+            stop(f"Two plan branches wait: {carry} and {branch}. Merge the PR that carries {carry} first, then run again.")
+        else:
+            carry = branch
+    if carry:  # start the plan from the newest main, so its PR is not behind
+        if subprocess.run(["git", "rebase", "-q", "main", carry], cwd=top, capture_output=True).returncode:
+            run("git", "rebase", "--abort", cwd=top, check=False)
+            run("git", "checkout", "main", cwd=top, check=False)
+            stop(f"{carry} does not rebase on main. Run `git rebase main {carry}`, fix the conflicts, then run again.")
+        run("git", "checkout", "main", cwd=top)
+
     this_full = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=top)
     this_repo = this_full.split("/")[-1]
-    chunks = parse_plan((top / "plan.md").read_text())
+    chunks = parse_plan(run("git", "show", f"{carry}:plan.md", cwd=top) if carry else main_plan)
     items = {i["id"]: i for c in chunks for i in c["items"]}
     # An item built in another repo: its PR body says this line (shipit build step 7). Several apps can share
     # that repo and reuse T-numbers, so the line, not the branch name, tells that the PR is for this plan.
@@ -200,6 +230,15 @@ def main():
             other_prs[tid] = [p for p in prs if p["title"].startswith(f"{tid}:") and marker in (p["body"] or "")]
     merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}
     wave, summary, finished, tick = find_wave(chunks, merged)
+    first = carrier(wave, elsewhere) if carry else None
+    if carry and wave and not first:
+        stop(f"No item of this wave builds in this repo, so no item PR can carry {carry}. Open a plan PR: "
+             f"`git push -u origin {carry} && gh pr create --head {carry} --fill`. Merge it, then run again.")
+    if first:
+        for tid in wave:
+            if tid != first:
+                summary.append({"item": tid, "state": "held", "detail": f"waits for the plan of {carry}, which rides in the PR of {first}"})
+        wave = [first]
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
     review_on = (common / "irs-review").exists()
 
@@ -212,7 +251,7 @@ def main():
             continue
         root[tid] = clones[name] if name else top
         commons[tid] = common_dir(root[tid]) if name else common
-        base[tid] = "origin/main" if name else "main"
+        base[tid] = "origin/main" if name else carry or "main"
         wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
     shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 

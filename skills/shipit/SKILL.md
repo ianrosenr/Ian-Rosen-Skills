@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.14.2"
+  version: "1.15.0"
 ---
 
 # shipit
@@ -53,6 +53,12 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time.
 
+The plan rides in the first item PR:
+- `/irs:ready` commits a chunk's plan to a local branch `plan-chunk-<N>`, with no PR.
+- While main's plan.md does not show that chunk `ready` or `done`, wave.py rebases the branch on main and reads plan.md from it.
+- It builds only the wave's first item of this repo, from that branch. Each other item is `held`. Why: two PRs that each add the plan and check a different item conflict in plan.md.
+- Once main has the plan, wave.py deletes the branch.
+
 How each item builds:
 - Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo.
 - In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
@@ -73,7 +79,7 @@ Steps:
    - `chunk_reports_needed` -> for each chunk N, write `$(git rev-parse --git-common-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory. Data:
      - each item's `R/report.md`;
      - each item's `sessions` in the wave.py output or its `R/wave-implementme.json` and `R/wave-shipit.json` (`total_cost_usd`);
-     - `gh pr list --state all --head plan-chunk-<N>`;
+     - the item PR that carried the plan: `gh pr list --state all --search "carries the plan of chunk <N>" --json number,url,createdAt,mergedAt,files` (an old repo: `--head plan-chunk-<N>`);
      - plan.md.
 4. Reply, in this order:
    - the learn mode line;
@@ -129,7 +135,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      ```
      I=$(gh issue create ... | grep -o '[0-9]*$') && python3 -c 'import re,sys;p="IMPLEMENTME.md";t=open(p).read();open(p,"w").write(re.sub(r"(?m)^issue: .*$","issue: #"+sys.argv[1],t,count=1))' "$I"
      ```
-   - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard main`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`.
+   - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = the newest `Plan: chunk <N> ready` commit on the branch (`git log --format=%H --grep '^Plan: chunk' -1 main..HEAD`), else `main`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
 4. Reviewer, round 1 (base, IMPLEMENTME.md).
 5. Findings:
@@ -152,6 +158,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    - **Commit** `T-<n>: done`.
    - **Push and open the PR:** `gh pr create --title "T-<n>: <title>"`. Body:
      - `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on);
+     - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
      - what changed, tests, the review summary (below);
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
