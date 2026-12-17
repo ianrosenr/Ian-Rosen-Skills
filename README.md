@@ -85,6 +85,8 @@ Waves: architecture gives each item an `after:` mark, for example `(after: T-10)
 4. Two items that touch the same file: the later one waits for the next wave.
 5. A second fresh session runs the build below. You get one line per item: PR, needs you, held or not clean.
 
+Waves page: `/irs:architecture` and `/irs:ready` draw the planned waves in `docs/waves.html` (`skills/shipit/waves_html.py`): one column per wave, one row per chunk, warnings, and notes in plain words. Open it to check the plan by eye before you confirm it.
+
 Example: T-11, T-12 and T-13 need T-10. The first `/irs:shipit` builds T-10. You merge it. The second `/irs:shipit` builds the other three at the same time. Parallel PRs can pass CI alone and break main together, so the repo must require tests and an up-to-date branch before a merge.
 
 Build of one item:
