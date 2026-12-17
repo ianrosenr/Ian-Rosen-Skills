@@ -1,6 +1,6 @@
 # Chunk report: <repo> chunk <N> <name>
 
-<!-- Fixed headings, in this order, in every chunk report. A section with nothing to say gets "none". Agents compare chunk reports to tune the chunk size (2-5 items, plan commit reviewable in about one hour). -->
+<!-- Fixed headings, in this order, in every chunk report. A section with nothing to say gets "none". Agents compare chunk reports to tune the chunk size (2-10 items, plan commit reviewable in about one hour). -->
 
 ## Facts
 | fact | value |
@@ -19,7 +19,7 @@
 | total | | | | | | | |
 
 ## Size check
-- Items per chunk: <count>. In 2-5: yes | no.
+- Items per chunk: <count>. In 2-10: yes | no.
 - Largest item: T-<n>, <lines> lines. Under 400: yes | no.
 - Items that finished one feature together (merge candidates): <list, or none>.
 - Plan PR size: <files, lines, decisions>. The owner's review time, if the owner said it: <minutes | not recorded>.

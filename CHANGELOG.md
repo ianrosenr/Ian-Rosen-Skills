@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-17: a chunk can have up to 10 items
+- ready 2.13.0, grill 2.8.0, architecture 2.20.0, `plan-template.md`, `chunk-report-template.md`, README, docs/shipit.md: a chunk now has 2-10 action items, not 2-5. The skills propose a split only for more than 10 items, or for a plan the user cannot review in about one hour. Why: owner: "remove the limit of 5 items in a chunk. make it 10". Chunk 10 of info-collector had 6 items.
+
 ## 2026-12-17: the `review` flag is now `approve-plans`
 - shipit 1.16.0, implementme 1.23.0, ready 2.12.1, learn.md 1.2.1, `wave.py`: the flag `review on|off` is now `approve-plans on|off`. Its file is `<git-common-dir>/irs-approve-plans`. The old file `irs-review` still counts as on. The wave state `review` is now `approve plan`, and the `wave.py` JSON key `review_on` is now `approve_plans`. The shipit term table and docs/shipit.md say that the reviewer agent runs in all cases. Why: owner asked if `review: off` turns off the reviewer agent. The name did not say that the flag is about the owner's approval of each IMPLEMENTME.md.
 
