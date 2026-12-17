@@ -4,33 +4,97 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.14.0"
+  version: "1.14.2"
 ---
 
 # shipit
 
-You orchestrate. Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts with a much smaller prompt (see CHANGELOG). Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report. Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it." Add no other instructions: the subagent files hold the rules. Never merge. Never push to main.
+You orchestrate. Two fresh subagents do the work: one writes the code, one reviews it. You never merge.
 
-Run dir: `R = $(git rev-parse --git-common-dir)/shipit/T-<n>` (inside the main .git, never committed; a worktree's own git dir is deleted with the worktree). Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`. Never shorten, rewrite or summarize it. /irs:retro reads it.
+## At a glance
+1. Wave mode finds every item that can start now and builds each one in its own session.
+2. Build mode builds one item: issue -> implementer -> reviewer -> at most one fix and a second review -> PR.
+3. Comment mode runs the same loop on the user's PR comments.
+4. Clean -> PR. Not clean -> no PR, and the report says why.
+
+| Term | Meaning |
+|---|---|
+| item, `T-<n>` | One line in plan.md. One item = one PR. |
+| wave | All items that can start now. |
+| andon | An agent stops and asks, because nobody made a decision that it needs. |
+| R | The run dir (below): the full record of one item's run. |
+| `base`, `fix_base` | The commit before the build, and the commit before the fix. Reviews diff against them. |
+| `tick T-a` | Also check off T-a in plan.md: it was built in another repo and merged there. |
+
+## Subagents and limits
+- Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts with a much smaller prompt (see CHANGELOG).
+- Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
+- Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>."
+- Pass file paths, never pasted content.
+- Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it."
+- Add no other instructions: the subagent files hold the rules.
+- Never merge. Never push to main.
+
+## Run dir (R)
+`R = $(git rev-parse --git-common-dir)/shipit/T-<n>`
+- It is inside the main .git and never committed. (A worktree's own git dir is deleted with the worktree.)
+- Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`.
+- Never shorten, rewrite or summarize it. /irs:retro reads it.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Learn mode
-Read `../implementme/learn.md` from this skill's directory only when the Start call prints `learn: on` in build or comment mode, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7). Exception: arg `wave-item` and the Start call prints `review: off` -> no `## Learn` section (owner choice: learning matters most in grill and architecture).
+- Read `../implementme/learn.md` from this skill's directory only when the Start call prints `learn: on` in build or comment mode, or the args have `learn on|off`.
+- Handle the `learn on|off` arg as it says.
+- Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
+- Exception: arg `wave-item` and the Start call prints `review: off` -> no `## Learn` section (owner choice: learning matters most in grill and architecture).
 
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
-A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time. Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo. In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
-An item with `(repo: <name>)` builds in the clone `../<name>` next to this repo, in the worktree `<name>-worktrees/<this repo>-T-<n>`. Its issue, PR and R are in that repo. Its PR merged -> it counts as done, and wave.py gives each build here `tick T-<n>`.
-1. Review flag: `$(git rev-parse --git-common-dir)/irs-review`. Arg `review on` -> create it; `review off` -> delete it. Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it. Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
+A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time.
+
+How each item builds:
+- Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo.
+- In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
+
+An item with `(repo: <name>)`:
+- It builds in the clone `../<name>` next to this repo, in the worktree `<name>-worktrees/<this repo>-T-<n>`.
+- Its issue, PR and R are in that repo.
+- Its PR merged -> it counts as done, and wave.py gives each build here `tick T-<n>`.
+
+Steps:
+1. Review flag: `$(git rev-parse --git-common-dir)/irs-review`.
+   - Arg `review on` -> create it; `review off` -> delete it.
+   - Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it.
+   - Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
 2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (a wave can take an hour). Do not poll; wait for the notification. Read its JSON output.
-3. `stop` -> show the message; nothing ran. `chunk_reports_needed` -> for each chunk N, write `$(git rev-parse --git-common-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory (data: each item's `R/report.md`, each item's `sessions` in the wave.py output or its `R/wave-implementme.json` and `R/wave-shipit.json` (`total_cost_usd`), `gh pr list --state all --head plan-chunk-<N>`, plan.md).
-4. Reply: the learn mode line; the total cost of the wave's headless sessions (sum of each item's `sessions` usd); the review line (`review: on` or `review: off (turn on: review on)`); one line per item: `T-<n>: <state>: <detail>`; each chunk report path. Then Next:
-   - PR, CI failed or PR, CI not done: "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> `/irs:retro T-<n>`."
-   - PR, no CI: "The repo has no CI, so no test checks this change. Read the diff yourself, then merge. Then `/clear` and `/irs:shipit` for the next wave."
-   - PRs: "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave."
-   - needs you: "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." not clean or no PR: "`/irs:retro T-<n>`." held: "It runs in the next wave." review: "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." no clone: "Run the clone command in the line. Then `/clear` and `/irs:shipit`." merged in <repo>: the wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here."
-   - Empty wave and no PR open -> say what is next, as `/irs:implementme` precondition 3 does.
+3. Handle two keys first:
+   - `stop` -> show the message; nothing ran.
+   - `chunk_reports_needed` -> for each chunk N, write `$(git rev-parse --git-common-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory. Data:
+     - each item's `R/report.md`;
+     - each item's `sessions` in the wave.py output or its `R/wave-implementme.json` and `R/wave-shipit.json` (`total_cost_usd`);
+     - `gh pr list --state all --head plan-chunk-<N>`;
+     - plan.md.
+4. Reply, in this order:
+   - the learn mode line;
+   - the total cost of the wave's headless sessions (sum of each item's `sessions` usd);
+   - the review line (`review: on` or `review: off (turn on: review on)`);
+   - one line per item: `T-<n>: <state>: <detail>`;
+   - each chunk report path;
+   - Next: the text for each state in the table below.
+
+| State | Next |
+|---|---|
+| PR, CI failed or PR, CI not done | "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> `/irs:retro T-<n>`." |
+| PR, no CI | "The repo has no CI, so no test checks this change. Read the diff yourself, then merge. Then `/clear` and `/irs:shipit` for the next wave." |
+| PRs | "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave." |
+| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
+| not clean or no PR | "`/irs:retro T-<n>`." |
+| held | "It runs in the next wave." |
+| review | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
+| no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
+| `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
+| Empty wave and no PR open | Say what is next, as `/irs:implementme` precondition 3 does. |
 
 ## Fresh session (all modes, before any tool call)
 `/irs:shipit` must start the conversation. Your context has an earlier user request, tool call, tool result, or a summary of them -> stop. Make no tool call. Reply: "Run `/clear`, then type `/irs:shipit` again. Each model call reads the whole conversation again, so a fresh session costs less." Session-start text (CLAUDE.md, memory, system notes) does not count.
@@ -40,7 +104,10 @@ Run exactly this one Bash call. It always exits 0, so it never shows an error. N
 ```
 c=$(git rev-parse --git-common-dir); echo "implementme: $([ -f IMPLEMENTME.md ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "review: $([ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"
 ```
-Mode: args have a PR# -> comment mode. Else `implementme: yes` -> build mode. Else wave mode.
+Mode:
+- args have a PR# -> comment mode.
+- Else `implementme: yes` -> build mode.
+- Else wave mode.
 
 ## Few calls
 Each model call reads the whole conversation again. Do each stage in one Bash call, never one call per command.
@@ -50,18 +117,50 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 - Send tool calls that do not depend on each other in one reply: save `impl-1.json` and start the reviewer together.
 
 ## Build mode (`/irs:shipit` with IMPLEMENTME.md)
-1. Preconditions: on a `t-*` branch; repo-root IMPLEMENTME.md exists; its Questions section says none (else stop: answer them first); `gh auth status` ok. Record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
+1. Preconditions:
+   - on a `t-*` branch;
+   - repo-root IMPLEMENTME.md exists;
+   - its Questions section says none (else stop: answer them first);
+   - `gh auth status` ok.
+
+   Then record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
 2. Issue:
-   - `issue:` line is none -> `gh issue create --title "T-<n>: <title>" --body-file IMPLEMENTME.md`; write the number into the `issue:` line in the same Bash call. Use Python, not `sed -i` (its flags differ on macOS and Linux): `I=$(gh issue create ... | grep -o '[0-9]*$') && python3 -c 'import re,sys;p="IMPLEMENTME.md";t=open(p).read();open(p,"w").write(re.sub(r"(?m)^issue: .*$","issue: #"+sys.argv[1],t,count=1))' "$I"`.
+   - `issue:` line is none -> `gh issue create --title "T-<n>: <title>" --body-file IMPLEMENTME.md`; write the number into the `issue:` line in the same Bash call. Use Python, not `sed -i` (its flags differ on macOS and Linux):
+     ```
+     I=$(gh issue create ... | grep -o '[0-9]*$') && python3 -c 'import re,sys;p="IMPLEMENTME.md";t=open(p).read();open(p,"w").write(re.sub(r"(?m)^issue: .*$","issue: #"+sys.argv[1],t,count=1))' "$I"
+     ```
    - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard main`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
 4. Reviewer, round 1 (base, IMPLEMENTME.md).
-5. Findings -> record `fix_base = git rev-parse HEAD` -> implementer, mode `fix` (findings file) -> reviewer, round 2 (prior findings + implementer result + fix_base). Andon from either -> skip to 7.
+5. Findings:
+   1. Record `fix_base = git rev-parse HEAD`.
+   2. Implementer, mode `fix` (findings file).
+   3. Reviewer, round 2 (prior findings + implementer result + fix_base).
+
+   Andon from either -> skip to 8.
 6. Stop after round 2 whatever it says. Never a third round.
-7. Clean (round 1 or 2 clean):
-   - `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`; IMPLEMENTME.md has no `plan:` line -> in plan.md, check `- [x] T-<n>` and each item of the `tick` arg. Then each `status: ready` chunk whose `T-<n>` items are all checked (owner tasks too; session lines do not count) gets `status: done`. Change no other plan.md line: other items' PRs change it at the same time. Two PRs that make the same edit merge with no conflict. (Wave mode writes the chunk report; `/irs:ready` shortens a done chunk.) Commit `T-<n>: done`. A `plan: <owner/repo>` line -> plan.md is in that repo: edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case). The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
-   - Push; `gh pr create --title "T-<n>: <title>"`, body: `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on), what changed, tests, the review summary (below). Learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
-   - Wait for the PR's CI checks: `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line: `checks: pass`, `checks: failed: <name> <link>`, `checks: not done after 570 s` or `checks: none (repo has no CI)` (no `.github/workflows` file: it does not wait). Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
+7. Clean (round 1 or 2 clean). Do these in order:
+   - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.
+   - **Update plan.md** (IMPLEMENTME.md has no `plan:` line):
+     - Check `- [x] T-<n>` and each item of the `tick` arg.
+     - Then each `status: ready` chunk whose `T-<n>` items are all checked (owner tasks too; session lines do not count) gets `status: done`.
+     - Change no other plan.md line: other items' PRs change it at the same time. Two PRs that make the same edit merge with no conflict.
+     - (Wave mode writes the chunk report; `/irs:ready` shortens a done chunk.)
+   - **Or leave the plan alone** (a `plan: <owner/repo>` line -> plan.md is in that repo):
+     - Edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case).
+     - The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
+   - **Commit** `T-<n>: done`.
+   - **Push and open the PR:** `gh pr create --title "T-<n>: <title>"`. Body:
+     - `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on);
+     - what changed, tests, the review summary (below);
+     - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
+   - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
+     - `checks: pass`
+     - `checks: failed: <name> <link>`
+     - `checks: not done after 570 s`
+     - `checks: none (repo has no CI)` (no `.github/workflows` file: it does not wait)
+
+     Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
 ## Comment mode (`/irs:shipit <PR#>`)
