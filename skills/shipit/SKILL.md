@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.14.1"
+  version: "1.14.2"
 ---
 
 # shipit
@@ -137,7 +137,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    2. Implementer, mode `fix` (findings file).
    3. Reviewer, round 2 (prior findings + implementer result + fix_base).
 
-   Andon from either -> skip to 7.
+   Andon from either -> skip to 8.
 6. Stop after round 2 whatever it says. Never a third round.
 7. Clean (round 1 or 2 clean). Do these in order:
    - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.
