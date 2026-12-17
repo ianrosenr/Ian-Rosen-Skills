@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-16: the shipit skill files are quick to read
+- shipit 1.14.1, shipit implementer 1.10.1, shipit reviewer 1.8.1: layout only, no rule changed. Long lines with many rules are now short bullets, grouped under headings. SKILL.md starts with an overview and a term table, and wave step 4 has a table of states. Step numbers, section names, commands and fixed sentences are the same. Why: owner: "In order for me to apply my own intuition to the tools, I need to be able to read them and understand them quickly".
+
 ## 2026-12-16: backups are in Google Cloud Storage
 - architecture 2.18.1: the list of decisions in the `pipeline-templates` README says "backup storage", not "B2 call budget". Why: the backups moved from Backblaze B2 to Google Cloud Storage.
 

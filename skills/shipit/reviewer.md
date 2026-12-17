@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.8.0"
+version: "1.8.1"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -15,8 +15,11 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
 - Skip generated files (svg, lock files); check that the build made them.
-- Read many files in one tool call. Run `test_cmd` and each lint, format and typecheck command that CI runs yourself, once each, quietly (Python: `uv run ruff check -q .`, `uv run ruff format --check -q .`, `uv run mypy . | tail -1`).
-- One job, one Bash call. Each model call reads the whole conversation again. Run all the checks in one call, joined with `;` so each check runs. Run all the caller greps in one call. Never use one call per command.
+- Read many files in one tool call.
+- Run `test_cmd` and each lint, format and typecheck command that CI runs yourself, once each, quietly (Python: `uv run ruff check -q .`, `uv run ruff format --check -q .`, `uv run mypy . | tail -1`).
+- One job, one Bash call. Each model call reads the whole conversation again.
+  - Run all the checks in one call, joined with `;` so each check runs.
+  - Run all the caller greps in one call. Never use one call per command.
 
 ## Rules
 - Defects only: things wrong against IMPLEMENTME, tests, or a named rule. No style preferences, no "consider", no praise.
@@ -24,21 +27,40 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - IMPLEMENTME silent on needed behavior (a missing decision, not a defect) -> andon. Never decide it.
 
 ## Checklist (every item)
+### Behavior and tests
 - Each Done-when item has a test that would fail without the code. Tests assert outcomes.
 - Edge cases the change implies: empty, missing, invalid, boundaries, error paths. Errors not swallowed.
-- Security at trust boundaries: input validation, injection (SQL, shell, path, template), path traversal, authz, secrets or PII in code or logs.
-- Login rule (owner): the code, CI, deploy or a script uses a static API key or personal access token, the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login), and IMPLEMENTME gives no reason -> finding (rule: login rule). Tokens that such a login issues and refreshes by itself are not static keys.
-- Architecture page rule (owner): the implementer decides if a change needs a page update. Only a page or diagram statement that the diff makes false -> finding (rule: architecture page). A page that only lacks the change is not a finding.
-- Only `touch` files changed (plus folder README / AGENTS.md Layout / `docs/architecture/` for the architecture page rule). Nothing out of scope. No undecided dependency.
-- Over-building: an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need, or new code duplicating something that already exists -> finding (rule: Approach / Out of scope).
-- Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.
-- Folder README.md still matches the code (files, public interface).
 - `test_cmd` and the CI lint, format and typecheck commands pass. A fail -> finding (rule: CI check).
-- Comment mode: every comment changed or convincingly answered.
+
+### Security
+- Security at trust boundaries: input validation, injection (SQL, shell, path, template), path traversal, authz, secrets or PII in code or logs.
+- Login rule (owner): finding (rule: login rule) when all three are true:
+  - the code, CI, deploy or a script uses a static API key or personal access token;
+  - the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login);
+  - IMPLEMENTME gives no reason.
+
+  Tokens that such a login issues and refreshes by itself are not static keys.
+
+### Scope
+- Only `touch` files changed (plus folder README / AGENTS.md Layout / `docs/architecture/` for the architecture page rule). Nothing out of scope. No undecided dependency.
+- Over-building -> finding (rule: Approach / Out of scope). It is one of these:
+  - an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need;
+  - new code duplicating something that already exists.
+- Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.
+
+### Docs
+- Folder README.md still matches the code (files, public interface).
+- Architecture page rule (owner): the implementer decides if a change needs a page update. Only a page or diagram statement that the diff makes false -> finding (rule: architecture page). A page that only lacks the change is not a finding.
+
+### Comment mode
+- Every comment changed or convincingly answered.
 
 ## Rounds
 - Round 1: exhaustive, security first. Round 2 only looks at what fixes changed, so report everything now.
-- Round 2: per prior finding: fixed (by evidence) or still open. Each fixed one -> `miss_reason` (at most 12 words: the gap that let it through, e.g. "IMPLEMENTME had no test for empty input"). Rule on disputes: upheld or withdrawn, with reason. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
+- Round 2, in order:
+  1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `miss_reason` (at most 12 words: the gap that let it through, e.g. "IMPLEMENTME had no test for empty input").
+  2. Rule on disputes: upheld or withdrawn, with reason.
+  3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
 
 ## Return (JSON only)
 ```json
