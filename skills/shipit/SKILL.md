@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `review on|off` makes the user approve each IMPLEMENTME.md. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [review on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.15.0"
+  version: "1.16.0"
 ---
 
 # shipit
@@ -25,6 +25,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 | R | The run dir (below): the full record of one item's run. |
 | `base`, `fix_base` | The commit before the build, and the commit before the fix. Reviews diff against them. |
 | `tick T-a` | Also check off T-a in plan.md: it was built in another repo and merged there. |
+| approve-plans | The user reads and approves each IMPLEMENTME.md before its build. The reviewer agent runs in all cases. |
 
 ## Subagents and limits
 - Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts with a much smaller prompt (see CHANGELOG).
@@ -48,7 +49,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Read `../implementme/learn.md` from this skill's directory only when the Start call prints `learn: on` in build or comment mode, or the args have `learn on|off`.
 - Handle the `learn on|off` arg as it says.
 - Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7).
-- Exception: arg `wave-item` and the Start call prints `review: off` -> no `## Learn` section (owner choice: learning matters most in grill and architecture).
+- Exception: arg `wave-item` and the Start call prints `approve-plans: off` -> no `## Learn` section (owner choice: learning matters most in grill and architecture).
 
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. wave.py builds them at the same time.
@@ -69,8 +70,8 @@ An item with `(repo: <name>)`:
 - Its PR merged -> it counts as done, and wave.py gives each build here `tick T-<n>`.
 
 Steps:
-1. Review flag: `$(git rev-parse --git-common-dir)/irs-review`.
-   - Arg `review on` -> create it; `review off` -> delete it.
+1. Approve-plans flag: `$(git rev-parse --git-common-dir)/irs-approve-plans`. The old file name `irs-review` also counts as on.
+   - Arg `approve-plans on` -> create it; `approve-plans off` -> delete it and `irs-review`.
    - Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it.
    - Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
 2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (a wave can take an hour). Do not poll; wait for the notification. Read its JSON output.
@@ -84,7 +85,7 @@ Steps:
 4. Reply, in this order:
    - the learn mode line;
    - the total cost of the wave's headless sessions (sum of each item's `sessions` usd);
-   - the review line (`review: on` or `review: off (turn on: review on)`);
+   - the approve-plans line (`approve-plans: on` or `approve-plans: off (turn on: approve-plans on)`);
    - one line per item: `T-<n>: <state>: <detail>`;
    - each chunk report path;
    - Next: the text for each state in the table below.
@@ -97,7 +98,7 @@ Steps:
 | needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
 | not clean or no PR | "`/irs:retro T-<n>`." |
 | held | "It runs in the next wave." |
-| review | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
+| approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
 | `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
 | Empty wave and no PR open | Say what is next, as `/irs:implementme` precondition 3 does. |
@@ -108,7 +109,7 @@ Steps:
 ## Start (all modes: your first tool call)
 Run exactly this one Bash call. It always exits 0, so it never shows an error. Never test a file with `ls`: a missing file exits 1.
 ```
-c=$(git rev-parse --git-common-dir); echo "implementme: $([ -f IMPLEMENTME.md ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "review: $([ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"
+c=$(git rev-parse --git-common-dir); echo "implementme: $([ -f IMPLEMENTME.md ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"
 ```
 Mode:
 - args have a PR# -> comment mode.
