@@ -68,7 +68,7 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. The first run builds T-1
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then `/clear` and `/irs:shipit` in your repo folder: the next wave builds the item. |
 | `held` | The item changes a file that an earlier item in the same wave also changes. | Nothing. It runs in the next wave, after the earlier item merges. |
-| `review` | `review on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. |
+| `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. |
 | `no PR` | The build stopped. The review found problems after two rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then run `/irs:retro T-<n>`. |
 | `not clean` | An earlier run of this item stopped. Its folder and report are still there. | Run `/irs:retro T-<n>`. Then run `/irs:shipit` in `<repo>-worktrees/T-<n>`. |
 | `owner task` | The item is work that only you can do (for example, create an account). | Do it. Then check it off in plan.md. |
@@ -113,17 +113,19 @@ One other mark tells shipit to skip an item:
 
 `/irs:ready` checks the marks. Each mark must name an earlier item that exists. Two items with no link between them must not change the same function, table or migration chain.
 
-## Read each IMPLEMENTME.md yourself: `review on`
+## Read each IMPLEMENTME.md yourself: `approve-plans on`
 
 By default, your yes in `/irs:ready` approves all items of the chunk. shipit builds each IMPLEMENTME.md that has no open questions, and you do not read it.
 
 To read each file before it is built:
-1. Type `/irs:shipit review on`. The setting stays on for this clone.
-2. Each new item stops after its IMPLEMENTME.md, with the result `review`.
+1. Type `/irs:shipit approve-plans on`. The setting stays on for this clone.
+2. Each new item stops after its IMPLEMENTME.md, with the result `approve plan`.
 3. Read the file. To change it, open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`.
 4. Type `/clear`, then `/irs:shipit`. It builds the items you read.
 
-Type `/irs:shipit review off` to go back to the default.
+Type `/irs:shipit approve-plans off` to go back to the default.
+
+This setting does not turn off the reviewer agent. The reviewer agent checks the code of each item in all cases.
 
 ## Build one item by hand
 
@@ -149,8 +151,8 @@ shipit never runs a third review round. If two rounds do not fix the problems, a
 
 | Setting | Turn on | Turn off | Stored in |
 |---|---|---|---|
-| Read each IMPLEMENTME.md first | `/irs:shipit review on` | `/irs:shipit review off` | `.git/irs-review` |
-| Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with review off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
+| Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
+| Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
 
 Both files are inside `.git`, so they apply only to this clone and are never committed.
 

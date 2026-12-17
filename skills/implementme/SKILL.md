@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.22.0"
+  version: "1.23.0"
 ---
 
 # implementme
@@ -15,7 +15,7 @@ Plan like a lazy senior dev: the best code is code never written. Find the small
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
 
 ## Learn mode
-Read `learn.md` in this skill's directory only when the first Bash call prints `learn: on`, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> IMPLEMENTME.md gets a `## Learn` section about the tech this item uses. Exception: wave mode with review off (the first Bash call prints `review: off`) -> no `## Learn` section.
+Read `learn.md` in this skill's directory only when the first Bash call prints `learn: on`, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> IMPLEMENTME.md gets a `## Learn` section about the tech this item uses. Exception: wave mode with approve-plans off (the first Bash call prints `approve-plans: off`) -> no `## Learn` section.
 
 ## Wave mode (arg `wave`)
 `/irs:shipit` wave mode runs you in a headless session (`claude -p`) in a git worktree, while other items build at the same time. Nobody can answer you.
@@ -29,7 +29,7 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 The item is built in another repo, and its plan.md is in this project's repo. Read plan.md at that path, everywhere this skill says plan.md. Never read a plan file in this repo: homelab has its own `PLAN.md`, and macOS file names ignore case. Read the ADRs and docs that plan.md names in that path's repo. Under `issue:`, write `plan: <owner/repo>` (`gh repo view --json nameWithOwner -q .nameWithOwner` in that path's folder).
 
 ## Preconditions (in order; stop with a message on the first one that fails)
-Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' <this skill's dir>/SKILL.md` (for the `implementme:` line) and `c=$(git rev-parse --git-common-dir); [ -e "$c/irs-learn" ] && echo 'learn: on' || echo 'learn: off'; [ -e "$c/irs-review" ] && echo 'review: on' || echo 'review: off'` in one Bash call, chained with `&&`. In the same reply, read plan.md and `implementme-template.md` with the Read tool, not `cat`: Bash output over about 30k characters goes to a file and costs one more call. In a git worktree (`git rev-parse --git-dir` differs from `--git-common-dir`), skip step 1: main is checked out in the main folder. Run step 5 in the same call as the first code read. Never use one call per command.
+Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' <this skill's dir>/SKILL.md` (for the `implementme:` line) and `c=$(git rev-parse --git-common-dir); [ -e "$c/irs-learn" ] && echo 'learn: on' || echo 'learn: off'; [ -e "$c/irs-approve-plans" ] || [ -e "$c/irs-review" ] && echo 'approve-plans: on' || echo 'approve-plans: off'` in one Bash call, chained with `&&`. In the same reply, read plan.md and `implementme-template.md` with the Read tool, not `cat`: Bash output over about 30k characters goes to a file and costs one more call. In a git worktree (`git rev-parse --git-dir` differs from `--git-common-dir`), skip step 1: main is checked out in the main folder. Run step 5 in the same call as the first code read. Never use one call per command.
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Then delete local branches whose remote branch is gone (merged PR; GitHub deleted it): `git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}' | xargs -n1 git branch -D`. Never delete a branch that has no upstream (unpushed work).
 2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.

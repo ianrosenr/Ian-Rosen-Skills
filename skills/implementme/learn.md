@@ -1,6 +1,6 @@
 ---
 name: learn
-version: "1.2.0"
+version: "1.2.1"
 ---
 
 # Learn mode (read by /irs:grill, /irs:architecture, /irs:implementme and /irs:shipit)
@@ -9,8 +9,8 @@ Learn mode teaches the owner the tech and the terms behind each decision and eac
 
 ## Where it applies
 - `/irs:grill` and `/irs:architecture`: notes in the chat, with each question (section "Notes in a question").
-- `/irs:implementme` and `/irs:shipit`: a `## Learn` section in IMPLEMENTME.md (and so the issue) and in the PR body, only when the owner reads them: an item built by hand, or wave mode with review on.
-- Wave mode with review off: no `## Learn` section in IMPLEMENTME.md or in the PR body (owner choice, 2026-12-08: learning matters most where the decisions are made).
+- `/irs:implementme` and `/irs:shipit`: a `## Learn` section in IMPLEMENTME.md (and so the issue) and in the PR body, only when the owner reads them: an item built by hand, or wave mode with approve-plans on.
+- Wave mode with approve-plans off: no `## Learn` section in IMPLEMENTME.md or in the PR body (owner choice, 2026-12-08: learning matters most where the decisions are made).
 
 ## The flag
 - Flag file: `$(git rev-parse --git-common-dir)/irs-learn`. It is inside `.git`, so it is never committed. It applies to this clone only.

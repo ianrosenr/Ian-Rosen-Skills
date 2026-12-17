@@ -26,7 +26,7 @@ Two files drive everything in the app repo:
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
 | `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and commits the plan (plan.md + ADRs) to a local branch. No plan PR: the plan rides in the first item PR. |
-| `/irs:shipit` (no IMPLEMENTME.md) | Runs a wave: each ready item whose `after:` items are merged builds at the same time, in its own worktree with fresh sessions, one PR each. Your `/irs:ready` yes approves the items. `review on` makes you approve each IMPLEMENTME.md first. |
+| `/irs:shipit` (no IMPLEMENTME.md) | Runs a wave: each ready item whose `after:` items are merged builds at the same time, in its own worktree with fresh sessions, one PR each. Your `/irs:ready` yes approves the items. `approve-plans on` makes you approve each IMPLEMENTME.md first. The reviewer agent runs in all cases. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
@@ -76,7 +76,7 @@ per chunk:
 ## Inside `/irs:shipit`
 Full guide: [docs/shipit.md](docs/shipit.md) (setup, waves, each result and what to do, merging, settings, problems and fixes). Models, cache settings and cost ideas: [docs/token-management.md](docs/token-management.md).
 
-One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (your `/irs:ready` yes, or each file with `review on`), reading the report, and merging the PR.
+One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (your `/irs:ready` yes, or each file with `approve-plans on`), reading the report, and merging the PR.
 
 Waves: architecture gives each item an `after:` mark, for example `(after: T-10)`. No mark = after the item above it. `/irs:shipit` with no IMPLEMENTME.md runs `wave.py`:
 1. It finds the wave: each unchecked item of a ready chunk whose `after:` items are checked on main.
@@ -155,7 +155,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Plan PR merged, or a wave's PRs merged | `/clear`, then `/irs:shipit` |
 | A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions; then `/clear`, `/irs:shipit` in the main folder |
-| You want to read each IMPLEMENTME.md first | `/irs:shipit review on` (off again: `review off`) |
+| You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
@@ -172,7 +172,7 @@ Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a
 
 Learn mode: a sticky switch that teaches you the tech while you decide and review.
 - Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture, implementme and shipit reply starts with `learn mode: on|off`.
-- Where: grill and architecture add short notes to each question that uses a tech or term you may not know. IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section, except in wave mode with review off (learning matters most in grill and architecture, where you decide).
+- Where: grill and architecture add short notes to each question that uses a tech or term you may not know. IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section, except in wave mode with approve-plans off (learning matters most in grill and architecture, where you decide).
 - Notes: max 5, one per library, tool or tech pattern the change uses. Each note gives: what it is, its use here (`file:line` in the PR), how it works, why it was chosen, and what to watch in review.
 - Not explained: code syntax, basics, and FastAPI (you know it).
 - Rules: `skills/implementme/learn.md`.

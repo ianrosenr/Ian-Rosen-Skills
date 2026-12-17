@@ -240,7 +240,7 @@ def main():
                 summary.append({"item": tid, "state": "held", "detail": f"waits for the plan of {carry}, which rides in the PR of {first}"})
         wave = [first]
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
-    review_on = (common / "irs-review").exists()
+    approve_plans = any((common / f).exists() for f in ("irs-approve-plans", "irs-review"))  # irs-review: the old name
 
     root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
     for tid in wave:
@@ -306,10 +306,10 @@ def main():
         remove(wt[tid], root[tid])
     ready = [t for t in ready if t not in held]
 
-    build = [t for t in ready if not (review_on and t in new)]
+    build = [t for t in ready if not (approve_plans and t in new)]
     for tid in ready:
         if tid not in build:
-            summary.append({"item": tid, "state": "review", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"})
+            summary.append({"item": tid, "state": "approve plan", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"})
 
     def build_item(t):
         # A PR in this repo also checks each item that merged in another repo: the same line in each PR, so no conflict.
@@ -344,7 +344,7 @@ def main():
     for s in summary:
         if s["item"] in sessions:
             s["sessions"] = sessions[s["item"]]
-    print(json.dumps({"review_on": review_on, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, indent=1))
+    print(json.dumps({"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, indent=1))
 
 
 if __name__ == "__main__":

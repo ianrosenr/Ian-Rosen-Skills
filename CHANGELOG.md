@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-17: the `review` flag is now `approve-plans`
+- shipit 1.16.0, implementme 1.23.0, ready 2.12.1, learn.md 1.2.1, `wave.py`: the flag `review on|off` is now `approve-plans on|off`. Its file is `<git-common-dir>/irs-approve-plans`. The old file `irs-review` still counts as on. The wave state `review` is now `approve plan`, and the `wave.py` JSON key `review_on` is now `approve_plans`. The shipit term table and docs/shipit.md say that the reviewer agent runs in all cases. Why: owner asked if `review: off` turns off the reviewer agent. The name did not say that the flag is about the owner's approval of each IMPLEMENTME.md.
+
 ## 2026-12-17: no plan PR; the plan rides in the first item PR
 - ready 2.12.0, shipit 1.15.0, implementme 1.22.0, architecture 2.19.1, grill 2.7.2, `wave.py`: `/irs:ready` commits the plan to a local `plan-chunk-N` branch and opens no PR. Until main has that plan, `wave.py` builds only the wave's first item of this repo, from that branch, so its PR carries the plan; each other item waits one wave. A test showed that two PRs that both carry the plan conflict in plan.md. With no item of this repo in the wave, `wave.py` stops and asks for a plan PR. Why: owner: "I don't like the part of shipment where I have so many PRs open for just updating my decisions and documentation. Can I not just include those in the same PR as the change itself?"
 
