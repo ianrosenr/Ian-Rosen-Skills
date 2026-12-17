@@ -1,4 +1,4 @@
-<!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready commits it in a plan PR; each /irs:shipit PR checks off its action item.
+<!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready commits it to a local plan branch, and it rides in the first item PR; each /irs:shipit PR checks off its action item.
      IDs: D-n decisions, T-n action items, E-n questions. Never renumber; deleted IDs stay retired.
      Brain dumps: docs/brain-dump.md. Research: docs/research.md. Decision records: docs/adr/. Decision log: docs/decisions-log.md. -->
 # <app name>
@@ -49,7 +49,7 @@ flowchart LR
 
 ## Chunks
 <written by the first /irs:architecture session; action items filled in by each chunk's /irs:grill and /irs:architecture sessions>
-Chunk = one capability the user can see or check when it is done (a component, an integration, one decision, or the first release). One grill and one architecture session settle it. 2-5 action items build it (owner tasks not counted), so the user can review its plan PR (plan.md and ADRs) in about one hour. One item -> merge into a related chunk next to it, except a decision chunk, a new-repo chunk or the first release. Two unrelated capabilities or more than 5 items -> split.
+Chunk = one capability the user can see or check when it is done (a component, an integration, one decision, or the first release). One grill and one architecture session settle it. 2-5 action items build it (owner tasks not counted), so the user can review its plan commit (plan.md and ADRs) in about one hour. One item -> merge into a related chunk next to it, except a decision chunk, a new-repo chunk or the first release. Two unrelated capabilities or more than 5 items -> split.
 Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Not throwaway: tests, error handling and security are real. Cut scope, never quality.
 Action item = one PR that delivers one feature end to end, e.g. a field stored and returned by the API. Aim for 200 or fewer changed lines (tests counted; fixtures, lock files and generated files not): reviews find the most defects there. Split an item only above about 400 changed lines, or for two parts of the code that do not depend on each other. Never split one feature into a store item and a return item.
 Item order and waves: `(after: T-a, T-b)` at the end of an item line names the items it needs; `(after: none)` = it needs none. No mark = after the item above it in plan.md. /irs:shipit builds at the same time each item whose `after:` items are checked on main (a wave), one PR each. A blank line separates two item lines, so parallel PRs that check off items do not conflict. An item built in another repo ends with `(repo: <name>)`; an owner task has `(owner task)` in its name.

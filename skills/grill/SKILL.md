@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.7.1"
+  version: "2.7.2"
 ---
 
 # grill
@@ -21,7 +21,7 @@ Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
 - A chunk is one capability: something the user can see or check when it is done (a component, an integration, one decision, or the first release). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
-- Size: 2-5 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan PR (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 5 -> split.
+- Size: 2-5 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 5 -> split.
 - Each chunk builds on the chunks before it.
 - A chunk has: a header `### Chunk N: <name> | status: <status>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.

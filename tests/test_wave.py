@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import find_wave, hold_overlaps, parse_plan, questions_none, session_stats, touch_files  # noqa: E402
+from wave import carrier, find_wave, hold_overlaps, parse_plan, plan_landed, questions_none, session_stats, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -139,3 +139,19 @@ def test_session_stats_reads_cost_calls_minutes_and_cache_lifetime():
     assert session_stats(reply) == {"usd": 1.47, "calls": 11, "minutes": 3.4, "cache": "1h"}
     reply["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 5, "ephemeral_1h_input_tokens": 0}
     assert session_stats(reply)["cache"] == "5m"
+
+
+def test_plan_landed_when_main_shows_the_chunk_ready_or_done():
+    assert plan_landed(PLAN, 2) and plan_landed(PLAN, 1)
+
+
+def test_plan_not_landed_when_main_shows_the_chunk_draft_or_has_no_such_chunk():
+    assert not plan_landed(PLAN, 3) and not plan_landed(PLAN, 9)
+
+
+def test_carrier_is_the_first_item_of_this_repo():
+    assert carrier(["T-1", "T-2", "T-3"], {"T-1": "other"}) == "T-2"
+
+
+def test_no_carrier_when_every_item_builds_in_another_repo():
+    assert carrier(["T-1"], {"T-1": "other"}) is None

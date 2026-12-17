@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.21.1"
+  version: "1.22.0"
 ---
 
 # implementme
@@ -20,7 +20,7 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 ## Wave mode (arg `wave`)
 `/irs:shipit` wave mode runs you in a headless session (`claude -p`) in a git worktree, while other items build at the same time. Nobody can answer you.
 - Skip preconditions 1 and 2: wave.py did them. Item = the `T-n` given. Run step 5.
-- The worktree is at main with no branch. Create branch `t-<n>-<slug>` with `git checkout -b`.
+- The worktree is at main, or at the plan commit for the item that carries the plan, with no branch. Create branch `t-<n>-<slug>` with `git checkout -b` and no start point, so it starts from HEAD.
 - Never use AskUserQuestion. Write each gap, split or merge proposal, new dependency or owner step under Questions: the problem, 2-4 options, your recommendation. wave.py stops the item and keeps its worktree; the user answers in `/irs:implementme T-n` in that worktree.
 - Never edit plan.md. Other items' PRs change it at the same time.
 - Done reply: one line: the path and the number of Questions.
@@ -34,7 +34,7 @@ Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' 
 2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` and `plan:` lines. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to none. Plan again only the parts an answer changes.
-5. Each file the line item names (a fixture, a config file) exists on main. Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
+5. Each file the line item names (a fixture, a config file) exists in HEAD (main, or the `plan-chunk-<N>` commit that the first item of a wave starts from). Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
 
 ## Read
 Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
@@ -72,7 +72,7 @@ Rules:
 - Never cut: validation at trust boundaries, error handling that prevents data loss, security, anything the line item asks for.
 
 ## Write
-Branch `t-<n>-<slug>` from main. Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
+Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktree starts at). Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
 - Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
 - One feature, end to end (plan.md Action item rule). The item is two features, or more than about 400 changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.

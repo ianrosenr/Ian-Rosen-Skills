@@ -23,7 +23,7 @@ This guide tells you how to set up a repo for shipit, how to run it, and what to
 You need:
 - Claude Code with the `irs` plugin (see the README, section Install).
 - `git`, and `gh` logged in (`gh auth status`).
-- A plan.md with a ready chunk, and its plan PR merged. Run `/irs:grill`, `/irs:architecture` and `/irs:ready` first.
+- A plan.md with a ready chunk, committed by `/irs:ready` (main, or a local `plan-chunk-<N>` branch). Run `/irs:grill`, `/irs:architecture` and `/irs:ready` first.
 
 Set these rules on the `main` branch of your repo (GitHub: Settings -> Rules -> Rulesets):
 1. Require a pull request before merging.
@@ -38,7 +38,7 @@ Why: shipit builds several items at the same time. Each PR passes its tests agai
 
 | You type | When | What it does |
 |---|---|---|
-| `/irs:shipit` with no IMPLEMENTME.md in the repo | The normal way. After a plan PR merges, or after you merge a wave's PRs. | Wave mode: builds every item of the wave at the same time, one PR each. |
+| `/irs:shipit` with no IMPLEMENTME.md in the repo | The normal way. After `/irs:ready`, or after you merge a wave's PRs. | Wave mode: builds every item of the wave at the same time, one PR each. |
 | `/irs:shipit` with IMPLEMENTME.md in the repo | After you wrote and read IMPLEMENTME.md with `/irs:implementme`. | Build mode: builds that one item. |
 | `/irs:shipit <PR#>` | After you left review comments on a shipit PR. | Comment mode: fixes or answers each comment. |
 
@@ -46,7 +46,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
 
 ## Wave mode, step by step
 
-1. Merge the plan PR from `/irs:ready` (or the PRs of the last wave).
+1. Run `/irs:ready` (its plan rides in the first item PR), or merge the PRs of the last wave.
 2. Type `/clear`, then `/irs:shipit`.
 3. shipit runs `wave.py` in the background. For each item of the wave, the script:
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
