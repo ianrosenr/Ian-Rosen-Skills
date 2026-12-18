@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>clip-reader architecture</title></head><body>
+<h1>clip-reader</h1>
+<h2>Step by step</h2>
+<ol>
+<li value="9">The app runs the migrations at start. A migration is a numbered script that changes the tables. the migrations <code>0001</code> and <code>0002</code> make the table <code>items</code>.</li>
+</ol>
+<h2>Walk-through H: restore after a database loss</h2>
+<ol>
+<li><strong>H1: check the backups.</strong> On the server, <code>kubectl cnpg status</code> and <code>kubectl get backup</code> show the last good backup (runbook section 1).</li>
+</ol>
+<h2>Glossary</h2>
+<dl>
+<dt>Kubernetes</dt><dd>Software that runs containers on a cluster. Example: it runs the app.</dd>
+<dt>Migration</dt><dd>A numbered script that changes the tables. Example: <code>0001</code>.</dd>
+</dl>
+</body></html>

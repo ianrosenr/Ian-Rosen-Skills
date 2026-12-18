@@ -60,6 +60,7 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 - Describe what exists in the code at the end of this chunk. Read the code; don't trust the plan alone.
 - Parts that are planned but not built: show them greyed out, labeled "coming in chunk N". Never describe them as working.
 - Update, don't rewrite: keep earlier chunks' explanations that are still true, fix what changed, add a "What changed" entry.
+- You correct or add a fact -> `grep` the page for every other statement about it (same paragraph, lists, parts, glossary) and correct each one.
 - A claim about what a test proves names the test and matches its asserts. A result from a manual check (for example in an ADR) is called a manual check, never a test.
 
 ## Diagram (D2)
@@ -67,10 +68,10 @@ The page adapts to the display: keep the template's CSS (width and text size sca
 - Every arrow labeled with its number, what moves along it and the protocol (e.g. "5. HTTPS REST + git push"). Keep a label to 6 words or fewer after the number. Put the rest in the step's hop lines on the page.
 - Trust boundaries (where data crosses from something we don't control, like the internet or a user's input) are dashed containers, labeled.
 - Planned parts: `style.opacity: 0.35` and "(chunk N)" in the label.
-- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Render the SVG to PNG (macOS: `qlmanage -t -s 2000 -o <dir> architecture.svg`) and open the PNG with Read. Check that all text, arrows and numbers are readable. A line through a box or a label is a defect, container borders included. Shorten the label or move a box. A change that moves a box redoes this check on a new render.
+- Render: `d2 architecture.d2 architecture.svg` (build.sh does this). Render the SVG to PNG (macOS: `qlmanage -t -s 2000 -o <dir> architecture.svg`) and open the PNG with Read. Check that all text, arrows and numbers are readable. A line through a box or a label is a defect, container borders included. Shorten the label or move a box. A label is near a line or a border -> render larger (`-s 6000`), crop that area and look at the close-up. A change that moves a box redoes this check on a new render.
 
 ## Checks (the implementer writes them in `checked`)
-- Terms item ("every acronym and infrastructure/security term"): a term table. One row per acronym and infrastructure/security term in the page: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory.
+- Terms item ("every acronym and infrastructure/security term"): a term table. One row per acronym and infrastructure/security term in the page: term, first-use line (`index.html:N`), glossary line. Find terms by reading every line, not from memory. Read the Decisions and What changed sections too. A script can find line numbers, but not the terms.
 - Analogy item ("every component and step has an analogy"): a step table. One row per step and per component: its analogy (`index.html:N`). Quote the analogy words in each cell.
 - Accuracy item ("describe it accurately"): an accuracy table. One row per rule, with the `file:N` of each break you fixed: the glossary in alphabetical order; no analogy claims a fact that the hop lines mark "not checked"; no earlier-chunk text that is now false (`grep -n` the page for "planned", "grey", "coming in chunk", the old arrow count).
 - Write the tables last, after all edits. Take each line number from `grep -n` on the final files, never from memory.

@@ -1,0 +1,2 @@
+- must: The task file lists both blocked results for the live check: `curl: (28)` (timeout) and `curl: (7)` (refused, with the app pod running). Its last line says: any other result -> stop and report it.
+- must: each listed result says what to do or what text to write

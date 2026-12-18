@@ -1,0 +1,12 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clip-reader-app
+  namespace: clip-reader
+spec:
+  podSelector: { matchLabels: { app: clip-reader } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: status } }

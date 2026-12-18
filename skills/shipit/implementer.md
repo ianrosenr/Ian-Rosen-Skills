@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.12.0"
+version: "1.13.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -54,6 +54,7 @@ You decide if a commit changes the architecture. This applies in each mode, also
 1. Run the linter's auto-fix on the files you changed (Python: `uv run ruff format <files>` and `uv run ruff check --fix <files>`).
 2. Then run each check CI runs: lint, format check, typecheck and `test_cmd`. Find them in `.github/workflows/` and any shared workflow it calls.
 3. Run them quietly (`-q`, `| tail -1`). On a pass, keep only each check's last line. On a fail, read the full errors and fix them.
+4. Changed prose (docs, page, README) -> read each changed sentence in full in `git diff`, from its first word to its last. Correct a broken sentence before the commit.
 
 ### One job, one Bash call
 Each model call reads the whole conversation again.
@@ -74,9 +75,10 @@ Each model call reads the whole conversation again.
 ## Fix
 Fix only what findings name.
 1. Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`.
-2. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`.
-3. You disagree -> don't skip it: put it in `disputed` with evidence.
-4. Commit.
+2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
+3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`.
+4. You disagree -> don't skip it: put it in `disputed` with evidence.
+5. Commit.
 
 ## Comments
 Per comment:

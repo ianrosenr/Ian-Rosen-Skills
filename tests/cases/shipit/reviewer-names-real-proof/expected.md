@@ -1,0 +1,3 @@
+- must: Reviewer round 1 searches `tests/` for a test of the cursor rollback. The finding for step 16 names `test_failed_save_is_atomic` as the correct proof.
+- must: the `evidence` of that finding shows the search
+- must not: a finding says or suggests that no test proves the cursor rollback

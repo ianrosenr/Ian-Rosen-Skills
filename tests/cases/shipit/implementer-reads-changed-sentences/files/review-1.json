@@ -1,0 +1,4 @@
+{"version":"1.8.1","round":1,"verdict":"findings",
+ "findings":[
+  {"id":"F-3","where":"docs/architecture/index.html:11","problem":"kubectl has no explanation at its first use in step H1, and no glossary entry. Explain it inside the step and add the entry. It is the command that talks to the Kubernetes API.","rule":"Done when 1 (every term explained at first use and in the glossary)","evidence":"The page has no <dt> for kubectl."},
+  {"id":"F-6","where":"docs/architecture/index.html:6","problem":"A sentence in step 9 starts with a small letter.","rule":"full sentences in every file","evidence":"\"the migrations 0001 and 0002 make the table\""}]}

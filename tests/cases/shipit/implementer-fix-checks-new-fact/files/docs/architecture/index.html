@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>clip-reader architecture</title></head><body>
+<h1>clip-reader</h1>
+<h2>Step by step: a fetch run</h2>
+<ol>
+<li>The app asks YouTube for the captions of a video with youtube-transcript-api, a Python library that reads captions.</li>
+</ol>
+<h2>Glossary</h2>
+<dl>
+<dt>youtube-transcript-api</dt><dd>A Python library that reads the captions of a YouTube video. Example: step 1 uses it.</dd>
+</dl>
+<h2>Decisions</h2>
+<ul>
+<li><a href="../adr/0065-three-caption-libraries.md">0065</a>: YouTube captions: three libraries in order. Replaced by 0074.</li>
+<li><a href="../adr/0069-yt-dlp-runtime.md">0069</a>: Add a JavaScript runtime to the image, so yt-dlp works fully. Replaced by 0074.</li>
+<li><a href="../adr/0074-one-caption-library.md">0074</a>: One caption library: youtube-transcript-api. Replaces 0065 and 0069.</li>
+</ul>
+</body></html>

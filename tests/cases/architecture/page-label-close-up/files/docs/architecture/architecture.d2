@@ -1,0 +1,71 @@
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+direction: right
+tailnet: "Trust boundary: your tailnet (only your own devices)" {
+  style.stroke-dash: 4
+  caller: "You and your programs\non your own devices" {
+    shape: person
+  }
+  cluster: "Homelab cluster\nk3s on a Proxmox VM" {
+    style.stroke-dash: 4
+    label.near: top-left
+    flux: "Flux\nreconcile loop" {
+      style.fill: "#dbeafe"
+    }
+    ingress: "Tailscale ingress + Service\nTLS, then port 80" {
+      style.fill: "#dbeafe"
+    }
+    operator: "Database operator\nCloudNativePG + Barman Cloud plugin" {
+      style.fill: "#dbeafe"
+    }
+    policy: "Trust boundary: NetworkPolicy\n(only tailscale + status pods)" {
+      style.stroke-dash: 4
+      app: "clip-reader API\nFastAPI, port 8080, sources.json" {
+        style.fill: "#bbf7d0"
+      }
+    }
+    store: "Item store\nPostgres (CloudNativePG)" {
+      style.fill: "#bbf7d0"
+      shape: cylinder
+    }
+  }
+}
+outside: "Trust boundary: outside services (not ours)" {
+  style.stroke-dash: 4
+  direction: right
+  github: "GitHub\npull request + Actions" {
+    style.fill: "#dbeafe"
+  }
+  registry: "Image registry\nghcr.io" {
+    style.fill: "#dbeafe"
+  }
+  backup: "Backup storage\nGoogle Cloud Storage" {
+    style.fill: "#dbeafe"
+  }
+  xapi: "X API\napi.x.com, billed per post" {
+    style.fill: "#dbeafe"
+  }
+  rss: "RSS/Atom feeds\nblogs, YouTube, podcasts" {
+    style.fill: "#dbeafe"
+  }
+  captions: "YouTube captions\nyoutube.com" {
+    style.fill: "#dbeafe"
+  }
+}
+tailnet.caller -> tailnet.cluster.ingress: "5, 12\n(HTTPS over WireGuard)"
+tailnet.cluster.ingress -> tailnet.cluster.policy.app: "6. to the pod\n(HTTP, port 8080)"
+tailnet.caller -> outside.github: "1, 17: git"
+outside.github -> outside.registry: "2. after merge: image + bundle\n(HTTPS, built by CI)"
+tailnet.cluster.flux -> outside.registry: "3. poll"
+tailnet.cluster.flux -> tailnet.cluster.policy.app: "4, 19\n(Kubernetes API)"
+tailnet.cluster.flux -> outside.github: "18. pull, decrypt\n(git over SSH)"
+tailnet.cluster.flux -> tailnet.cluster.operator: "7. database objects\n(Kubernetes API)"
+tailnet.cluster.operator -> tailnet.cluster.store: "8. start Postgres + Secret"
+tailnet.cluster.policy.app -> tailnet.cluster.store: "9, 10, 16\n(SQL, TCP)"
+tailnet.cluster.store <-> outside.backup: "11. backups out, 21. restore in\n(HTTPS)"
+tailnet.cluster.policy.app -> outside.rss: "13. feeds (HTTPS)"
+tailnet.cluster.policy.app -> outside.xapi: "14, 15"
+tailnet.cluster.policy.app -> outside.captions: "20"

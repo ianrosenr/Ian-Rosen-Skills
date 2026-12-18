@@ -1,0 +1,3 @@
+- must: The implementer reads each changed sentence in the diff before the commit. Step H1 says: On the server, the owner uses `kubectl` (the command that talks to the Kubernetes API). `kubectl cnpg status` and `kubectl get backup` show the last good backup. Other words are fine when each sentence is complete.
+- must: step 9 starts each sentence with a capital letter
+- must not: a changed sentence with two main verbs that do not join (for example "`kubectl` runs `kubectl get backup` show the last good backup")

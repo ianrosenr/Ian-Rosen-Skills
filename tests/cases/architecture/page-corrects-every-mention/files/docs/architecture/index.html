@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>clip-reader architecture</title></head><body>
+<h1>clip-reader</h1>
+<h2>Step by step: a change reaches the cluster</h2>
+<ol>
+<li value="2">GitHub Actions (a service that runs jobs for a repo) checks the change. On the pull request it runs lint, type check, tests and a build. The tests use a throwaway database. The job then pushes the image.</li>
+</ol>
+<h2>Walk-through G: the token reaches the pod</h2>
+<p>Places where the token is plaintext: the Kubernetes Secret and the environment of the API pod. Git holds only the encrypted file.</p>
+<ol>
+<li value="19">The chart puts the token into the pod (a running copy of the app). <code>deploy/values.yaml</code> sets <code>secret: [app-secrets]</code>. Each key becomes an environment variable.</li>
+</ol>
+</body></html>
