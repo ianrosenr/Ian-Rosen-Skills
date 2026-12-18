@@ -1,0 +1,22 @@
+# Tells the owner about a PR from the daily shipit report review (a Claude cloud scheduled task).
+# The task opens the PR as the owner, and GitHub does not notify a person about their own PR.
+# A comment from github-actions[bot] with an @mention does notify the owner.
+name: notify-report-review
+
+on:
+  pull_request:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  notify:
+    if: startsWith(github.head_ref, 'claude/report-review-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr comment "$PR_URL" --body "@${{ github.repository_owner }} The daily shipit report review opened this PR."
