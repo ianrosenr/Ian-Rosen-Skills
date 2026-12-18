@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: report review 0001-0051
+- `cost.py`: a subagent JSON file with text after the JSON no longer stops `cost.py`. It reads the first JSON value and ignores the rest. Why: 5 reports (0026, 0030, 0031, 0037, 0042) show `cost.py` fail on notes after the JSON. Each orchestrator then moved or changed a file that must stay word for word. New unit test `tests/test_cost.py`.
+
 ## 2026-12-17: a chunk can have up to 10 items
 - ready 2.13.0, grill 2.8.0, architecture 2.20.0, `plan-template.md`, `chunk-report-template.md`, README, docs/shipit.md: a chunk now has 2-10 action items, not 2-5. The skills propose a split only for more than 10 items, or for a plan the user cannot review in about one hour. Why: owner: "remove the limit of 5 items in a chunk. make it 10". Chunk 10 of info-collector had 6 items.
 

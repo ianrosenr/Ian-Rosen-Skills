@@ -66,7 +66,8 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
             paths |= {p.split(":")[0] for p in re.findall(r"`([^`]+)`", line)}
     result = run_dir / f"{label}.json"
     if result.exists():
-        data = json.loads(result.read_text())
+        # raw_decode: an agent sometimes adds notes after its JSON.
+        data, _ = json.JSONDecoder().raw_decode(result.read_text().lstrip())
         paths |= set(data.get("read", [])) | set(data.get("files_changed", []))
     touched_dirs = {str(Path(p).parent) for p in paths if "/" in p}
     paths |= {f"{d}/README.md" for d in touched_dirs}
