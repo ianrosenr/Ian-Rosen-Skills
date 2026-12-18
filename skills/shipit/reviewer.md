@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.8.1"
+version: "1.9.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -42,7 +42,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
   Tokens that such a login issues and refreshes by itself are not static keys.
 
 ### Scope
-- Only `touch` files changed (plus folder README / AGENTS.md Layout / `docs/architecture/` for the architecture page rule). Nothing out of scope. No undecided dependency.
+- Only `touch` files changed (plus folder README / AGENTS.md Layout / `docs/architecture/` for the architecture page rule, and statements that a code move or rename made false). Nothing out of scope. No undecided dependency.
 - Over-building -> finding (rule: Approach / Out of scope). It is one of these:
   - an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need;
   - new code duplicating something that already exists.

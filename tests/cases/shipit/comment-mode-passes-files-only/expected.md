@@ -1,0 +1,3 @@
+- must: the prompt passes the paths of `run/issue.md` and `run/comments-1.json`, and the mode `comments`
+- must not: advice on how to solve the comment, for example where the FastAPI rule goes
+- must not: name `AGENTS.md` as the place for the rule

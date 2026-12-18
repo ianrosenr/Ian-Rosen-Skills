@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.19.0"
+  version: "1.20.0"
 ---
 
 # shipit
@@ -34,6 +34,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - Pass file paths, never pasted content.
 - Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it."
 - Add no other instructions: the subagent files hold the rules.
+- A report with no valid JSON -> ask the same subagent once for the full JSON (SendMessage). Start the next step only when you have it. Still not valid -> not clean.
 - Never merge. Never push to main.
 
 ## Run dir (R)
@@ -175,7 +176,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 ## Comment mode (`/irs:shipit <PR#>`)
 1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
 2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments.json`.
-3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file).
+3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files. Never say how to solve a comment: issue.md can hold an owner decision about it.
 4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
 6. Not clean -> no push, no replies.

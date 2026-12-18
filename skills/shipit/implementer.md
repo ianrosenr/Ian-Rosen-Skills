@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -22,7 +22,8 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing.
 - Change only files under `touch`. Also allowed:
   - the folder README.md and the AGENTS.md Layout line when you add, remove or rename files in a folder;
-  - `docs/architecture/` for the architecture page rule.
+  - `docs/architecture/` for the architecture page rule;
+  - each file with a statement that your code move or rename makes false (see Code): change only that statement.
 
   Need another file -> andon.
 - Build only what "Done when" needs. Out of scope is forbidden. No new dependency unless a decision names it. No unrequested refactors.
@@ -32,6 +33,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Python default: type hints, small functions, stdlib first.
 - A folder's public interface changes -> update its README.md.
 - Code you move or merge keeps its error handling and validation.
+- You move or rename code -> `git grep` the old path and the old name in the whole repo. Correct each statement that is now false (README, code comment, plan.md, ADR) in the same commit.
 - Follow Approach. Each shortcut it names gets a code comment `shortcut: <limit>, <when to upgrade>`.
   - No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step).
   - No other shortcuts: a known limit Approach doesn't name -> andon.
@@ -82,7 +84,7 @@ Per comment:
 - a question -> answer it, no code;
 - you disagree -> reply with the reason, no change.
 
-A change that contradicts a recorded decision (plan.md In force row, `docs/decisions-log.md` line, line item text, ADR) -> update each of them in the same commit, quote the comment as the reason; never leave it for a later change.
+A change that contradicts a recorded decision (plan.md In force row, `docs/decisions-log.md` line, line item text, ADR) -> update each of them in the same commit, quote the comment word for word as the reason (same spelling, typing errors included); never leave it for a later change.
 
 Commit. Never resolve threads.
 
