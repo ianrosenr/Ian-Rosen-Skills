@@ -1,13 +1,15 @@
 ---
 name: retro
-description: 'After a /irs:shipit run that is not clean after review 2 (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, and open a PR there. Never runs the tests. args: "[T-n]"'
+description: 'Optional: the daily report review handles most misses. After a /irs:shipit run that is not clean after review 2 (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, and open a PR there. Never runs the tests. args: "[T-n]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.4.1"
+  version: "1.4.2"
 ---
 
 # retro
+
+Optional. The owner has a daily review job that reads each shipit report and opens a PR that improves the skills. Use this skill only when the owner wants to look at one miss now.
 
 Input: the run dir `$(git rev-parse --git-common-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat. A comment-mode run is in its `comments-<k>/` folder.
 Skills repo: `~/Projects/Skills` (github.com/ianrosenr/Ian-Rosen-Skills). Not there -> ask for the path.

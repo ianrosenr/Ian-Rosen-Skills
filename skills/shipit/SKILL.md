@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.21.0"
+  version: "1.22.0"
 ---
 
 # shipit
@@ -73,6 +73,11 @@ An item with `(repo: <name>)`:
 
 A session that ends without its IMPLEMENTME.md or `report.md`: wave.py writes `R/wave-failure.md` and saves it with `~/Projects/shipit-reports/add-report.sh`, if that script exists. Do not save it again.
 
+A not-clean item needs no `/irs:retro`:
+- The owner has a daily review job. It reads each report in `shipit-reports` and opens a PR that improves the skills.
+- A wave builds a `not clean` item again when the plugin commit differs from the one in its `report.md`.
+- It does not build the item again when the worktree has work that is newer than the report, or the result is an andon.
+
 Steps:
 1. Approve-plans flag: `$(git rev-parse --git-common-dir)/irs-approve-plans`. The old file name `irs-review` also counts as on.
    - Arg `approve-plans on` -> create it; `approve-plans off` -> delete it and `irs-review`.
@@ -96,11 +101,11 @@ Steps:
 
 | State | Next |
 |---|---|
-| PR, CI failed or PR, CI not done | "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> `/irs:retro T-<n>`." |
+| PR, CI failed or PR, CI not done | "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`." |
 | PR, no CI | "The repo has no CI, so no test checks this change. Read the diff yourself, then merge. Then `/clear` and `/irs:shipit` for the next wave." |
 | PRs | "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave." |
 | needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
-| not clean or no PR | "`/irs:retro T-<n>`." |
+| not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
 | failed | "The planning session wrote no IMPLEMENTME.md. `/clear` and `/irs:shipit` try it again." |
 | held | "It runs in the next wave." |
 | approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
@@ -141,7 +146,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      ```
      I=$(gh issue create ... | grep -o '[0-9]*$') && python3 -c 'import re,sys;p="IMPLEMENTME.md";t=open(p).read();open(p,"w").write(re.sub(r"(?m)^issue: .*$","issue: #"+sys.argv[1],t,count=1))' "$I"
      ```
-   - `issue: #I` already set (re-run after /irs:retro) -> copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = the newest `Plan: chunk <N> ready` commit on the branch (`git log --format=%H --grep '^Plan: chunk' -1 main..HEAD`), else `main`.
+   - `issue: #I` already set (re-run) -> stop if tracked files other than IMPLEMENTME.md have uncommitted changes. Keep the old commits: `git branch -f old/t-<n>-$(git rev-parse --short HEAD)`, and name that branch in the report. Then copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = the newest `Plan: chunk <N> ready` commit on the branch (`git log --format=%H --grep '^Plan: chunk' -1 main..HEAD`), else `main`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
 4. Reviewer, round 1 (base, IMPLEMENTME.md).
 5. Findings:
@@ -193,9 +198,11 @@ Chat reply, terse bullets:
 - Disputes and andons (question + options).
 - Comment mode: per comment: changed | answered | disputed, one line.
 - Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
-- Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then "Next: `/irs:retro T-<n>`".
+- Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then the next step:
+  - Round 2 findings: "Next: nothing to run now. The daily report review reads this report. A wave builds the item again after the skills change. Optional: `/irs:retro T-<n>`." Never suggest a fix by hand and then `/irs:shipit`: the re-run starts from zero.
+  - Andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/clear` and `/irs:shipit` there."
 - PR link and its checks line, or "no PR".
-- Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> `/irs:retro T-<n>`."
+- Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`."
 - Checks none: "No test checks this change: read the diff yourself before you merge." Then the clean line below.
 - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next wave."
 

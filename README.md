@@ -31,7 +31,7 @@ Two files drive everything in the app repo:
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most one fix and a second review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
 | `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean, the architecture page is complete and no security or cost item applies. |
-| `/irs:retro` | When review 2 isn't clean: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
+| `/irs:retro` | Optional: a daily review job reads each shipit report and opens a PR here. Use this when you want to look at one miss yourself: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 After you merge a wave's PRs, `/irs:shipit` starts the next wave. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
 
@@ -93,7 +93,7 @@ Build of one item:
 
 ```
 /irs:shipit
-  1. issue      gh issue create, body = IMPLEMENTME.md (re-run after /irs:retro: reuse the issue, reset the branch)
+  1. issue      gh issue create, body = IMPLEMENTME.md (re-run: reuse the issue, keep the old commits in old/*, reset the branch)
   2. implement  implementer subagent: tests first, only the files IMPLEMENTME.md lists
   3. review 1   reviewer subagent: whole diff, defects only, each with evidence
        clean ───────────────────────────────────────────────┐
@@ -102,13 +102,13 @@ Build of one item:
                     still findings / question → STOP        │
                       report: what's done, what's open,     │
                       suggested skill edits; no PR          │
-                      next: /irs:retro                      │
+                      next: the daily report review         │
   6. PR  ← ─────────────────────────────────────────────────┘
      removes IMPLEMENTME.md, checks the line item off in plan.md,
      body "Closes #<issue>"; report includes review 1's findings
   you review on GitHub, then merge: issue closes, branch is deleted
 ```
-- Never a third review round: if two rounds don't settle it, the process has a gap, and that's what `/irs:retro` is for.
+- Never a third review round: if two rounds don't settle it, the process has a gap. The daily report review finds it and opens a PR here (`/irs:retro` is optional).
 - Implementer or reviewer hits a decision IMPLEMENTME.md doesn't make: it stops and asks (an andon) instead of guessing.
 - Your PR comments: `/irs:shipit <PR#>` runs the same loop on them (fix, review, at most 2 rounds), replies on each thread and pushes. Questions get answers, not code. You resolve threads.
 - Every run's details are saved in `.git/shipit/T-<n>/` (never committed) for `/irs:retro`.
@@ -160,7 +160,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
-| Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | `/irs:retro` |
+| Report says "not clean after review 2", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. The next wave builds the item again after the skills change. Optional: `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap. A wave item: run them in its `<repo>-worktrees/T-n` folder |
 | Chunk finished, next chunk's Grill session unticked | `/irs:grill chunk N` |
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk) |

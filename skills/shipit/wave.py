@@ -56,6 +56,7 @@ def parse_plan(text):
                 deps = [last] if last else []
             current["items"].append({
                 "id": m.group(2),
+                "line": line,
                 "done": m.group(1) == "x",
                 "deps": deps,
                 "owner": "owner task" in m.group(3).split(": ", 1)[0].lower(),  # in the short name only
@@ -170,11 +171,46 @@ def claude(wt, prompt, out, env=None, add_dir=None):
         return False, (r.stderr or r.stdout)[-400:], {}
 
 
-def failure_report(repo, tid, problem, reply, pr, stats, run_dir):
+def plugin_commit():
+    """The plugin cache folder has the commit as its name. A clone of the skills repo does not."""
+    return PLUGIN_ROOT.name if re.fullmatch(r"[0-9a-f]{7,40}", PLUGIN_ROOT.name) else None
+
+
+def fact(report, name):
+    m = re.search(rf"^\| {name} \| (.*?) \|$", report, re.M)
+    return m.group(1) if m else ""
+
+
+def skills_changed(report, commit):
+    """True when the plugin has another commit than the one that built this not-clean item."""
+    old = re.match(r"[0-9a-f]{7,40}", fact(report, "plugin commit"))
+    return bool(commit and old and not commit.startswith(old.group()) and not old.group().startswith(commit))
+
+
+def hand_work(wt, report):
+    """True when the worktree has work that is newer than the report: a new build would remove it."""
+    changes = run("git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":!IMPLEMENTME.md", cwd=wt)
+    return bool(changes) or int(run("git", "log", "-1", "--format=%ct", cwd=wt)) > report.stat().st_mtime
+
+
+def stopped_next(tid, result, wt, by_hand):
+    """What the owner does with an item that has a report and no PR."""
+    if result.startswith("clean"):
+        return f"the review was clean, but there is no PR: ask Claude in {wt} to push the branch and open the PR"
+    if result.startswith("andon"):
+        return f"answer the question in the report: /irs:implementme {tid} in {wt}, then /clear and /irs:shipit there"
+    if by_hand:
+        return f"{wt} has work that is newer than the report, so no wave builds it again: ask Claude there to finish it and open the PR"
+    return f"a wave builds it again after the skills change. To build it again now: /irs:shipit in {wt}. Optional: /irs:retro {tid}"
+
+
+def failure_report(repo, tid, plan_line, problem, reply, pr, stats, run_dir):
     """Text of the report for a session that ended without its own report. Same headings as report-template.md."""
     reply = "\n".join(f"    {text}" for text in (reply.strip() or "(empty)").splitlines())
     cost = ", ".join(f"{k} {v}" for k, v in stats.items()) or "not known: the session gave no valid JSON"
-    return f"""# Shipit report: {repo} {tid} failed in a wave
+    title = plan_line.split(f"{tid}: ", 1)[-1].split(": ", 1)[0].split(" | ", 1)[0]
+    number = pr and pr.rstrip("/").split("/")[-1]
+    return f"""# Shipit report: {repo} {tid} {title}
 
 wave.py wrote this report, because the session wrote none.
 
@@ -182,21 +218,29 @@ wave.py wrote this report, because the session wrote none.
 | fact | value |
 |---|---|
 | repo | {repo} |
-| item | {tid} |
-| mode | wave |
+| item | {tid}: {title.replace("|", "/")} |
+| item type | not known |
+| mode | build (wave) |
 | date | {time.strftime("%Y-%m-%d")} |
-| result | failed: {problem} |
-| PR | {pr or "no PR"} |
-| plugin folder | {PLUGIN_ROOT.name} |
+| result | not clean ({problem}) |
+| PR | {f"#{number}" if pr else "no PR"} |
+| CI checks | {"not checked" if pr else "no PR"} |
+| plugin commit | {plugin_commit() or "not recorded"} |
+| skill versions | not known |
+| agent types | not known |
+| learn mode | not known |
 
 ## Task
-Build {tid} of plan.md in a wave.
+{plan_line}
 
 ## Outcome
-- {problem}.
+- Review rounds: not known.
+- Andons: not known.
+- Owner steps: not known.
+- Failure: {problem}.
 
 ## Steps
-The last part of the session's output:
+1. The session ended: {problem}. The last part of its output:
 
 {reply}
 
@@ -204,7 +248,7 @@ The last part of the session's output:
 not known
 
 ## Review findings
-not known
+none: not known, because the session wrote no report.
 
 ## Deviations from the skill
 - {problem}. Cause: not known. Read the session's output above.
@@ -213,7 +257,7 @@ not known
 Session: {cost}.
 
 ## Time
-See Cost.
+- Run: {stats.get("minutes", "not known")} min.
 
 ## Skill changes suggested
 none: wave.py does not look for the cause.
@@ -231,7 +275,10 @@ def save_failure_report(text, run_dir, name, add_report=ADD_REPORT):
     if not add_report.exists():
         return f"failure report: {path}"
     try:
-        r = subprocess.run([str(add_report), str(path), name], capture_output=True, text=True, timeout=120)
+        for _ in range(2):  # add-report.sh refuses a bad format once, then saves it with a note. Some facts are not known here.
+            r = subprocess.run([str(add_report), str(path), name], capture_output=True, text=True, timeout=120)
+            if r.returncode == 0:
+                break
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"failure report: {path} (not saved in {add_report.parent}: {e})"
     if r.returncode:
@@ -343,7 +390,13 @@ def main():
         if pr:
             summary.append({"item": tid, "state": "PR open", "detail": f"{pr}: review and merge it"})
         elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
-            summary.append({"item": tid, "state": "not clean", "detail": f"/irs:retro {tid} in {root[tid]}, then /irs:shipit in {wt[tid]}"})
+            report = shipit(tid) / "report.md"
+            text, by_hand = report.read_text(), hand_work(wt[tid], report)
+            result = fact(text, "result")
+            if result.startswith("not clean") and not by_hand and (wt[tid] / "IMPLEMENTME.md").exists() and skills_changed(text, plugin_commit()):
+                planned.append(tid)  # the skills changed after this build, so build the same IMPLEMENTME.md again
+            else:
+                summary.append({"item": tid, "state": "not clean", "detail": f"{stopped_next(tid, result, wt[tid], by_hand)} (report: {report})"})
         elif (wt[tid] / "IMPLEMENTME.md").exists():
             run("git", "merge", "-q", "--ff-only", base[tid], cwd=wt[tid], check=False)
             planned.append(tid)
@@ -363,7 +416,7 @@ def main():
 
     def save_failure(t, problem, result, pr=None):
         repo = elsewhere.get(t, this_repo)
-        text = failure_report(repo, t, problem, result[1], pr, result[2], shipit(t))
+        text = failure_report(repo, t, items[t]["line"], problem, result[1], pr, result[2], shipit(t))
         return save_failure_report(text, shipit(t), f"{time.strftime('%Y-%m-%d')}-{repo}-{t}")
 
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}

@@ -69,8 +69,8 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. The first run builds T-1
 | `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then `/clear` and `/irs:shipit` in your repo folder: the next wave builds the item. |
 | `held` | The item changes a file that an earlier item in the same wave also changes. | Nothing. It runs in the next wave, after the earlier item merges. |
 | `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. |
-| `no PR` | The build stopped. The review found problems after two rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then run `/irs:retro T-<n>`. |
-| `not clean` | An earlier run of this item stopped. Its folder and report are still there. | Run `/irs:retro T-<n>`. Then run `/irs:shipit` in `<repo>-worktrees/T-<n>`. |
+| `no PR` | The build stopped. The review found problems after two rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then see [When a run is not clean](#when-a-run-is-not-clean). |
+| `not clean` | An earlier run of this item stopped. Its folder and report are still there. | Do the step that the line gives. See [When a run is not clean](#when-a-run-is-not-clean). |
 | `owner task` | The item is work that only you can do (for example, create an account). | Do it. Then check it off in plan.md. |
 | `merged in <repo>` | The item was built in another repo, and its PR there is merged. It counts as done. | Nothing, when the line says this wave's PRs check it in plan.md. Else check it in plan.md in a small PR, or wait for a wave that builds an item in your repo. |
 | `no clone` | The item is built in another repo, and that repo has no folder next to yours. | Run the clone command in the line. Then `/clear` and `/irs:shipit`. |
@@ -144,8 +144,17 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 ## When a run is not clean
 
 shipit never runs a third review round. If two rounds do not fix the problems, a skill has a gap.
-1. Run `/irs:retro T-<n>`. It finds the step that let the problem through and fixes that skill.
-2. After the retro PR merges, run `/irs:shipit` again. For a wave item, run it in `<repo>-worktrees/T-<n>`.
+1. The run saves its report in the private repo `shipit-reports`.
+2. A daily review job (a Claude cloud scheduled task) reads the new reports. It opens a PR in this repo when a skill needs a change.
+3. You review and merge that PR.
+4. The next `/irs:shipit` wave builds the item again, because the skills changed. It uses the same IMPLEMENTME.md and issue, and keeps the old commits in a branch `old/t-<n>-<sha>`.
+
+A wave does not build the item again when:
+- an agent stopped to ask a question. Answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/clear` and `/irs:shipit` there;
+- you changed files in its worktree after the report. Ask Claude there to finish the item and open the PR.
+
+To build it again now, run `/irs:shipit` in `<repo>-worktrees/T-<n>`.
+`/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
 
 ## Settings
 
