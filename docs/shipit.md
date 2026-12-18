@@ -161,7 +161,7 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 | What | Where |
 |---|---|
 | Worktrees of a wave | `<repo>-worktrees/T-<n>/`, next to your repo folder. shipit removes a worktree when its PR is open. A stopped item keeps its worktree. |
-| Run record of an item | `.git/shipit/T-<n>/`: each agent's output, `report.md`, the headless sessions' output (`wave-implementme.json`, `wave-shipit.json`). |
+| Run record of an item | `.git/shipit/T-<n>/`: each agent's output, `report.md`, the headless sessions' output (`wave-implementme.json`, `wave-shipit.json`), and `wave-failure.md` when a session ended without its file. |
 | Chunk report | `.git/shipit/chunk-<N>.md`. |
 
 ## Safety

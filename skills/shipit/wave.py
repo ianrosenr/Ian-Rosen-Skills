@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -33,6 +34,8 @@ NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 # Seconds to wait for a PR's CI checks before the wave reports it.
 CI_TIMEOUT = 1200
+# Saves a report for the daily review. A computer without this script keeps only the local file.
+ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
 
 
 def parse_plan(text):
@@ -167,6 +170,82 @@ def claude(wt, prompt, out, env=None, add_dir=None):
         return False, (r.stderr or r.stdout)[-400:], {}
 
 
+def failure_report(repo, tid, problem, reply, pr, stats, run_dir):
+    """Text of the report for a session that ended without its own report. Same headings as report-template.md."""
+    reply = "\n".join(f"    {text}" for text in (reply.strip() or "(empty)").splitlines())
+    cost = ", ".join(f"{k} {v}" for k, v in stats.items()) or "not known: the session gave no valid JSON"
+    return f"""# Shipit report: {repo} {tid} failed in a wave
+
+wave.py wrote this report, because the session wrote none.
+
+## Facts
+| fact | value |
+|---|---|
+| repo | {repo} |
+| item | {tid} |
+| mode | wave |
+| date | {time.strftime("%Y-%m-%d")} |
+| result | failed: {problem} |
+| PR | {pr or "no PR"} |
+| plugin folder | {PLUGIN_ROOT.name} |
+
+## Task
+Build {tid} of plan.md in a wave.
+
+## Outcome
+- {problem}.
+
+## Steps
+The last part of the session's output:
+
+{reply}
+
+## Change size
+not known
+
+## Review findings
+not known
+
+## Deviations from the skill
+- {problem}. Cause: not known. Read the session's output above.
+
+## Cost
+Session: {cost}.
+
+## Time
+See Cost.
+
+## Skill changes suggested
+none: wave.py does not look for the cause.
+
+## Next
+Run dir: {run_dir}
+"""
+
+
+def save_failure_report(text, run_dir, name, add_report=ADD_REPORT):
+    """Write the report and give it to add-report.sh. Return where it is. A failed save never stops the wave.
+    The name is not report.md: the next wave skips an item that has a report.md."""
+    path = run_dir / "wave-failure.md"
+    path.write_text(text)
+    if not add_report.exists():
+        return f"failure report: {path}"
+    try:
+        r = subprocess.run([str(add_report), str(path), name], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"failure report: {path} (not saved in {add_report.parent}: {e})"
+    if r.returncode:
+        return f"failure report: {path} (not saved in {add_report.parent}: {r.stderr.strip()[-200:]})"
+    warning = f" ({r.stderr.strip()[-200:]})" if "not pushed" in r.stderr else ""
+    return f"failure report: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else path}{warning}"
+
+
+def has_report(run_dir, start):
+    """True when this run wrote report.md. An older file is from an earlier run."""
+    path = run_dir / "report.md"
+    return path.exists() and path.stat().st_mtime >= start
+
+
 def remove(wt, top):
     branch = run("git", "branch", "--show-current", cwd=wt, check=False)
     run("git", "worktree", "remove", "--force", str(wt), cwd=top, check=False)
@@ -282,13 +361,19 @@ def main():
         add_dir = top if t in elsewhere else None  # the headless session can then read plan.md and the ADRs here
         return claude(wt[t], f"/irs:implementme {t} wave{plan_arg(t)}", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
 
+    def save_failure(t, problem, result, pr=None):
+        repo = elsewhere.get(t, this_repo)
+        text = failure_report(repo, t, problem, result[1], pr, result[2], shipit(t))
+        return save_failure_report(text, shipit(t), f"{time.strftime('%Y-%m-%d')}-{repo}-{t}")
+
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     with ThreadPoolExecutor(max_workers=max(len(new), 1)) as pool:
         results = dict(zip(new, pool.map(implementme, new)))
     for tid in new:
         sessions.setdefault(tid, {})["implementme"] = results[tid][2]
         if not (wt[tid] / "IMPLEMENTME.md").exists():
-            summary.append({"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {results[tid][1]}"})
+            saved = save_failure(tid, "implementme wrote no IMPLEMENTME.md", results[tid])
+            summary.append({"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {results[tid][1]} ({saved})"})
             remove(wt[tid], root[tid])
 
     ready = []
@@ -316,6 +401,7 @@ def main():
         ticks = f" tick {','.join(tick)}" if tick and t not in elsewhere else ""
         return claude(wt[t], f"/irs:shipit wave-item{ticks}", shipit(t) / "wave-shipit.json")
 
+    build_start = time.time()
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
         results = dict(zip(build, pool.map(build_item, build)))
     carried = False  # a PR in this repo checks the tick items
@@ -323,6 +409,9 @@ def main():
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
         pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
+        report = f"report: {shipit(tid) / 'report.md'}"
+        if not has_report(shipit(tid), build_start):
+            report = save_failure(tid, "shipit wrote no report.md", results[tid], pr)
         if pr:
             carried = carried or tid not in elsewhere
             state, failed = wait_checks(pr, cwd=root[tid], timeout=CI_TIMEOUT)
@@ -334,7 +423,7 @@ def main():
                 summary.append({"item": tid, "state": "PR, CI failed" if state == "failed" else "PR, CI not done", "detail": f"{pr}: {line(state, failed, CI_TIMEOUT)}"})
             run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=root[tid], check=False)
         else:
-            summary.append({"item": tid, "state": "no PR", "detail": f"{results[tid][1]} (report: {shipit(tid) / 'report.md'}; folder: {wt[tid]})"})
+            summary.append({"item": tid, "state": "no PR", "detail": f"{results[tid][1]} ({report}; folder: {wt[tid]})"})
     for tid in tick:
         detail = "this wave's PRs check it in plan.md" if carried else "no PR of this wave checks it in plan.md: the next wave that builds an item here does, or check it by hand"
         summary.append({"item": tid, "state": f"merged in {elsewhere[tid]}", "detail": detail})
