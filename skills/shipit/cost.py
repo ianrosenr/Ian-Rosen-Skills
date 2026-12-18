@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cost breakdown of one /irs:shipit run, for R/report.md.
 
-Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl> ...
+Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id> ...
 Labels match the JSON files in R: impl-1, review-1, impl-2, review-2.
 
 Each tool result stays in the agent's context. The next call writes it to the
@@ -66,7 +66,8 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
             paths |= {p.split(":")[0] for p in re.findall(r"`([^`]+)`", line)}
     result = run_dir / f"{label}.json"
     if result.exists():
-        data = json.loads(result.read_text())
+        # raw_decode: an agent sometimes adds notes after its JSON.
+        data, _ = json.JSONDecoder().raw_decode(result.read_text().lstrip())
         paths |= set(data.get("read", [])) | set(data.get("files_changed", []))
     touched_dirs = {str(Path(p).parent) for p in paths if "/" in p}
     paths |= {f"{d}/README.md" for d in touched_dirs}
@@ -265,13 +266,30 @@ def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
     }
 
 
+def find_transcript(value: str, root: Path | None = None) -> Path:
+    """Return the transcript: a file path, or an agent id to find under root."""
+    if Path(value).is_file():
+        return Path(value)
+    root = root or Path.home() / ".claude" / "projects"
+    found = sorted(
+        root.glob(f"**/agent-{value}.jsonl"), key=lambda p: p.stat().st_mtime
+    )
+    if not found:
+        sys.exit(f"cost.py: no file {value!r} and no agent-{value}.jsonl under {root}")
+    return found[-1]
+
+
 def main() -> None:
     implementme, run_dir, pairs = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
     agents = []
     for pair in pairs:
         label, transcript = pair.split("=", 1)
         agents.append(
-            analyse(label, Path(transcript), listed_paths(implementme, run_dir, label))
+            analyse(
+                label,
+                find_transcript(transcript),
+                listed_paths(implementme, run_dir, label),
+            )
         )
 
     print(

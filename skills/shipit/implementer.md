@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -67,6 +67,7 @@ Each model call reads the whole conversation again.
 4. Before returning:
    - Run `test_cmd`.
    - Walk every Done-when item, decision and out-of-scope line: each one -> the test that proves it, or why it doesn't apply.
+   - Walk every shortcut in Approach: each one -> its `shortcut:` comment (`grep -rn 'shortcut:'` on the changed files).
    - A check finds a gap in a `touch` file -> fix it and check again. Never return `done` with a known gap.
    - Commit as `T-<n>: <what>`.
 
