@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>clip-reader architecture</title></head><body>
+<h1>clip-reader</h1>
+<h2>Step by step: a fetch run</h2>
+<ol>
+<li value="16">The app saves the posts in SQLite (a database in one file). One transaction (a group of steps that all succeed or all fail) inserts the items, moves the cursor (the newest post id that the app has read) and writes the <code>ok</code> row. Failure: a failed save rolls back the whole transaction: no items, no <code>ok</code> row and an old cursor (<code>test_failed_save_keeps_cursor</code>).</li>
+</ol>
+</body></html>

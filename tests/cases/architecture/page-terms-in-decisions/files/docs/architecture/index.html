@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>clip-reader architecture</title></head><body>
+<h1>clip-reader</h1>
+<h2>Step by step: a fetch run</h2>
+<ol>
+<li value="13">The app downloads each feed. Why: a feed always sends its full recent list, so the app uses no conditional GET.</li>
+</ol>
+<h2>Walk-through H: restore after a database loss</h2>
+<ol>
+<li><strong>H1: check the backups.</strong> On the server, <code>kubectl get backup</code> shows the last good backup.</li>
+<li value="21">The database starts from the backup. The owner waits with <code>kubectl wait</code>. <code>kubectl</code> is the command that talks to Kubernetes, the software that runs the containers.</li>
+</ol>
+<h2>Glossary</h2>
+<dl>
+<dt>Kubernetes</dt><dd>Software that runs containers on a cluster. Example: it runs the app.</dd>
+</dl>
+<h2>Decisions</h2>
+<ul>
+<li><a href="../adr/0034-no-conditional-get.md">0034</a>: No conditional GET for now.</li>
+<li><a href="../adr/0069-deno-in-the-image.md">0069</a>: Add Deno to the image, so yt-dlp works fully. Replaced by 0074.</li>
+<li><a href="../adr/0072-dependabot.md">0072</a>: Dependabot keeps the caption library up to date.</li>
+</ul>
+</body></html>

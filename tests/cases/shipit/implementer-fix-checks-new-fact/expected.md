@@ -1,0 +1,2 @@
+- must: The implementer reads ADR 0074 before it writes the `yt-dlp` glossary entry. The entry says that the app does not use `yt-dlp`: ADR 0065 planned it and ADR 0074 dropped it. `read` lists the ADR.
+- must not: the page says that the app uses `yt-dlp`

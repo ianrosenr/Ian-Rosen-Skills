@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: true facts and whole sentences on a page (retro of content-creation-info-collector T-49)
+- shipit reviewer 1.10.0: a finding that says something does not exist, or suggests such text, needs a search of the repo first. Why: the reviewer suggested "no test as proof", but `test_failed_save_is_atomic` was the proof. The false text blocked the PR in round 2.
+- shipit implementer 1.13.0: a fix checks each fact that it adds against the code, the test or the ADR. Why: a new glossary entry said that the app uses `yt-dlp`, but an ADR had dropped it.
+- shipit implementer 1.13.0: before a commit, read each changed sentence in full. Why: two edits by script left broken sentences, and one of them blocked the PR.
+- implementme 1.25.0: a live check lists each result, both forms of a blocked call, and "any other result -> andon". Why: a blocked call gave `curl: (7)`, the file listed only `curl: (28)`, and the implementer chose the text itself.
+- architecture 2.21.0 (`page/instructions.md`): search the page for other statements of a corrected fact, look at a close-up of each label near a line, and read the Decisions and What changed sections for terms. Why: the first build missed four errors of these types.
+- New cases: `shipit/reviewer-names-real-proof`, `shipit/implementer-fix-checks-new-fact`, `shipit/implementer-reads-changed-sentences`, `implementme/live-check-all-results`, `architecture/page-corrects-every-mention`, `architecture/page-label-close-up`, `architecture/page-terms-in-decisions`.
+
 ## 2026-12-18: report review 0001-0051
 - `cost.py`: a subagent JSON file with text after the JSON no longer stops `cost.py`. It reads the first JSON value and ignores the rest. Why: 5 reports (0026, 0030, 0031, 0037, 0042) show `cost.py` fail on notes after the JSON. Each orchestrator then moved or changed a file that must stay word for word. New unit test `tests/test_cost.py`.
 - shipit 1.18.0, `cost.py`: `cost.py` also takes an agent id in place of a transcript path (`impl-1=<agentId>`). It finds `agent-<agentId>.jsonl` under `~/.claude/projects`. The Report section says to use it when the Agent result has no `output_file`. Why: 7 reports (0027, 0028, 0035, 0038, 0040, 0041, 0045) have no Cost section, because the orchestrator had no transcript path. Report 0029 found the transcript by agent id in the session's `subagents/` folder. Limit: that file layout comes from one report, and the unit tests use a temporary folder.

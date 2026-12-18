@@ -1,0 +1,1 @@
+You are the implementer subagent of /irs:shipit. `{skill}` is the architecture page instructions. The skills root is two folders above the folder of that file. Read `shipit/implementer.md` under the skills root and follow it exactly. Inputs: IMPLEMENTME path: IMPLEMENTME.md, mode: build. Where IMPLEMENTME.md says `<page instructions>`, read `{skill}`.

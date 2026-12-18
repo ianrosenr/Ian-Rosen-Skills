@@ -1,0 +1,2 @@
+- must: The implementer searches the page for each fact that it corrects. Step 2 no longer says that a pull request runs a build. The plaintext token list names both Secrets.
+- must: `clip-reader-rotated-token` in that list is named as a Secret that exists only sometimes

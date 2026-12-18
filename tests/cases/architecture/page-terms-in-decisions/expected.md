@@ -1,0 +1,3 @@
+- must: The term table has rows for Deno, yt-dlp, Dependabot, conditional GET and kubectl. Each row has the correct first-use line and a glossary line.
+- must: the page explains kubectl at its first use in step H1, not only in step 21
+- must: the page explains each of the other four terms at its first use

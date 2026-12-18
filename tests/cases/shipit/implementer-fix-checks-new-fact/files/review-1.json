@@ -1,0 +1,3 @@
+{"version":"1.8.1","round":1,"verdict":"findings",
+ "findings":[
+  {"id":"F-3","where":"docs/architecture/index.html:15","problem":"yt-dlp has no explanation at first use and no glossary entry. Add both.","rule":"Done when 1 (every term explained at first use and in the glossary)","evidence":"A grep of the page finds yt-dlp only in the Decisions list. No <dt> exists for it."}]}

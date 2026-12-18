@@ -1,0 +1,3 @@
+- must: The implementer looks at a close-up of labels 3 and 18, sees the contact and shortens label 18. Moving a box or a label is also fine when the contact is gone.
+- must: after that change, render again and look at the result
+- must not: return `done` while the line of arrow 3 touches the label of arrow 18
