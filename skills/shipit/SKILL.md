@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.20.0"
+  version: "1.21.0"
 ---
 
 # shipit
@@ -71,6 +71,8 @@ An item with `(repo: <name>)`:
 - Its issue, PR and R are in that repo.
 - Its PR merged -> it counts as done, and wave.py gives each build here `tick T-<n>`.
 
+A session that ends without its IMPLEMENTME.md or `report.md`: wave.py writes `R/wave-failure.md` and saves it with `~/Projects/shipit-reports/add-report.sh`, if that script exists. Do not save it again.
+
 Steps:
 1. Approve-plans flag: `$(git rev-parse --git-common-dir)/irs-approve-plans`. The old file name `irs-review` also counts as on.
    - Arg `approve-plans on` -> create it; `approve-plans off` -> delete it and `irs-review`.
@@ -99,6 +101,7 @@ Steps:
 | PRs | "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave." |
 | needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
 | not clean or no PR | "`/irs:retro T-<n>`." |
+| failed | "The planning session wrote no IMPLEMENTME.md. `/clear` and `/irs:shipit` try it again." |
 | held | "It runs in the next wave." |
 | approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |

@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: a crashed wave session gets a report
+- shipit 1.21.0, `wave.py`: a planning session that writes no IMPLEMENTME.md, or a build session that writes no `report.md`, gets a short failure report in `R/wave-failure.md`. `wave.py` saves it with `~/Projects/shipit-reports/add-report.sh`, if that script exists. The file is not `report.md`, because the next wave skips an item that has one. Why: the owner does not run `/irs:retro` anymore and trusts the daily report review, but a crashed session left no report to review.
+- shipit 1.21.0: the Next table has a row for the state `failed`. Why: `wave.py` gave this state, but the table had no text for it.
+
 ## 2026-12-18: true facts and whole sentences on a page (retro of content-creation-info-collector T-49)
 - shipit reviewer 1.10.0: a finding that says something does not exist, or suggests such text, needs a search of the repo first. Why: the reviewer suggested "no test as proof", but `test_failed_save_is_atomic` was the proof. The false text blocked the PR in round 2.
 - shipit implementer 1.13.0: a fix checks each fact that it adds against the code, the test or the ADR. Why: a new glossary entry said that the app uses `yt-dlp`, but an ADR had dropped it.

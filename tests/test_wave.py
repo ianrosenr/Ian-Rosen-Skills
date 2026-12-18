@@ -1,9 +1,10 @@
 """Free unit tests for skills/shipit/wave.py. Run: uv run --with pytest pytest tests/test_wave.py"""
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import carrier, find_wave, hold_overlaps, parse_plan, plan_landed, questions_none, session_stats, touch_files  # noqa: E402
+from wave import carrier, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -155,3 +156,44 @@ def test_carrier_is_the_first_item_of_this_repo():
 
 def test_no_carrier_when_every_item_builds_in_another_repo():
     assert carrier(["T-1"], {"T-1": "other"}) is None
+
+
+def add_report(tmp_path, body):
+    script = tmp_path / "add-report.sh"
+    script.write_text(f"#!/bin/sh\n{body}\n")
+    script.chmod(0o755)
+    return script
+
+
+def test_failure_report_has_the_template_headings_and_the_failure():
+    template = (Path(__file__).resolve().parents[1] / "skills" / "shipit" / "report-template.md").read_text()
+    text = failure_report("app", "T-1", "shipit wrote no report.md", "usage limit\n## Not a heading", None, {"usd": 1.2}, "/r")
+    headings = lambda t: [x for x in t.splitlines() if x.startswith("## ")]  # noqa: E731
+    assert headings(text) == headings(template)
+    assert "| result | failed: shipit wrote no report.md |" in text and "usage limit" in text and "usd 1.2" in text
+
+
+def test_failure_report_is_saved_with_the_script_and_is_not_report_md(tmp_path):
+    script = add_report(tmp_path, f'cp "$1" "{tmp_path}/saved-$2.md"; echo "{tmp_path}/saved-$2.md"')
+    assert save_failure_report("text", tmp_path, "d-app-T-1", script) == f"failure report: {tmp_path}/saved-d-app-T-1.md"
+    assert (tmp_path / "saved-d-app-T-1.md").read_text() == "text"
+    assert not (tmp_path / "report.md").exists()
+
+
+def test_failure_report_stays_local_when_the_script_is_missing_or_fails(tmp_path):
+    local = tmp_path / "wave-failure.md"
+    assert save_failure_report("text", tmp_path, "n", tmp_path / "none.sh") == f"failure report: {local}"
+    assert "no space" in save_failure_report("text", tmp_path, "n", add_report(tmp_path, "echo no space >&2; exit 1"))
+    assert local.read_text() == "text"
+
+
+def test_failure_report_tells_when_it_is_not_pushed(tmp_path):
+    script = add_report(tmp_path, 'echo "warning: x is saved but not pushed" >&2; echo /x')
+    assert "not pushed" in save_failure_report("text", tmp_path, "n", script)
+
+
+def test_report_of_an_earlier_run_does_not_count(tmp_path):
+    assert not has_report(tmp_path, 100)
+    (tmp_path / "report.md").write_text("x")
+    os.utime(tmp_path / "report.md", (50, 50))
+    assert not has_report(tmp_path, 100) and has_report(tmp_path, 40)
