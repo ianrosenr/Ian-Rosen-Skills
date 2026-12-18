@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: the retro is optional; the daily report review replaces it
+- shipit 1.22.0, retro 1.4.2, `wave.py`: a wave builds a `not clean` item again when the plugin commit differs from the one in its `report.md`. It does not do this for an andon, or when the worktree has work that is newer than the report. Why: the owner does not run `/irs:retro` anymore, because a daily job reads each report. The wave gave only the retro as the next step, so a not-clean item stayed stuck.
+- shipit 1.22.0: a re-run keeps the old commits in a branch `old/t-<n>-<sha>` before `git reset --hard`, and stops when tracked files have uncommitted changes. The report never suggests a fix by hand and then `/irs:shipit`. Why: a report gave that advice, and the re-run removes the fix.
+- `wave.py`: the failure report has the Facts rows and the plan.md line of the template, and is sent a second time when `add-report.sh` refuses it. Why: the script now checks the format, and it refuses a bad format once.
+
 ## 2026-12-18: a crashed wave session gets a report
 - shipit 1.21.0, `wave.py`: a planning session that writes no IMPLEMENTME.md, or a build session that writes no `report.md`, gets a short failure report in `R/wave-failure.md`. `wave.py` saves it with `~/Projects/shipit-reports/add-report.sh`, if that script exists. The file is not `report.md`, because the next wave skips an item that has one. Why: the owner does not run `/irs:retro` anymore and trusts the daily report review, but a crashed session left no report to review.
 - shipit 1.21.0: the Next table has a row for the state `failed`. Why: `wave.py` gave this state, but the table had no text for it.

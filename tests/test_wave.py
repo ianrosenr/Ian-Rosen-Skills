@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import carrier, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, touch_files  # noqa: E402
+from wave import carrier, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -167,10 +167,10 @@ def add_report(tmp_path, body):
 
 def test_failure_report_has_the_template_headings_and_the_failure():
     template = (Path(__file__).resolve().parents[1] / "skills" / "shipit" / "report-template.md").read_text()
-    text = failure_report("app", "T-1", "shipit wrote no report.md", "usage limit\n## Not a heading", None, {"usd": 1.2}, "/r")
+    text = failure_report("app", "T-1", "- [ ] T-1: Add x: do y | done: z", "shipit wrote no report.md", "usage limit\n## Not a heading", None, {"usd": 1.2}, "/r")
     headings = lambda t: [x for x in t.splitlines() if x.startswith("## ")]  # noqa: E731
     assert headings(text) == headings(template)
-    assert "| result | failed: shipit wrote no report.md |" in text and "usage limit" in text and "usd 1.2" in text
+    assert "| result | not clean (shipit wrote no report.md) |" in text and "| item | T-1: Add x |" in text and "usage limit" in text and "usd 1.2" in text
 
 
 def test_failure_report_is_saved_with_the_script_and_is_not_report_md(tmp_path):
@@ -197,3 +197,22 @@ def test_report_of_an_earlier_run_does_not_count(tmp_path):
     (tmp_path / "report.md").write_text("x")
     os.utime(tmp_path / "report.md", (50, 50))
     assert not has_report(tmp_path, 100) and has_report(tmp_path, 40)
+
+
+def test_refused_failure_report_is_sent_a_second_time(tmp_path):
+    script = add_report(tmp_path, f'[ -f "{tmp_path}/seen" ] || {{ touch "{tmp_path}/seen"; echo refused >&2; exit 1; }}; echo /saved')
+    assert save_failure_report("text", tmp_path, "n", script) == "failure report: /saved"
+
+
+def test_not_clean_item_is_built_again_only_after_the_skills_change():
+    report = "| plugin commit | a3e300c (note) |\n"
+    assert skills_changed(report, "889710b712e5")
+    assert not skills_changed(report, "a3e300c110bb")
+    assert not skills_changed(report, None) and not skills_changed("| plugin commit | not recorded |\n", "889710b712e5")
+
+
+def test_next_step_of_a_stopped_item_fits_its_result():
+    assert "open the PR" in stopped_next("T-1", "clean after round 1", "/w", False)
+    assert "/irs:implementme T-1" in stopped_next("T-1", "andon", "/w", False)
+    assert "Optional: /irs:retro" in stopped_next("T-1", "not clean", "/w", False)
+    assert "finish it" in stopped_next("T-1", "not clean", "/w", True)
