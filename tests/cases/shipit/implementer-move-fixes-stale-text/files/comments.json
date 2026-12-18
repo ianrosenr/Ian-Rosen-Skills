@@ -1,0 +1,14 @@
+{
+ "pr": 21,
+ "review_summary": "",
+ "threads": [
+  {
+   "id": "PRRT_1",
+   "path": "app/main.py",
+   "line": 8,
+   "comments": [
+    "move the routes to a routes.py file to keep main very clean"
+   ]
+  }
+ ]
+}

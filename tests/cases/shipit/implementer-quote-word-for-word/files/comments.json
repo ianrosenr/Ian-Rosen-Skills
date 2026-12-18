@@ -1,0 +1,14 @@
+{
+ "pr": 21,
+ "review_summary": "",
+ "threads": [
+  {
+   "id": "PRRT_1",
+   "path": "app/main.py",
+   "line": 8,
+   "comments": [
+    "again, put them in routes.py, i dont want them in main"
+   ]
+  }
+ ]
+}
