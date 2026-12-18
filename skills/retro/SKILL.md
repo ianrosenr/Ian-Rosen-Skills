@@ -4,12 +4,12 @@ description: 'After a /irs:shipit run that is not clean after review 2 (or a PR 
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 ---
 
 # retro
 
-Input: the run dir `$(git rev-parse --git-common-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat.
+Input: the run dir `$(git rev-parse --git-common-dir)/shipit/T-<n>/` in the app repo (default: newest), its `report.md` and JSON files, plus this chat. A comment-mode run is in its `comments-<k>/` folder.
 Skills repo: `~/Projects/Skills` (github.com/ianrosenr/Ian-Rosen-Skills). Not there -> ask for the path.
 
 ## Writing (ASD-STE100)

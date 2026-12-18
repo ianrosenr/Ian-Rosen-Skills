@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.17.0"
+  version: "1.18.0"
 ---
 
 # shipit
@@ -41,6 +41,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - It is inside the main .git and never committed. (A worktree's own git dir is deleted with the worktree.)
 - Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`.
 - Never shorten, rewrite or summarize it. /irs:retro reads it.
+- Comment mode: `T-<n>` is in the PR title. Run k (1, 2, ...) keeps all its files, `report.md` too, in `R/comments-<k>/`. Use that folder as R, so the build run's files stay.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
@@ -172,8 +173,8 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
 ## Comment mode (`/irs:shipit <PR#>`)
-1. `gh pr checkout <PR#>`; `git pull`. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
-2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments-<k>.json` (k = 1, 2, ... per comment-mode run).
+1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
+2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments.json`.
 3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file).
 4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
