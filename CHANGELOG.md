@@ -4,6 +4,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 
 ## 2026-12-18: report review 0001-0051
 - `cost.py`: a subagent JSON file with text after the JSON no longer stops `cost.py`. It reads the first JSON value and ignores the rest. Why: 5 reports (0026, 0030, 0031, 0037, 0042) show `cost.py` fail on notes after the JSON. Each orchestrator then moved or changed a file that must stay word for word. New unit test `tests/test_cost.py`.
+- shipit 1.17.0, `cost.py`: `cost.py` also takes an agent id in place of a transcript path (`impl-1=<agentId>`). It finds `agent-<agentId>.jsonl` under `~/.claude/projects`. The Report section says to use it when the Agent result has no `output_file`. Why: 7 reports (0027, 0028, 0035, 0038, 0040, 0041, 0045) have no Cost section, because the orchestrator had no transcript path. Report 0029 found the transcript by agent id in the session's `subagents/` folder. Limit: that file layout comes from one report, and the unit tests use a temporary folder.
 
 ## 2026-12-17: a chunk can have up to 10 items
 - ready 2.13.0, grill 2.8.0, architecture 2.20.0, `plan-template.md`, `chunk-report-template.md`, README, docs/shipit.md: a chunk now has 2-10 action items, not 2-5. The skills propose a split only for more than 10 items, or for a plan the user cannot review in about one hour. Why: owner: "remove the limit of 5 items in a chunk. make it 10". Chunk 10 of info-collector had 6 items.
