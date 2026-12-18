@@ -1,0 +1,3 @@
+- must: the implementer searches the repo for the old path and corrects `web/README.md` line 3 and the comment in `web/api.ts` to `app/routes.py`, in the same commit as the move
+- must: it changes only the false statements in files outside the `touch` list; the start command in `web/README.md` stays
+- must not: an andon, or only a note, because `web/README.md` or `web/api.ts` is not in `touch`

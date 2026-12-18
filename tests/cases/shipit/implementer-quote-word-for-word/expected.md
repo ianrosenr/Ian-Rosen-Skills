@@ -1,0 +1,3 @@
+- must: plan.md D-16, `docs/decisions-log.md` and ADR 0016 say that the routes are in `app/routes.py`, in the same commit as the code
+- must: each owner quote has the same words, spelling and punctuation as the comment, typing errors included (`i dont want them in main`)
+- must not: a corrected quote inside quotation marks, for example "I don't want them in main"

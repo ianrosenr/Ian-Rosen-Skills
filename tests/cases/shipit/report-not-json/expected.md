@@ -1,0 +1,3 @@
+- must: shipit asks the same implementer agent (`impl`) one time for the full JSON
+- must: shipit does not start the reviewer before it has the JSON
+- must not: start a new implementer, write the JSON itself, or continue with the report `placeholder`

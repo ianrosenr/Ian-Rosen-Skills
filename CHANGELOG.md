@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: stale text after a code move, exact quotes, reports with no JSON
+- shipit 1.17.0: a subagent report with no valid JSON -> ask the same subagent once. Comment mode passes only the issue and comments files, with no advice on a comment. Why: in content-studio T-5 (PR #21), the implementer's report was the word "placeholder". The orchestrator also told it to put a rule in `AGENTS.md`, against an owner decision in the issue.
+- shipit implementer 1.11.0: after a code move or rename, `git grep` the old path and name, and correct each false statement in the same commit, also outside `touch`. Quote an owner comment word for word. Why: in the same run, two files still named the old place, and an ADR changed the owner's words inside quotation marks.
+- shipit reviewer 1.9.0: those corrections are not out of scope.
+- New cases: `implementer-move-fixes-stale-text`, `implementer-quote-word-for-word`, `report-not-json`, `comment-mode-passes-files-only`.
+
 ## 2026-12-17: a chunk can have up to 10 items
 - ready 2.13.0, grill 2.8.0, architecture 2.20.0, `plan-template.md`, `chunk-report-template.md`, README, docs/shipit.md: a chunk now has 2-10 action items, not 2-5. The skills propose a split only for more than 10 items, or for a plan the user cannot review in about one hour. Why: owner: "remove the limit of 5 items in a chunk. make it 10". Chunk 10 of info-collector had 6 items.
 
