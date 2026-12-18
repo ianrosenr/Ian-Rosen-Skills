@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.23.0"
+  version: "1.24.0"
 ---
 
 # implementme
@@ -42,7 +42,7 @@ Purpose first, then code. Read all the docs that tell what the repo is for. Read
 - `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output. A decision that applies to the item -> read its ADR for the why and the detail. Never read `docs/decisions-log.md`: it is history, and the In force table and the ADRs hold what applies now.
 - `AGENTS.md` `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
-- Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`.
+- Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`. A new file in a numbered series (for example a migration) has no callers: grep the tests for the current last number, and put a test that pins it in `touch`.
 - What the change could break for users: data it could destroy or expose, callers that stop working.
 - Not sure what an item is for -> read more docs (ADRs, `docs/research.md`, `docs/brain-dump.md`) or ask. Never read the whole repo.
 
