@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.18.0"
+  version: "1.19.0"
 ---
 
 # shipit
@@ -157,7 +157,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    - **Or leave the plan alone** (a `plan: <owner/repo>` line -> plan.md is in that repo):
      - Edit no plan file here (this repo can have its own `PLAN.md`, and macOS file names ignore case).
      - The PR body and report say "plan.md is in <owner/repo>. The next /irs:shipit wave there checks T-<n>." Copy that sentence word for word: wave.py finds the PR by it.
-   - **Commit** `T-<n>: done`.
+   - **Commit** `T-<n>: done`. Nothing to commit (`git status --porcelain` is empty) -> skip the commit.
    - **Push and open the PR:** `gh pr create --title "T-<n>: <title>"`. Body:
      - `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on);
      - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
