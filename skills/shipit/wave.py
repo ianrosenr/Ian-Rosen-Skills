@@ -10,6 +10,7 @@ builds only its first item of this repo, from that branch, so the plan commit ri
 When every item of the wave builds in another repo, they all build, and the plan waits for the next item of this repo.
 """
 
+import atexit
 import json
 import os
 import re
@@ -27,7 +28,7 @@ CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ x])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
-TOUCH = re.compile(r"^- touch: `([^`]+)`", re.M)
+TOUCH = re.compile(r"^- touch: ((?:`[^`]+`(?:, | and )?)+)", re.M)
 PLAN_BRANCH = "plan-chunk-"
 NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
@@ -38,6 +39,7 @@ IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 CI_TIMEOUT = 1200
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
+PIDS = None  # the file with the process ids of this wave (one_wave)
 
 
 def parse_plan(text):
@@ -120,7 +122,8 @@ def carrier_left(chunks, elsewhere):
 
 def touch_files(implementme):
     """The files that two items of a wave must not both change. A README does not count: a conflict there is text, quick to fix."""
-    return {f for f in TOUCH.findall(implementme) if f not in NOT_COMPARED and Path(f).name != "README.md"}
+    files = [f for line in TOUCH.findall(implementme) for f in re.findall(r"`([^`]+)`", line)]  # a line can name several files
+    return {f for f in files if f not in NOT_COMPARED and Path(f).name != "README.md"}
 
 
 def questions(implementme):
@@ -171,11 +174,15 @@ def session_stats(reply):
 
 def claude(wt, role, prompt, out, env=None, add_dir=None):
     """One fresh headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats)."""
-    r = subprocess.run(
+    r = subprocess.Popen(
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
         + (["--add-dir", str(add_dir)] if add_dir else []),
-        cwd=wt, capture_output=True, text=True, env={**session_env(role), **(env or {})},
+        cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**session_env(role), **(env or {})},
     )
+    if PIDS:  # a session lives on when this script is killed, so the next wave must see it
+        with PIDS.open("a") as f:
+            f.write(f" {r.pid}")
+    r.stdout, r.stderr = r.communicate()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.stdout or r.stderr)
     try:
@@ -205,6 +212,13 @@ def hand_work(wt, report):
     """True when the worktree has work that is newer than the report: a new build would remove it."""
     changes = run("git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":!IMPLEMENTME.md", cwd=wt)
     return bool(changes) or int(run("git", "log", "-1", "--format=%ct", cwd=wt)) > report.stat().st_mtime
+
+
+def lost_build(wt, base):
+    """True when the worktree has commits or changes to tracked files of a build. A new start would delete them."""
+    commits = run("git", "log", "--format=%s", f"{base}..HEAD", cwd=wt, check=False).splitlines()
+    changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=wt, check=False)
+    return bool(changes) or any(not s.startswith("Plan: chunk") for s in commits)
 
 
 def stopped_next(tid, result, wt, by_hand):
@@ -318,6 +332,25 @@ def common_dir(path):
     return (path / run("git", "rev-parse", "--git-common-dir", cwd=path)).resolve()
 
 
+def one_wave(common):
+    """Stop when another wave of this repo, or one of its sessions, still runs: a second wave removes its worktrees
+    and starts each session a second time. The file has the process id of the wave, then of each session."""
+    global PIDS
+    path = common / "shipit" / "wave.pid"
+    for pid in path.read_text().split() if path.exists() else []:
+        try:
+            os.kill(int(pid), 0)  # no signal: it only tests that the process is there
+        except (OSError, ValueError):
+            continue
+        if not re.search(r"wave\.py|claude", run("ps", "-p", pid, "-o", "command=", check=False)):
+            continue  # the system gave this number to another program
+        stop(f"A wave already runs in this repo (process {pid}). Wait until it ends, then run again.")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(str(os.getpid()))
+    atexit.register(path.unlink, missing_ok=True)
+    PIDS = path
+
+
 def use_newest_skills():
     """Update the plugin and start its wave.py instead of this one. An open session keeps its old skills, also after /clear."""
     if not PLUGIN_ROOT.is_relative_to(PLUGINS / "cache"):
@@ -333,6 +366,7 @@ def main():
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
     if (top / run("git", "rev-parse", "--git-dir", cwd=top)).resolve() != common:
         stop("This is a worktree. Run /irs:shipit in the repo's main folder.")
+    one_wave(common)
     if run("git", "status", "--porcelain", "--untracked-files=no", cwd=top):  # untracked files stay out of the worktrees
         stop("The working tree has changes to tracked files. Commit or stash them, then run again.")
     run("git", "checkout", "main", cwd=top)
@@ -401,7 +435,7 @@ def main():
         else:
             run("git", "worktree", "add", "-q", "--detach", str(plan_top), carry, cwd=top)
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
-    approve_plans = any((common / f).exists() for f in ("irs-approve-plans", "irs-review"))  # irs-review: the old name
+    approve_plans = (common / "irs-approve-plans").exists() or (common / "irs-review").is_file()  # irs-review: the old name. A folder is from an old hook
 
     root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
     for tid in wave:
@@ -435,9 +469,20 @@ def main():
         elif (wt[tid] / "IMPLEMENTME.md").exists():
             run("git", "merge", "-q", "--ff-only", base[tid], cwd=wt[tid], check=False)
             planned.append(tid)
+        elif wt[tid].exists() and lost_build(wt[tid], base[tid]):  # the build ended after it removed IMPLEMENTME.md (build step 7)
+            summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
+                            f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
         else:
             if wt[tid].exists():
                 remove(wt[tid], root[tid])
+            else:  # the owner deleted the folder: git still lists the worktree, and its empty branch is still there
+                run("git", "worktree", "prune", cwd=root[tid], check=False)
+                for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/t-{tid[2:]}-*", cwd=root[tid]).splitlines():
+                    run("git", "branch", "-d", branch, cwd=root[tid], check=False)  # -d keeps a branch that has commits
+            # Another plan can have a live item with this number in the same repo: then its record stays.
+            others = [p for p in wt[tid].parent.glob(f"*{tid}") if p != wt[tid]]
+            if (shipit(tid) / "report.md").exists() and not others:  # of an earlier build, or of an item with this number in the plan of another repo
+                shipit(tid).rename(shipit(tid).with_name(f"{tid}.old-{time.strftime('%Y%m%d-%H%M%S')}"))
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             new.append(tid)
 
@@ -475,8 +520,11 @@ def main():
             summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(path.read_text()).split())[:300]}"})
     held = hold_overlaps([(t, {(root[t], f) for f in touch_files((wt[t] / "IMPLEMENTME.md").read_text())}) for t in ready])
     for tid, other in held.items():
-        summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
-        remove(wt[tid], root[tid])
+        if tid in new:
+            summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
+            remove(wt[tid], root[tid])
+        else:  # an earlier wave made this folder: it can hold answers of the owner, or the commits of a not-clean build
+            summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave. {wt[tid]} stays"})
     ready = [t for t in ready if t not in held]
 
     build = [t for t in ready if not (approve_plans and t in new)]
@@ -495,8 +543,9 @@ def main():
     carried = False  # a PR in this repo checks the tick items
     for tid in build:
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
-        branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
-        pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
+        branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False) if wt[tid].exists() else ""
+        # No current branch (a rebase that stopped) -> no PR: `gh pr list --head ""` gives the PRs of all branches.
+        pr = branch and run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
         report = f"report: {shipit(tid) / 'report.md'}"
         if not has_report(shipit(tid), build_start):
             report = save_failure(tid, "shipit wrote no report.md", results[tid], pr)

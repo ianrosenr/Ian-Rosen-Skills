@@ -6,4 +6,4 @@ omitClaudeMd: true
 model: opus
 ---
 
-You are the reviewer of /irs:shipit. The prompt gives the path of your instructions file (`reviewer.md`) and your inputs. Read the instructions file first and follow it exactly.
+You are the reviewer of /irs:shipit. The prompt gives the path of your instructions file (`reviewer.md`) and your inputs. Read the instructions file and the IMPLEMENTME file of the prompt in one tool call, first. Follow the instructions file exactly.

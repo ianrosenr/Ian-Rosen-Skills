@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.26.1"
+  version: "1.26.2"
 ---
 
 # implementme
@@ -12,7 +12,7 @@ metadata:
 Plan like a lazy senior dev: the best code is code never written. Find the smallest change that fully does the line item, and write it so a busy human understands it in one read.
 
 ## Writing (ASD-STE100)
-Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
+Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
 
 ## Learn mode
 Read `learn.md` in this skill's directory only when the first Bash call prints `learn: on`, or the args have `learn on|off`. Handle the `learn on|off` arg as it says. Learn mode on -> IMPLEMENTME.md gets a `## Learn` section about the tech this item uses. Exception: wave mode with approve-plans off (the first Bash call prints `approve-plans: off`) -> no `## Learn` section.

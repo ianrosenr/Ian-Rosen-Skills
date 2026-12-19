@@ -12,14 +12,14 @@
 | date | <YYYY-MM-DD> |
 | result | clean after round 1 \| clean after round 2 \| not clean \| andon |
 | PR | #<n> \| no PR |
-| CI checks | pass \| failed: <check names> \| not done after <n> s \| no PR |
-| plugin commit | <sha> |
-| skill versions | shipit <v>, implementer <v>, reviewer <v>, implementme <v> (from IMPLEMENTME.md) |
+| CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
+| plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
+| skill versions | implementer <v>, reviewer <v> (from their JSON), implementme <v> (from IMPLEMENTME.md) |
 | agent types | irs:implementer, irs:reviewer \| general-purpose (fallback: <why>) |
 | learn mode | on \| off |
 
 ## Task
-<The plan.md line item, quoted word for word. Then one sentence: the goal of the item.>
+<The plan.md line item, word for word, on one line that starts with `- [ ] T-<n>: `. Copy the `>` line of IMPLEMENTME.md with a command. Then one sentence: the goal of the item.>
 
 ## Outcome
 - Review rounds: <1 | 2>.
@@ -40,20 +40,19 @@
 ## Review findings
 | id | round | type | finding (one line) | fix (commit) | miss_reason |
 |---|---|---|---|---|---|
-<type: bug | missing test | security | naming | docs | wording | out of scope. "none" if review 1 was clean.>
+<type: bug | missing test | security | naming | docs | out of scope. An open `wording` entry: type `docs`, fix `open (wording)`. No finding and no `wording` entry -> write only "none", with no table.>
 
 ## Deviations from the skill
 <Each place where the run did not follow shipit, implementer.md or reviewer.md: what, and why. Or none.>
 
 ## Cost
-<The output of cost.py, unchanged.>
+<`R/cost.txt` up to the line "All context items", unchanged.>
 
-Fluff judgement (each fluff candidate above 5% of its agent's cache read, max 5):
+Fluff judgement (from the "Fluff candidates" table only; each candidate above 5% of its agent's cache read, max 3):
 - <agent, step>: keep: <why the agent needed it> | cut: <skill file, section, one-line change>
 
 ## Time
 - Run: <start> to <end>, <minutes> min.
-- Per agent: the minutes column in Cost.
 
 ## Skill changes suggested
 <For each finding, deviation and cut: cause, then the skill file, section and one-line change that would prevent it. Or none.>

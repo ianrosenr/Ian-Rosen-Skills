@@ -2,6 +2,41 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: a wave loses no work
+- `wave.py`, `hooks/agent_guard.py` (shipit 1.35.3): eight fixes, each with a test. One wave per repo at a time. A wave keeps a build that has commits and no report, and the folder of a held item from an earlier wave. A build with no branch gets no PR of another branch. An old `report.md` or a deleted worktree folder does not stop a new item. The review record has the folder `irs-reviewer`, so it does not turn on approve-plans. The overlap check reads each file of a `touch` line. After the review of the PR: a process id that the system used again does not stop a wave, the record of a live item of another plan stays, and an old `irs-review` folder does not turn on approve-plans. Why: a bug hunt with a sandbox that runs a whole wave (`tests/test_wave.py`).
+
+## 2026-12-19: a subagent reads its two input files in one call
+- `agents/implementer.md`, `agents/reviewer.md`: the first tool call reads the instructions file and the IMPLEMENTME file together. Why: 21 of 53 implementers read only the instructions file first, and paid one more model call for IMPLEMENTME.md. All 54 reviewers already read both together.
+
+## 2026-12-19: the reviewer reads less
+- shipit reviewer 1.18.0: round 2 reads the fix diff and its inputs, not the full diff and all the listed files again. A Bash output stays below about 25,000 characters. Why: round 2 looks only at what the fix changed, but four round-2 reviews of content-studio (T-40, T-41, T-52, T-53) each read 220k to 380k tokens from the cache, against 40k to 60k for the small ones. 16 of 54 reviewers got an output that was too long, so it went to a file, and they paid a second call to read it.
+
+## 2026-12-19: lax checks for a page, in one place
+- architecture 2.23.0 (`page/instructions.md`): the full pass has no term table, step table and accuracy table. The implementer reads the final page once and corrects what it finds. The diagram gets a close-up only when a label is not readable. Why: owner: "just make every non code check a bit more lax". The reviewer must not report a missing table (reviewer 1.15.0), so the tables had no reader. The two page builds of content-studio T-53 used 20 and 35 model calls in the first implementer, against 10 on average.
+- shipit reviewer 1.17.0: one table gives the result of each docs defect in each round. It replaces rules in three places (Docs, Rounds step 4, the README line). The rule is the same. New: the reviewer does not read `page/instructions.md`. Why: 18 of 54 reviewers read it because `read` listed it, but its rules are for the writer.
+- shipit implementer 1.18.1: the fix step names the glossary entry, not the term table.
+- Old test cases that expect the tables: `architecture/page-accuracy-table`, `architecture/page-term-and-analogy-tables`, `shipit/implementer-fix-new-terms-glossary`. The tests are paused; nobody changed them here.
+
+## 2026-12-19: the hook holds the fresh-session rule
+- shipit 1.35.1: the section "Fresh session" is gone. Why: `hooks/fresh_session.py` blocks `/irs:shipit` in a session with earlier work before the model runs, and `hooks/role_session.py` lets the skill start only in its own session. The text asked the model to judge its own context in each run, for a case that cannot reach it. Limit: a computer with the plugin hooks off has no check.
+
+## 2026-12-19: the Start call gives all that build steps 1-3 need
+- shipit 1.35.0: the Start call also prints `gh: ok`, the first lines of IMPLEMENTME.md, its plan.md line and its Questions section. shipit never prints the whole file. Why: 30 of 32 sessions made a second call, `cat IMPLEMENTME.md; gh auth status`, before steps 1-3. The whole file then stayed in the context of each later call (13 on average), but only the subagents need it.
+
+## 2026-12-19: each subagent saves its own JSON
+- shipit 1.34.0, shipit implementer 1.18.0, shipit reviewer 1.16.0: the prompt gives `out=<R>/<label>.json`. The subagent saves its JSON there, checks it with `python3 -m json.tool`, and replies with one line. shipit reads the files once, when it needs their content. The fix gets `review-1.json` as its findings file and ignores `wording`. Why: the main session typed each JSON again to save it: 85 times in 32 sessions. That is slow output, and the copy was not always word for word. One session saved `"proof":"see message"`, one changed `read` with a script, and two wrote their own scripts to pull the JSON out of a transcript. quick already works this way ("Write this JSON to the output path").
+
+## 2026-12-19: no report work without a reader
+- shipit 1.33.0, `report-template.md`: a `wave-item` session replies with two lines only. Why: nobody reads that reply. `wave.py` keeps its last 400 characters, and 32 sessions wrote 315 words each on average.
+- shipit 1.33.0: the chat reply has no "Gaps worth a test case" and no skill edits. Why: the report has them (miss_reason, "Skill changes suggested"), and the daily review reads the report, not the chat.
+- shipit 1.33.0, `report-template.md`: the Cost section stops before the table "All context items". The full output stays in `R/cost.txt`. Why: that table was 45% of the words of each report, and the daily review reads each report in full.
+- shipit 1.33.0, `report-template.md`: the fluff judgement uses only the "Fluff candidates" table, for 3 candidates at most. Why: 32 sessions made 36 extra calls that opened subagent transcripts for it.
+- `report-template.md`: the Task line, the finding types and the CI value `none` now agree with `check_report.py` of the reports repo. An open `wording` entry has the type `docs` and the fix `open (wording)`. The "skill versions" row has no shipit version. Why: `add-report.sh` refused 7 of 32 reports once, mostly for the Review findings table and the Task line. The type `wording` is not in `check_report.py`. No session read the shipit version; the plugin commit gives it.
+
+## 2026-12-19: shorter skill text, no rule changed
+- shipit 1.35.2: the four results of `checks.py` are on one line, and the subagent list does not say what the subagents load.
+- shipit 1.32.1, shipit implementer 1.17.1, shipit reviewer 1.15.1, implementme 1.26.2, architecture 2.22.1 (`page/instructions.md`): the same rules in fewer words. The ASD-STE100 paragraph is one sentence shorter in four files and says "about 20 words". The wave section of shipit names `wave.py`'s docstring for the detail. Each subagent file says itself that `## Learn` is for the owner, so shipit does not repeat it in each prompt. The login rule and the page update section do not repeat text that the reader already has. Why: each agent reads these files in each run, and each model call reads them again.
+
 ## 2026-12-19: the skills update by themselves
 - shipit 1.32.0, `roles.py`, `wave.py`: the launcher installs the newest skills before it starts a session. A wave does the same, and then continues with the newest `wave.py`. Why: Claude Code updates a plugin only after a session loaded it, and each project has its own installed version. So a merged fix needed two restarts (owner: "i cannot keep updating skills over and over this has to be done automatically").
 

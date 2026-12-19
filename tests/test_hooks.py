@@ -109,3 +109,9 @@ def test_work_that_was_there_before_the_review_does_not_count(repo):
     (repo / "a.py").write_text("a = 2\n")
     review(repo, lambda: None)
     assert push(repo).returncode == 0
+
+
+def test_the_review_record_does_not_turn_on_approve_plans(repo):
+    """`.git/irs-review` is the old name of the approve-plans flag: wave.py and the Start call of shipit read it."""
+    review(repo, lambda: None)  # a review in the main folder: build mode by hand, or comment mode
+    assert not (repo / ".git" / "irs-review").exists()
