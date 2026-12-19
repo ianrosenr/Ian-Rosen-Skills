@@ -8,6 +8,7 @@ The measurements are in docs/token-management.md, "Context per role".
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,24 @@ EXCLUDED_FILES = {
 WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
 
+PLUGINS = Path.home() / ".claude" / "plugins"
+
+
+def update_plugin(cwd=None):
+    """Install the newest skills, then return their folder, or None. Claude Code updates only after a session loaded its skills.
+
+    A project has its own installed version, so update both scopes. No network -> keep the installed version.
+    """
+    for args in (["marketplace", "update", "irskills"], ["update", "irs@irskills", "--scope", "user"], ["update", "irs@irskills", "--scope", "project"]):
+        try:
+            subprocess.run(["claude", "plugin", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    r = subprocess.run(["git", "-C", str(PLUGINS / "marketplaces" / "irskills"), "rev-parse", "HEAD"], capture_output=True, text=True)
+    folder = PLUGINS / "cache" / "irskills" / "irs" / r.stdout.strip()[:12]
+    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "wave.py").exists() else None
+
+
 def session_env(role):
     """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
     return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {})}
@@ -55,6 +74,8 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] not in typed:
         sys.exit(f"usage: roles.py <{'|'.join(typed)}> [args]")
     role = sys.argv[1]
+    print("Updating the irs skills...", flush=True)
+    update_plugin()
     # The prompt comes first: --mcp-config and --tools take all the words that follow them.
     os.execvpe("claude", ["claude", " ".join([f"/irs:{role}", *sys.argv[2:]]), *claude_args(role)], session_env(role))
 

@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: the skills update by themselves
+- shipit 1.32.0, `roles.py`, `wave.py`: the launcher installs the newest skills before it starts a session. A wave does the same, and then continues with the newest `wave.py`. Why: Claude Code updates a plugin only after a session loaded it, and each project has its own installed version. So a merged fix needed two restarts (owner: "i cannot keep updating skills over and over this has to be done automatically").
+
 ## 2026-12-19: lax checks for text, and wider waves
 - shipit reviewer 1.15.0, shipit 1.31.0: a docs defect is a finding in round 1 only when a reader can do the wrong thing because of it. In round 2 it stops a PR only when following it can do damage. Each other one goes in `wording`. A missing check table is no finding. Why: owner: "just make every non code check a bit more lax". content-studio T-53 was not clean with three text findings and no code finding.
 - quick check 2.1.2: leaves the same defects out in both rounds.
