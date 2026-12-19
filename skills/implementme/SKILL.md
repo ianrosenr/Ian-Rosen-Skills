@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.25.0"
+  version: "1.26.0"
 ---
 
 # implementme
@@ -78,6 +78,7 @@ Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktr
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.
 - Copy the text of every decision that applies; don't just cite ids.
+- Project rules that apply: copy each rule of the repo's `AGENTS.md` and `CLAUDE.md` that this change can break, word for word. The implementer does not load these files. Typical: secrets, hosting and network access for a deploy change; folder README. Leave out a rule for another role (PRs, `plan.md`, how to talk to the user). Not sure -> copy it.
 - Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
 - Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.

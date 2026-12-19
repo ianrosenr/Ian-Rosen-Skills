@@ -179,9 +179,19 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
 - There is no limit on the number of items in a wave. A big wave uses more of your usage limit at once and gives you more PRs to review.
 
+- Hooks hold two limits (`hooks/agent_guard.py`). The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
+
 ## Cost
 
 Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent. The wave summary gives each headless session's cost, number of model calls, minutes and cache lifetime, and the total cost of the wave.
+
+Each role loads only the tools and instruction files that it needs. Waves do this by themselves. Start each typed skill with the launcher, in a terminal, in the app repo:
+
+```
+python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
+```
+
+It opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme`, `shipit` and `retro`. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 

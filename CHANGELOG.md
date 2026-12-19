@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: each role loads only what it needs
+- shipit 1.24.0, `roles.py` (new), `wave.py`: each headless session starts with the tools and instruction files of its role, with no MCP servers, no skill list and no auto memory. `roles.py` also starts a typed skill with its role's context. Numbers: `docs/token-management.md`, "Context per role". Why: owner: "Let's make sure that they only get the markdown files that are relevant to them. And also the tools too."
+- `agents/implementer.md`, `agents/reviewer.md`: `omitClaudeMd: true`. Glob and Grep are gone, and the reviewer has no Write. Why: 114 past runs never used them.
+- implementme 1.26.0: IMPLEMENTME.md has a section "Project rules that apply", copied from AGENTS.md and CLAUDE.md. Why: the implementer does not load these files now.
+- shipit implementer 1.14.0: rules from the owner's global CLAUDE.md: minimum code, match the style, remove what your change made unused, name old dead code in `notes` and do not delete it. Also: commit, never push.
+- shipit reviewer 1.11.0: reads the project rules itself, and reports a break of one and code that the diff made unused.
+- shipit 1.24.0: the skill holds the rules to save a report with `add-report.sh` and to never bypass push protection. Why: the headless session does not load the files that held them.
+- `hooks/role_session.py` (new): blocks a typed `/irs:` skill in a session that has no role, or another role. The message gives the launcher command. `/irs:quick` is not blocked. Why: only a new session can load less, and a rule in a skill is not a guarantee.
+- `hooks/agent_guard.py` (new): blocks `git push` and `gh pr create` or `merge` from the implementer and the reviewer. It also compares the tracked files and HEAD before and after each review. A change blocks the push and the PR of that session, so the run is not clean. Limit: it reads the command text, so it stops mistakes, not every possible command.
+
 ## 2026-12-18: a wave with items of other repos only does not need a plan PR
 - shipit 1.23.0, ready 2.13.1, `wave.py`: when every item of a wave builds in another repo, `wave.py` builds them and keeps the plan in the local `plan-chunk-N` branch. The next item of this repo carries the plan. The sessions read plan.md and the ADRs from a worktree at the plan branch, because main has the old plan. `wave.py` asks for a plan PR only when no item that is left builds in this repo. Why: chunk 2 of content-studio starts with T-48, which builds in `pipeline-templates`. `wave.py` stopped and asked for a plan PR, but the owner wants the docs in the first item PR.
 - New unit tests in `tests/test_wave.py` run `wave.py` on temporary repos with a fake `gh` and a fake `claude`.

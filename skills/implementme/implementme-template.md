@@ -18,6 +18,9 @@ plan: <owner/repo of plan.md; write this line only with the arg plan=<path>>
 ## Decisions that apply
 - D-<n>: <decision text copied from plan.md>
 
+## Project rules that apply
+- none | <rule copied word for word from AGENTS.md or CLAUDE.md>
+
 ## Files
 - touch: `<path>` (new|edit): <what changes>
 - read: `<path>`: <why>
