@@ -19,31 +19,31 @@ NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the la
 
 # A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
 PATHS = {
-    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "scripts/deploy*", "scripts/setup*"],
+    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
-    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", ".new-repo.json", ".mcp.json"],
-    "library change": ["*pyproject.toml", "*uv.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt"],
+    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
+    "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*go.mod", "*go.sum", "*cargo.toml"],
     "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
 }
 # An added or removed line of a code file that matches makes the PR critical.
 LINES = {
-    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index)\b|\btruncate\b|\.unlink\(|rmtree\(|os\.remove\(|\.delete\(|op\.drop_",
+    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\b(os|fs)\.(remove|rm)\(|\.delete\(|op\.drop_|\balter\s+table\b.*\bdrop\b",
     "secret or login": r"(?i)authorization|\bbearer\b|api[_-]?key|\bsecret|passw|credential|set-cookie|oauth|_TOKEN\b",
-    "security setting": r"subprocess|os\.system|\beval\(|\bexec\(|shell\s*=|verify\s*=|trust_env|follow_redirects|max_redirects|--permission-mode|--tools|--allowedTools|(?i:dangerously)",
+    "security setting": r"subprocess|child_process|os\.system|os\.popen|pickle|\beval\(|\bexec\(|shell\s*=|verify\s*=|trust_env|follow_redirects|max_redirects|--permission-mode|--tools|--allowedTools|(?i:dangerously)",
     "paid call": r"(?i)apify|anthropic|api\.x\.com|api\.twitter\.com|openai",
 }
 REMOVED = {"changed limit": r"\b(MAX_[A-Z0-9_]+|[A-Z0-9_]+_(LIMIT|TIMEOUT|MAX|BYTES))\s*="}  # removed lines only
 COMMENT = re.compile(r"\s*(#|//)")
-TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$|(^|/)test_[^/]*\.py$|(^|/)conftest\.py$")
+TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 
 
-def git(cwd, *args, stdin=None):
+def git(cwd, *args):
     """The output of a local git command, or None when it fails."""
-    r = subprocess.run(["git", *args], cwd=cwd, input=stdin, capture_output=True, text=True, errors="replace")
-    return r.stdout if r.returncode == 0 else None
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True)  # bytes: text mode makes a line end of a lone \r, and hides the code after it
+    return r.stdout.decode(errors="replace") if r.returncode == 0 else None
 
 
 def changes(cwd, base, head):
@@ -74,15 +74,15 @@ def critical(files, patch, extra):
         if lines is None and not TEXT.search(path):
             hits.setdefault("binary file", path)
     path, body = "", False
-    for line in patch.splitlines():
+    for line in patch.split("\n"):  # not splitlines(): it also splits at a form feed or a lone \r
         if line.startswith("diff --git "):
             path, body = line.split(" b/", 1)[-1], False
         elif line.startswith("@@"):
             body = True
         elif not body:
-            if re.match(r"(old|new) mode|new file mode 1[26]0000", line):  # also a link to another file or repo
+            if re.match(r"(old|new) mode|new file mode 1[26]0000|index \S+ 1[26]0000", line):  # also a link to another file or repo
                 hits.setdefault("file mode", path)
-        elif line[:1] in "+-" and not (TEST.search(path) or TEXT.search(path) or COMMENT.match(line[1:])):
+        elif line[:1] in ("+", "-") and not (TEST.search(path) or TEXT.search(path) or (COMMENT.match(line[1:]) and "\r" not in line[1:-1])):
             for rule, pattern in [*LINES.items(), *(REMOVED.items() if line[0] == "-" else ())]:
                 if re.search(pattern, line[1:]):
                     hits.setdefault(rule, path)
@@ -97,11 +97,15 @@ def ci_state(checks):
     return "pass" if "SUCCESS" in results and all(r in ("SUCCESS", "NEUTRAL", "SKIPPED") for r in results) else "pending"
 
 
-def patch_id(cwd, head):
-    """A number for what `head` changes against main. It stays the same when the branch gets the newest main."""
-    base = (git(cwd, "merge-base", "origin/main", head) or "").strip()
-    patch = base and git(cwd, "diff", "--no-renames", "--no-ext-diff", "--binary", "--unified=0", base, head, "--", ".", *(f":(exclude){f}" for f in NOT_REVIEWED))
-    return (git(cwd, "patch-id", "--verbatim", stdin=patch) or "").split(" ")[0] if patch else None
+def same_code(cwd, seen, head):
+    """True when `head` is the reviewed commit `seen` merged with main, with no other change. It compares whole files, so a moved line counts."""
+    if git(cwd, "merge-base", "--is-ancestor", seen, head) is None:
+        return False
+    r = subprocess.run(["git", "merge-tree", "--write-tree", "origin/main", seen], cwd=cwd, capture_output=True, text=True, errors="replace")
+    tree = r.stdout.split("\n", 1)[0]  # exit code 1: a conflict. Its marks are in the tree, so a conflict in a file other than NOT_REVIEWED never passes
+    if r.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree):
+        return False
+    return git(cwd, "diff", "--quiet", "--no-ext-diff", tree, head, "--", ".", *(f":(exclude){f}" for f in NOT_REVIEWED)) is not None
 
 
 def last_review(run_dir):
@@ -129,7 +133,9 @@ def review_reasons(review, result, code):
     if code and not proof:
         out.append("no proof")
     for p in proof:
-        if p.get("kind") not in ("run", "test") or not p.get("output") or not p.get("fails_without"):
+        if not isinstance(p, dict):
+            out.append("not fully proven: the proof has a wrong form")
+        elif p.get("kind") not in ("run", "test") or not p.get("output") or not p.get("fails_without"):
             out.append(f"not fully proven: {str(p.get('item'))[:80]}")
     return out
 
@@ -152,7 +158,7 @@ def reasons(cwd, pr, run_dir, result, plan_ok):
     review = last_review(run_dir)
     out += review_reasons(review, result, not only_text)
     seen = str(review.get("head") or "")
-    if not re.fullmatch(r"[0-9a-f]{40}", seen) or git(cwd, "merge-base", "--is-ancestor", seen, head) is None or patch_id(cwd, seen) != patch_id(cwd, head) or not patch_id(cwd, head):
+    if not re.fullmatch(r"[0-9a-f]{40}", seen) or not same_code(cwd, seen, head):
         out.append("the code is not the code that the reviewer read")
     if pr.get("isDraft") or pr.get("baseRefName") != "main":
         out.append("a draft, or not a PR to main")

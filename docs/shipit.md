@@ -122,7 +122,7 @@ A PR merges alone only when all of these are true. One "no", or one unknown answ
 4. The code is exactly the code that the reviewer read.
 5. The change is not critical (the list below).
 6. The change has a test, and at most 300 changed code lines. A change of text only needs no test.
-7. All checks on GitHub passed on the newest `main`.
+7. All checks on GitHub passed on the newest `main`. Make your test check required (see [Before you start](#before-you-start)): else GitHub can say "ready" before a late check starts.
 8. Nobody wrote a comment or a review on the PR.
 
 Critical changes always wait for you:
@@ -249,7 +249,7 @@ The model of each step, the cache settings and the measurements behind them are 
 |---|---|---|
 | "Run /clear, then type /irs:shipit again" | The session has earlier messages. | Type `/clear`, then the command again. |
 | The wave is empty | No ready chunk on `main`, or each next item waits for an open PR. | Merge the open PRs and the plan PR, or run `/irs:ready` for the next chunk. |
-| A PR cannot merge: "branch is out of date" | Another PR of the wave merged first. | Click Update branch and wait for the checks. |
+| A PR cannot merge: "branch is out of date" | Another PR of the wave merged first. | While a run goes, shipit updates it: wait for the checks. No run -> click Update branch. |
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
 | `no PR`, and `report.md` says the review was clean | The build finished, but the push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Open a session in `<repo>-worktrees/T-<n>`. Ask Claude to push the branch and open the PR with the title and body that `report.md` gives. The next run shows this item as `not clean` until the PR is open. |
 | "A wave already runs in this repo" | Another run, or a session of it, still goes. | Wait until it ends. The message gives the progress and stop commands. |

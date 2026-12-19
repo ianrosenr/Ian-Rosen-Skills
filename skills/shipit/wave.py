@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 import automerge
-from checks import line, wait_checks
+from checks import has_ci, line, wait_checks
 from roles import PLUGINS, claude_args, session_env, update_plugin
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -133,15 +133,14 @@ def find_ahead(chunks, wave, done, with_pr):
 def plan_checks(before, after):
     """The items that a PR checks in plan.md, or None when it also changes something else there."""
     ids = {i["id"] for c in parse_plan(after) for i in c["items"] if i["done"]} - {i["id"] for c in parse_plan(before) for i in c["items"] if i["done"]}
-    same = lambda text: re.sub(r"(?m)^(### Chunk \d+: .*\| status: )(?:ready|done)\b", r"\1", text.strip())  # noqa: E731
-    return ids if same(check_items(before, ids)) == same(after) else None
+    return ids if after.strip() in (check_items(before, ids).strip(), check_items(before, ids, close=False).strip()) else None
 
 
-def check_items(text, ids):
+def check_items(text, ids, close=True):
     """plan.md with these items checked. A ready chunk with each item checked gets `status: done` (shipit build step 7)."""
     for tid in ids:
         text = re.sub(rf"(?m)^- \[ \] {tid}:", f"- [x] {tid}:", text)
-    for c in parse_plan(text):
+    for c in parse_plan(text) if close else []:
         if c["status"] == "ready" and c["items"] and all(i["done"] for i in c["items"]):
             text = re.sub(rf"(?m)^(### Chunk {c['n']}: .*?\| status: )ready\b", r"\1done", text)
     return text
@@ -462,7 +461,7 @@ def main():
     ended = {}  # item -> the summary line of an item that this run does not start again
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     planned_here, had_pr, said = set(), set(), {}
-    conflicts, verdicts, alone = {}, {}, set()  # item -> (its commits, the result); the items that this run merged
+    conflicts, verdicts, alone, refused = {}, {}, set(), {}  # item -> (its commits, the result); the items that this run merged
 
     def say(tid, state, detail):
         """Add a line to the progress file when the state of an item changes."""
@@ -529,13 +528,18 @@ def main():
             if conflicts.get(tid, ("",))[0] != (head, main):
                 try:
                     problem = update_branch(top, worktrees / f"update-{tid}", branch)
-                except Stop as e:  # for example no network: the next look tries again
-                    return None, f"not updated with main yet: {e}", False
+                except Stop as e:  # for example no network: the next look tries again, 3 times at most
+                    refused[tid] = [x for x in refused.get(tid, []) if x == (head, main)] + [(head, main)]
+                    if len(refused[tid]) < 3:
+                        return None, f"not updated with main yet: {e}", False
+                    problem = f"shipit cannot update the branch: {e}"
                 if not problem:
                     return None, "updated with main; its checks run again", False
                 conflicts[tid] = ((head, main), problem)
             return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False
-        live = (common / "irs-auto-merge").exists()
+        if not has_ci(top):
+            return None, "you review it: the repo has no checks", False
+        live = (common / "irs-auto-merge").is_file()
         key = (head, main, live)
         if verdicts.get(tid, ("",))[0] == key:
             return verdicts[tid][1]
@@ -557,6 +561,9 @@ def main():
             text = f"shipit {'merges' if live else 'would merge'} this PR without your review. All checks of `automerge.py` pass for {head}. The reviewer: {reason}"
             if not any(head in c.get("body", "") for c in facts["comments"]):
                 run("gh", "pr", "comment", number, "--body", f"{automerge.MARK}\n{text}", cwd=top)
+            run("git", "fetch", "-q", "origin", cwd=top)
+            if run("git", "rev-parse", "origin/main", cwd=top) != main:
+                return None, "", False  # the owner merged another PR a moment ago: the next look updates this one first
             if not live:
                 verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False)
             else:
@@ -772,7 +779,10 @@ def main():
                 continue
             entry = next(s for s in summary if s["item"] == tid)
             entry["detail"] = entry["detail"].split(" | ")[0]
-            state, note, merge = care(tid, pr, shipit(tid), {tid} | set(tick), merged_one)
+            try:
+                state, note, merge = care(tid, pr, shipit(tid), {tid} | set(tick), merged_one)
+            except Exception as e:  # an agent wrote some of these files. One bad file must not stop the other items, and it is never a yes
+                state, note, merge = None, f"you review it: the check of shipit failed: {type(e).__name__}: {e}", False
             if state and (state != "PR" or entry["state"] != "PR open"):
                 entry["state"] = state
             entry["detail"] += f" | {note}" if note else ""

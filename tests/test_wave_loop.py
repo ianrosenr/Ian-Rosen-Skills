@@ -75,6 +75,9 @@ with (tmp / "gh.log").open("a") as f:
 for p in prs:
     p.setdefault("headRefOid", git("rev-parse", "-q", "--verify", p["headRefName"]))
 extra = json.loads((tmp / "gh.json").read_text()) if (tmp / "gh.json").exists() else {}
+if a[:2] == ["pr", "checks"]:
+    print(json.dumps([{"name": "ci", "bucket": "pass", "link": ""}]))
+    sys.exit()
 if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
     sys.exit()
 if a[:2] == ["pr", "view"]:
@@ -464,11 +467,14 @@ def code(name, text="x = 2\n"):
 
 
 def critical_list(w, text="src/worker.py  starts Claude\n"):
-    (w.owner / ".github").mkdir(exist_ok=True)
+    (w.owner / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+    (w.owner / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
     (w.owner / ".github" / "shipit-critical.txt").write_text(text)
     git(w.owner, "add", ".")
     git(w.owner, "commit", "-q", "-m", "list")
     git(w.owner, "push", "-q")
+    if git(w.app, "branch", "--show-current").strip() == "main":
+        git(w.app, "pull", "-q")
 
 
 def test_the_next_item_is_planned_while_the_pr_waits_and_builds_from_main(world):
@@ -633,6 +639,10 @@ def test_an_answer_that_is_not_known_yet_is_never_a_yes(world, facts):
 
 def test_a_repo_with_no_critical_list_never_merges_alone(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    git(w.owner, "rm", "-q", ".github/shipit-critical.txt")
+    git(w.owner, "commit", "-q", "-m", "no list")
+    git(w.owner, "push", "-q")
     (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: "no critical list" in w.log())
@@ -666,3 +676,28 @@ def test_code_that_changed_after_the_review_waits_for_the_owner(world):
     (w.tmp / "gh.json").write_text("{}")
     w.until(lambda: "you review it" in w.log())
     assert "you review it: the code is not the code that the reviewer read\n" in w.log() and not w.gh("pr", "merge")
+
+
+@pytest.mark.parametrize("review", [{"proof": ["it works"]}, {"proof": 5}, {"owner_review": "no"}])
+def test_a_review_file_with_a_wrong_form_does_not_stop_the_run(world, review):
+    w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
+    critical_list(w)
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: "you review it" in w.log())
+    assert w.proc.poll() is None and not w.gh("pr", "merge")
+    w.squash("T-1")
+    assert states(w.end()) == {"T-1": "merged"}
+
+
+def test_a_branch_that_git_refuses_to_push_is_tried_three_times(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    w.start()
+    w.until(lambda: w.pr_open("T-1"))
+    hook = w.tmp / "app.git" / "hooks" / "update"
+    hook.write_text('#!/bin/sh\ncase "$1" in *t-1-x) echo x >> "$FAKE/pushes"; exit 1;; esac\n')
+    hook.chmod(0o755)
+    critical_list(w)
+    w.until(lambda: "T-1: PR, conflict: " in w.log() and "cannot update the branch" in w.log())
+    time.sleep(0.8)
+    assert len((w.tmp / "pushes").read_text().splitlines()) == 3

@@ -19,6 +19,7 @@ def patch(path, *lines):
     ("deploy/values.yaml", "deploy or CI"), ("src/migrations/004.sql", "database migration"), ("migrations/1.sql", "database migration"),
     ("web/package.json", "library change"), ("uv.lock", "library change"), ("AGENTS.md", "agent permissions"), (".claude/settings.json", "agent permissions"),
     ("src/.claude/skills/x/SKILL.md", "agent permissions"), ("docs/adr/0001.md", "changed decision"), (".env", "secret or login"), ("src/app/x.py", "paid X API"),
+    ("Makefile", "deploy or CI"), ("scripts/release.sh", "deploy or CI"), ("yarn.lock", "library change"), ("skills/a/SKILL.md", "agent permissions"), ("agents/a.md", "agent permissions"),
 ])
 def test_critical_paths(path, rule):
     assert rule in automerge.critical({path: 1}, "", "src/app/x.py  paid X API\n")
@@ -27,6 +28,7 @@ def test_critical_paths(path, rule):
 @pytest.mark.parametrize("text, rule", [
     ("+    db.execute('DELETE FROM items')", "data deletion"), ("+    path.unlink()", "data deletion"), ("+    headers = {'Authorization': t}", "secret or login"),
     ("-    r = get(url, follow_redirects=False)", "security setting"), ("+    subprocess.run(x)", "security setting"), ("+    run_apify(x)", "paid call"), ("-MAX_BYTES = 5", "changed limit"),
+    ("+fs.unlinkSync(x)", "data deletion"), ("+ALTER TABLE t DROP c", "data deletion"), ("+pickle.loads(x)", "security setting"),
 ])
 def test_critical_lines(text, rule):
     assert rule in automerge.critical({"src/a.py": 1}, patch("src/a.py", text), "")
@@ -40,6 +42,7 @@ def test_lines_that_look_like_a_header_are_read():
 def test_not_critical():
     assert automerge.critical({"src/a.py": 1, "src/README.md": 1, "deploy/README.md": 1}, patch("src/a.py", "+x = 1  ", "+MAX_A = 2", "+# a secret"), "") == {}
     assert automerge.critical({"tests/test_a.py": 1}, patch("tests/test_a.py", "+path.unlink()"), "") == {}
+    assert "data deletion" in automerge.critical({"src/test_utils.py": 1}, patch("src/test_utils.py", "+rmtree(home)"), "")
     assert "no critical list" in automerge.critical({"src/a.py": 1}, "", None)
     assert "binary file" in automerge.critical({"a.bin": None}, "", "")
     assert "file mode" in automerge.critical({"a": 1}, "diff --git a/a b/a\nnew file mode 120000\n@@ -0,0 +1 @@\n+x", "")
@@ -69,33 +72,78 @@ def repo(tmp_path):
     return tmp_path, git
 
 
-def test_the_patch_is_the_same_after_the_plan_check_and_after_an_update_with_main(repo):
+def test_the_code_is_the_same_after_the_plan_check_and_after_an_update_with_main(repo):
     path, git = repo
     read = git("rev-parse", "HEAD")
-    first = automerge.patch_id(path, read)
     (path / "plan.md").write_text("plan x\n")
     git("commit", "-qam", "done")
     git("checkout", "-q", "main")
-    (path / "a.py").write_text("top\n" + (path / "a.py").read_text().replace("line19", "main19"))  # the line next to the change of the PR moved and is not the same
+    (path / "a.py").write_text("top\n" + (path / "a.py").read_text())  # the change of the PR moves down one line
     git("commit", "-qam", "other")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     git("checkout", "-q", "t-1-x")
-    merge = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", "main"], cwd=path, capture_output=True)
-    if merge.returncode:  # lines next to each other: solve it by hand, keep both
-        text = git("show", "main:a.py").replace("line20", "new20")
-        (path / "a.py").write_text(text + "\n")
-        git("commit", "-qam", "merge")
-    assert first and automerge.patch_id(path, "HEAD") == first
-    assert automerge.patch_id(path, read) == first  # the reviewed commit gives the same number also now
+    git("merge", "-q", "--no-edit", "main")
+    assert automerge.same_code(path, read, "HEAD")
 
 
 @pytest.mark.parametrize("old, new", [("line5", "other5"), ("new20", "new 20")])
-def test_a_change_after_the_review_gives_another_patch(repo, old, new):
+def test_a_change_after_the_review_is_seen(repo, old, new):
     path, git = repo
-    first = automerge.patch_id(path, "HEAD")
+    read = git("rev-parse", "HEAD")
     (path / "a.py").write_text((path / "a.py").read_text().replace(old, new, 1))
     git("commit", "-qam", "by hand")
-    assert automerge.patch_id(path, "HEAD") != first
+    assert not automerge.same_code(path, read, "HEAD")
+
+
+def test_a_line_that_moved_after_the_review_is_seen(repo):
+    path, git = repo
+    read = git("rev-parse", "HEAD")
+    lines = (path / "a.py").read_text().splitlines(keepends=True)
+    lines[20], lines[10] = "line20\n", "new20\n"
+    (path / "a.py").write_text("".join(lines))
+    git("commit", "-qam", "move")
+    assert not automerge.same_code(path, read, "HEAD")
+
+
+def test_a_conflict_in_code_after_the_review_is_seen_and_one_in_the_plan_is_not(repo):
+    path, git = repo
+    (path / "plan.md").write_text("plan pr\n")
+    git("commit", "-qam", "done")
+    read = git("rev-parse", "HEAD")
+    for name, text, same in (("plan.md", "plan main\n", True), ("a.py", "all new\n", False)):
+        git("checkout", "-q", "main")
+        (path / name).write_text(text)
+        git("commit", "-qam", "other")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("checkout", "-q", "t-1-x")
+        git("merge", "-q", "--no-edit", "-X", "ours", "main")
+        assert automerge.same_code(path, read, "HEAD") is same
+
+
+def test_code_after_a_lone_carriage_return_is_read(repo):
+    path, git = repo
+    for text in (b"x = 2\rimport os; os.remove('a')\n", b"# note\rimport os; os.remove('a')\n", b"x = 1\n\x0c\nimport os; os.remove('a')\n"):
+        (path / "b.py").write_bytes(text)
+        git("add", ".")
+        git("commit", "-qm", "cr")
+        assert "data deletion" in automerge.critical(*automerge.changes(path, "origin/main", "HEAD"), "")
+
+
+def test_a_changed_link_is_critical(repo):
+    path, git = repo
+    (path / "link").symlink_to("a.py")
+    git("add", ".")
+    git("commit", "-qm", "link")
+    before = git("rev-parse", "HEAD")
+    (path / "link").unlink()
+    (path / "link").symlink_to("/etc/passwd")
+    git("commit", "-qam", "target")
+    assert "file mode" in automerge.critical(*automerge.changes(path, before, "HEAD"), "")
+
+
+def test_a_proof_with_a_wrong_form_is_no_proof():
+    review = {"verdict": "clean", "owner_review": {"needed": "no", "reason": "x"}, "proof": ["it works"]}
+    assert automerge.review_reasons(review, "clean after round 1", True) == ["not fully proven: the proof has a wrong form"]
 
 
 PLAN = "### Chunk 1: X | status: ready\n- [ ] T-1: a (after: none)\n- [ ] T-2: b (after: none)\n"
@@ -109,4 +157,7 @@ def test_plan_checks_and_check_items():
     assert wave.plan_checks(one, both) == {"T-2"}
     assert wave.plan_checks(PLAN, one.replace("b (after", "other (after")) is None
     assert wave.plan_checks(PLAN, one + "- [ ] T-3: new\n") is None
+    other = "### Chunk 2: Y | status: ready\n- [ ] T-9: z (after: none)\n"
+    assert wave.plan_checks(PLAN + other, one + other.replace("ready", "done")) is None  # it closes a chunk that is not complete
+    assert wave.plan_checks(PLAN, PLAN.replace("ready", "done")) is None
     assert wave.plan_checks(one, PLAN) is None  # it takes a check away
