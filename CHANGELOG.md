@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: a subagent reads its two input files in one call
+- `agents/implementer.md`, `agents/reviewer.md`: the first tool call reads the instructions file and the IMPLEMENTME file together. Why: 21 of 53 implementers read only the instructions file first, and paid one more model call for IMPLEMENTME.md. All 54 reviewers already read both together.
+
 ## 2026-12-19: the reviewer reads less
 - shipit reviewer 1.18.0: round 2 reads the fix diff and its inputs, not the full diff and all the listed files again. A Bash output stays below about 25,000 characters. Why: round 2 looks only at what the fix changed, but four round-2 reviews of content-studio (T-40, T-41, T-52, T-53) each read 220k to 380k tokens from the cache, against 40k to 60k for the small ones. 16 of 54 reviewers got an output that was too long, so it went to a file, and they paid a second call to read it.
 
