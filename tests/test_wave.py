@@ -300,3 +300,59 @@ def test_next_step_of_a_stopped_item_fits_its_result():
     assert "/irs:implementme T-1" in stopped_next("T-1", "andon", "/w", False)
     assert "Optional: /irs:retro" in stopped_next("T-1", "not clean", "/w", False)
     assert "finish it" in stopped_next("T-1", "not clean", "/w", True)
+
+
+# Whole waves in temporary repos, with a fake claude and a fake gh.
+ONE = "### Chunk 1: A | status: ready\n- [ ] T-1: One (after: none)\n"
+TWO = ONE + "\n- [ ] T-2: Two (after: none)\n"
+NO_QUESTIONS = "printf '## Files\\n- touch: `src/a.py`\\n## Questions\\n- none\\n' > IMPLEMENTME.md"
+QUESTION = "printf '## Questions\\n- one\\n' > IMPLEMENTME.md"
+
+
+def sandbox(tmp_path, plan):
+    """Repos `app` and `other`, each with a remote. main of `app` has `plan`."""
+    for name in ("app", "other"):
+        git(tmp_path, "init", "-q", "--bare", "-b", "main", f"{name}.git")
+        git(tmp_path, "clone", "-q", f"{name}.git", name)
+        git(tmp_path / name, "checkout", "-q", "-B", "main")
+        (tmp_path / name / "plan.md").write_text(plan)
+        git(tmp_path / name, "add", ".")
+        git(tmp_path / name, "commit", "-q", "-m", "start")
+        git(tmp_path / name, "push", "-q", "-u", "origin", "main")
+    return tmp_path / "app"
+
+
+def wave_env(tmp_path, implementme=NO_QUESTIONS, shipit=":", head_pr="", script=None):
+    """The command and environment of one wave. The fake claude runs `implementme` or `shipit` (shell text) in the worktree.
+    In them, $n is the number of the item. `head_pr`: shell text that prints the PR of a branch (`gh pr list --head`)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp_path / "claude.log"
+    fakes = {
+        "gh": f'case "$*" in "repo view"*) echo me/app;; *"--head "*) {head_pr or ":"};; *) echo "[]";; esac',
+        "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) {shipit};;\nesac\necho "{{}}"',
+    }
+    for name, body in fakes.items():
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    script = script or Path(__file__).resolve().parents[1] / "skills" / "shipit" / "wave.py"
+    names = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "t"), ("EMAIL", "t@t"))}
+    return [sys.executable, str(script)], {**os.environ, **names, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+
+
+def wave(tmp_path, **fakes):
+    """Run one wave in `app`. Return ({item: state}, the full output, the calls of claude)."""
+    command, env = wave_env(tmp_path, **fakes)
+    log = tmp_path / "claude.log"
+    log.write_text("")
+    r = subprocess.run(command, cwd=tmp_path / "app", env=env, capture_output=True, text=True)
+    assert not r.stderr, r.stderr
+    out = json.loads(r.stdout)
+    return {i["item"]: i["state"] for i in out.get("items", [])}, out, log.read_text().splitlines()
+
+
+def test_a_wave_builds_each_item_and_reports_its_pr(tmp_path):
+    sandbox(tmp_path, TWO)
+    states, _, calls = wave(tmp_path, implementme='printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md', head_pr="echo https://x/pull/1")
+    assert states == {"T-1": "PR, no CI", "T-2": "PR, no CI"} and len(calls) == 4
+    assert not (tmp_path / "app-worktrees" / "T-1").exists()
