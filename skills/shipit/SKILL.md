@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.24.0"
+  version: "1.25.0"
 ---
 
 # shipit
@@ -152,11 +152,11 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      ```
    - `issue: #I` already set (re-run) -> stop if tracked files other than IMPLEMENTME.md have uncommitted changes. Keep the old commits: `git branch -f old/t-<n>-$(git rev-parse --short HEAD)`, and name that branch in the report. Then copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = the newest `Plan: chunk <N> ready` commit on the branch (`git log --format=%H --grep '^Plan: chunk' -1 main..HEAD`), else `main`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
-4. Reviewer, round 1 (base, IMPLEMENTME.md).
+4. Reviewer, round 1 (base, IMPLEMENTME.md, R as an absolute path).
 5. Findings:
    1. Record `fix_base = git rev-parse HEAD`.
    2. Implementer, mode `fix` (findings file).
-   3. Reviewer, round 2 (prior findings + implementer result + fix_base).
+   3. Reviewer, round 2 (prior findings + implementer result + fix_base + R).
 
    Andon from either -> skip to 8.
 6. Stop after round 2 whatever it says. Never a third round.
@@ -175,6 +175,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      - `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on);
      - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
      - what changed, tests, the review summary (below);
+     - `## Proof` (see "Proof section");
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
      - `checks: pass`
@@ -185,12 +186,22 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
+## Proof section (`## Proof` in each PR body)
+It shows the owner that the PR does what it says. Write it from `proof` in the JSON of the clean review.
+- One entry per Done-when item: the item's text, the kind (`run`, `test` or `none`), then the command and its output in a code block.
+- Copy the command and the output word for word. Never write, shorten or correct an output yourself.
+- An entry has a `screenshot` -> write the PR body to `R/pr-body.md`, put `![<the item's text>](./proof-<n>.png)` in the entry, and add `--attach R/proof-<n>.png` to the `gh pr create` or `gh pr edit` command. `gh` uploads the image and corrects the link. The upload fails -> keep the text proof, and write "Screenshot not uploaded". Then delete the local images in both cases (`rm -f R/proof-*.png`): the PR description is the only place for them.
+- Kind `none` -> write "Not proven: <why>". Never hide it.
+- An output holds a secret or personal data -> replace that value with `<removed>` before you push.
+- The clean review has no `proof`, or an item is missing -> ask the reviewer once for it (SendMessage). Still missing -> write "Not proven: the reviewer gave no proof".
+
 ## Comment mode (`/irs:shipit <PR#>`)
 1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
 2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments.json`.
 3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files. Never say how to solve a comment: issue.md can hold an owner decision about it.
 4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
+   Then replace the `## Proof` section of the PR body with the new proof (`gh pr edit <PR#> --body-file R/pr-body.md`), or add it if there is none. Read the current body first, and change no other text in it.
 6. Not clean -> no push, no replies.
 
 ## Report (build and comment mode)
