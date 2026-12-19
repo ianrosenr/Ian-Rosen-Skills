@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.15.0"
+version: "1.16.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -22,6 +22,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing.
 - Change only files under `touch`. Also allowed:
   - the folder README.md and the AGENTS.md Layout line when you add, remove or rename files in a folder;
+  - the folder README.md for a gotcha (see Fix);
   - `docs/architecture/` for the architecture page rule;
   - each file with a statement that your code move or rename makes false (see Code): change only that statement.
 
@@ -83,7 +84,8 @@ Fix only what findings name.
 2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
 3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
 4. You disagree -> don't skip it: put it in `disputed` with evidence.
-5. Commit.
+5. The finding or comment shows a trap of this app that a later change can hit again -> add one line under `## Gotchas` in the README.md of that folder: `- <what happens>: <why>. Do <what> instead. (<file>)`. Most findings are not a trap: add nothing. Add only a fact that you checked in the code. A test or lint rule already catches it -> add nothing. No README.md there -> put the line in `notes`.
+6. Commit.
 
 ## Comments
 Per comment:
@@ -92,6 +94,8 @@ Per comment:
 - you disagree -> reply with the reason, no change.
 
 A change that contradicts a recorded decision (plan.md In force row, `docs/decisions-log.md` line, line item text, ADR) -> update each of them in the same commit, quote the comment word for word as the reason (same spelling, typing errors included); never leave it for a later change.
+
+A comment shows a trap of this app -> Fix step 5 applies.
 
 Commit. Never resolve threads.
 
