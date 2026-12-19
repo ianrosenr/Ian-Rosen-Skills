@@ -3,7 +3,7 @@
 The command prints `critical: <rule> (<where>); ...` or `not critical` for `<base>...HEAD`.
 A PR can merge alone only when `reasons()` finds nothing. Each doubt, missing field or unknown value is a reason, so the owner reviews.
 The critical list is PATHS and LINES here, and `.github/shipit-critical.txt` on main of the app repo: one path pattern per line, then
-two spaces and why. A repo without that file never merges alone. The file is under .github/, so a PR that changes it is critical.
+a space and why. A repo without that file never merges alone. The file is under .github/, so a PR that changes it is critical.
 """
 
 import json
@@ -19,22 +19,24 @@ NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the la
 
 # A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
 PATHS = {
-    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
+    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "*justfile", "bin/*", "*/bin/*", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
+    "test settings": ["*conftest.py", "*pytest.ini", "*tox.ini", "*setup.cfg", "*noxfile.py"],  # they can skip a test, so "CI passed" proves nothing
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
     "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
-    "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*go.mod", "*go.sum", "*cargo.toml"],
+    "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*.npmrc", "*go.mod", "*go.sum", "*cargo.toml"],
     "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
 }
 # An added or removed line of a code file that matches makes the PR critical.
 LINES = {
-    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\b(os|fs)\.(remove|rm)\(|\.delete\(|op\.drop_|\balter\s+table\b.*\bdrop\b",
+    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index|database|schema|view)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\bos\.remove\(|removedirs\(|\.rm\(|\.delete\(|delete_?many\(|drop_all\(|\brm\b.{0,6}-[a-z]*r|op\.drop_|\balter\s+table\b.*\bdrop\b",
     "secret or login": r"(?i)authorization|\bbearer\b|api[_-]?key|\bsecret|passw|credential|set-cookie|oauth|_TOKEN\b",
     "security setting": r"subprocess|child_process|os\.system|os\.popen|pickle|\beval\(|\bexec\(|shell\s*=|verify\s*=|trust_env|follow_redirects|max_redirects|--permission-mode|--tools|--allowedTools|(?i:dangerously)",
     "paid call": r"(?i)apify|anthropic|api\.x\.com|api\.twitter\.com|openai",
 }
 REMOVED = {"changed limit": r"\b(MAX_[A-Z0-9_]+|[A-Z0-9_]+_(LIMIT|TIMEOUT|MAX|BYTES))\s*="}  # removed lines only
-COMMENT = re.compile(r"\s*(#|//)")
+COMMENT = re.compile(r"\s*(#([\s!]|$)|//)")  # `#run = ...` is code in JavaScript
+PY_COMMENT = re.compile(r"\s*#")  # `//` is a division in Python
 TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
@@ -53,7 +55,7 @@ def changes(cwd, base, head):
         if row:
             added, deleted, path = row.split("\t", 2)
             files[path] = None if added == "-" else int(added) + int(deleted)
-    return files, git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--no-color", "--unified=0", base, head) or ""
+    return files, git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--no-textconv", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", "--no-color", "--unified=0", base, head) or ""
 
 
 def critical(files, patch, extra):
@@ -63,8 +65,10 @@ def critical(files, patch, extra):
     if extra is None:
         hits["no critical list"] = f"main has no {LIST}"
     else:
-        rows = [re.split(r"\s{2,}", row.strip(), maxsplit=1) for row in extra.splitlines() if row.strip() and not row.startswith("#")]
-        rules += [(row[1] if len(row) == 2 else "critical in this repo", row[0]) for row in rows]
+        rows = [row.split(None, 1) for row in extra.lstrip("\ufeff").splitlines() if row.strip() and not row.strip().startswith("#")]
+        for glob, *why in rows:  # `./src/` and `/src/` mean the folder src
+            glob = re.sub(r"^\.?/", "", glob)
+            rules.append((why[0].strip() if why else "critical in this repo", glob + "*" if glob.endswith("/") else glob))
     for path, lines in files.items():
         if Path(path).name == "README.md":
             continue
@@ -80,9 +84,9 @@ def critical(files, patch, extra):
         elif line.startswith("@@"):
             body = True
         elif not body:
-            if re.match(r"(old|new) mode|new file mode 1[26]0000|index \S+ 1[26]0000", line):  # also a link to another file or repo
+            if re.match(r"(old|new) mode|new file mode 1([26]0000|00755)|index \S+ 1[26]0000", line):  # also a link to another file or repo
                 hits.setdefault("file mode", path)
-        elif line[:1] in ("+", "-") and not (TEST.search(path) or TEXT.search(path) or (COMMENT.match(line[1:]) and "\r" not in line[1:-1])):
+        elif line[:1] in ("+", "-") and not (TEST.search(path) or TEXT.search(path) or ((PY_COMMENT if path.endswith(".py") else COMMENT).match(line[1:]) and "\r" not in line[1:-1])):
             for rule, pattern in [*LINES.items(), *(REMOVED.items() if line[0] == "-" else ())]:
                 if re.search(pattern, line[1:]):
                     hits.setdefault(rule, path)
@@ -152,7 +156,7 @@ def reasons(cwd, pr, run_dir, result, plan_ok):
         out.append("the PR changes nothing")
     if code > SIZE:
         out.append(f"large: {code} changed code lines")
-    if not only_text and not any(TEST.search(f) for f in files):
+    if not only_text and not any(TEST.search(f) and git(cwd, "cat-file", "-e", f"{head}:{f}") is not None for f in files):
         out.append("no test changed")
     if not plan_ok:
         out.append("plan.md changes more than the check of this item")
@@ -163,7 +167,7 @@ def reasons(cwd, pr, run_dir, result, plan_ok):
         out.append("the code is not the code that the reviewer read")
     if pr.get("isDraft") or pr.get("baseRefName") != "main":
         out.append("a draft, or not a PR to main")
-    if any(label["name"] == "owner-review" for label in pr.get("labels") or []):
+    if any(label["name"].lower().replace(" ", "-") == "owner-review" for label in pr.get("labels") or []):
         out.append("label owner-review")
     if pr.get("reviews") or any(MARK not in c.get("body", "") for c in pr.get("comments") or []):
         out.append("the PR has a comment or a review")

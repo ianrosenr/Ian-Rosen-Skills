@@ -184,7 +184,7 @@ def plan_stale(wt, base, implementme, planned_on=""):
     """True when `base` differs from what the planning session read, in a file that this IMPLEMENTME.md names."""
     if earlier_build(wt, base, planned_on):
         return False  # shipit build step 2 handles that
-    changed = compared(run("git", "diff", "--name-only", "HEAD", base, cwd=wt).splitlines())
+    changed = compared(run("git", "diff", "--no-renames", "--name-only", "HEAD", base, cwd=wt).splitlines())
     files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
     return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
 
@@ -266,9 +266,7 @@ def move_to(wt, base):
 def update_branch(top, folder, branch):
     """Put the newest main into the branch of a PR and push it, never with force. Return None, or what the owner must correct.
     Two PRs that check items on lines near each other always conflict in plan.md, so that conflict is solved here."""
-    if folder.exists():  # of a run that was killed
-        run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
-    run("git", "worktree", "prune", cwd=top, check=False)
+    run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)  # of a run that was killed. Never `prune`: it also drops worktrees of the owner
     run("git", "worktree", "add", "-q", "--detach", str(folder), f"origin/{branch}", cwd=top)
     try:
         try:
@@ -277,11 +275,15 @@ def update_branch(top, folder, branch):
             files = run("git", "diff", "--name-only", "--diff-filter=U", cwd=folder).splitlines()
             if files != ["plan.md"]:
                 return f"conflict with main in {', '.join(files)}" if files else str(e)
-            before, ours, main = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "origin/main", cwd=folder), "HEAD", "origin/main"))
+            before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "origin/main", cwd=folder), "HEAD"))
             ids = plan_checks(before, ours)
             if ids is None:
                 return "conflict with main in plan.md, and the PR changes more there than the check of its item"
-            (folder / "plan.md").write_text(check_items(main, ids) + "\n")
+            run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
+            with (folder / "plan.md").open(newline="") as f:  # keep each line end
+                main = f.read()
+            with (folder / "plan.md").open("w", newline="") as f:
+                f.write(check_items(main, ids))
             run("git", "add", "plan.md", cwd=folder)
             run("git", "commit", "-q", "--no-edit", cwd=folder)
         run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
@@ -290,10 +292,22 @@ def update_branch(top, folder, branch):
 
 
 def lost_build(wt, base, planned_on=""):
-    """True when the worktree has commits or changes to tracked files of a build. A new start would delete them."""
-    commits = run("git", "log", "--format=%s", f"{base}..HEAD", *([f"^{planned_on}"] if planned_on else []), cwd=wt, check=False).splitlines()
-    changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=wt, check=False)
-    return bool(changes or commits)
+    """True when the worktree has commits, changes or new files of a build, or git cannot tell. A new start would delete them."""
+    try:
+        commits = run("git", "log", "--format=%s", f"{base}..HEAD", *([f"^{planned_on}"] if planned_on else []), cwd=wt)
+        changes = run("git", "status", "--porcelain", cwd=wt).splitlines()
+    except Stop:
+        return True
+    return bool(commits or [c for c in changes if c != "?? IMPLEMENTME.md"])
+
+
+def drop_merged(branch, top):
+    """Delete a local branch when a merged PR or main has all its commits. Return False when it stays: its commits can be the only copy."""
+    heads = run("gh", "pr", "list", "--state", "merged", "--head", branch, "--json", "headRefOid", "-q", ".[].headRefOid", cwd=top, check=False).split()
+    if not any(automerge.git(top, "merge-base", "--is-ancestor", f"refs/heads/{branch}", ref) is not None for ref in ["origin/main", *heads]):
+        return False
+    run("git", "branch", "-D", branch, cwd=top, check=False)  # fails for a branch in a worktree: kept
+    return True
 
 
 def stopped_next(tid, result, wt):
@@ -567,6 +581,8 @@ def main():
             if not live:
                 verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False)
             else:
+                if (common / "irs-owner-merges").exists():
+                    return None, "", False  # the owner turned it off a moment ago
                 try:
                     run("gh", "pr", "merge", number, "--squash", "--match-head-commit", head, cwd=top)
                 except Stop as e:
@@ -588,7 +604,7 @@ def main():
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
         for ref in run("git", "for-each-ref", "--format=%(refname:short) %(upstream:track)", "refs/heads", cwd=top).splitlines() if not again else []:
             if ref.endswith(" [gone]"):
-                run("git", "branch", "-D", ref.split()[0], cwd=top, check=False)  # fails for a branch in a worktree: kept
+                drop_merged(ref.split()[0], top)
 
         main_plan = run("git", "show", "origin/main:plan.md", cwd=top)
         plan_prs = []  # the open plan PRs: the wave waits for them
@@ -600,9 +616,9 @@ def main():
             if not n.isdigit():
                 continue  # not a branch of /irs:ready (for example plan-chunk-3-backup)
             pr = next((p for p in open_prs if p["headRefName"] == branch), None)
-            if plan_landed(main_plan, int(n)):
-                run("git", "branch", "-D", branch, cwd=top, check=False)
-            elif pr:
+            if plan_landed(main_plan, int(n)) and (branch not in local or drop_merged(branch, top)):
+                continue
+            if pr:
                 plan_prs.append(branch)
                 plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"#{pr['number']}: review and merge it; then the items of the chunk start"})
             else:
@@ -729,7 +745,11 @@ def main():
             elif full():
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
             elif plan_stale(wt[tid], base[tid], text, planned_on(tid)):
-                new.append(tid)  # main changed a file that the plan names, so plan it again
+                if lost_build(wt[tid], base[tid], planned_on(tid)):
+                    summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed a file of its plan: "
+                                    f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
+                else:
+                    new.append(tid)  # main changed a file that the plan names, so plan it again
             elif not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
                 summary.append({"item": tid, "state": "needs you", "detail": f"git cannot put {wt[tid]} on main: look at `git status` there. It can have changes that are not committed"})
             else:
@@ -758,7 +778,7 @@ def main():
             if wt[tid].exists():
                 remove(wt[tid], root[tid])
             else:  # the owner deleted the folder: git still lists the worktree, and its empty branch is still there
-                run("git", "worktree", "prune", cwd=root[tid], check=False)
+                run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=root[tid], check=False)
                 for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/t-{tid[2:]}-*", cwd=root[tid]).splitlines():
                     run("git", "branch", "-d", branch, cwd=root[tid], check=False)  # -d keeps a branch that has commits
             # Another plan can have a live item with this number in the same repo: then its record stays.
