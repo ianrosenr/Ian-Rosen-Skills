@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.22.0"
+  version: "1.23.0"
 ---
 
 # shipit
@@ -28,7 +28,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 | approve-plans | The user reads and approves each IMPLEMENTME.md before its build. The reviewer agent runs in all cases. |
 
 ## Subagents and limits
-- Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, so each starts with a much smaller prompt (see CHANGELOG).
+- Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, and they do not load CLAUDE.md or AGENTS.md (`omitClaudeMd`). Their instructions file and IMPLEMENTME.md hold what they need.
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
 - Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>."
 - Pass file paths, never pasted content.
@@ -36,6 +36,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - Add no other instructions: the subagent files hold the rules.
 - A report with no valid JSON -> ask the same subagent once for the full JSON (SendMessage). Start the next step only when you have it. Still not valid -> not clean.
 - Never merge. Never push to main.
+- Never bypass a push-protection block. Remove the secret and redo the commit.
 
 ## Run dir (R)
 `R = $(git rev-parse --git-common-dir)/shipit/T-<n>`
@@ -64,7 +65,7 @@ The plan rides in the first item PR:
 
 How each item builds:
 - Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo.
-- In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small.
+- In it, a fresh `claude -p` session runs `/irs:implementme T-<n> wave`, then a second one runs `/irs:shipit`. Fresh sessions keep each item's context small. `roles.py` in this skill's directory sets the tools and instruction files of each one.
 
 An item with `(repo: <name>)`:
 - It builds in the clone `../<name>` next to this repo, in the worktree `<name>-worktrees/<this repo>-T-<n>`.
@@ -211,3 +212,4 @@ Chat reply, terse bullets:
 - Change size: `git diff --numstat <base>...HEAD`, summed into src, tests and other.
 - Finding type: bug, missing test, security, naming, docs or out of scope.
 - Put the cost tables only in `R/report.md`, not in chat or the PR body.
+- Save the report: `~/Projects/shipit-reports/add-report.sh R/report.md <YYYY-MM-DD>-<repo>-T-<n>`, if that script exists. Never copy a report there by hand. It refuses a bad format once: correct the report, then run it again. A chunk report (wave mode): the same script, with the name `<YYYY-MM-DD>-<repo>-chunk-<N>`.

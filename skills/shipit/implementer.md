@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.13.0"
+version: "1.14.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -12,7 +12,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## Read
 - IMPLEMENTME.md, the files it lists (touch, read, reuse), and the README.md of each folder you touch.
-- Read `AGENTS.md` only when the repo's CLAUDE.md does not import it (`@AGENTS.md`); else it is already in your context.
+- The project's rules are in IMPLEMENTME.md, section "Project rules that apply". No such section (an older file) -> read `AGENTS.md` and `CLAUDE.md` at the repo root, unless they are already in your context.
 - Read anything else only to call existing code, and list it in `read`.
 - Trust the facts IMPLEMENTME gives. Do not read a source again to confirm them, unless the change needs more than IMPLEMENTME says.
 - Read many files in one tool call. Run a slow build (e.g. `build.sh`) once after all edits, not after each edit.
@@ -27,8 +27,12 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
   Need another file -> andon.
 - Build only what "Done when" needs. Out of scope is forbidden. No new dependency unless a decision names it. No unrequested refactors.
+- Commit your work. Never push, and never open a PR: shipit does both.
 
 ### Code
+- Write the minimum code that works. No handling of an error that cannot occur.
+- Match the style of the code around your change, also when you would write it in another way.
+- Remove each import, variable and function that your change made unused. Old dead code: do not delete it. Name it in `notes`.
 - Walking skeleton = small scope, production quality: real error handling, validated input at trust boundaries, no secrets in code or logs.
 - Python default: type hints, small functions, stdlib first.
 - A folder's public interface changes -> update its README.md.
@@ -98,6 +102,7 @@ Commit. Never resolve threads.
  "fixed":["F-1"],"disputed":[{"finding":"F-2","evidence":"..."}],
  "comments":[{"id":"<thread id>","action":"changed|answered|disputed","reply":"..."}],
  "andon":{"question":"...","why_blocking":"...","options":["..."]},
+ "notes":["src/old.py:12: unused before this change"],
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```
 Omit empty keys.

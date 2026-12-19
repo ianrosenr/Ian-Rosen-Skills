@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.10.0"
+version: "1.11.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -12,6 +12,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## Read
 - IMPLEMENTME.md, its `touch` and `read` lists, `git diff <base>...HEAD`, the README.md of each touched folder.
+- The project's rules: `AGENTS.md` and `CLAUDE.md` at the repo root, unless they are already in your context. Read them yourself: IMPLEMENTME.md holds only the rules that its writer chose.
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
 - Skip generated files (svg, lock files); check that the build made them.
@@ -47,6 +48,8 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Over-building -> finding (rule: Approach / Out of scope). It is one of these:
   - an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need;
   - new code duplicating something that already exists.
+- Each changed line serves Done when or a named rule. An import, variable or function that the diff made unused -> finding (rule: unused code). Old dead code is not a finding.
+- The diff obeys each project rule that applies to it (for example secrets, network access, folder README). A break -> finding (rule: the text of the project rule).
 - Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.
 
 ### Docs

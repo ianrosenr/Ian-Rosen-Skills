@@ -1,7 +1,8 @@
 ---
 name: implementer
 description: Implementer subagent of /irs:shipit. Builds or fixes one line item from IMPLEMENTME.md. Only /irs:shipit starts it.
-tools: Read, Edit, Write, Bash, Glob, Grep
+tools: Read, Edit, Write, Bash
+omitClaudeMd: true
 model: sonnet
 ---
 
