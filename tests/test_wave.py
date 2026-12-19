@@ -1,6 +1,7 @@
 """Free unit tests for skills/shipit/wave.py. Run: uv run --with pytest pytest tests/test_wave.py"""
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -417,3 +418,18 @@ def test_a_second_wave_in_the_same_repo_stops(tmp_path):
     assert [i["state"] for i in json.loads(first.communicate()[0])["items"]] == ["needs you"]
     assert len(log.read_text().splitlines()) == 1
     assert wave(tmp_path)[0] == {"T-1": "needs you"}  # the first wave ended, so the next one runs
+
+
+def test_a_killed_wave_blocks_the_next_one_while_its_session_runs(tmp_path):
+    sandbox(tmp_path, ONE)
+    log = tmp_path / "claude.log"
+    command, env = wave_env(tmp_path, implementme="sleep 3; " + QUESTION)
+    first = subprocess.Popen(command, cwd=tmp_path / "app", env=env, stdout=subprocess.PIPE, text=True)
+    while not (log.exists() and log.read_text()):
+        time.sleep(0.1)
+    first.send_signal(signal.SIGTERM)  # the owner closed the session that started the wave
+    first.wait()
+    second = subprocess.run(command, cwd=tmp_path / "app", env=env, capture_output=True, text=True)
+    assert "already runs" in json.loads(second.stdout).get("stop", ""), second.stdout
+    time.sleep(3.5)  # the session of the killed wave ends
+    assert wave(tmp_path)[0] == {"T-1": "needs you"}

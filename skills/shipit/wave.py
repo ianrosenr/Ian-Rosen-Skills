@@ -39,6 +39,7 @@ IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 CI_TIMEOUT = 1200
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
+PIDS = None  # the file with the process ids of this wave (one_wave)
 
 
 def parse_plan(text):
@@ -172,11 +173,15 @@ def session_stats(reply):
 
 def claude(wt, role, prompt, out, env=None, add_dir=None):
     """One fresh headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats)."""
-    r = subprocess.run(
+    r = subprocess.Popen(
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
         + (["--add-dir", str(add_dir)] if add_dir else []),
-        cwd=wt, capture_output=True, text=True, env={**session_env(role), **(env or {})},
+        cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**session_env(role), **(env or {})},
     )
+    if PIDS:  # a session lives on when this script is killed, so the next wave must see it
+        with PIDS.open("a") as f:
+            f.write(f" {r.pid}")
+    r.stdout, r.stderr = r.communicate()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.stdout or r.stderr)
     try:
@@ -327,17 +332,20 @@ def common_dir(path):
 
 
 def one_wave(common):
-    """Stop when another wave of this repo runs: it removes the worktrees of this one and starts each session a second time."""
+    """Stop when another wave of this repo, or one of its sessions, still runs: a second wave removes its worktrees
+    and starts each session a second time. The file has the process id of the wave, then of each session."""
+    global PIDS
     path = common / "shipit" / "wave.pid"
-    try:
-        other = int(path.read_text())
-        os.kill(other, 0)  # no signal: it only tests that the process is there
-    except (OSError, ValueError):  # no file, or its wave ended without a cleanup
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(str(os.getpid()))
-        atexit.register(path.unlink, missing_ok=True)
-        return
-    stop(f"A wave already runs in this repo (process {other}). Wait for its summary, then run again.")
+    for pid in path.read_text().split() if path.exists() else []:
+        try:
+            os.kill(int(pid), 0)  # no signal: it only tests that the process is there
+        except (OSError, ValueError):
+            continue
+        stop(f"A wave already runs in this repo (process {pid}). Wait until it ends, then run again.")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(str(os.getpid()))
+    atexit.register(path.unlink, missing_ok=True)
+    PIDS = path
 
 
 def use_newest_skills():
