@@ -114,6 +114,11 @@ def test_touch_files_skip_plan_implementme_and_readme():
     assert touch_files(text) == {"src/a.py"}
 
 
+def test_touch_line_with_several_files_gives_each_file():
+    text = "- touch: `tests/a.py`, `tests/b.py` and `tests/c.py` (edit): see `run()` in Tests.\n"
+    assert touch_files(text) == {"tests/a.py", "tests/b.py", "tests/c.py"}
+
+
 def test_questions_none():
     assert questions_none("## Questions\n- none\n\n## Learn\nx")
     assert questions_none("## Questions\nnone\n")

@@ -28,7 +28,7 @@ CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ x])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
-TOUCH = re.compile(r"^- touch: `([^`]+)`", re.M)
+TOUCH = re.compile(r"^- touch: ((?:`[^`]+`(?:, | and )?)+)", re.M)
 PLAN_BRANCH = "plan-chunk-"
 NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
@@ -122,7 +122,8 @@ def carrier_left(chunks, elsewhere):
 
 def touch_files(implementme):
     """The files that two items of a wave must not both change. A README does not count: a conflict there is text, quick to fix."""
-    return {f for f in TOUCH.findall(implementme) if f not in NOT_COMPARED and Path(f).name != "README.md"}
+    files = [f for line in TOUCH.findall(implementme) for f in re.findall(r"`([^`]+)`", line)]  # a line can name several files
+    return {f for f in files if f not in NOT_COMPARED and Path(f).name != "README.md"}
 
 
 def questions(implementme):
