@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: report review 0052-0093
+- `checks.py`: a repo counts as "no CI" when no workflow has a `pull_request` or `push` trigger in its `on:` key. A workflow with only `workflow_call`, `workflow_dispatch` or `schedule` starts no check on a PR. A file with no readable `on:` key still counts as CI. Why: report 0074 shows a repo with only reusable workflows. `checks.py` waited 570 s for checks that cannot start, and `wave.py` waits 1200 s in the same case. New unit tests in `tests/test_checks.py`. quick: `quick.py` uses the same function, so such a repo now merges as a repo with no CI does.
+- implementme 1.27.0: a test that needs a pushed branch or a PR goes under Questions, and never to the implementer. Why: `hooks/agent_guard.py` blocks `git push` for the implementer. Reports 0072 and 0073 show two builds of one item that stopped with the same andon: IMPLEMENTME.md gave the implementer a workflow test that needs a push. Report 0074 shows that the owner then had to approve the push. quick: no change, because a quick spec has no such test list and its build session is not a subagent.
+
 ## 2026-12-19: a wave loses no work
 - `wave.py`, `hooks/agent_guard.py` (shipit 1.35.3): eight fixes, each with a test. One wave per repo at a time. A wave keeps a build that has commits and no report, and the folder of a held item from an earlier wave. A build with no branch gets no PR of another branch. An old `report.md` or a deleted worktree folder does not stop a new item. The review record has the folder `irs-reviewer`, so it does not turn on approve-plans. The overlap check reads each file of a `touch` line. After the review of the PR: a process id that the system used again does not stop a wave, the record of a live item of another plan stays, and an old `irs-review` folder does not turn on approve-plans. Why: a bug hunt with a sandbox that runs a whole wave (`tests/test_wave.py`).
 
