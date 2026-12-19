@@ -503,3 +503,7 @@ def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path
     git(app, "branch", "plan-chunk-1-backup")
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
     assert "plan-chunk-1-backup" in git(app, "branch")
+
+
+def test_an_item_checked_with_a_capital_x_is_done():
+    assert wave_of("### Chunk 1: A | status: ready\n- [X] T-1: a\n\n- [ ] T-2: b (after: T-1)\n")[:2] == (["T-2"], [])

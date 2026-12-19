@@ -25,7 +25,7 @@ from roles import PLUGINS, claude_args, session_env, update_plugin
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
-ITEM = re.compile(r"^- \[([ x])\] (T-\d+): (.*)$")
+ITEM = re.compile(r"^- \[([ xX])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
 TOUCH = re.compile(r"^- touch: ((?:`[^`]+`(?:, | and )?)+)", re.M)
@@ -61,7 +61,7 @@ def parse_plan(text):
             current["items"].append({
                 "id": m.group(2),
                 "line": line,
-                "done": m.group(1) == "x",
+                "done": m.group(1) != " ",
                 "deps": deps,
                 "owner": "owner task" in m.group(3).split(": ", 1)[0].lower(),  # in the short name only
                 "repo": repo.group(1) if repo else current["repo"],
