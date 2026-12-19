@@ -10,9 +10,8 @@ It ends when no session runs and no PR of the wave is open. It never merges. The
 Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-stop`. It then starts no new session.
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next PRs here check it in plan.md.
-/irs:ready commits a chunk's plan to a local `plan-chunk-N` branch, with no PR. Until main has that plan, the wave
-builds only its first item of this repo, from that branch, so the plan commit rides in that item's PR.
-When every item of the wave builds in another repo, they all build, and the plan waits for the next item of this repo.
+The script never changes the files in the main folder after its start, so the owner can plan the next chunk there.
+/irs:ready opens a plan PR for each chunk (branch `plan-chunk-N`). The items of the chunk start when the owner merged it.
 """
 
 import atexit
@@ -45,6 +44,8 @@ CI_TIMEOUT = 1200
 # Seconds between two looks at GitHub for a merged PR.
 POLL = 30
 LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
+# The states, next to each PR, that wait for the owner.
+FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR"}
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
 PIDS = None  # the file with the process ids of this wave (one_wave)
@@ -116,21 +117,11 @@ def plan_landed(main_plan, n):
     return any(c["n"] == n and c["status"] in ("ready", "done") for c in parse_plan(main_plan))
 
 
-def carrier(wave, elsewhere):
-    """The item whose PR carries the plan commit: the first item of the wave that builds in this repo.
-    Each other item waits: two PRs that each add the plan and check a different item conflict in plan.md."""
-    return next((t for t in wave if t not in elsewhere), None)
-
-
-def carrier_left(chunks, elsewhere):
-    """True when a ready chunk still has an item that builds in this repo, so a later item PR can carry the plan."""
-    return any(not i["done"] and not i["owner"] and i["id"] not in elsewhere
-               for c in chunks if c["status"] == "ready" for i in c["items"])
-
-
 def compared(files):
-    """A README does not count: a conflict there is text, quick to fix."""
-    return {f for f in files if f not in NOT_COMPARED and Path(f).name != "README.md"}
+    """The files that count in an overlap check. A README does not count: a conflict there is text, quick to fix.
+    A file in a `migrations` folder also counts as the folder: two items that each add number 004 give a wrong chain."""
+    names = {f for f in files if f not in NOT_COMPARED and Path(f).name != "README.md"}
+    return names | {f.split("migrations/")[0] + "migrations/" for f in names if "migrations" in Path(f).parts[:-1]}
 
 
 def touch_files(implementme):
@@ -154,7 +145,7 @@ def plan_stale(wt, base, implementme):
         return False  # the branch has commits of an earlier build: shipit build step 2 handles that
     changed = compared(run("git", "diff", "--name-only", "HEAD", base, cwd=wt).splitlines())
     files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
-    return any(f.split(":")[0] in changed for f in re.findall(r"`([^`]+)`", files))  # reuse lines say `path:function`
+    return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
 
 
 def run(*cmd, cwd=None, check=True):
@@ -214,35 +205,21 @@ def fact(report, name):
     return m.group(1) if m else ""
 
 
-def skills_changed(report, commit):
-    """True when the plugin has another commit than the one that built this not-clean item."""
-    old = re.match(r"[0-9a-f]{7,40}", fact(report, "plugin commit"))
-    return bool(commit and old and not commit.startswith(old.group()) and not old.group().startswith(commit))
-
-
-def hand_work(wt, report):
-    """True when the worktree has work that is newer than the report: a new build would remove it."""
-    changes = run("git", "status", "--porcelain", "--untracked-files=no", "--", ".", ":!IMPLEMENTME.md", cwd=wt)
-    return bool(changes) or int(run("git", "log", "-1", "--format=%ct", cwd=wt)) > report.stat().st_mtime
-
-
 def lost_build(wt, base):
     """True when the worktree has commits or changes to tracked files of a build. A new start would delete them."""
     commits = run("git", "log", "--format=%s", f"{base}..HEAD", cwd=wt, check=False).splitlines()
     changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=wt, check=False)
-    return bool(changes) or any(not s.startswith("Plan: chunk") for s in commits)
+    return bool(changes or commits)
 
 
-def stopped_next(tid, result, wt, by_hand):
+def stopped_next(tid, result, wt):
     """What the owner does with an item that has a report and no PR."""
     if result.startswith("clean"):
         return f"the review was clean, but there is no PR: ask Claude in {wt} to push the branch and open the PR"
     if result.startswith("andon"):
         return f"answer the question in the report: /irs:implementme {tid} in {wt}, then /clear and /irs:shipit there"
-    if by_hand:
-        return f"{wt} has work that is newer than the report, so no wave builds it again: ask Claude there to finish it and open the PR"
-    return f"a wave builds it again after the skills change. To build it again now: /irs:shipit in {wt}. Optional: /irs:retro {tid}"
-
+    return (f"its branch stays in {wt}. To finish it: ask Claude there to fix the open findings of the report and to open the PR. "
+            f"To build it from zero: git worktree remove --force {wt}, then /irs:shipit. Optional: /irs:retro {tid}")
 
 def failure_report(repo, tid, plan_line, problem, reply, pr, stats, run_dir):
     """Text of the report for a session that ended without its own report. Same headings as report-template.md."""
@@ -363,6 +340,12 @@ def one_wave(common, how):
     PIDS = path
 
 
+def notify(text):
+    """Show a notification on the owner's Mac. The Claude session hears nothing until the wave ends."""
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", "on run a", "-e", 'display notification (item 1 of a) with title "shipit"', "-e", "end run", text], capture_output=True)
+
+
 def use_newest_skills():
     """Update the plugin and start its wave.py instead of this one. An open session keeps its old skills, also after /clear."""
     if not PLUGIN_ROOT.is_relative_to(PLUGINS / "cache"):
@@ -400,6 +383,8 @@ def main():
             said[tid] = (state, detail)
             with log.open("a") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {tid}: {state}: {detail}\n")
+            if state.startswith("PR") or state in FOR_OWNER:
+                notify(f"{tid}: {state}")
 
     def build_item(wt, root, prompt, out):
         """Runs in a thread: the build session, then the wait for the CI checks of its PR."""
@@ -445,42 +430,32 @@ def main():
 
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
-        if again and run("git", "branch", "--show-current", cwd=top) != "main":
-            stop("The main folder is not on the branch main. Run `git checkout main` there.")
-        if run("git", "status", "--porcelain", "--untracked-files=no", cwd=top):  # untracked files stay out of the worktrees
-            stop("The working tree has changes to tracked files. Commit or stash them, then run again.")
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName,files", cwd=top))
-        run("git", "checkout", "main", cwd=top)
-        run("git", "pull", "--ff-only", cwd=top)
-        run("git", "fetch", "--prune", cwd=top)
-        for ref in run("git", "for-each-ref", "--format=%(refname:short) %(upstream:track)", "refs/heads", cwd=top).splitlines():
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,files", cwd=top))
+        run("git", "fetch", "-q", "--prune", "origin", cwd=top)
+        if not again and run("git", "branch", "--show-current", cwd=top) == "main":
+            run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
+        for ref in run("git", "for-each-ref", "--format=%(refname:short) %(upstream:track)", "refs/heads", cwd=top).splitlines() if not again else []:
             if ref.endswith(" [gone]"):
                 run("git", "branch", "-D", ref.split()[0], cwd=top, check=False)  # fails for a branch in a worktree: kept
 
-        main_plan = (top / "plan.md").read_text()
-        for folder in worktrees.glob(f"{PLAN_BRANCH}*"):  # made below for items of other repos
-            if folder.name[len(PLAN_BRANCH):].isdigit() and plan_landed(main_plan, int(folder.name[len(PLAN_BRANCH):])):
-                run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
-        carry = None  # the local plan-chunk-N branch whose plan main does not have yet
+        main_plan = run("git", "show", "origin/main:plan.md", cwd=top)
+        plan_prs = []  # the open plan PRs: the wave waits for them
+        plan_notes = []
         for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines():
-            if not branch[len(PLAN_BRANCH):].isdigit():
+            n = branch[len(PLAN_BRANCH):]
+            if not n.isdigit():
                 continue  # not a branch of /irs:ready (for example plan-chunk-3-backup)
-            if plan_landed(main_plan, int(branch[len(PLAN_BRANCH):])):
+            pr = next((p for p in open_prs if p["headRefName"] == branch), None)
+            if plan_landed(main_plan, int(n)):
                 run("git", "branch", "-D", branch, cwd=top, check=False)
-            elif carry:
-                stop(f"Two plan branches wait: {carry} and {branch}. Merge the PR that carries {carry} first, then run again.")
+            elif pr:
+                plan_prs.append(branch)
+                plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"#{pr['number']}: review and merge it; then the items of the chunk start"})
             else:
-                carry = branch
-        # Start the plan from the newest main, so its PR is not behind. Already there -> no checkout of the branch.
-        if carry and subprocess.run(["git", "merge-base", "--is-ancestor", "main", carry], cwd=top).returncode:
-            if subprocess.run(["git", "rebase", "-q", "main", carry], cwd=top, capture_output=True).returncode:
-                run("git", "rebase", "--abort", cwd=top, check=False)
-                run("git", "checkout", "main", cwd=top, check=False)
-                stop(f"{carry} does not rebase on main. Run `git rebase main {carry}`, fix the conflicts, then run again.")
-            run("git", "checkout", "main", cwd=top)
+                plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; then merge it"})
 
-        chunks = parse_plan(run("git", "show", f"{carry}:plan.md", cwd=top) if carry else main_plan)
+        chunks = parse_plan(main_plan)
         items = {i["id"]: i for c in chunks for i in c["items"]}
         elsewhere = {}  # item -> name of the other repo it is built in
         for tid, i in items.items():
@@ -497,22 +472,13 @@ def main():
             run("git", "fetch", "-q", "--prune", "origin", cwd=clone)
         merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}
         wave, summary, finished, tick = find_wave(chunks, merged)
-        first = carrier(wave, elsewhere) if carry else None
-        if carry and not carrier_left(chunks, elsewhere):
-            stop(f"No item that is left builds in this repo, so no item PR can carry {carry}. Open a plan PR: "
-                 f"`git push -u origin {carry} && gh pr create --head {carry} --fill`. Merge it, then run again.")
-        if first:
-            for tid in wave:
-                if tid != first:
-                    summary.append({"item": tid, "state": "held", "detail": f"waits for the plan of {carry}, which rides in the PR of {first}"})
-            wave = [first]
-        plan_top = top  # the folder where the sessions of other repos read plan.md and the ADRs
-        if carry and wave and not first:  # main has an old plan.md, so give them a worktree at the plan branch
-            plan_top = worktrees / carry
+        summary += plan_notes
+        plan_top = worktrees / "plan"  # the sessions of other repos read plan.md and the ADRs of origin/main here
+        if any(t in elsewhere for t in wave):
             if plan_top.exists():
-                run("git", "checkout", "-q", "--detach", carry, cwd=plan_top)
+                run("git", "checkout", "-q", "--detach", "origin/main", cwd=plan_top)
             else:
-                run("git", "worktree", "add", "-q", "--detach", str(plan_top), carry, cwd=top)
+                run("git", "worktree", "add", "-q", "--detach", str(plan_top), "origin/main", cwd=top)
         approve_plans = (common / "irs-approve-plans").exists() or (common / "irs-review").is_file()  # irs-review: the old name. A folder is from an old hook
 
         root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
@@ -524,7 +490,7 @@ def main():
                 continue
             root[tid] = clones[name] if name else top
             commons[tid] = common_dir(root[tid]) if name else common
-            base[tid] = "origin/main" if name else carry or "main"
+            base[tid] = "origin/main"
             wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
@@ -560,12 +526,8 @@ def main():
                 continue
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
                 report = shipit(tid) / "report.md"
-                text, by_hand = report.read_text(), hand_work(wt[tid], report)
-                result = fact(text, "result")
-                if result.startswith("not clean") and not by_hand and (wt[tid] / "IMPLEMENTME.md").exists() and skills_changed(text, plugin_commit()):
-                    planned.append(tid)  # the skills changed after this build, so build the same IMPLEMENTME.md again
-                else:
-                    summary.append({"item": tid, "state": "not clean", "detail": f"{stopped_next(tid, result, wt[tid], by_hand)} (report: {report})"})
+                result = fact(report.read_text(), "result")
+                summary.append({"item": tid, "state": "not clean", "detail": f"{stopped_next(tid, result, wt[tid])} (report: {report})"})
             elif (wt[tid] / "IMPLEMENTME.md").exists():
                 planned.append(tid)
             elif wt[tid].exists() and lost_build(wt[tid], base[tid]):  # the build ended after it removed IMPLEMENTME.md (build step 7)
@@ -622,28 +584,28 @@ def main():
         summary += ended.values()
         carried = any(e["state"].startswith(("PR", "merged")) and t not in elsewhere for t, e in ended.items())  # a PR in this repo checks the tick items
         for tid in tick:
-            detail = "this wave's PRs check it in plan.md" if carried else "no PR of this wave checks it in plan.md: the next wave that builds an item here does, or check it by hand"
+            detail = "the PRs of this run check it in plan.md" if carried else "no PR of this run checks it in plan.md: the next PR of an item here does, or check it by hand"
             summary.append({"item": tid, "state": f"merged in {elsewhere[tid]}", "detail": detail})
         order = {t: i for i, t in enumerate(wave)}
         summary.sort(key=lambda s: order.get(s["item"], -1))
         for s in summary:
             say(s["item"], s["state"], s["detail"])
-        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, busy
+        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, bool(busy or plan_prs)
 
     out = None
     while True:
         for tid in [t for t in jobs if jobs[t]["future"].done()]:
             end_job(tid, jobs.pop(tid))
         try:
-            out, busy = look(out is not None)
+            out, open_work = look(out is not None)
         except Stop as e:
             if out is None:
                 raise
             say("wave", "paused", str(e))  # the next look tries again
-            busy = True
+            open_work = True
         else:
             said.pop("wave", None)
-        if not jobs and (not busy or stop_file.exists()):
+        if not jobs and (not open_work or stop_file.exists()):
             break
         if jobs:
             wait([j["future"] for j in jobs.values()], timeout=POLL, return_when="FIRST_COMPLETED")

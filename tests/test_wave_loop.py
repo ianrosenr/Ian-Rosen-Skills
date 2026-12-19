@@ -44,7 +44,8 @@ if not plan:
             prs = json.loads((tmp / "prs.json").read_text())
             prs.append({"number": int(tid[2:]), "url": f"https://x/pull/{tid[2:]}", "headRefName": git("branch", "--show-current"),
                         "files": [{"path": f} for f in cfg.get("touch", [])]})
-            (tmp / "prs.json").write_text(json.dumps(prs))
+            (tmp / "prs.new").write_text(json.dumps(prs))
+            (tmp / "prs.new").replace(tmp / "prs.json")  # a reader never sees half a file
 event("end")
 print(json.dumps({"result": "done", "total_cost_usd": 1}))
 '''
@@ -66,6 +67,9 @@ def git(cwd, *args):
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
+FAKE_OSASCRIPT = '#!/bin/sh\nfor a; do :; done; echo "$a" >> "$FAKE/notify.log"\n'
+
+
 class World:
     def __init__(self, tmp, plan, cfg):
         self.tmp, self.app, self.owner = tmp, tmp / "app", tmp / "owner"
@@ -81,7 +85,7 @@ class World:
         git(self.app, "push", "-q", "-u", "origin", "main")
         git(tmp, "clone", "-q", "app.git", "owner")
         (tmp / "bin").mkdir()
-        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH)):
+        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("osascript", FAKE_OSASCRIPT)):
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         (tmp / "cfg.json").write_text(json.dumps(cfg))
@@ -129,7 +133,7 @@ class World:
         """The owner merges the PR of an item: main gets the check in plan.md and the changed files."""
         git(self.owner, "pull", "-q")
         plan = self.owner / "plan.md"
-        plan.write_text(plan.read_text().replace(f"[ ] {tid}:", f"[x] {tid}:").replace("status: draft", "status: ready"))  # the first PR carries the plan
+        plan.write_text(plan.read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
         for f in change:
             (self.owner / f).write_text(f"{tid}\n")
         git(self.owner, "commit", "-q", "-am", f"{tid} (#{tid[2:]})")
@@ -137,7 +141,8 @@ class World:
         with (self.tmp / "prs.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             prs = json.loads((self.tmp / "prs.json").read_text())
-            (self.tmp / "prs.json").write_text(json.dumps([p for p in prs if p["number"] != int(tid[2:])]))
+            (self.tmp / "prs.new").write_text(json.dumps([p for p in prs if p["number"] != int(tid[2:])]))
+            (self.tmp / "prs.new").replace(self.tmp / "prs.json")
         return time.time()
 
 
@@ -249,24 +254,57 @@ def test_restart_after_a_kill_does_not_lose_or_double_work(world):
     assert [w.count(kind, t) for kind in ("plan", "build") for t in ("T-1", "T-2", "T-3")] == [1] * 6
 
 
-def test_item_that_waits_for_the_plan_starts_after_the_merge_of_the_first_pr(world):
+def test_the_items_of_a_chunk_start_after_the_merge_of_the_plan_pr(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {}, "T-2": {}})
-    plan = w.app / "plan.md"  # as /irs:ready leaves it: main has a draft plan, and a local branch has the ready plan
-    plan.write_text(plan.read_text().replace("status: ready", "status: draft"))
+    plan = w.app / "plan.md"  # as /irs:ready leaves it: main has a draft plan, and the plan PR has the ready plan
+    ready = plan.read_text()
+    plan.write_text(ready.replace("status: ready", "status: draft"))
     git(w.app, "commit", "-q", "-am", "draft")
     git(w.app, "push", "-q")
-    git(w.app, "checkout", "-q", "-b", "plan-chunk-1")
-    plan.write_text(plan.read_text().replace("status: draft", "status: ready"))
-    git(w.app, "commit", "-q", "-am", "Plan: chunk 1 ready")
-    git(w.app, "checkout", "-q", "main")
+    git(w.app, "branch", "plan-chunk-1")
+    (w.tmp / "prs.json").write_text(json.dumps([{"number": 9, "url": "https://x/pull/9", "headRefName": "plan-chunk-1", "files": [{"path": "plan.md"}]}]))
     w.start()
-    w.until(lambda: w.pr_open("T-1"))
-    assert "T-2: held: waits for the plan of plan-chunk-1" in w.log() and not w.count("plan", "T-2")
+    w.until(lambda: "chunk 1: plan PR: #9" in w.log())
+    time.sleep(0.5)
+    assert w.proc.poll() is None and not w.events()  # it waits for the owner
+    git(w.owner, "pull", "-q")
+    (w.owner / "plan.md").write_text(ready)
+    git(w.owner, "commit", "-q", "-am", "Plan: chunk 1 ready (#9)")
+    (w.tmp / "prs.json").write_text("[]")
+    git(w.owner, "push", "-q")
+    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))  # both start at once
     w.merge("T-1")
-    w.until(lambda: w.pr_open("T-2"))
     w.merge("T-2")
     assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
     assert "plan-chunk-1" not in git(w.app, "branch")
+
+
+def test_two_items_that_add_a_migration_do_not_build_at_the_same_time(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {
+        "T-1": {"touch": ["src/migrations/004_a.sql"]},
+        "T-2": {"plan": 0.6, "touch": ["src/migrations/004_b.sql"]},
+    })
+    w.start()
+    w.until(lambda: w.pr_open("T-1") and "T-2: held: edits the same files as T-1" in w.log())
+    (w.owner / "src" / "migrations").mkdir()
+    (w.owner / "src" / "migrations" / "004_a.sql").write_text("x")
+    git(w.owner, "add", ".")
+    w.merge("T-1")
+    w.until(lambda: w.pr_open("T-2"))
+    assert w.count("plan", "T-2") == 2  # the new plan sees that number 004 is taken
+    w.merge("T-2")
+    w.end()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a macOS notification")
+def test_the_owner_gets_one_notification_for_each_pr(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    w.start()
+    w.until(lambda: w.pr_open("T-1") and (w.tmp / "notify.log").exists())
+    time.sleep(0.6)  # more looks at the same open PR
+    w.merge("T-1")
+    w.end()
+    assert (w.tmp / "notify.log").read_text() == "T-1: PR, no CI\n"
 
 
 def test_at_most_four_items_run_or_wait_for_a_merge(world):

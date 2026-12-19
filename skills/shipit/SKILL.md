@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item whose `after:` items are merged, each in its own worktree and fresh sessions, one PR each. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 2 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. Never merges. `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.35.3"
+  version: "1.36.0"
 ---
 
 # shipit
@@ -12,8 +12,8 @@ metadata:
 You orchestrate. Two fresh subagents do the work: one writes the code, one reviews it.
 
 ## At a glance
-1. Wave mode finds every item that can start now and builds each one in its own session.
-2. Build mode builds one item: issue -> implementer -> reviewer -> at most one fix and a second review -> PR.
+1. Wave mode builds each item that can start, each one in its own session. After each merge by the user it starts the next ones.
+2. Build mode builds one item: issue -> implementer -> reviewer -> at most two fixes, each with a review -> PR.
 3. Comment mode runs the same loop on the user's PR comments.
 4. Clean -> PR. Not clean -> no PR, and the report says why.
 
@@ -30,7 +30,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 ## Subagents and limits
 - Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus).
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
-- Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>, out=<R>/<label>.json." The labels are `impl-1`, `review-1`, `impl-2` and `review-2`. Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
+- Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>, out=<R>/<label>.json." The labels are `impl-<k>` and `review-<k>`, with k = 1, 2 or 3. Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
 - Each subagent saves its JSON in `out` and replies with one line: its status or verdict, and the file. Never write that JSON yourself. You need its content (PR body, report, an andon) -> `cat` the files once, in the call that needs them.
 - Start each one with `run_in_background: false`: the call returns its report. Never wait with `sleep`. A subagent that runs in the background (SendMessage) -> end your turn. Its notification starts you again.
 - A reply with no status or verdict, or with no file -> ask the same subagent once to save its JSON (SendMessage). Start the next step only when you have it. Still none -> not clean.
@@ -51,25 +51,32 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7). Exception: arg `wave-item` and `approve-plans: off` -> no `## Learn` section.
 
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
-A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. `wave.py` builds them at the same time. Its docstring has the detail. In short:
+A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. `wave.py` builds them. Its docstring has the detail. In short:
 - Each item gets its own git worktree `<repo>-worktrees/T-<n>` and two fresh `claude -p` sessions: `/irs:implementme T-<n> wave`, then `/irs:shipit wave-item`.
-- The plan rides in the first item PR. `/irs:ready` commits a chunk's plan to a local branch `plan-chunk-<N>`. Until main has that plan, only the wave's first item of this repo builds, from that branch. Each other item is `held`.
+- The run continues until no session runs and no PR of the wave is open. After each merge it starts the next items by itself. It reads GitHub and `origin/main`, and leaves the main folder alone, so the user can plan the next chunk there.
+- At most 4 items run or wait for a merge at the same time, from all ready chunks.
+- An item builds when its own IMPLEMENTME.md is ready. It is `held` while another item builds or has an open PR on the same file, or on the same `migrations` folder.
+- `/irs:ready` opens a plan PR (branch `plan-chunk-<N>`). The items of that chunk start when the user merged it.
 - An item with `(repo: <name>)` builds in the clone `../<name>`. Its issue, PR and R are there. Its PR merged -> it counts as done, and each build here gets `tick T-<n>`.
 - A session that ends without its IMPLEMENTME.md or `report.md` gets `R/wave-failure.md`. wave.py saves it. Do not save it again.
-- A `not clean` item needs no `/irs:retro`: a daily job reads each report and improves the skills. A wave builds the item again when the plugin commit differs from the one in its `report.md`. It does not do that for an andon, or when the worktree has work that is newer than the report.
+- A `not clean` item needs no `/irs:retro`: a daily job reads each report and improves the skills. Its branch and worktree stay. wave.py never builds it again by itself, because a build from zero makes new code with new defects.
 
 Steps:
 1. Approve-plans flag: `$(git rev-parse --git-common-dir)/irs-approve-plans`. The old file name `irs-review` also counts as on.
    - Arg `approve-plans on` -> create it; `approve-plans off` -> delete it and `irs-review`.
    - Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it.
    - Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
-2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (a wave can take an hour). Do not poll; wait for the notification. Read its JSON output.
+2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (it runs for as long as PRs wait for the user). Then tell the user in one line each:
+   - "Merge each PR when it is ready. The next items start by themselves. A notification on the Mac shows each PR."
+   - the progress command `tail -f <common git dir>/shipit/wave.log`, and the stop command `touch <common git dir>/shipit/wave-stop`.
+
+   Do not poll; wait for the notification that the run ended. Read its JSON output.
 3. Handle two keys first:
    - `stop` -> show the message; nothing ran.
    - `chunk_reports_needed` -> for each chunk N, write `$(git rev-parse --git-common-dir)/shipit/chunk-<N>.md` from `chunk-report-template.md` in this skill's directory. Data:
      - each item's `R/report.md`;
      - each item's `sessions` in the wave.py output or its `R/wave-implementme.json` and `R/wave-shipit.json` (`total_cost_usd`);
-     - the item PR that carried the plan: `gh pr list --state all --search "carries the plan of chunk <N>" --json number,url,createdAt,mergedAt,files` (an old repo: `--head plan-chunk-<N>`);
+     - the plan PR: `gh pr list --state all --head plan-chunk-<N> --json number,url,createdAt,mergedAt,files` (none: `--search "carries the plan of chunk <N>"`, the way before 1.36.0);
      - plan.md.
 4. Reply, in this order:
    - the learn mode line;
@@ -82,12 +89,15 @@ Steps:
 | State | Next |
 |---|---|
 | PR, CI failed or PR, CI not done | "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`." |
-| PR, no CI | "The repo has no CI, so no test checks this change. Read the diff yourself, then merge. Then `/clear` and `/irs:shipit` for the next wave." |
-| PRs | "Review and merge them in any order. After a merge, click Update branch on each other PR of the wave and wait for its checks. Then `/clear` and `/irs:shipit` for the next wave." |
+| PR, no CI | "The repo has no CI, so no test checks this change. Read the diff yourself, then merge." |
+| PRs | "Review and merge them in any order. After a merge, click Update branch on each other open PR and wait for its checks. Then `/clear` and `/irs:shipit` for the next items." |
+| merged | Nothing to do. |
+| plan PR | "Review and merge the plan PR. Then `/clear` and `/irs:shipit`." |
+| no plan PR | "Run the command in the line, then merge the PR." |
 | needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
 | failed | "The planning session wrote no IMPLEMENTME.md. `/clear` and `/irs:shipit` try it again." |
-| held | "It runs in the next wave." |
+| held or waiting | "It starts by itself while a run goes. The run ended -> `/clear` and `/irs:shipit` after the next merge." |
 | approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
 | `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
@@ -125,7 +135,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      ```
      I=$(gh issue create ... | grep -o '[0-9]*$') && python3 -c 'import re,sys;p="IMPLEMENTME.md";t=open(p).read();open(p,"w").write(re.sub(r"(?m)^issue: .*$","issue: #"+sys.argv[1],t,count=1))' "$I"
      ```
-   - `issue: #I` already set (re-run) -> stop if tracked files other than IMPLEMENTME.md have uncommitted changes. Keep the old commits: `git branch -f old/t-<n>-$(git rev-parse --short HEAD)`, and name that branch in the report. Then copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = the newest `Plan: chunk <N> ready` commit on the branch (`git log --format=%H --grep '^Plan: chunk' -1 main..HEAD`), else `main`.
+   - `issue: #I` already set (re-run) -> stop if tracked files other than IMPLEMENTME.md have uncommitted changes. Keep the old commits: `git branch -f old/t-<n>-$(git rev-parse --short HEAD)`, and name that branch in the report. Then copy IMPLEMENTME.md to R, `git reset --hard <start>`, restore the copy, `gh issue edit I --body-file IMPLEMENTME.md`. `<start>` = `git merge-base origin/main HEAD`.
 3. Record `base = git rev-parse HEAD`. Implementer, mode `build`.
 4. Reviewer, round 1 (base, IMPLEMENTME.md, R as an absolute path).
 5. Findings:
@@ -134,8 +144,14 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    3. Reviewer, round 2 (prior findings + implementer result + fix_base + R).
 
    Andon from either -> skip to 8.
-6. Stop after round 2 whatever it says. Never a third round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7).
-7. Clean (round 1 or 2 clean). Do these in order:
+6. After the fix, decide the next review. Run this in the same call that reads the implementer's result. It prints each changed file that is not plain text:
+   ```
+   git diff --name-only <fix_base>..HEAD | awk '/^docs\/adr\//{print;next} /(^|\/)README\.md$|^CHANGELOG\.md$|^docs\/.*\.(md|html|svg|d2)$/{next} {print}'
+   ```
+   - It prints nothing, the implementer disputed no finding, and `review-1.json` has no finding in code, tests, config or text that the app shows -> no round 2. The run is clean: `clean after round 1 (text fix)`. Use the `proof` of `review-1.json`.
+   - Else round 2 (step 5.3). Round 2 has findings -> one more fix and one more review: do step 5 again with a new `fix_base`, `R/review-2.json`, `impl-3` and round 3.
+   - Stop after round 3 whatever it says. Never a fourth round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7).
+7. Clean. Do these in order:
    - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.
    - **Update plan.md** (IMPLEMENTME.md has no `plan:` line):
      - Check `- [x] T-<n>` and each item of the `tick` arg.
@@ -147,14 +163,13 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    - **Commit** `T-<n>: done`. Nothing to commit (`git status --porcelain` is empty) -> skip the commit.
    - **Push and open the PR:** `gh pr create --title "T-<n>: <title>"`. Body:
      - `Closes #I`;
-     - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
      - what changed, tests, the review summary (below);
      - the PR changes code -> `## Proof` (see "Proof section");
      - an implementer JSON has `notes` -> `## Found outside this task`: each note in one line, with its `file:line`. Open no issue: the owner decides. A security risk -> only in the chat reply and the report, never in the PR (the repo can be public);
      - the clean review has `wording` -> `## Open wording`: each entry in one line, with its `file:line`;
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line: `checks: pass`, `checks: failed: <name> <link>`, `checks: not done after 570 s` or `checks: none (repo has no CI)`. Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
-8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
+8. Not clean (round 3 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
 ## Proof section (`## Proof` in the body of each PR that changes code)
 It shows the owner that the PR does what it says. Write it from `proof` in the JSON of the clean review.
@@ -171,7 +186,7 @@ It shows the owner that the PR does what it says. Write it from `proof` in the J
 1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
 2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments.json`.
 3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files and `out`. Never say how to solve a comment: issue.md can hold an owner decision about it.
-4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
+4. Reviews as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
    Then replace the `## Proof` section of the PR body with the new proof (`gh pr edit <PR#> --body-file R/pr-body.md`), or add it if there is none. The PR changes only documentation -> skip this step. Read the current body first, and change no other text in it.
 6. Not clean -> no push, no replies.
@@ -185,18 +200,18 @@ Chat reply in each other case (the owner reads it), terse bullets:
 - The learn mode line.
 - Built: what changed (files), tests added.
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
-- Review 2: clean, or each outstanding finding (id, one line). Not run -> say so.
+- Review 2 and 3: clean, or each outstanding finding (id, one line). Not run -> say so.
 - Open wording: each `wording` entry (id, one line), or leave the bullet out.
 - Disputes and andons (question + options).
 - Found outside this task: each implementer `notes` line, or leave the bullet out.
 - Comment mode: per comment: changed | answered | disputed, one line.
 - PR link and its checks line, or "no PR".
 - The next step:
-  - Not clean, round 2 findings: "Next: nothing to run now. The daily report review reads this report. A wave builds the item again after the skills change. Optional: `/irs:retro T-<n>`." Never suggest a fix by hand and then `/irs:shipit`: the re-run starts from zero.
+  - Not clean, round 3 findings: "Next: the branch and the folder stay. Ask Claude in <folder> to fix the open findings and to open the PR, then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro T-<n>`."
   - Not clean, andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/clear` and `/irs:shipit` there."
   - Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`."
   - Checks none: "No test checks this change: read the diff yourself before you merge." Then the clean line.
-  - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next wave."
+  - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next items."
 
 `R/report.md`: follow `report-template.md` in this skill's directory. The daily report review is its only reader. Keep its headings and their order; write "none" in an empty section. Write it in one Bash call: a quoted heredoc for your text, and commands for the parts that a command gives (the Cost tables, the plan.md line). Never type a command's output again.
 - Repo name (Facts, report file names): `gh repo view --json name -q .name`, never the folder name. A wave item runs in `<repo>-worktrees/T-<n>`.

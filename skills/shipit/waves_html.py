@@ -1,7 +1,7 @@
 """Draw the planned waves of plan.md as one HTML page, so the owner can check the plan by eye.
 
 Run it from the app repo's main folder: python3 waves_html.py [--plan plan.md] [--out docs/waves.html] [--notes FILE]
-It assumes that you merge every PR of a wave before the next /irs:shipit. It cannot see held items:
+It shows the order of the `after:` marks. A real run starts each item at once after the merges that it needs. It cannot see held items:
 wave.py finds those only after each IMPLEMENTME.md exists. Items of draft chunks show too, marked "not ready".
 --notes: a text file with plain-words notes for the owner (lines; "## " = heading, "- " = list item).
 """
@@ -78,7 +78,7 @@ def warnings(chunks, facts, waves, blocked):
             for folder in facts.get(t, {}).get("folders", ()):
                 if folder in seen:
                     out.append(f"Wave {n}: {seen[folder]} and {t} both change {folder}. "
-                               f"If they change the same file, shipit holds {t} until the next wave.")
+                               f"If they change the same file, shipit holds {t} until the other PR is merged.")
                 else:
                     seen[folder] = t
     return out
