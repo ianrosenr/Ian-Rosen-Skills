@@ -50,6 +50,23 @@ def test_subagent_cannot_publish(command, code, tmp_path):
     assert r.returncode == code
 
 
+@pytest.mark.parametrize("role, agent, tool, args, code", [
+    ("wave-shipit", "", "Agent", {}, 2),
+    ("wave-shipit", "", "Agent", {"run_in_background": True}, 2),
+    ("shipit", "", "Agent", {}, 2),
+    ("wave-shipit", "", "Agent", {"run_in_background": False}, 0),
+    ("wave-shipit", "", "Bash", {"command": "sleep 540; echo waiting"}, 2),
+    ("wave-shipit", "", "Bash", {"command": "python3 checks.py 1"}, 0),
+    ("wave-shipit", "irs:implementer", "Bash", {"command": "sleep 2; curl localhost"}, 0),
+    ("grill", "", "Agent", {}, 0),
+    (None, "", "Agent", {}, 0),
+    (None, "", "Bash", {"command": "sleep 5"}, 0),
+])
+def test_shipit_never_waits_with_sleep(role, agent, tool, args, code, tmp_path):
+    r = hook("agent_guard", role, hook_event_name="PreToolUse", agent_type=agent, tool_name=tool, tool_input=args, cwd=str(tmp_path), session_id="s")
+    assert r.returncode == code
+
+
 @pytest.fixture
 def repo(tmp_path):
     for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"], ["config", "core.hooksPath", "/dev/null"]):

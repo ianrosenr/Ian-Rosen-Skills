@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.29.0"
+  version: "1.30.0"
 ---
 
 # shipit
@@ -31,6 +31,8 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They have only file and shell tools, and they do not load CLAUDE.md or AGENTS.md (`omitClaudeMd`). Their instructions file and IMPLEMENTME.md hold what they need.
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
 - Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>."
+- Start each one with `run_in_background: false`. The call then returns its report when it ends.
+- Never wait with `sleep`. A subagent runs in the background (SendMessage) -> end your turn. Its notification starts you again.
 - Pass file paths, never pasted content.
 - Tell each subagent: "`## Learn` in IMPLEMENTME.md is for the owner; ignore it."
 - Add no other instructions: the subagent files hold the rules.

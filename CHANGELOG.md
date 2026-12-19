@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: no lost time after a subagent ends
+- shipit 1.30.0, `hooks/agent_guard.py`: the main session starts each subagent with `run_in_background: false`. The hook blocks a background start and a command that starts with `sleep`, in sessions that wave.py or the launcher starts. Why: the session waited with `sleep 540` for agents that were already done. content-studio T-53 and T-40 and info-collector T-54, T-57 and T-58 lost time this way. A background start also moved the rest of the session from Sonnet to Opus.
+
 ## 2026-12-19: a wording defect does not stop a PR
 - shipit reviewer 1.14.0: in round 2, a defect that is only wording goes in `wording`, and the verdict can be `clean`. False or misleading text is still a finding.
 - shipit 1.29.0, `report-template.md`: the PR body has `## Open wording`, and the report has the finding type `wording`. Why: content-studio T-40 had no open finding in the code, but one 39-word sentence stopped its PR (owner: "thats a crazy thing to hold up on").

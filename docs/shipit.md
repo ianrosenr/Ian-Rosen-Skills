@@ -179,7 +179,7 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
 - There is no limit on the number of items in a wave. A big wave uses more of your usage limit at once and gives you more PRs to review.
 
-- Hooks hold two limits (`hooks/agent_guard.py`). The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
+- Hooks hold three limits (`hooks/agent_guard.py`). The main session of a wave item starts each subagent in the foreground, and cannot wait with `sleep`. The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
 
 ## Cost
 
