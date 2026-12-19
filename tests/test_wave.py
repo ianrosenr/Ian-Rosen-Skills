@@ -375,3 +375,14 @@ def test_a_folder_with_no_work_and_no_implementme_starts_again(tmp_path):
     assert wave(tmp_path, implementme=":")[0] == {"T-1": "failed"}
     git(tmp_path / "app", "worktree", "add", "-q", "-b", "t-1-x", str(tmp_path / "app-worktrees" / "T-1"), "main")  # a wave that was killed
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
+
+
+def test_a_held_item_keeps_the_answers_of_the_owner(tmp_path):
+    sandbox(tmp_path, TWO)
+    draft = tmp_path / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
+    # T-1 fails (usage limit). T-2 has a question.
+    assert wave(tmp_path, implementme='[ "$n" = 1 ] || ' + QUESTION)[0] == {"T-1": "failed", "T-2": "needs you"}
+    draft.write_text("## Files\n- touch: `src/a.py`\n## Decisions\n- the owner chose B\n## Questions\n- none\n")  # the owner answers
+    states, out, _ = wave(tmp_path, head_pr='case "$*" in *t-1-x*) echo https://x/pull/1;; esac')
+    assert states == {"T-1": "PR, no CI", "T-2": "held"}
+    assert "the owner chose B" in draft.read_text()

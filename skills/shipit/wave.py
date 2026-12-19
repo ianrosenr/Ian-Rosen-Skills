@@ -485,8 +485,11 @@ def main():
             summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(path.read_text()).split())[:300]}"})
     held = hold_overlaps([(t, {(root[t], f) for f in touch_files((wt[t] / "IMPLEMENTME.md").read_text())}) for t in ready])
     for tid, other in held.items():
-        summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
-        remove(wt[tid], root[tid])
+        if tid in new:
+            summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})
+            remove(wt[tid], root[tid])
+        else:  # an earlier wave made this folder: it can hold answers of the owner, or the commits of a not-clean build
+            summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave. {wt[tid]} stays"})
     ready = [t for t in ready if t not in held]
 
     build = [t for t in ready if not (approve_plans and t in new)]
