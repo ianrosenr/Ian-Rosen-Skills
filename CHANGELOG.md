@@ -7,6 +7,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 - shipit 1.27.0: `## Proof` starts with "Try it yourself": 1-3 steps for the owner.
 - quick build 2.1.0: the End-to-end check is the try, so quick does not do it twice.
 - shipit implementer 1.16.0: a fix that shows a trap of one app adds one line under `## Gotchas` in the folder's README.md. The next implementer reads that file. Why: the report review improves only the shared skills, so a lesson about one app was lost.
+- shipit implementer 1.17.0, shipit 1.28.0, `report-template.md`: the implementer names each problem that it sees outside the task in `notes`. The PR body, the chat reply and the report show them. Why: `notes` stayed in the run's JSON, so the owner did not see them.
 
 ## 2026-12-19: no proof for documentation
 - shipit 1.26.0, shipit reviewer 1.13.0: only a Done-when item that changes code gets a proof. A PR that changes only documentation has no `## Proof` section. Config, CI, deploy and test files count as code. Why: owner: "no need, only actual code changes".

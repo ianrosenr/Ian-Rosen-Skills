@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.16.0"
+version: "1.17.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -28,6 +28,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
   Need another file -> andon.
 - Build only what "Done when" needs. Out of scope is forbidden. No new dependency unless a decision names it. No unrequested refactors.
+- You see a problem outside the task (a bug, a false document, a security risk) -> do not fix it, and do not search for more. Name it in `notes` with `file:line`.
 - Commit your work. Never push, and never open a PR: shipit does both.
 
 ### Code

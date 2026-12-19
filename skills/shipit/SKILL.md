@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.27.0"
+  version: "1.28.0"
 ---
 
 # shipit
@@ -176,6 +176,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
      - what changed, tests, the review summary (below);
      - the PR changes code -> `## Proof` (see "Proof section");
+     - an implementer JSON has `notes` -> `## Found outside this task`: each note in one line, with its `file:line`. Open no issue: the owner decides;
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
      - `checks: pass`
@@ -213,6 +214,7 @@ Chat reply, terse bullets:
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
 - Review 2: clean, or each outstanding finding (id, one line). Not run -> say so.
 - Disputes and andons (question + options).
+- Found outside this task: each implementer `notes` line, or leave the bullet out.
 - Comment mode: per comment: changed | answered | disputed, one line.
 - Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
 - Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then the next step:
