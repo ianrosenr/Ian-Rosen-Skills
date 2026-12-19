@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.32.1"
+  version: "1.33.0"
 ---
 
 # shipit
@@ -183,27 +183,32 @@ It shows the owner that the PR does what it says. Write it from `proof` in the J
 6. Not clean -> no push, no replies.
 
 ## Report (build and comment mode)
-Chat reply, terse bullets:
+Chat reply with the arg `wave-item`: nobody reads it. wave.py keeps only its last 400 characters, for an item with no PR. Reply only:
+- `report: <path of R/report.md>`;
+- the PR link and its checks line, or `no PR: <the reason in one sentence>. <the "Next:" text below>` (this last line: 350 characters max).
+
+Chat reply in each other case (the owner reads it), terse bullets:
 - The learn mode line.
 - Built: what changed (files), tests added.
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
 - Review 2: clean, or each outstanding finding (id, one line). Not run -> say so.
-- Open wording: each `wording` entry (id, one line), or leave the bullet out. In `R/report.md`: a Review findings row with type `wording` and fix `open`.
+- Open wording: each `wording` entry (id, one line), or leave the bullet out.
 - Disputes and andons (question + options).
 - Found outside this task: each implementer `notes` line, or leave the bullet out.
 - Comment mode: per comment: changed | answered | disputed, one line.
-- Gaps worth a test case: each review-1 finding's `miss_reason`, and in comment mode any comment the reviewer should have caught.
-- Not clean: "Outstanding after review 2" list, then suggested skill edits (file, section, one-line change) drawn from the miss_reasons, then the next step:
-  - Round 2 findings: "Next: nothing to run now. The daily report review reads this report. A wave builds the item again after the skills change. Optional: `/irs:retro T-<n>`." Never suggest a fix by hand and then `/irs:shipit`: the re-run starts from zero.
-  - Andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/clear` and `/irs:shipit` there."
 - PR link and its checks line, or "no PR".
-- Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`."
-- Checks none: "No test checks this change: read the diff yourself before you merge." Then the clean line below.
-- Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next wave."
+- The next step:
+  - Not clean, round 2 findings: "Next: nothing to run now. The daily report review reads this report. A wave builds the item again after the skills change. Optional: `/irs:retro T-<n>`." Never suggest a fix by hand and then `/irs:shipit`: the re-run starts from zero.
+  - Not clean, andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/clear` and `/irs:shipit` there."
+  - Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`."
+  - Checks none: "No test checks this change: read the diff yourself before you merge." Then the clean line.
+  - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next wave."
 
-`R/report.md`: follow `report-template.md` in this skill's directory. Repo name (Facts, report file names): `gh repo view --json name -q .name`, never the folder name. A wave item runs in `<repo>-worktrees/T-<n>`. Keep its headings and their order; write "none" in an empty section.
-- Cost: run `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ...` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. No `output_file` -> give the agent id from the Agent result (`impl-1=<agentId>`); cost.py finds the transcript. Paste its output unchanged. Then judge each fluff candidate above 5% of its agent's cache read: keep (why the agent needed it) or cut (skill change).
+`R/report.md`: follow `report-template.md` in this skill's directory. The daily report review is its only reader. Keep its headings and their order; write "none" in an empty section. Write it in one Bash call: a quoted heredoc for your text, and commands for the parts that a command gives (the Cost tables, the plan.md line). Never type a command's output again.
+- Repo name (Facts, report file names): `gh repo view --json name -q .name`, never the folder name. A wave item runs in `<repo>-worktrees/T-<n>`.
+- Cost: `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ... > R/cost.txt` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. No `output_file` -> give the agent id from the Agent result (`impl-1=<agentId>`); cost.py finds the transcript. The Cost section gets the file up to its last table: `sed '/^All context items/,$d' R/cost.txt`. The full file stays in R.
+- Fluff judgement: read only the "Fluff candidates" table (`sed -n '/^Fluff candidates/,/^Start prompt parts/p' R/cost.txt`). Judge at most 3 candidates, each above 5% of its agent's cache read: keep (why) or cut (skill change). Never open a transcript for it.
 - Change size: `git diff --numstat <base>...HEAD`, summed into src, tests and other.
-- Finding type: bug, missing test, security, naming, docs, wording or out of scope.
+- Finding type: bug, missing test, security, naming, docs or out of scope. An open `wording` entry is a row with type `docs` and fix `open (wording)`.
 - Put the cost tables only in `R/report.md`, not in chat or the PR body.
 - Save the report: `~/Projects/shipit-reports/add-report.sh R/report.md <YYYY-MM-DD>-<repo>-T-<n>`, if that script exists. Never copy a report there by hand. It refuses a bad format once: correct the report, then run it again. A chunk report (wave mode): the same script, with the name `<YYYY-MM-DD>-<repo>-chunk-<N>`.

@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: no report work without a reader
+- shipit 1.33.0, `report-template.md`: a `wave-item` session replies with two lines only. Why: nobody reads that reply. `wave.py` keeps its last 400 characters, and 32 sessions wrote 315 words each on average.
+- shipit 1.33.0: the chat reply has no "Gaps worth a test case" and no skill edits. Why: the report has them (miss_reason, "Skill changes suggested"), and the daily review reads the report, not the chat.
+- shipit 1.33.0, `report-template.md`: the Cost section stops before the table "All context items". The full output stays in `R/cost.txt`. Why: that table was 45% of the words of each report, and the daily review reads each report in full.
+- shipit 1.33.0, `report-template.md`: the fluff judgement uses only the "Fluff candidates" table, for 3 candidates at most. Why: 32 sessions made 36 extra calls that opened subagent transcripts for it.
+- `report-template.md`: the Task line, the finding types and the CI value `none` now agree with `check_report.py` of the reports repo. An open `wording` entry has the type `docs` and the fix `open (wording)`. The "skill versions" row has no shipit version. Why: `add-report.sh` refused 7 of 32 reports once, mostly for the Review findings table and the Task line. The type `wording` is not in `check_report.py`. No session read the shipit version; the plugin commit gives it.
+
 ## 2026-12-19: shorter skill text, no rule changed
 - shipit 1.32.1, shipit implementer 1.17.1, shipit reviewer 1.15.1, implementme 1.26.2, architecture 2.22.1 (`page/instructions.md`): the same rules in fewer words. The ASD-STE100 paragraph is one sentence shorter in four files and says "about 20 words". The wave section of shipit names `wave.py`'s docstring for the detail. Each subagent file says itself that `## Learn` is for the owner, so shipit does not repeat it in each prompt. The login rule and the page update section do not repeat text that the reader already has. Why: each agent reads these files in each run, and each model call reads them again.
 
