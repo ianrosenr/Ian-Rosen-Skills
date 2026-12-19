@@ -496,3 +496,10 @@ def test_checks_that_never_report_cost_one_wait_for_the_whole_wave(tmp_path, mon
     wave_py.main()
     assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
     assert sum(waits) <= wave_py.CI_TIMEOUT, waits
+
+
+def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path):
+    app = sandbox(tmp_path, ONE)
+    git(app, "branch", "plan-chunk-1-backup")
+    assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
+    assert "plan-chunk-1-backup" in git(app, "branch")

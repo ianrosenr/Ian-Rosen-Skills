@@ -379,10 +379,12 @@ def main():
     main_plan = (top / "plan.md").read_text()
     worktrees = top.parent / f"{top.name}-worktrees"
     for folder in worktrees.glob(f"{PLAN_BRANCH}*"):  # made below for items of other repos
-        if plan_landed(main_plan, int(folder.name[len(PLAN_BRANCH):])):
+        if folder.name[len(PLAN_BRANCH):].isdigit() and plan_landed(main_plan, int(folder.name[len(PLAN_BRANCH):])):
             run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
     carry = None  # the local plan-chunk-N branch whose plan main does not have yet
     for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines():
+        if not branch[len(PLAN_BRANCH):].isdigit():
+            continue  # not a branch of /irs:ready (for example plan-chunk-3-backup)
         if plan_landed(main_plan, int(branch[len(PLAN_BRANCH):])):
             run("git", "branch", "-D", branch, cwd=top, check=False)
         elif carry:
