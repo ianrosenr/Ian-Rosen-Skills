@@ -158,7 +158,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Plan PR merged, or a wave's PRs merged | `/clear`, then `/irs:shipit` |
-| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions; then `/clear`, `/irs:shipit` in the main folder |
+| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. A run that goes then builds it by itself. Else start `/irs:shipit` in the main folder, in a new session |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |

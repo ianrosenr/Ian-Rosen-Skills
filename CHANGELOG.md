@@ -3,14 +3,15 @@
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
 ## 2026-12-19: shipit loses no work, and one bad session does not stop a run
-Four review agents tried to break shipit 1.38.0, and one ran it on a real test repo. Each fix has a test that failed before, if the line does not say something else.
+Four review agents tried to break shipit 1.38.0, and one ran it on a real test repo. Each fix has a test that failed before. Not tested: a second read of the `auto-merge off` switch before the merge, the time limit of `gh` in `checks.py`, and the lines that say "no test".
 - `wave.py` (shipit 1.39.0), no lost work: a local branch is deleted only when a merged PR or main has all its commits. Before, the start of a run deleted each branch whose remote branch was gone, also with commits that were not pushed. A folder with changes or new files of a build stays, also when main changed a file of its plan. A worktree of the owner whose disk is not connected stays known to git.
-- `wave.py`, a run that continues: an output of a session that cannot be read, or an error in one look, does not end the run. A session stops after 2 hours. A plan of a session that ended with an error is not built in the same run. A notification that hangs does not stop the loop. A folder that git cannot make stops only its own item (no test). An ended session on Linux does not block the next run (no test).
+- `wave.py`, a run that continues: an output of a session that cannot be read, or an error in one look, does not end the run. 10 errors of the script in sequence do, with a notification. A session stops after 2 hours. A plan of a session that ended with an error is not built in the same run. A notification that hangs does not stop the loop. A folder that git cannot make stops only its own item (no test). An ended session on Linux does not block the next run (no test).
 - `wave.py`, less waiting: a merge that fails is tried 3 times. shipit asks again when GitHub blocked the merge or the PR has a label. A PR whose checks failed stays with the owner.
 - `wave.py`, clear states: items that wait for each other in a circle show as `blocked`. A merged PR that did not check its item shows as `not checked`. A PR of an earlier run stays in the summary.
 - `automerge.py`, stricter: test settings (`conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg`, `noxfile.py`), `justfile`, `bin/`, `.npmrc` and each new file that can run are critical. More calls that delete data count. A line of `.github/shipit-critical.txt` with one space, a tab, a first `./` or a folder now works. A deleted test is not a test of the change. Git settings of the Mac cannot hide a change.
 - `roles.py`: a headless session waits 1 hour for a subagent in the background, not 10 minutes. Why: Claude Code stops it at 10 minutes and drops its work.
 - ready 2.15.0: a check for owner decisions that would stop a planning session later. Why: all 6 questions in 40 planning sessions were gaps in the plan.
+- implementme 1.26.5: it does not delete branches any more, for the same reason.
 - implementme 1.26.5, `docs/shipit.md`, README: `/irs:shipit` after `/irs:implementme` needs its own session, and the text now says it. The doc of the states agrees with the code.
 
 ## 2026-12-19: merges without the owner are on by default

@@ -649,6 +649,8 @@ def main():
             if pr:
                 plan_prs.append(branch)
                 plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"#{pr['number']}: review and merge it; then the items of the chunk start"})
+            elif plan_landed(main_plan, int(n)):
+                plan_notes.append({"item": f"chunk {n}", "state": "old plan branch", "detail": f"the plan of chunk {n} is on main, but {branch} has commits that shipit cannot find in a merged PR, so it keeps the branch. You need nothing from it: git branch -D {branch}"})
             else:
                 plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; then merge it"})
 
@@ -700,6 +702,11 @@ def main():
             path = shipit(tid) / "planned-on"
             return path.read_text().strip() if path.exists() else ""
 
+        def extra_files(tid):
+            """The changes that keep a folder, so the owner sees at once if they are worth something."""
+            found = run("git", "status", "--porcelain", cwd=wt[tid], check=False).splitlines()
+            return f". Not committed there: {', '.join(x.strip() for x in found[:3])}{' ...' if len(found) > 3 else ''}" if found else ""
+
         def plan_arg(t):
             # The other repo has no plan.md of this project (homelab has its own PLAN.md), so give the path.
             return f" plan={plan_top / 'plan.md'}" if t in elsewhere else ""
@@ -745,7 +752,7 @@ def main():
                 planned.append(tid)
             elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md (build step 7)
                 summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
-                                f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
+                                f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
             else:
                 new.append(tid)
 
@@ -777,7 +784,7 @@ def main():
             elif plan_stale(wt[tid], base[tid], text, planned_on(tid)):
                 if lost_build(wt[tid], base[tid], planned_on(tid)):
                     summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed a file of its plan: "
-                                    f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
+                                    f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
                 else:
                     new.append(tid)  # main changed a file that the plan names, so plan it again
             elif not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
@@ -856,7 +863,7 @@ def main():
             say(s["item"], s["state"], s["detail"])
         return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, bool(busy or plan_prs), merged_one
 
-    out = None
+    out, errors = None, 0  # errors: looks in sequence that ended with an error of this script
     while True:
         for tid in [t for t in jobs if jobs[t]["future"].done()]:
             job = jobs.pop(tid)
@@ -869,10 +876,15 @@ def main():
         except Exception as e:
             if out is None:
                 raise
+            errors = 0 if isinstance(e, Stop) else errors + 1
+            if errors == 10:  # it does not go away by itself
+                say("wave", "failed", f"shipit stopped: {type(e).__name__}: {e}")
+                raise
             say("wave", "paused", str(e) if isinstance(e, Stop) else f"{type(e).__name__}: {e}")  # the next look tries again
             open_work, merged_one = True, False
         else:
             said.pop("wave", None)
+            errors = 0
         if merged_one:
             continue  # look at once: the next items can start
         if not jobs and (not open_work or stop_file.exists()):

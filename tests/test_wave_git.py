@@ -309,3 +309,16 @@ def test_safe_a_folder_with_a_submodule_does_not_stop_the_next_wave(tmp_path):
     assert wave(tmp_path, implementme=start)[0] == {"T-1": "failed"}
     states, out, _ = wave(tmp_path, implementme=QUESTION)
     assert states == {"T-1": "needs you"}, f"git cannot remove a worktree with a submodule, so the wave stops: {out}"
+
+
+def test_a_plan_branch_that_shipit_cannot_prove_merged_stays_with_a_true_line(tmp_path):
+    """The owner accepted a suggestion on GitHub, so the head of the merged plan PR is not on this Mac."""
+    app = sandbox(tmp_path, ONE.replace("ready", "draft"))
+    git(app, "checkout", "-q", "-b", "plan-chunk-1")
+    commit(app, "plan.md", ONE, "Plan: chunk 1 ready")
+    git(app, "push", "-q", "-u", "origin", "plan-chunk-1")
+    git(app, "checkout", "-q", "main")
+    commit(app, "plan.md", ONE, "Plan: chunk 1 ready (#1)", push=True)  # the squash commit
+    git(app, "push", "-q", "origin", "--delete", "plan-chunk-1")
+    states, _, _ = wave(tmp_path, implementme=QUESTION, head_pr="echo " + "1" * 40)
+    assert states == {"chunk 1": "old plan branch", "T-1": "needs you"}

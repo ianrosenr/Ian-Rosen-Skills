@@ -77,6 +77,7 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10. You 
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
 | `no plan PR` | A local `plan-chunk-<N>` branch has no PR. | Run the command in the line, then merge the PR. |
+| `old plan branch` | The plan of the chunk is on `main`, but your local `plan-chunk-<N>` branch has commits that shipit cannot find in a merged PR. | Nothing. You need nothing from the branch -> run the command in the line. |
 | `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. While a run goes, the build starts by itself after your answer. No run goes -> start `/irs:shipit` in your repo folder, in a new session. |
 | `held` | The item changes a file that another item changes now, or that an open PR changes. | Merge the PR that the line names. The item then starts by itself. |
 | `waiting` | 4 items already run or wait for your merge. | Merge a PR. The item then starts by itself. |
@@ -139,7 +140,7 @@ Critical changes always wait for you:
 - security settings and limits;
 - each file that the repo lists in `.github/shipit-critical.txt`.
 
-`.github/shipit-critical.txt` has one path pattern per line, then a space and the reason. A pattern that ends with `/` is the full folder: `src/worker/claude.py  starts Claude with its permissions`. A repo without this file never merges a PR alone.
+`.github/shipit-critical.txt` has one path pattern per line, then a space and the reason. Example: `src/worker/claude.py  starts Claude with its permissions`. A pattern that ends with `/` is the full folder. A repo without this file never merges a PR alone.
 
 - See what merged alone: `gh pr list --state merged --label merged-alone`.
 - Keep one PR for yourself: put the label `owner-review` on it.
@@ -256,5 +257,5 @@ The model of each step, the cache settings and the measurements behind them are 
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
 | `no PR`, and `report.md` says the review was clean | The build finished, but the push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Open a session in `<repo>-worktrees/T-<n>`. Ask Claude to push the branch and open the PR with the title and body that `report.md` gives. The next run shows this item as `not clean` until the PR is open. |
 | "A wave already runs in this repo" | Another run, or a session of it, still goes. | Wait until it ends. The message gives the progress and stop commands. |
-| `wave: paused` in `wave.log` | The script could not read GitHub or `main`. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
+| `wave: paused` in `wave.log` | The script could not read GitHub or `main`, or it found an error. After 10 errors of its own in sequence it stops. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
 | "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |

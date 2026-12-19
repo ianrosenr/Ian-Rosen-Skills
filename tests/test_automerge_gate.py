@@ -160,3 +160,13 @@ def test_a_deleted_test_is_not_a_test_of_the_change(repo, tmp_path):
     (top / "tests" / "test_old.py").unlink()  # the test that fails
     head = commit(repo, {"src/a.py": "x = 2\n"})
     assert reasons(repo, tmp_path, head)
+
+
+def test_fs_remove_is_data_deletion():
+    patch = "diff --git a/src/a.js b/src/a.js\nindex 1..2 100644\n--- a/src/a.js\n+++ b/src/a.js\n@@ -0,0 +1 @@\n+await fs.remove(dataDir)\n"
+    assert "data deletion" in automerge.critical({"src/a.js": 1}, patch, LIST_OK)
+
+
+@pytest.mark.parametrize("path, row", [("my dir/pay.py", "my dir/pay.py  moves money"), ("src/a b.py", "src/a b.py"), ("my dir/pay.py", "my dir/  moves money")])
+def test_a_path_with_a_space_in_the_critical_list_protects_the_file(path, row):
+    assert automerge.critical({path: 1}, "", row + "\n")

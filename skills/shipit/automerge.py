@@ -29,7 +29,7 @@ PATHS = {
 }
 # An added or removed line of a code file that matches makes the PR critical.
 LINES = {
-    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index|database|schema|view)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\bos\.remove\(|removedirs\(|\.rm\(|\.delete\(|delete_?many\(|drop_all\(|\brm\b.{0,6}-[a-z]*r|op\.drop_|\balter\s+table\b.*\bdrop\b",
+    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index|database|schema|view)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\b(os|fs)\.remove\(|removedirs\(|\.rm\(|\.delete\(|delete_?many\(|drop_all\(|\brm\b.{0,6}-[a-z]*r|op\.drop_|\balter\s+table\b.*\bdrop\b",
     "secret or login": r"(?i)authorization|\bbearer\b|api[_-]?key|\bsecret|passw|credential|set-cookie|oauth|_TOKEN\b",
     "security setting": r"subprocess|child_process|os\.system|os\.popen|pickle|\beval\(|\bexec\(|shell\s*=|verify\s*=|trust_env|follow_redirects|max_redirects|--permission-mode|--tools|--allowedTools|(?i:dangerously)",
     "paid call": r"(?i)apify|anthropic|api\.x\.com|api\.twitter\.com|openai",
@@ -65,10 +65,14 @@ def critical(files, patch, extra):
     if extra is None:
         hits["no critical list"] = f"main has no {LIST}"
     else:
-        rows = [row.split(None, 1) for row in extra.lstrip("\ufeff").splitlines() if row.strip() and not row.strip().startswith("#")]
-        for glob, *why in rows:  # `./src/` and `/src/` mean the folder src
-            glob = re.sub(r"^\.?/", "", glob)
-            rules.append((why[0].strip() if why else "critical in this repo", glob + "*" if glob.endswith("/") else glob))
+        for row in (r.strip() for r in extra.lstrip("\ufeff").splitlines()):
+            if not row or row.startswith("#"):
+                continue
+            why = (re.split(r"\s{2,}|\t", row, maxsplit=1) + [""])[1] or "critical in this repo"
+            # One space can be in a path or before the reason, so each reading counts: the first word, the part before 2 spaces, the full line.
+            for glob in {row.split()[0], re.split(r"\s{2,}|\t", row, maxsplit=1)[0], row}:
+                glob = re.sub(r"^\.?/", "", glob)  # `./src/` and `/src/` mean the folder src
+                rules.append((why, glob + "*" if glob.endswith("/") else glob))
     for path, lines in files.items():
         if Path(path).name == "README.md":
             continue

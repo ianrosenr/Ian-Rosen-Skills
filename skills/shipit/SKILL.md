@@ -101,7 +101,8 @@ Steps:
 | merged | Nothing to do. |
 | plan PR | "Review and merge the plan PR. Then `/clear` and `/irs:shipit`." |
 | no plan PR | "Run the command in the line, then merge the PR." |
-| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
+| old plan branch | "Nothing. You need nothing from the branch -> run the command in the line." |
+| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. While a run goes, the build then starts by itself. No run goes -> `/irs:shipit` in the main folder, in a new session." |
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
 | failed | "The session ended with an error. Do the step of the line. It gives none -> `/clear` and `/irs:shipit` try it again." |
 | held or waiting | "It starts by itself while a run goes. The run ended -> `/clear` and `/irs:shipit` after the next merge." |

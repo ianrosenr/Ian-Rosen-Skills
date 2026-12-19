@@ -183,6 +183,17 @@ def test_an_open_pr_of_an_earlier_run_is_in_the_summary_after_its_merge(world):
     assert states(w.end()) == {"T-1": "merged"}
 
 
+def test_an_error_in_each_look_ends_the_run_and_tells_the_owner(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {"questions": "which colour?", "plan": 0.5}, "T-2": {}})
+    w.start()
+    w.until(lambda: w.count("plan", "T-1"))
+    path = w.tmp / "app-worktrees" / "T-1" / "IMPLEMENTME.md"
+    w.until(lambda: path.exists())
+    path.write_bytes(b"\xff")  # not UTF-8: each look fails
+    w.proc.wait(timeout=20)
+    assert w.proc.returncode and "wave: paused" in w.log() and "wave: failed: shipit stopped: UnicodeDecodeError" in w.log()
+
+
 # ---------------------------------------------------------------- Cases that work
 
 
