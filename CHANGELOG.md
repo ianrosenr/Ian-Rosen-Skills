@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: the reviewer reads less
+- shipit reviewer 1.18.0: round 2 reads the fix diff and its inputs, not the full diff and all the listed files again. A Bash output stays below about 25,000 characters. Why: round 2 looks only at what the fix changed, but four round-2 reviews of content-studio (T-40, T-41, T-52, T-53) each read 220k to 380k tokens from the cache, against 40k to 60k for the small ones. 16 of 54 reviewers got an output that was too long, so it went to a file, and they paid a second call to read it.
+
 ## 2026-12-19: lax checks for a page, in one place
 - architecture 2.23.0 (`page/instructions.md`): the full pass has no term table, step table and accuracy table. The implementer reads the final page once and corrects what it finds. The diagram gets a close-up only when a label is not readable. Why: owner: "just make every non code check a bit more lax". The reviewer must not report a missing table (reviewer 1.15.0), so the tables had no reader. The two page builds of content-studio T-53 used 20 and 35 model calls in the first implementer, against 10 on average.
 - shipit reviewer 1.17.0: one table gives the result of each docs defect in each round. It replaces rules in three places (Docs, Rounds step 4, the README line). The rule is the same. New: the reviewer does not read `page/instructions.md`. Why: 18 of 54 reviewers read it because `read` listed it, but its rules are for the writer.

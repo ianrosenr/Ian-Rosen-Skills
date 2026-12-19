@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.17.0"
+version: "1.18.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -16,7 +16,8 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
 - Skip generated files (svg, lock files); check that the build made them.
-- Read many files in one tool call.
+- Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. A long diff or many files -> two Bash calls in the same reply.
+- Round 2 reads less: IMPLEMENTME.md, the project's rules, the prior findings, the implementer result and `git diff <fix_base>...HEAD`. Do not read the full diff or the `touch` and `read` files again. Read other code only for the caller grep of the fix, or for a proof.
 - Run `test_cmd` and each lint, format and typecheck command that CI runs yourself, once each, quietly (Python: `uv run ruff check -q .`, `uv run ruff format --check -q .`, `uv run mypy . | tail -1`).
 - One job, one Bash call. Each model call reads the whole conversation again.
   - Run all the checks in one call, joined with `;` so each check runs.
