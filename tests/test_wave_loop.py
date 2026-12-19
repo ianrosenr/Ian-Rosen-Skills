@@ -362,6 +362,15 @@ def test_a_pr_that_the_owner_closes_does_not_start_a_build_from_zero(world):
     assert states(w.end()) == {"T-1": "PR closed"} and not w.events()
 
 
+def test_a_closed_pr_of_this_run_shows_as_closed(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    w.start()
+    w.until(lambda: "T-1: PR, no CI" in w.log())
+    time.sleep(0.5)
+    close_prs(w)
+    assert states(w.end()) == {"T-1": "PR closed"} and w.count("build", "T-1") == 1
+
+
 def test_a_git_command_that_hangs_pauses_the_loop_and_tells_the_owner(world):
     import shutil
     w = world(["T-1: a (after: none)"], {"T-1": {}})

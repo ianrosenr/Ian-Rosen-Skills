@@ -157,7 +157,10 @@ def run(*cmd, cwd=None, check=True):
     try:
         out, err = p.communicate(timeout=RUN_TIMEOUT)
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)  # its child processes too: git starts several
+        try:
+            os.killpg(p.pid, signal.SIGKILL)  # its child processes too: git starts several
+        except OSError:
+            pass  # it ended at this moment
         p.communicate()
         out, err = "", f"no answer after {RUN_TIMEOUT} s. Look for a window that asks for a password"
     if check and p.returncode:
@@ -536,10 +539,10 @@ def main():
                     summary.append({"item": tid, "state": "PR open", "detail": f"{pr['url'] if tid in elsewhere else '#' + str(pr['number'])}: review and merge it"})
                     run("git", "worktree", "remove", str(wt[tid]), cwd=root[tid], check=False)  # no --force: git keeps a folder with changes that are not committed
                 had_pr.add(tid)
+            elif tid in had_pr:
+                ended[tid] = {"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"}
             elif tid in ended:
                 continue
-            elif tid in had_pr:
-                summary.append({"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"})
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
                 report = shipit(tid) / "report.md"
                 result = fact(report.read_text(), "result")
