@@ -473,3 +473,26 @@ def test_a_reused_process_id_does_not_stop_a_wave(tmp_path, monkeypatch):
         assert (tmp_path / "shipit" / "wave.pid").read_text() == str(os.getpid())
     finally:
         other.kill()
+
+
+def test_checks_that_never_report_cost_one_wait_for_the_whole_wave(tmp_path, monkeypatch, capsys):
+    import wave as wave_py
+    app = sandbox(tmp_path, TWO)
+    plan = 'printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md'
+    _, env = wave_env(tmp_path, implementme=plan, head_pr="echo https://x/pull/1")
+    for name in ("PATH", "HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(name, env[name])
+    monkeypatch.chdir(app)
+    monkeypatch.setattr(wave_py, "ADD_REPORT", tmp_path / "none.sh")
+    clock, waits = [0.0], []
+
+    def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait
+        waits.append(timeout)
+        clock[0] += timeout
+        return "pending", []
+
+    monkeypatch.setattr(wave_py.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(wave_py, "wait_checks", never_reports)
+    wave_py.main()
+    assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
+    assert sum(waits) <= wave_py.CI_TIMEOUT, waits

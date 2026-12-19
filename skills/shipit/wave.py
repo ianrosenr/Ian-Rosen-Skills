@@ -541,6 +541,7 @@ def main():
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
         results = dict(zip(build, pool.map(build_item, build)))
     carried = False  # a PR in this repo checks the tick items
+    ci_end = time.monotonic() + CI_TIMEOUT  # one wait for all PRs: their checks run at the same time
     for tid in build:
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
         branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False) if wt[tid].exists() else ""
@@ -551,7 +552,7 @@ def main():
             report = save_failure(tid, "shipit wrote no report.md", results[tid], pr)
         if pr:
             carried = carried or tid not in elsewhere
-            state, failed = wait_checks(pr, cwd=root[tid], timeout=CI_TIMEOUT)
+            state, failed = wait_checks(pr, cwd=root[tid], timeout=max(0, ci_end - time.monotonic()))
             if state == "pass":
                 summary.append({"item": tid, "state": "PR", "detail": pr})
             elif state == "none":
