@@ -84,7 +84,7 @@ Waves: architecture gives each item an `after:` mark, for example `(after: T-10)
 3. In each worktree, a fresh `claude -p` session writes IMPLEMENTME.md (`/irs:implementme T-n wave`). An item with Questions stops and waits for you.
 4. Two items that touch the same file: the later one waits until the PR of the other one is merged.
 5. A second fresh session runs the build below. At most 4 items run or wait for your merge at the same time.
-6. After each merge it starts the next items. It ends when no PR is open, and gives one line per item: merged, PR, needs you or not clean.
+6. While a PR waits for you, it plans the item that needs it. After each merge it updates the other PRs and starts the next items. It can merge small, proven changes by itself when you turn that on (`auto-merge on`, default off). It ends when no PR is open, and gives one line per item: merged, PR, needs you or not clean.
 
 Waves page: `/irs:architecture` and `/irs:ready` draw the planned waves in `docs/waves.html` (`skills/shipit/waves_html.py`): one column per wave, one row per chunk, warnings, and notes in plain words. Open it to check the plan by eye before you confirm it.
 
@@ -159,6 +159,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Plan PR merged, or a wave's PRs merged | `/clear`, then `/irs:shipit` |
 | A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions; then `/clear`, `/irs:shipit` in the main folder |
+| You want shipit to merge small, proven, not critical PRs | `/irs:shipit auto-merge on` (off again: `auto-merge off`). Read [Automatic merges](docs/shipit.md#automatic-merges) first |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |

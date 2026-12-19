@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.19.0"
+version: "1.20.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -104,6 +104,20 @@ A Done-when item changes what a person sees on a page -> prove it with `run` in 
 
 Max 4 screenshots in a review. Chrome does not start -> use kind `test`, and put the reason in `why`.
 
+## Does the owner need to review? (build mode, verdict `clean`)
+Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change that is proven and not critical can merge without their review.
+1. Run `python3 <this file's dir>/automerge.py <base>` in the same call as your checks. It prints `critical: ...` -> `needed` is `yes`, the reason is that text, and you are done.
+2. `not critical` -> `needed` is `yes` when one of these is true:
+   - a changed behavior has no test, or a proof has the kind `none`;
+   - the change touches money, logins, permissions, deploy or the deletion of data;
+   - IMPLEMENTME.md decided something that plan.md does not say;
+   - a line of the diff serves no Done-when item;
+   - you have a doubt. Say which one.
+3. Else show that each proof depends on the change. Make a temporary worktree at `<base>` outside the repo (`git worktree add --detach "$(mktemp -d)/base" <base>`). Copy the test files of HEAD into it, and run there the test of each Done-when item that changes code. Each one must fail, and for the reason that the item gives. Write `fails_without`: the command and its fail line, word for word. Then remove the worktree (`git worktree remove --force`).
+   - A test passes there -> the test proves nothing: it is a finding (rule: a test that would fail without the code).
+   - You cannot run it there -> no `fails_without`, and `needed` is `yes`.
+4. All shown -> `needed` is `no`, with the reason in one line. A script checks the rest. Never write `no` to save time.
+
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"wording":<count>,"file":"<out>"}`. shipit reads the file. No `out` in the prompt -> reply with the JSON.
 ```json
@@ -114,7 +128,8 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
- "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind none, or no browser>"}],
+ "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
+ "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```
 Finding ids stay stable across rounds. Omit empty keys.

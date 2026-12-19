@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.26.3"
+  version: "1.26.4"
 ---
 
 # implementme
@@ -20,7 +20,7 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 ## Wave mode (arg `wave`)
 `/irs:shipit` wave mode runs you in a headless session (`claude -p`) in a git worktree, while other items build at the same time. Nobody can answer you.
 - Skip preconditions 1 and 2: wave.py did them. Item = the `T-n` given. Run step 5.
-- The worktree is at `origin/main`, with no branch. Create branch `t-<n>-<slug>` with `git checkout -b` and no start point, so it starts from HEAD.
+- The worktree is at `origin/main`, or at the open PR of the item that yours needs: then plan on that code, as if it is merged. It has no branch. Create branch `t-<n>-<slug>` with `git checkout -b` and no start point, so it starts from HEAD.
 - Never use AskUserQuestion. Write each gap, split or merge proposal, new dependency or owner step under Questions: the problem, 2-4 options, your recommendation. wave.py stops the item and keeps its worktree; the user answers in `/irs:implementme T-n` in that worktree.
 - Never edit plan.md. Other items' PRs change it at the same time.
 - Done reply: one line: the path and the number of Questions.

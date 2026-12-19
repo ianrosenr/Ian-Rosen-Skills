@@ -1,6 +1,6 @@
 # How to use shipit
 
-`/irs:shipit` turns the action items of your plan into pull requests (PRs). Agents write the code and review it. You read each PR and merge it. shipit never merges and never pushes to `main`.
+`/irs:shipit` turns the action items of your plan into pull requests (PRs). Agents write the code and review it. You read each PR and merge it. You can let shipit merge small, proven changes by itself (see [Automatic merges](#automatic-merges)). This is off by default.
 
 This guide tells you how to set up a repo for shipit, how to run it, and what to do with each result.
 
@@ -54,7 +54,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
    3. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
    4. starts a second headless session that builds the item (`/irs:shipit`): issue, code and tests, review, at most two fixes with a review each, PR.
 4. You get a notification on your Mac when a PR is ready or an item needs you. Review the PR on GitHub and merge it (see "Merge the PRs of a wave").
-5. After each merge, the script starts the next items within about 30 seconds. You do not start shipit again.
+5. After each merge, the script starts the next items within about 30 seconds. You do not start shipit again. While a PR waits for you, the script already plans the item that needs it. So the build can start at once after your merge.
 6. The run ends when no session runs and no PR is open. Then shipit gives one line per item. The next section says what to do for each line.
 
 - Limit: at most 4 items run or wait for your merge at the same time (`LIMIT` in `wave.py`). Merge a PR to free a place.
@@ -70,7 +70,9 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10. You 
 | Result | Meaning | What to do |
 |---|---|---|
 | `PR` | The item passed review. Its PR is open. | Review the PR on GitHub and merge it. |
-| `merged` | You merged the PR of the item during the run. | Nothing. |
+| `merged` | The PR of the item was merged during the run, by you or by shipit. The line says `merged by shipit` when you did not. | Nothing. |
+| `planned` | Its plan is ready, and the PR that it needs is still open. | Review and merge that PR. |
+| `PR, conflict` | The PR and `main` changed the same lines. | Ask Claude in your repo folder to merge `main` into the branch, and read the result: no reviewer checks it. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
 | `no plan PR` | A local `plan-chunk-<N>` branch has no PR. | Run the command in the line, then merge the PR. |
@@ -95,15 +97,51 @@ When the last item of a chunk is checked off on `main`, the next `/irs:shipit` r
 
 With "up to date before merging" on, merge one PR at a time:
 1. Merge one PR.
-2. On each other open PR of the wave, click **Update branch**.
+2. shipit puts the new `main` into each other open PR of an item. No run goes -> click **Update branch** on each PR.
 3. Wait for its checks to pass.
 4. Merge the next PR. Do steps 2-4 again until all PRs are merged.
 
-You can merge the PRs in any order. Each PR checks off only its own line in plan.md, and a blank line separates the item lines, so these edits do not conflict.
+shipit does not update a PR when a folder on your Mac uses its branch. Go back to `main` there (`git checkout main`).
+
+You can merge the PRs in any order. Each PR checks off only its own line in plan.md, and shipit keeps both checks when two of them conflict.
 
 Two PRs of a wave can change the same README.md. GitHub shows a merge conflict there -> keep the new lines of both sides.
 
-> Warning: if a PR has a merge conflict in a code file after Update branch, do not fix it on GitHub. The review checked the code before the conflict. Close the PR and its issue, delete its branch, and start `/irs:shipit` again: it builds the item again.
+> Warning: the review checked the code before a conflict. After you solve a conflict in a code file, read the diff again. For a large conflict, close the PR and its issue, delete its branch, and start `/irs:shipit` again: it builds the item again.
+
+## Automatic merges
+
+shipit can merge a PR without you when the change is fully proven and not critical. The default is **off**: then shipit only writes `shipit would merge it` in the progress file and in a comment on the PR. Compare that with your own decision on about 10 PRs before you turn it on.
+
+Turn it on with `/irs:shipit auto-merge on`, and off with `/irs:shipit auto-merge off`. A run that goes sees the change within about 30 seconds.
+
+A PR merges alone only when all of these are true. One "no", or one unknown answer, and you review it:
+1. The last review is clean, after two reviews at most.
+2. The reviewer says that you do not need to look, and why.
+3. Each result has a proof, and its test fails on the code without the change.
+4. The code is exactly the code that the reviewer read.
+5. The change is not critical (the list below).
+6. The change has a test, and at most 300 changed code lines. A change of text only needs no test.
+7. All checks on GitHub passed on the newest `main`.
+8. Nobody wrote a comment or a review on the PR.
+
+Critical changes always wait for you:
+- deploy files and GitHub workflows;
+- secrets and logins;
+- database migrations, and code that deletes data;
+- permissions and instructions of agents;
+- libraries;
+- decisions (ADRs, or plan.md text);
+- calls that cost money;
+- security settings and limits;
+- each file that the repo lists in `.github/shipit-critical.txt`.
+
+`.github/shipit-critical.txt` has one path pattern per line, then two spaces and the reason: `src/worker/claude.py  starts Claude with its permissions`. A repo without this file never merges a PR alone.
+
+- See what merged alone: `gh pr list --state merged --label merged-alone`.
+- Keep one PR for yourself: put the label `owner-review` on it.
+- Take a merge back: use the **Revert** button on the PR page.
+- The rules are in `skills/shipit/automerge.py`.
 
 ## Plan the waves: `after:` marks
 
@@ -170,9 +208,10 @@ The run saves its report in the private repo `shipit-reports`. A daily review jo
 | Setting | Turn on | Turn off | Stored in |
 |---|---|---|---|
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
+| Merge small, proven PRs without you | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-auto-merge` |
 | Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
 
-Both files are inside `.git`, so they apply only to this clone and are never committed.
+These files are inside `.git`, so they apply only to this clone and are never committed.
 
 ## Where things are
 
@@ -184,7 +223,7 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 
 ## Safety
 
-- shipit never merges a PR and never pushes to `main`. Your merge is the last gate.
+- shipit never pushes to `main`. With automatic merges off (the default), your merge is the last gate. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges).
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 

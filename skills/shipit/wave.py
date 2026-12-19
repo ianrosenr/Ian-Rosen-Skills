@@ -6,7 +6,10 @@ An item builds when its own IMPLEMENTME.md is ready. It does not wait for the ot
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
 The script looks at GitHub every POLL seconds. After each merge by the owner, it starts each item that can now start.
 At most LIMIT items run or wait for a merge at the same time.
-It ends when no session runs and no PR of the wave is open. It never merges. Then it prints one JSON summary.
+An item whose only open `after:` item has a PR is planned ahead, on the code of that PR. It builds after the merge, from main.
+After each merge it puts the newest main into each other open PR of an item (update_branch).
+It ends when no session runs and no PR of the wave is open. Then it prints one JSON summary.
+It merges a PR only when the file `.git/irs-auto-merge` exists and automerge.py finds no reason for the owner. Else it only writes what it would do.
 Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-stop`. It then starts no new session.
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next PRs here check it in plan.md.
@@ -25,6 +28,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
+import automerge
 from checks import line, wait_checks
 from roles import PLUGINS, claude_args, session_env, update_plugin
 
@@ -115,6 +119,34 @@ def find_wave(chunks, merged=frozenset()):
     return wave, notes, finished, tick
 
 
+def find_ahead(chunks, wave, done, with_pr):
+    """{item: the item that it needs} for each item that can be planned now and not built: all its `after:` items are
+    done, except one item of this wave that has an open PR in this repo."""
+    ahead = {}
+    for i in (i for c in chunks if c["status"] == "ready" for i in c["items"]):
+        need = [d for d in i["deps"] if d not in done]
+        if not i["done"] and not i["owner"] and len(need) == 1 and need[0] in wave and need[0] in with_pr:
+            ahead[i["id"]] = need[0]
+    return ahead
+
+
+def plan_checks(before, after):
+    """The items that a PR checks in plan.md, or None when it also changes something else there."""
+    ids = {i["id"] for c in parse_plan(after) for i in c["items"] if i["done"]} - {i["id"] for c in parse_plan(before) for i in c["items"] if i["done"]}
+    same = lambda text: re.sub(r"(?m)^(### Chunk \d+: .*\| status: )(?:ready|done)\b", r"\1", text.strip())  # noqa: E731
+    return ids if same(check_items(before, ids)) == same(after) else None
+
+
+def check_items(text, ids):
+    """plan.md with these items checked. A ready chunk with each item checked gets `status: done` (shipit build step 7)."""
+    for tid in ids:
+        text = re.sub(rf"(?m)^- \[ \] {tid}:", f"- [x] {tid}:", text)
+    for c in parse_plan(text):
+        if c["status"] == "ready" and c["items"] and all(i["done"] for i in c["items"]):
+            text = re.sub(rf"(?m)^(### Chunk {c['n']}: .*?\| status: )ready\b", r"\1done", text)
+    return text
+
+
 def plan_landed(main_plan, n):
     """True when main's plan.md shows chunk n as ready or done. A squash merge breaks `git branch --merged`."""
     return any(c["n"] == n and c["status"] in ("ready", "done") for c in parse_plan(main_plan))
@@ -142,10 +174,17 @@ def questions_none(implementme):
     return questions(implementme) in ("- none", "none")
 
 
-def plan_stale(wt, base, implementme):
-    """True when `base` changed a file that this IMPLEMENTME.md names, after the planning session read it."""
-    if subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", base], cwd=wt).returncode:
-        return False  # the branch has commits of an earlier build: shipit build step 2 handles that
+def earlier_build(wt, base, planned_on):
+    """True when the branch has commits of an earlier build. planned_on: the commit that the planning session read.
+    It can be the head of the PR of another item, and a squash merge never puts that commit on main."""
+    head = run("git", "rev-parse", "HEAD", cwd=wt)
+    return head != planned_on and bool(subprocess.run(["git", "merge-base", "--is-ancestor", head, base], cwd=wt).returncode)
+
+
+def plan_stale(wt, base, implementme, planned_on=""):
+    """True when `base` differs from what the planning session read, in a file that this IMPLEMENTME.md names."""
+    if earlier_build(wt, base, planned_on):
+        return False  # shipit build step 2 handles that
     changed = compared(run("git", "diff", "--name-only", "HEAD", base, cwd=wt).splitlines())
     files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
     return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
@@ -218,9 +257,42 @@ def fact(report, name):
     return m.group(1) if m else ""
 
 
-def lost_build(wt, base):
+def move_to(wt, base):
+    """Put the branch of a planned item on `base`. Its IMPLEMENTME.md is not in git, so it stays. Return False when git refuses."""
+    branch = run("git", "branch", "--show-current", cwd=wt)
+    run("git", "checkout", "-q", "--no-track", *(["-B", branch] if branch else ["--detach"]), base, cwd=wt, check=False)
+    return run("git", "rev-parse", "HEAD", cwd=wt) == run("git", "rev-parse", base, cwd=wt)
+
+
+def update_branch(top, folder, branch):
+    """Put the newest main into the branch of a PR and push it, never with force. Return None, or what the owner must correct.
+    Two PRs that check items on lines near each other always conflict in plan.md, so that conflict is solved here."""
+    if folder.exists():  # of a run that was killed
+        run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
+    run("git", "worktree", "prune", cwd=top, check=False)
+    run("git", "worktree", "add", "-q", "--detach", str(folder), f"origin/{branch}", cwd=top)
+    try:
+        try:
+            run("git", "merge", "-q", "--no-edit", "-m", f"Merge main into {branch}", "origin/main", cwd=folder)
+        except Stop as e:
+            files = run("git", "diff", "--name-only", "--diff-filter=U", cwd=folder).splitlines()
+            if files != ["plan.md"]:
+                return f"conflict with main in {', '.join(files)}" if files else str(e)
+            before, ours, main = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "origin/main", cwd=folder), "HEAD", "origin/main"))
+            ids = plan_checks(before, ours)
+            if ids is None:
+                return "conflict with main in plan.md, and the PR changes more there than the check of its item"
+            (folder / "plan.md").write_text(check_items(main, ids) + "\n")
+            run("git", "add", "plan.md", cwd=folder)
+            run("git", "commit", "-q", "--no-edit", cwd=folder)
+        run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
+    finally:
+        run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
+
+
+def lost_build(wt, base, planned_on=""):
     """True when the worktree has commits or changes to tracked files of a build. A new start would delete them."""
-    commits = run("git", "log", "--format=%s", f"{base}..HEAD", cwd=wt, check=False).splitlines()
+    commits = run("git", "log", "--format=%s", f"{base}..HEAD", *([f"^{planned_on}"] if planned_on else []), cwd=wt, check=False).splitlines()
     changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=wt, check=False)
     return bool(changes or commits)
 
@@ -390,15 +462,17 @@ def main():
     ended = {}  # item -> the summary line of an item that this run does not start again
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     planned_here, had_pr, said = set(), set(), {}
+    conflicts, verdicts, alone = {}, {}, set()  # item -> (its commits, the result); the items that this run merged
 
     def say(tid, state, detail):
         """Add a line to the progress file when the state of an item changes."""
         if said.get(tid) != (state, detail):
+            new_state = said.get(tid, ("",))[0] != state
             said[tid] = (state, detail)
             with log.open("a") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {tid}: {state}: {detail}\n")
-            if state.startswith("PR") or state in FOR_OWNER:
-                notify(f"{tid}: {state}")
+            if new_state and (state.startswith("PR") or state in FOR_OWNER or tid in alone):
+                notify(f"{tid}: {state}{' by shipit' if tid in alone else ''}")
 
     def build_item(wt, root, prompt, out):
         """Runs in a thread: the build session, then the wait for the CI checks of its PR."""
@@ -442,10 +516,66 @@ def main():
         else:
             ended[tid] = {"item": tid, "state": "no PR", "detail": f"{result[1]} ({report}; folder: {wt})"}
 
+    def care(tid, pr, run_dir, can_check, merged_one):
+        """Keep the open PR of an item up to date with main, then decide who merges it. Return (new state or None, note, merged now)."""
+        branch, number = pr["headRefName"], str(pr["number"])
+        head, main = (automerge.git(top, "rev-parse", "-q", "--verify", f"origin/{b}") for b in (branch, "main"))
+        if not head:
+            return None, "", False  # merged or deleted since the list was read
+        head, main = head.strip(), main.strip()
+        if automerge.git(top, "merge-base", "--is-ancestor", main, head) is None:
+            if f"branch refs/heads/{branch}\n" in run("git", "worktree", "list", "--porcelain", cwd=top) + "\n":
+                return None, "behind main. A folder on this Mac uses its branch, so shipit does not update it", False
+            if conflicts.get(tid, ("",))[0] != (head, main):
+                try:
+                    problem = update_branch(top, worktrees / f"update-{tid}", branch)
+                except Stop as e:  # for example no network: the next look tries again
+                    return None, f"not updated with main yet: {e}", False
+                if not problem:
+                    return None, "updated with main; its checks run again", False
+                conflicts[tid] = ((head, main), problem)
+            return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False
+        live = (common / "irs-auto-merge").exists()
+        key = (head, main, live)
+        if verdicts.get(tid, ("",))[0] == key:
+            return verdicts[tid][1]
+        fields = "number,headRefOid,baseRefName,isDraft,mergeStateStatus,statusCheckRollup,labels,reviews,comments"
+        facts = json.loads(run("gh", "pr", "view", number, "--json", fields, cwd=top))
+        ci = automerge.ci_state(facts["statusCheckRollup"])
+        if facts["headRefOid"] != head or ci == "pending" or facts["mergeStateStatus"] == "UNKNOWN":
+            return None, "", False  # not known yet: the next look asks again
+        before, after = (run("git", "show", f"{ref}:plan.md", cwd=top) for ref in ("origin/main", head))
+        checked = plan_checks(before, after)
+        report = run_dir / "report.md"
+        why = automerge.reasons(top, facts, run_dir, fact(report.read_text(), "result") if report.exists() else "", checked is not None and tid in checked and checked <= can_check)
+        if why:
+            verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False)
+        elif live and merged_one:
+            return None, "shipit merges it after the other merge", False  # it needs the newest main first
+        else:
+            reason = automerge.last_review(run_dir)["owner_review"]["reason"]
+            text = f"shipit {'merges' if live else 'would merge'} this PR without your review. All checks of `automerge.py` pass for {head}. The reviewer: {reason}"
+            if not any(head in c.get("body", "") for c in facts["comments"]):
+                run("gh", "pr", "comment", number, "--body", f"{automerge.MARK}\n{text}", cwd=top)
+            if not live:
+                verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False)
+            else:
+                try:
+                    run("gh", "pr", "merge", number, "--squash", "--match-head-commit", head, cwd=top)
+                except Stop as e:
+                    verdict = (None, f"you review it: {e}", False)
+                else:
+                    alone.add(tid)
+                    run("gh", "label", "create", "merged-alone", "--description", "shipit merged this PR without a review by the owner", "--force", cwd=top, check=False)
+                    run("gh", "pr", "edit", number, "--add-label", "merged-alone", cwd=top, check=False)
+                    return None, "merged by shipit", True
+        verdicts[tid] = (key, verdict)
+        return verdict
+
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,files", cwd=top))
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files", cwd=top))
         run("git", "fetch", "-q", "--prune", "origin", cwd=top)
         if not again and run("git", "branch", "--show-current", cwd=top) == "main":
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
@@ -497,8 +627,13 @@ def main():
                 run("git", "worktree", "add", "-q", "--detach", str(plan_top), "origin/main", cwd=top)
         approve_plans = (common / "irs-approve-plans").exists() or (common / "irs-review").is_file()  # irs-review: the old name. A folder is from an old hook
 
+        def pr_here(tid):
+            return next((p for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-")), None)
+
+        done = {t for t, i in items.items() if i["done"]} | merged
+        ahead = {t: a for t, a in find_ahead(chunks, wave, done, {t for t in wave if t not in elsewhere and pr_here(t)}).items() if t not in elsewhere and not pr_here(t)}
         root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
-        for tid in wave:
+        for tid in [*wave, *ahead]:
             name = elsewhere.get(tid)
             if name and name not in clones:
                 owner_repo = items[tid]["repo"] if "/" in items[tid]["repo"] else f"{this_full.split('/')[0]}/{name}"
@@ -509,6 +644,10 @@ def main():
             base[tid] = "origin/main"
             wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
+
+        def planned_on(tid):
+            path = shipit(tid) / "planned-on"
+            return path.read_text().strip() if path.exists() else ""
 
         def plan_arg(t):
             # The other repo has no plan.md of this project (homelab has its own PLAN.md), so give the path.
@@ -524,12 +663,12 @@ def main():
                 e["state"] = "merged"
         # An item that builds now or has an open PR -> the files that it changes. No other item can change them now.
         busy = {t: j["files"] for t, j in jobs.items() if j["kind"] == "build"}
-        new, planned = [], []
-        for tid in wt:
+        new, planned, here = [], [], {}
+        for tid in [t for t in wt if t not in ahead]:
             if tid in elsewhere:
                 pr = next((p for p in other_prs.get(tid, []) if p["state"] == "OPEN"), None)
             else:
-                pr = next((p for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-")), None)
+                pr = pr_here(tid)
             if tid in jobs:
                 continue
             if pr:
@@ -539,7 +678,9 @@ def main():
                     summary.append({"item": tid, "state": "PR open", "detail": f"{pr['url'] if tid in elsewhere else '#' + str(pr['number'])}: review and merge it"})
                     run("git", "worktree", "remove", str(wt[tid]), cwd=root[tid], check=False)  # no --force: git keeps a folder with changes that are not committed
                 had_pr.add(tid)
-            elif tid in had_pr:
+                if tid not in elsewhere:
+                    here[tid] = pr
+            elif tid in had_pr and tid not in alone:
                 ended[tid] = {"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"}
             elif tid in ended:
                 continue
@@ -549,7 +690,7 @@ def main():
                 summary.append({"item": tid, "state": "not clean", "detail": f"{stopped_next(tid, result, wt[tid])} (report: {report})"})
             elif (wt[tid] / "IMPLEMENTME.md").exists():
                 planned.append(tid)
-            elif wt[tid].exists() and lost_build(wt[tid], base[tid]):  # the build ended after it removed IMPLEMENTME.md (build step 7)
+            elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md (build step 7)
                 summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
                                 f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
             else:
@@ -557,32 +698,54 @@ def main():
 
         stopping = stop_file.exists()
         # An item takes a place from its first session until its PR is merged or closed.
-        full = lambda: len(jobs) + len(busy.keys() - jobs.keys()) >= LIMIT  # noqa: E731
+        # A plan made ahead takes no place: else four PRs that wait would stop it. But never more than LIMIT sessions run.
+        full = lambda: len(jobs) >= LIMIT or len(jobs.keys() - ahead.keys()) + len(busy.keys() - jobs.keys()) >= LIMIT  # noqa: E731
         no_place = f"{LIMIT} items already run or wait for your merge; it starts when a place is free"
+
+        def owner_first(tid, text):
+            """The summary line of a plan that waits for the owner, or None."""
+            if not questions_none(text):  # keep the draft: the owner answers its questions in the worktree, and the next look builds it
+                return {"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(text).split())[:300]}"}
+            if approve_plans and tid in planned_here:
+                return {"item": tid, "state": "approve plan", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"}
+
         for tid in planned:
             text = (wt[tid] / "IMPLEMENTME.md").read_text()
             files = {(root[tid], f) for f in touch_files(text)}
             other = next((o for o in busy if busy[o] & files), None)
-            if not questions_none(text):  # keep the draft: the owner answers its questions in the worktree, and the next look builds it
-                summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(text).split())[:300]}"})
-            elif approve_plans and tid in planned_here:
-                summary.append({"item": tid, "state": "approve plan", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"})
+            if wait_for := owner_first(tid, text):
+                summary.append(wait_for)
             elif other:
                 summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; it starts when the PR of {other} is merged"})
             elif stopping:
                 continue
             elif full():
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
-            elif plan_stale(wt[tid], base[tid], text):
+            elif plan_stale(wt[tid], base[tid], text, planned_on(tid)):
                 new.append(tid)  # main changed a file that the plan names, so plan it again
+            elif not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
+                summary.append({"item": tid, "state": "needs you", "detail": f"git cannot put {wt[tid]} on main: look at `git status` there. It can have changes that are not committed"})
             else:
-                run("git", "merge", "-q", "--ff-only", base[tid], cwd=wt[tid], check=False)
                 # A PR in this repo also checks each item that merged in another repo: the same line in each PR, so no conflict.
                 ticks = f" tick {','.join(tick)}" if tick and tid not in elsewhere else ""
                 start(tid, "build", build_item, wt[tid], root[tid], f"/irs:shipit wave-item{ticks}", shipit(tid) / "wave-shipit.json", files=files)
                 busy[tid] = files
+        for tid in ahead:
+            if tid in jobs or tid in ended:
+                continue
+            if (wt[tid] / "IMPLEMENTME.md").exists():
+                ready = {"item": tid, "state": "planned", "detail": f"its plan is ready; it builds when the PR of {ahead[tid]} is merged"}
+                summary.append(owner_first(tid, (wt[tid] / "IMPLEMENTME.md").read_text()) or ready)
+            elif not wt[tid].exists() and not (shipit(tid) / "report.md").exists():
+                ref = f"origin/{pr_here(ahead[tid])['headRefName']}"
+                # An IMPLEMENTME.md in that PR would look like the plan of this item.
+                if automerge.git(top, "rev-parse", "-q", "--verify", ref) and automerge.git(top, "cat-file", "-e", f"{ref}:IMPLEMENTME.md") is None:
+                    base[tid] = ref
+                    new.append(tid)
         for tid in new if not stopping else []:
-            if full():
+            if tid in ahead and len(jobs) >= LIMIT:
+                continue
+            if tid not in ahead and full():
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
                 continue
             if wt[tid].exists():
@@ -596,11 +759,25 @@ def main():
             if (shipit(tid) / "report.md").exists() and not others:  # of an earlier build, or of an item with this number in the plan of another repo
                 shipit(tid).rename(shipit(tid).with_name(f"{tid}.old-{time.strftime('%Y%m%d-%H%M%S')}"))
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
+            shipit(tid).mkdir(parents=True, exist_ok=True)
+            (shipit(tid) / "planned-on").write_text(run("git", "rev-parse", "HEAD", cwd=wt[tid]))
             planned_here.add(tid)
             add_dir = plan_top if tid in elsewhere else None  # the headless session can then read plan.md and the ADRs there
             start(tid, "plan", claude, wt[tid], "wave-implementme", f"/irs:implementme {tid} wave{plan_arg(tid)}", shipit(tid) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
 
         summary += ended.values()
+        merged_one = False
+        for tid, pr in here.items() if not stopping else []:
+            if tid in jobs:
+                continue
+            entry = next(s for s in summary if s["item"] == tid)
+            entry["detail"] = entry["detail"].split(" | ")[0]
+            state, note, merge = care(tid, pr, shipit(tid), {tid} | set(tick), merged_one)
+            if state and (state != "PR" or entry["state"] != "PR open"):
+                entry["state"] = state
+            entry["detail"] += f" | {note}" if note else ""
+            if merge:
+                entry["state"], merged_one, ended[tid] = "merged", True, entry
         carried = any(e["state"].startswith(("PR", "merged")) and t not in elsewhere for t, e in ended.items())  # a PR in this repo checks the tick items
         for tid in tick:
             detail = "the PRs of this run check it in plan.md" if carried else "no PR of this run checks it in plan.md: the next PR of an item here does, or check it by hand"
@@ -609,21 +786,23 @@ def main():
         summary.sort(key=lambda s: order.get(s["item"], -1))
         for s in summary:
             say(s["item"], s["state"], s["detail"])
-        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, bool(busy or plan_prs)
+        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, bool(busy or plan_prs), merged_one
 
     out = None
     while True:
         for tid in [t for t in jobs if jobs[t]["future"].done()]:
             end_job(tid, jobs.pop(tid))
         try:
-            out, open_work = look(out is not None)
+            out, open_work, merged_one = look(out is not None)
         except Stop as e:
             if out is None:
                 raise
             say("wave", "paused", str(e))  # the next look tries again
-            open_work = True
+            open_work, merged_one = True, False
         else:
             said.pop("wave", None)
+        if merged_one:
+            continue  # look at once: the next items can start
         if not jobs and (not open_work or stop_file.exists()):
             break
         if jobs:
