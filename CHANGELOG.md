@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: no proof for documentation
+- shipit 1.26.0, shipit reviewer 1.13.0: only a Done-when item that changes code gets a proof. A PR that changes only documentation has no `## Proof` section. Config, CI, deploy and test files count as code. Why: owner: "no need, only actual code changes".
+
 ## 2026-12-19: an answered question no longer stops a wave
 - shipit 1.25.1, `wave.py`: `none` and `- none` under Questions both mean that no question is open. The "needs you" line shows the text it found there. Why: a session saved the owner's answer and wrote `none`, so the next wave asked for the same answer again (owner: "i already made this decision, why do i have to make it again").
 - implementme 1.26.1: says the exact text to write, `- none`.

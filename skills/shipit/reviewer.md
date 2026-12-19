@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.12.0"
+version: "1.13.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -68,7 +68,8 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
   3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
 
 ## Proof (verdict `clean` only)
-The owner reads this in the PR. Give one `proof` entry for each Done-when item, in each mode and round. In comment mode, also give one for each comment that changed the code.
+The owner reads this in the PR. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
+- An item that changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments) gets no entry. All items are like that -> omit `proof`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
   1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action.
   2. `test`: run the test that proves the item, by name and verbose, and show its result line.

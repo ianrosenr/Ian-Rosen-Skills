@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.25.1"
+  version: "1.26.0"
 ---
 
 # shipit
@@ -175,7 +175,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      - `Closes #I` (merging closes the issue; GitHub deletes the branch when the repo has auto-delete on);
      - the branch has a commit `Plan: chunk <N> ready` (`git log --format=%s main..HEAD`) -> the line "This PR carries the plan of chunk <N>: review plan.md and the ADRs first." Copy it word for word: the chunk report finds the PR by it;
      - what changed, tests, the review summary (below);
-     - `## Proof` (see "Proof section");
+     - the PR changes code -> `## Proof` (see "Proof section");
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
      - `checks: pass`
@@ -186,14 +186,15 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
-## Proof section (`## Proof` in each PR body)
+## Proof section (`## Proof` in the body of each PR that changes code)
 It shows the owner that the PR does what it says. Write it from `proof` in the JSON of the clean review.
-- One entry per Done-when item: the item's text, the kind (`run`, `test` or `none`), then the command and its output in a code block.
+- The PR changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments; config, CI, deploy and test files count as code) -> write no `## Proof` section, and do not ask the reviewer for proof.
+- One entry per Done-when item that changes code: the item's text, the kind (`run`, `test` or `none`), then the command and its output in a code block.
 - Copy the command and the output word for word. Never write, shorten or correct an output yourself.
 - An entry has a `screenshot` -> write the PR body to `R/pr-body.md`, put `![<the item's text>](./proof-<n>.png)` in the entry, and add `--attach R/proof-<n>.png` to the `gh pr create` or `gh pr edit` command. `gh` uploads the image and corrects the link. The upload fails -> keep the text proof, and write "Screenshot not uploaded". Then delete the local images in both cases (`rm -f R/proof-*.png`): the PR description is the only place for them.
 - Kind `none` -> write "Not proven: <why>". Never hide it.
 - An output holds a secret or personal data -> replace that value with `<removed>` before you push.
-- The clean review has no `proof`, or an item is missing -> ask the reviewer once for it (SendMessage). Still missing -> write "Not proven: the reviewer gave no proof".
+- The clean review has no `proof`, or an item that changes code is missing -> ask the reviewer once for it (SendMessage). Still missing -> write "Not proven: the reviewer gave no proof".
 
 ## Comment mode (`/irs:shipit <PR#>`)
 1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
@@ -201,7 +202,7 @@ It shows the owner that the PR does what it says. Write it from `proof` in the J
 3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files. Never say how to solve a comment: issue.md can hold an owner decision about it.
 4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
-   Then replace the `## Proof` section of the PR body with the new proof (`gh pr edit <PR#> --body-file R/pr-body.md`), or add it if there is none. Read the current body first, and change no other text in it.
+   Then replace the `## Proof` section of the PR body with the new proof (`gh pr edit <PR#> --body-file R/pr-body.md`), or add it if there is none. The PR changes only documentation -> skip this step. Read the current body first, and change no other text in it.
 6. Not clean -> no push, no replies.
 
 ## Report (build and comment mode)
