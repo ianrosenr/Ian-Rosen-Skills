@@ -1,6 +1,6 @@
 # Ian-Rosen-Skills
 
-Claude Code skills for building an app one small, reviewed PR at a time. You make the decisions in short conversations, agents write the code, and you review every PR before it merges.
+Claude Code skills for building an app one small, reviewed PR at a time. You make the decisions in short conversations, agents write the code, and you review each PR that is critical or not fully proven before it merges.
 
 ## Install
 Claude Code plugin `irs`; commands are `/irs:grill`, `/irs:shipit`, ...
@@ -162,7 +162,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
-| IMPLEMENTME.md looks right | `/clear`, then `/irs:shipit` |
+| IMPLEMENTME.md looks right | `/irs:shipit` (a hook shows the command that starts it in its own session) |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. To finish the item, ask Claude in its worktree. Optional: `/irs:retro` |

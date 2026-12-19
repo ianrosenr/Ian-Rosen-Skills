@@ -315,7 +315,7 @@ def test_restart_after_a_kill_does_not_lose_or_double_work(world):
     w.until(lambda: w.pr_open("T-3"))
     w.merge("T-2")
     w.merge("T-3")
-    assert states(w.end(second)) == {"T-3": "merged"}
+    assert states(w.end(second)) == {"T-1": "merged", "T-2": "merged", "T-3": "merged"}
     assert [w.count(kind, t) for kind in ("plan", "build") for t in ("T-1", "T-2", "T-3")] == [1] * 6
 
 

@@ -40,6 +40,11 @@ def test_typed_role_keeps_every_instruction_file():
     assert "--settings" not in roles.claude_args("grill")
 
 
+@pytest.mark.parametrize("role", ["wave-shipit", "wave-implementme"])
+def test_a_headless_session_waits_longer_than_10_minutes_for_a_subagent(role):
+    assert int(roles.session_env(role)["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]) >= 3600000
+
+
 def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
     calls = []
     monkeypatch.setattr(roles, "update_plugin", lambda: None)  # never update the real plugin in a test
