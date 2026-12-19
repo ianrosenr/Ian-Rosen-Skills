@@ -25,6 +25,7 @@
 - Review rounds: <1 | 2>.
 - Andons (the implementer or reviewer stopped to ask): <count; each question in one line, or none>.
 - Owner steps (the owner had to act during the run): <count; each in one line, or none>.
+- Found outside this task (the implementer's `notes`): <count; each in one line with `file:line`, or none>.
 
 ## Steps
 <One numbered line per step: what ran, the outcome, the evidence (commit sha, file in R, command output line).>

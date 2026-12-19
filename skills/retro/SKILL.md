@@ -4,7 +4,7 @@ description: 'Optional: the daily report review handles most misses. After a /ir
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.4.2"
+  version: "1.5.0"
 ---
 
 # retro
@@ -20,7 +20,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Steps
 1. Diagnose with the user, one gap at a time. For each outstanding finding, miss_reason and flagged comment, find the step that let it through: plan (line item too big or vague), research, architecture (missing decision), implementme (missing file, decision or test), implementer (ignored its instructions), reviewer (missed it in round 1). Blame the process, never the run. Propose a root cause; the user confirms or corrects.
 2. Expected output: per confirmed gap, ask what the skill should have produced (e.g. "reviewer round 1 flags the missing name check at notes.py:12"). Write down the user's words.
-3. Skill edit: the smallest change that stops this class of miss. Show the diff; apply only what the user approves.
+3. First ask: can a tool catch this class of miss (a lint rule, a test, a hook, a check in a script)? Yes -> propose that instead of more skill text, because an agent can miss text. The check belongs in the app repo -> propose a new action item for its plan.md, and change no skill. Else a skill edit: the smallest change that stops this class of miss. Show the diff; apply only what the user approves.
 4. Test case per gap: `tests/cases/<skill>/<slug>/` in the Skills repo (format: Skills repo README, Tests). Build the fixture by hand from this run's files, trimmed to the minimum. No secrets, no recorded model output, no saved session. `expected.md` = the user's words from step 2.
 5. Bump the version of each edited skill file (minor: new rule; patch: wording) and add a CHANGELOG.md line.
 6. Branch `retro-t<n>-<slug>`, commit, push, `gh pr create` as ready, not draft (body: gaps, skill edits, new cases). Never merge.
