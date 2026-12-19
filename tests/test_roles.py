@@ -42,10 +42,12 @@ def test_typed_role_keeps_every_instruction_file():
 
 def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
     calls = []
-    monkeypatch.setattr(roles.os, "execvp", lambda name, args: calls.append(args))
+    monkeypatch.setattr(roles.os, "execvpe", lambda name, args, env: calls.append((args, env)))
     monkeypatch.setattr(sys, "argv", ["roles.py", "grill", "chunk", "3"])
     roles.main()
-    assert calls[0][:2] == ["claude", "/irs:grill chunk 3"]
+    args, env = calls[0]
+    assert args[:2] == ["claude", "/irs:grill chunk 3"]
+    assert env["IRS_ROLE"] == "grill"
 
 
 def test_launcher_refuses_a_wave_role(monkeypatch):

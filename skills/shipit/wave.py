@@ -7,6 +7,7 @@ Once that PR merges, it counts as done, and the next wave's PRs here check it in
 Items whose `touch` files overlap an earlier item wait for the next wave. The script prints one JSON summary.
 /irs:ready commits a chunk's plan to a local `plan-chunk-N` branch, with no PR. Until main has that plan, the wave
 builds only its first item of this repo, from that branch, so the plan commit rides in that item's PR.
+When every item of the wave builds in another repo, they all build, and the plan waits for the next item of this repo.
 """
 
 import json
@@ -19,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from checks import line, wait_checks
-from roles import WAVE_ENV, claude_args
+from roles import claude_args, session_env
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
@@ -111,6 +112,12 @@ def carrier(wave, elsewhere):
     return next((t for t in wave if t not in elsewhere), None)
 
 
+def carrier_left(chunks, elsewhere):
+    """True when a ready chunk still has an item that builds in this repo, so a later item PR can carry the plan."""
+    return any(not i["done"] and not i["owner"] and i["id"] not in elsewhere
+               for c in chunks if c["status"] == "ready" for i in c["items"])
+
+
 def touch_files(implementme):
     return set(TOUCH.findall(implementme)) - NOT_COMPARED
 
@@ -161,7 +168,7 @@ def claude(wt, role, prompt, out, env=None, add_dir=None):
     r = subprocess.run(
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
         + (["--add-dir", str(add_dir)] if add_dir else []),
-        cwd=wt, capture_output=True, text=True, env={**os.environ, **WAVE_ENV, **(env or {})},
+        cwd=wt, capture_output=True, text=True, env={**session_env(role), **(env or {})},
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.stdout or r.stderr)
@@ -320,6 +327,10 @@ def main():
             run("git", "branch", "-D", ref.split()[0], cwd=top, check=False)  # fails for a branch in a worktree: kept
 
     main_plan = (top / "plan.md").read_text()
+    worktrees = top.parent / f"{top.name}-worktrees"
+    for folder in worktrees.glob(f"{PLAN_BRANCH}*"):  # made below for items of other repos
+        if plan_landed(main_plan, int(folder.name[len(PLAN_BRANCH):])):
+            run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
     carry = None  # the local plan-chunk-N branch whose plan main does not have yet
     for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines():
         if plan_landed(main_plan, int(branch[len(PLAN_BRANCH):])):
@@ -358,14 +369,21 @@ def main():
     merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}
     wave, summary, finished, tick = find_wave(chunks, merged)
     first = carrier(wave, elsewhere) if carry else None
-    if carry and wave and not first:
-        stop(f"No item of this wave builds in this repo, so no item PR can carry {carry}. Open a plan PR: "
+    if carry and not carrier_left(chunks, elsewhere):
+        stop(f"No item that is left builds in this repo, so no item PR can carry {carry}. Open a plan PR: "
              f"`git push -u origin {carry} && gh pr create --head {carry} --fill`. Merge it, then run again.")
     if first:
         for tid in wave:
             if tid != first:
                 summary.append({"item": tid, "state": "held", "detail": f"waits for the plan of {carry}, which rides in the PR of {first}"})
         wave = [first]
+    plan_top = top  # the folder where the sessions of other repos read plan.md and the ADRs
+    if carry and wave and not first:  # main has an old plan.md, so give them a worktree at the plan branch
+        plan_top = worktrees / carry
+        if plan_top.exists():
+            run("git", "checkout", "-q", "--detach", carry, cwd=plan_top)
+        else:
+            run("git", "worktree", "add", "-q", "--detach", str(plan_top), carry, cwd=top)
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
     approve_plans = any((common / f).exists() for f in ("irs-approve-plans", "irs-review"))  # irs-review: the old name
 
@@ -409,10 +427,10 @@ def main():
 
     def plan_arg(t):
         # The other repo has no plan.md of this project (homelab has its own PLAN.md), so give the path.
-        return f" plan={top / 'plan.md'}" if t in elsewhere else ""
+        return f" plan={plan_top / 'plan.md'}" if t in elsewhere else ""
 
     def implementme(t):
-        add_dir = top if t in elsewhere else None  # the headless session can then read plan.md and the ADRs here
+        add_dir = plan_top if t in elsewhere else None  # the headless session can then read plan.md and the ADRs there
         return claude(wt[t], "wave-implementme", f"/irs:implementme {t} wave{plan_arg(t)}", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
 
     def save_failure(t, problem, result, pr=None):

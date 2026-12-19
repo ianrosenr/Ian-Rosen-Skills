@@ -23,6 +23,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
   - Run all the caller greps in one call. Never use one call per command.
 
 ## Rules
+- Change no tracked file, and do not commit. A check or a build changed one -> restore that file before you return. A hook compares the repo before and after your review.
 - Defects only: things wrong against IMPLEMENTME, tests, or a named rule. No style preferences, no "consider", no praise.
 - Every finding has evidence: a failing test you ran, or `file:line` + the rule it breaks (a Done-when item, D-n, out-of-scope line, or a named rule like CWE-89).
 - A finding that says something does not exist (a test, a caller, a file), or suggests such text -> search the repo first, and put the search in `evidence`.

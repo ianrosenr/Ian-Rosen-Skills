@@ -1,10 +1,12 @@
 """Free unit tests for skills/shipit/wave.py. Run: uv run --with pytest pytest tests/test_wave.py"""
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import carrier, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
+from wave import carrier, carrier_left, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -156,6 +158,84 @@ def test_carrier_is_the_first_item_of_this_repo():
 
 def test_no_carrier_when_every_item_builds_in_another_repo():
     assert carrier(["T-1"], {"T-1": "other"}) is None
+
+
+OTHER_FIRST = """
+### Chunk 2: Example | status: ready
+- [ ] T-1: Shared: a | done: b (after: none) (repo: other)
+
+- [ ] T-2: Here: a | done: b (after: T-1)
+"""
+
+
+def test_carrier_left_needs_an_open_item_of_this_repo_in_a_ready_chunk():
+    assert carrier_left(parse_plan(OTHER_FIRST), {"T-1": "other"})
+    assert not carrier_left(parse_plan(OTHER_FIRST.replace("[ ] T-2", "[x] T-2")), {"T-1": "other"})
+    assert not carrier_left(parse_plan(OTHER_FIRST.replace("T-2: Here", "T-2: Here (owner task)")), {"T-1": "other"})
+    assert not carrier_left(parse_plan(OTHER_FIRST.replace("ready", "draft")), {"T-1": "other"})
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def wave_run(tmp_path, plan, other_prs="[]"):
+    """Run wave.py in repo `app`. main has a draft plan, and the local branch plan-chunk-2 has `plan`.
+    The fake claude logs its folder and arguments, and writes an IMPLEMENTME.md with a question, so no build starts."""
+    app = tmp_path / "app"
+    if not app.exists():
+        for name in ("app", "other"):
+            git(tmp_path, "init", "-q", "--bare", "-b", "main", f"{name}.git")
+            git(tmp_path, "clone", "-q", f"{name}.git", name)
+            git(tmp_path / name, "checkout", "-q", "-B", "main")
+            (tmp_path / name / "plan.md").write_text(plan.replace("status: ready", "status: draft"))
+            git(tmp_path / name, "add", ".")
+            git(tmp_path / name, "commit", "-q", "-m", "start")
+            git(tmp_path / name, "push", "-q", "-u", "origin", "main")
+        git(app, "checkout", "-q", "-b", "plan-chunk-2")
+        (app / "plan.md").write_text(plan)
+        git(app, "commit", "-q", "-am", "Plan: chunk 2 ready")
+        git(app, "checkout", "-q", "main")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (tmp_path / "prs.json").write_text(other_prs)
+    fakes = {
+        "gh": f'case "$*" in "repo view"*) echo me/app;; *"--state all"*) cat "{tmp_path}/prs.json";; *) echo "[]";; esac',
+        "claude": f'echo "$PWD $*" >> "{tmp_path}/claude.log"\nprintf "## Questions\\n- one\\n" > IMPLEMENTME.md\necho "{{}}"',
+    }
+    for name, body in fakes.items():
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_dir / name).chmod(0o755)
+    script = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "wave.py"
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path),
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    r = subprocess.run([sys.executable, str(script)], cwd=app, env=env, capture_output=True, text=True)
+    assert not r.stderr, r.stderr
+    log = tmp_path / "claude.log"
+    return json.loads(r.stdout), log.read_text().splitlines() if log.exists() else []
+
+
+def test_item_of_another_repo_builds_first_and_the_plan_rides_in_the_next_item_here(tmp_path):
+    app, plan_folder = tmp_path / "app", tmp_path / "app-worktrees" / "plan-chunk-2"
+    out, log = wave_run(tmp_path, OTHER_FIRST)
+    assert [(i["item"], i["state"]) for i in out["items"]] == [("T-1", "needs you")]
+    assert f"plan={plan_folder}/plan.md" in log[0] and f"--add-dir {plan_folder}" in log[0]
+    assert (plan_folder / "plan.md").read_text() == OTHER_FIRST
+
+    pr = {"state": "MERGED", "title": "T-1: Shared", "body": "plan.md is in me/app.", "url": "u"}
+    out, log = wave_run(tmp_path, OTHER_FIRST, json.dumps([pr]))
+    assert {i["item"]: i["state"] for i in out["items"]} == {"T-1": "merged in other", "T-2": "needs you"}
+    assert "Plan: chunk 2 ready" in git(tmp_path / "app-worktrees" / "T-2", "log", "--format=%s")
+
+    git(app, "merge", "-q", "plan-chunk-2")  # the PR of T-2 brings the plan to main
+    git(app, "push", "-q")
+    wave_run(tmp_path, OTHER_FIRST, json.dumps([pr]))
+    assert not plan_folder.exists() and "plan-chunk-2" not in git(app, "branch")
+
+
+def test_plan_pr_is_needed_when_no_item_left_builds_here(tmp_path):
+    out, log = wave_run(tmp_path, OTHER_FIRST.replace("(after: T-1)", "(after: T-1) (repo: other)"))
+    assert "Open a plan PR" in out["stop"] and not log
 
 
 def add_report(tmp_path, body):

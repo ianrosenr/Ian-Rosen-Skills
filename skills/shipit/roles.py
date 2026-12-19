@@ -37,6 +37,11 @@ EXCLUDED_FILES = {
 WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
 
+def session_env(role):
+    """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
+    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {})}
+
+
 def claude_args(role):
     """The claude options for a role. Without the Skill tool, Claude Code also leaves out the skill list."""
     args = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
@@ -51,7 +56,7 @@ def main():
         sys.exit(f"usage: roles.py <{'|'.join(typed)}> [args]")
     role = sys.argv[1]
     # The prompt comes first: --mcp-config and --tools take all the words that follow them.
-    os.execvp("claude", ["claude", " ".join([f"/irs:{role}", *sys.argv[2:]]), *claude_args(role)])
+    os.execvpe("claude", ["claude", " ".join([f"/irs:{role}", *sys.argv[2:]]), *claude_args(role)], session_env(role))
 
 
 if __name__ == "__main__":
