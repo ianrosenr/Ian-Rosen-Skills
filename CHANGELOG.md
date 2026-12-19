@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: a wave with items of other repos only does not need a plan PR
+- shipit 1.23.0, ready 2.13.1, `wave.py`: when every item of a wave builds in another repo, `wave.py` builds them and keeps the plan in the local `plan-chunk-N` branch. The next item of this repo carries the plan. The sessions read plan.md and the ADRs from a worktree at the plan branch, because main has the old plan. `wave.py` asks for a plan PR only when no item that is left builds in this repo. Why: chunk 2 of content-studio starts with T-48, which builds in `pipeline-templates`. `wave.py` stopped and asked for a plan PR, but the owner wants the docs in the first item PR.
+- New unit tests in `tests/test_wave.py` run `wave.py` on temporary repos with a fake `gh` and a fake `claude`.
+
 ## 2026-12-18: the retro is optional; the daily report review replaces it
 - shipit 1.22.0, retro 1.4.2, `wave.py`: a wave builds a `not clean` item again when the plugin commit differs from the one in its `report.md`. It does not do this for an andon, or when the worktree has work that is newer than the report. Why: the owner does not run `/irs:retro` anymore, because a daily job reads each report. The wave gave only the retro as the next step, so a not-clean item stayed stuck.
 - shipit 1.22.0: a re-run keeps the old commits in a branch `old/t-<n>-<sha>` before `git reset --hard`, and stops when tracked files have uncommitted changes. The report never suggests a fix by hand and then `/irs:shipit`. Why: a report gave that advice, and the re-run removes the fix.
