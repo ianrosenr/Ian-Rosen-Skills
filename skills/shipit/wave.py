@@ -472,6 +472,10 @@ def main():
         else:
             if wt[tid].exists():
                 remove(wt[tid], root[tid])
+            else:  # the owner deleted the folder: git still lists the worktree, and its empty branch is still there
+                run("git", "worktree", "prune", cwd=root[tid], check=False)
+                for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/t-{tid[2:]}-*", cwd=root[tid]).splitlines():
+                    run("git", "branch", "-d", branch, cwd=root[tid], check=False)  # -d keeps a branch that has commits
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             new.append(tid)
 

@@ -433,3 +433,12 @@ def test_a_killed_wave_blocks_the_next_one_while_its_session_runs(tmp_path):
     assert "already runs" in json.loads(second.stdout).get("stop", ""), second.stdout
     time.sleep(3.5)  # the session of the killed wave ends
     assert wave(tmp_path)[0] == {"T-1": "needs you"}
+
+
+def test_a_worktree_folder_that_the_owner_deleted_does_not_stop_the_wave(tmp_path):
+    import shutil
+    sandbox(tmp_path, ONE)
+    assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
+    shutil.rmtree(tmp_path / "app-worktrees" / "T-1")  # git still has the worktree in its list
+    states, out, _ = wave(tmp_path, implementme='[ "$(git branch --show-current)" = t-1-x ] && ' + QUESTION)  # the branch name is free again
+    assert states == {"T-1": "needs you"}, out
