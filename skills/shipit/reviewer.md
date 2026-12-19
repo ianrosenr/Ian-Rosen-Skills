@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.13.0"
+version: "1.14.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -66,6 +66,10 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
   1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `miss_reason` (at most 12 words: the gap that let it through, e.g. "IMPLEMENTME had no test for empty input").
   2. Rule on disputes: upheld or withdrawn, with reason.
   3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
+  4. Put each wording defect that is still open or new in `wording`, not in `findings`. It does not change the verdict: no other finding -> `clean`.
+     - A wording defect is in text for people (READMEs, `docs/`, ADRs, plan.md, code comments), and the text is true and the reader can still get the facts. Examples: a sentence that is too long or hard to read, a typing error, the passive voice.
+     - Text that is false, that misleads, or that leaves out a needed fact is a finding. So is any defect in code, tests, config or text that the app shows.
+     - You are not sure -> it is a finding.
 
 ## Proof (verdict `clean` only)
 The owner reads this in the PR. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
@@ -94,6 +98,7 @@ Max 4 screenshots in a review. Chrome does not start -> use kind `test`, and put
 ```json
 {"version":"<this file's version>","round":1,"verdict":"clean|findings|andon",
  "findings":[{"id":"F-1","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
+ "wording":[{"id":"F-4","where":"docs/page.html:72","problem":"...","rule":"...","evidence":"..."}],
  "resolved":[{"id":"F-1","miss_reason":"..."}],
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],

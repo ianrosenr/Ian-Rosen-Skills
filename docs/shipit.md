@@ -143,7 +143,7 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 
 ## When a run is not clean
 
-shipit never runs a third review round. If two rounds do not fix the problems, a skill has a gap.
+shipit never runs a third review round. If two rounds do not fix the problems, a skill has a gap. A wording defect alone (for example a sentence that is too long) does not stop the PR: the PR lists it under `## Open wording`.
 1. The run saves its report in the private repo `shipit-reports`.
 2. A daily review job (a Claude cloud scheduled task) reads the new reports. It opens a PR in this repo when a skill needs a change.
 3. You review and merge that PR.

@@ -40,7 +40,7 @@
 ## Review findings
 | id | round | type | finding (one line) | fix (commit) | miss_reason |
 |---|---|---|---|---|---|
-<type: bug | missing test | security | naming | docs | out of scope. "none" if review 1 was clean.>
+<type: bug | missing test | security | naming | docs | wording | out of scope. "none" if review 1 was clean.>
 
 ## Deviations from the skill
 <Each place where the run did not follow shipit, implementer.md or reviewer.md: what, and why. Or none.>

@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: a wording defect does not stop a PR
+- shipit reviewer 1.14.0: in round 2, a defect that is only wording goes in `wording`, and the verdict can be `clean`. False or misleading text is still a finding.
+- shipit 1.29.0, `report-template.md`: the PR body has `## Open wording`, and the report has the finding type `wording`. Why: content-studio T-40 had no open finding in the code, but one 39-word sentence stopped its PR (owner: "thats a crazy thing to hold up on").
+- quick check 2.1.1: leaves wording defects out of round 2, because its output has no `wording` key.
+
 ## 2026-12-19: four ideas from "The Coding Agent Guide" (ArjanCodes)
 - shipit implementer 1.15.0: the implementer uses each changed feature once before it returns `done`, and lists it in `tried`. Why: passing checks do not prove that a feature works. The reviewer's proof comes later, and a failure there uses one of the two review rounds.
 - shipit 1.27.0: `## Proof` starts with "Try it yourself": 1-3 steps for the owner.
