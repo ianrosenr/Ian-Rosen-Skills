@@ -4,12 +4,13 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import wave as wave_module  # noqa: E402
-from wave import carrier, carrier_left, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
+from wave import compared, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -128,10 +129,6 @@ def test_questions_none():
     assert not questions_none("## Questions\n- Q-1: which one?\n")
 
 
-def test_overlap_holds_the_later_item():
-    assert hold_overlaps([("T-11", {"src/a.py"}), ("T-12", {"src/b.py"}), ("T-13", {"src/a.py", "src/c.py"})]) == {"T-13": "T-11"}
-
-
 def test_items_under_another_heading_are_not_in_the_chunk():
     text = "### Chunk 1: A | status: ready\n- [x] T-1: a\n### Later (after the first release)\n- [ ] T-9: someday\n"
     assert wave_of(text)[0] == [] and parse_plan(text)[0]["items"][-1]["id"] == "T-1"
@@ -163,12 +160,19 @@ def test_plan_not_landed_when_main_shows_the_chunk_draft_or_has_no_such_chunk():
     assert not plan_landed(PLAN, 3) and not plan_landed(PLAN, 9)
 
 
-def test_carrier_is_the_first_item_of_this_repo():
-    assert carrier(["T-1", "T-2", "T-3"], {"T-1": "other"}) == "T-2"
+def test_two_files_in_a_migrations_folder_overlap():
+    assert compared(["src/app/migrations/004_a.sql"]) & compared(["src/app/migrations/004_b.sql"]) == {"src/app/migrations/"}
+    assert not compared(["src/a.py"]) & compared(["src/b.py"]) and not compared(["src/README.md", "plan.md"])
 
 
-def test_no_carrier_when_every_item_builds_in_another_repo():
-    assert carrier(["T-1"], {"T-1": "other"}) is None
+def test_only_the_build_session_has_no_advisor():
+    from roles import session_env
+    off = lambda role: "CLAUDE_CODE_DISABLE_ADVISOR_TOOL" in session_env(role)  # noqa: E731
+    assert off("wave-shipit") and not off("wave-implementme") and not off("grill")
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
 OTHER_FIRST = """
@@ -179,19 +183,8 @@ OTHER_FIRST = """
 """
 
 
-def test_carrier_left_needs_an_open_item_of_this_repo_in_a_ready_chunk():
-    assert carrier_left(parse_plan(OTHER_FIRST), {"T-1": "other"})
-    assert not carrier_left(parse_plan(OTHER_FIRST.replace("[ ] T-2", "[x] T-2")), {"T-1": "other"})
-    assert not carrier_left(parse_plan(OTHER_FIRST.replace("T-2: Here", "T-2: Here (owner task)")), {"T-1": "other"})
-    assert not carrier_left(parse_plan(OTHER_FIRST.replace("ready", "draft")), {"T-1": "other"})
-
-
-def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
-
-
 def wave_run(tmp_path, plan, other_prs="[]"):
-    """Run wave.py in repo `app`. main has a draft plan, and the local branch plan-chunk-2 has `plan`.
+    """Run wave.py in repo `app`. main has `plan`.
     The fake claude logs its folder and arguments, and writes an IMPLEMENTME.md with a question, so no build starts."""
     app = tmp_path / "app"
     if not app.exists():
@@ -199,20 +192,17 @@ def wave_run(tmp_path, plan, other_prs="[]"):
             git(tmp_path, "init", "-q", "--bare", "-b", "main", f"{name}.git")
             git(tmp_path, "clone", "-q", f"{name}.git", name)
             git(tmp_path / name, "checkout", "-q", "-B", "main")
-            (tmp_path / name / "plan.md").write_text(plan.replace("status: ready", "status: draft"))
+            (tmp_path / name / "plan.md").write_text(plan)
             git(tmp_path / name, "add", ".")
             git(tmp_path / name, "commit", "-q", "-m", "start")
             git(tmp_path / name, "push", "-q", "-u", "origin", "main")
-        git(app, "checkout", "-q", "-b", "plan-chunk-2")
-        (app / "plan.md").write_text(plan)
-        git(app, "commit", "-q", "-am", "Plan: chunk 2 ready")
-        git(app, "checkout", "-q", "main")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     (tmp_path / "prs.json").write_text(other_prs)
     fakes = {
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--state all"*) cat "{tmp_path}/prs.json";; *) echo "[]";; esac',
         "claude": f'echo "$PWD $*" >> "{tmp_path}/claude.log"\nprintf "## Questions\\n- one\\n" > IMPLEMENTME.md\necho "{{}}"',
+        "osascript": ":",
     }
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -226,8 +216,8 @@ def wave_run(tmp_path, plan, other_prs="[]"):
     return json.loads(r.stdout), log.read_text().splitlines() if log.exists() else []
 
 
-def test_item_of_another_repo_builds_first_and_the_plan_rides_in_the_next_item_here(tmp_path):
-    app, plan_folder = tmp_path / "app", tmp_path / "app-worktrees" / "plan-chunk-2"
+def test_item_of_another_repo_reads_the_plan_of_main(tmp_path):
+    plan_folder = tmp_path / "app-worktrees" / "plan"
     out, log = wave_run(tmp_path, OTHER_FIRST)
     assert [(i["item"], i["state"]) for i in out["items"]] == [("T-1", "needs you")]
     assert "Found under Questions: " in out["items"][0]["detail"]
@@ -237,17 +227,6 @@ def test_item_of_another_repo_builds_first_and_the_plan_rides_in_the_next_item_h
     pr = {"state": "MERGED", "title": "T-1: Shared", "body": "plan.md is in me/app.", "url": "u"}
     out, log = wave_run(tmp_path, OTHER_FIRST, json.dumps([pr]))
     assert {i["item"]: i["state"] for i in out["items"]} == {"T-1": "merged in other", "T-2": "needs you"}
-    assert "Plan: chunk 2 ready" in git(tmp_path / "app-worktrees" / "T-2", "log", "--format=%s")
-
-    git(app, "merge", "-q", "plan-chunk-2")  # the PR of T-2 brings the plan to main
-    git(app, "push", "-q")
-    wave_run(tmp_path, OTHER_FIRST, json.dumps([pr]))
-    assert not plan_folder.exists() and "plan-chunk-2" not in git(app, "branch")
-
-
-def test_plan_pr_is_needed_when_no_item_left_builds_here(tmp_path):
-    out, log = wave_run(tmp_path, OTHER_FIRST.replace("(after: T-1)", "(after: T-1) (repo: other)"))
-    assert "Open a plan PR" in out["stop"] and not log
 
 
 def add_report(tmp_path, body):
@@ -296,18 +275,11 @@ def test_refused_failure_report_is_sent_a_second_time(tmp_path):
     assert save_failure_report("text", tmp_path, "n", script) == "failure report: /saved"
 
 
-def test_not_clean_item_is_built_again_only_after_the_skills_change():
-    report = "| plugin commit | a3e300c (note) |\n"
-    assert skills_changed(report, "889710b712e5")
-    assert not skills_changed(report, "a3e300c110bb")
-    assert not skills_changed(report, None) and not skills_changed("| plugin commit | not recorded |\n", "889710b712e5")
-
-
 def test_next_step_of_a_stopped_item_fits_its_result():
-    assert "open the PR" in stopped_next("T-1", "clean after round 1", "/w", False)
-    assert "/irs:implementme T-1" in stopped_next("T-1", "andon", "/w", False)
-    assert "Optional: /irs:retro" in stopped_next("T-1", "not clean", "/w", False)
-    assert "finish it" in stopped_next("T-1", "not clean", "/w", True)
+    assert "open the PR" in stopped_next("T-1", "clean after round 1", "/w")
+    assert "/irs:implementme T-1" in stopped_next("T-1", "andon", "/w")
+    text = stopped_next("T-1", "not clean", "/w")
+    assert "finish it" in text and "git worktree remove --force /w" in text and "/irs:retro T-1" in text
 
 
 # Whole waves in temporary repos, with a fake claude and a fake gh.
@@ -339,6 +311,7 @@ def wave_env(tmp_path, implementme=NO_QUESTIONS, shipit=":", head_pr="", script=
     fakes = {
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--head "*) {head_pr or ":"};; *) echo "[]";; esac',
         "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) {shipit};;\nesac\necho "{{}}"',
+        "osascript": ":",
     }
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -385,14 +358,15 @@ def test_a_folder_with_no_work_and_no_implementme_starts_again(tmp_path):
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
 
 
-def test_a_held_item_keeps_the_answers_of_the_owner(tmp_path):
+def test_an_item_with_the_answers_of_the_owner_builds_at_once_from_its_draft(tmp_path):
     sandbox(tmp_path, TWO)
     draft = tmp_path / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
     # T-1 fails (usage limit). T-2 has a question.
     assert wave(tmp_path, implementme='[ "$n" = 1 ] || ' + QUESTION)[0] == {"T-1": "failed", "T-2": "needs you"}
     draft.write_text("## Files\n- touch: `src/a.py`\n## Decisions\n- the owner chose B\n## Questions\n- none\n")  # the owner answers
     states, out, _ = wave(tmp_path, head_pr='case "$*" in *t-1-x*) echo https://x/pull/1;; esac')
-    assert states == {"T-1": "PR, no CI", "T-2": "held"}
+    # T-2 does not wait for the planning of T-1. Its fake build opens no PR, so T-1 is free. test_wave_loop.py has the held items.
+    assert states == {"T-1": "PR, no CI", "T-2": "no PR"}
     assert "the owner chose B" in draft.read_text()
 
 
@@ -469,7 +443,62 @@ def test_a_reused_process_id_does_not_stop_a_wave(tmp_path, monkeypatch):
         (tmp_path / "shipit" / "wave.pid").write_text(str(other.pid))
         monkeypatch.setattr(wave_module, "PIDS", None)
         monkeypatch.setattr(wave_module.atexit, "register", lambda *a, **k: None)
-        wave_module.one_wave(tmp_path)
+        wave_module.one_wave(tmp_path, "")
         assert (tmp_path / "shipit" / "wave.pid").read_text() == str(os.getpid())
     finally:
         other.kill()
+
+
+def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monkeypatch, capsys):
+    import wave as wave_py
+    app = sandbox(tmp_path, TWO)
+    plan = 'printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md'
+    _, env = wave_env(tmp_path, implementme=plan, head_pr="echo https://x/pull/1")
+    for name in ("PATH", "HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(name, env[name])
+    monkeypatch.chdir(app)
+    monkeypatch.setattr(wave_py, "ADD_REPORT", add_report(tmp_path, f'echo "$2" >> "{tmp_path}/saved.txt"'))  # never the real script of the owner
+    both = threading.Barrier(2)  # it opens only when the two waits run together
+
+    def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait
+        both.wait(timeout=20)
+        return "pending", []
+
+    monkeypatch.setattr(wave_py, "wait_checks", never_reports)
+    wave_py.main()
+    assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
+    assert len((tmp_path / "saved.txt").read_text().splitlines()) == 2  # both failure reports went to the fake script
+
+
+def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path):
+    app = sandbox(tmp_path, ONE)
+    git(app, "branch", "plan-chunk-1-backup")
+    assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
+    assert "plan-chunk-1-backup" in git(app, "branch")
+
+
+def test_an_item_checked_with_a_capital_x_is_done():
+    assert wave_of("### Chunk 1: A | status: ready\n- [X] T-1: a\n\n- [ ] T-2: b (after: T-1)\n")[:2] == (["T-2"], [])
+
+
+def test_a_ready_chunk_with_no_item_needs_no_chunk_report():
+    assert wave_of("### Chunk 1: A | status: ready\n* [ ] T-1: a\n")[2] == []
+
+
+def test_a_plan_branch_with_no_pr_gives_the_command_for_its_pr(tmp_path):
+    app = sandbox(tmp_path, ONE.replace("ready", "draft"))
+    git(app, "checkout", "-q", "-b", "plan-chunk-1")
+    (app / "plan.md").write_text(ONE)
+    git(app, "commit", "-q", "-am", "Plan: chunk 1 ready")
+    states, out, calls = wave(tmp_path)
+    assert states == {"chunk 1": "no plan PR"} and "gh pr create --head plan-chunk-1" in out["items"][0]["detail"] and not calls
+
+
+def test_a_wave_does_not_change_the_work_of_the_owner_in_the_main_folder(tmp_path):
+    app = sandbox(tmp_path, ONE)
+    git(app, "checkout", "-q", "-b", "my-work")
+    (app / "plan.md").write_text("a plan session changes this file\n")  # it is not committed
+    states, _, _ = wave(tmp_path, implementme=QUESTION)
+    assert states == {"T-1": "needs you"}  # the item starts from origin/main
+    assert (app / "plan.md").read_text() == "a plan session changes this file\n" and git(app, "branch", "--show-current").strip() == "my-work"
+    assert git(tmp_path / "app-worktrees" / "T-1", "show", "HEAD:plan.md") == ONE

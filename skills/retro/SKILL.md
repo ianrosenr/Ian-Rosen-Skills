@@ -1,10 +1,10 @@
 ---
 name: retro
-description: 'Optional: the daily report review handles most misses. After a /irs:shipit run that is not clean after review 2 (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, and open a PR there. Never runs the tests. args: "[T-n]"'
+description: 'Optional: the daily report review handles most misses. After a /irs:shipit run that is not clean after its last review (or a PR comment that shows a skill gap), talk through what went wrong, then fix the skills in the Ian-Rosen-Skills repo, add test cases with the user''s expected outputs, bump versions, and open a PR there. Never runs the tests. args: "[T-n]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.5.0"
+  version: "1.5.1"
 ---
 
 # retro

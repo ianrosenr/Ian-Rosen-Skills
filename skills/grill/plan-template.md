@@ -1,4 +1,4 @@
-<!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready commits it to a local plan branch, and it rides in the first item PR; each /irs:shipit PR checks off its action item.
+<!-- plan.md: the source of truth for this repo. /irs:grill and /irs:architecture write it; /irs:ready opens a plan PR with it; each /irs:shipit PR checks off its action item.
      IDs: D-n decisions, T-n action items, E-n questions. Never renumber; deleted IDs stay retired.
      Brain dumps: docs/brain-dump.md. Research: docs/research.md. Decision records: docs/adr/. Decision log: docs/decisions-log.md. -->
 # <app name>

@@ -1,11 +1,11 @@
 ---
 name: reviewer
-version: "1.18.0"
+version: "1.19.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2, the run dir R, for round 2 the prior findings + implementer result + fix_base, in comment mode the comments file, `out` (where your JSON goes).
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2 | 3, the run dir R, for round 2 and 3 the prior findings + implementer result + fix_base, in comment mode the comments file, `out` (where your JSON goes).
 
 ## Writing (ASD-STE100)
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
@@ -17,7 +17,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
 - Skip generated files (svg, lock files); check that the build made them.
 - Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. A long diff or many files -> two Bash calls in the same reply.
-- Round 2 reads less: IMPLEMENTME.md, the project's rules, the prior findings, the implementer result and `git diff <fix_base>...HEAD`. Do not read the full diff or the `touch` and `read` files again. Read other code only for the caller grep of the fix, or for a proof.
+- Round 2 and 3 read less: IMPLEMENTME.md, the project's rules, the prior findings, the implementer result and `git diff <fix_base>...HEAD`. Do not read the full diff or the `touch` and `read` files again. Read other code only for the caller grep of the fix, or for a proof.
 - Run `test_cmd` and each lint, format and typecheck command that CI runs yourself, once each, quietly (Python: `uv run ruff check -q .`, `uv run ruff format --check -q .`, `uv run mypy . | tail -1`).
 - One job, one Bash call. Each model call reads the whole conversation again.
   - Run all the checks in one call, joined with `;` so each check runs.
@@ -57,7 +57,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 ### Docs
 Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is text for people: READMEs, `docs/`, ADRs, plan.md and code comments. Text that the app shows is not docs.
 
-| Docs defect | Round 1 | Round 2 |
+| Docs defect | Round 1 | Round 2 and 3 |
 |---|---|---|
 | False text, or a needed fact is missing, so that a reader can do the wrong thing. Examples: a wrong command, path, API answer, limit or security claim; a folder README.md that names files or an interface that the code does not have; a page or diagram statement that the diff makes false. | finding | `wording`. A finding only when a reader who follows the text can lose data, open a security hole or break a live system. |
 | Each other one. Examples: a long sentence or paragraph, style, the order of the glossary, a term with no explanation, an analogy that does not fit well. | `wording` | `wording` |
@@ -73,13 +73,15 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 ## Rounds
 - Round 1: exhaustive, security first. Round 2 only looks at what fixes changed, so report everything now.
+- Round 3 has the same rules as round 2. It looks at what the second fix changed, and it is the last one.
 - Round 2, in order:
   1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `miss_reason` (at most 12 words: the gap that let it through, e.g. "IMPLEMENTME had no test for empty input").
   2. Rule on disputes: upheld or withdrawn, with reason.
   3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
   4. A docs defect that is still open or new: the Round 2 column of the Docs table. A defect in code, tests, config or text that the app shows is always a finding.
 
-## Proof (verdict `clean` only)
+## Proof (verdict `clean`, or round 1 with docs findings only)
+Round 1 has only findings that are docs defects -> give the proof too: after a text fix there is no round 2.
 The owner reads this in the PR. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
 - An item that changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments) gets no entry. All items are like that -> omit `proof`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
