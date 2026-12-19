@@ -31,6 +31,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 - `report-template.md`: the Task line, the finding types and the CI value `none` now agree with `check_report.py` of the reports repo. An open `wording` entry has the type `docs` and the fix `open (wording)`. The "skill versions" row has no shipit version. Why: `add-report.sh` refused 7 of 32 reports once, mostly for the Review findings table and the Task line. The type `wording` is not in `check_report.py`. No session read the shipit version; the plugin commit gives it.
 
 ## 2026-12-19: shorter skill text, no rule changed
+- shipit 1.35.2: the four results of `checks.py` are on one line, and the subagent list does not say what the subagents load.
 - shipit 1.32.1, shipit implementer 1.17.1, shipit reviewer 1.15.1, implementme 1.26.2, architecture 2.22.1 (`page/instructions.md`): the same rules in fewer words. The ASD-STE100 paragraph is one sentence shorter in four files and says "about 20 words". The wave section of shipit names `wave.py`'s docstring for the detail. Each subagent file says itself that `## Learn` is for the owner, so shipit does not repeat it in each prompt. The login rule and the page update section do not repeat text that the reader already has. Why: each agent reads these files in each run, and each model call reads them again.
 
 ## 2026-12-19: the skills update by themselves

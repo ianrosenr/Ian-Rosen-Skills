@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.35.1"
+  version: "1.35.2"
 ---
 
 # shipit
@@ -28,7 +28,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 | approve-plans | The user reads and approves each IMPLEMENTME.md before its build. The reviewer agent runs in all cases. |
 
 ## Subagents and limits
-- Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They do not load CLAUDE.md or AGENTS.md: their instructions file and IMPLEMENTME.md hold what they need.
+- Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus).
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
 - Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>, out=<R>/<label>.json." The labels are `impl-1`, `review-1`, `impl-2` and `review-2`. Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
 - Each subagent saves its JSON in `out` and replies with one line: its status or verdict, and the file. Never write that JSON yourself. You need its content (PR body, report, an andon) -> `cat` the files once, in the call that needs them.
@@ -153,13 +153,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      - an implementer JSON has `notes` -> `## Found outside this task`: each note in one line, with its `file:line`. Open no issue: the owner decides. A security risk -> only in the chat reply and the report, never in the PR (the repo can be public);
      - the clean review has `wording` -> `## Open wording`: each entry in one line, with its `file:line`;
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
-   - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
-     - `checks: pass`
-     - `checks: failed: <name> <link>`
-     - `checks: not done after 570 s`
-     - `checks: none (repo has no CI)` (no `.github/workflows` file: it does not wait)
-
-     Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
+   - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line: `checks: pass`, `checks: failed: <name> <link>`, `checks: not done after 570 s` or `checks: none (repo has no CI)`. Put that line in the chat reply and the report. Do not try to fix a failed check in this run.
 8. Not clean (round 2 findings or an andon): no PR, no push. Branch and IMPLEMENTME.md stay.
 
 ## Proof section (`## Proof` in the body of each PR that changes code)
