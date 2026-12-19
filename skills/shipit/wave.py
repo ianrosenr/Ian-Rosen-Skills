@@ -476,6 +476,8 @@ def main():
                 run("git", "worktree", "prune", cwd=root[tid], check=False)
                 for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/t-{tid[2:]}-*", cwd=root[tid]).splitlines():
                     run("git", "branch", "-d", branch, cwd=root[tid], check=False)  # -d keeps a branch that has commits
+            if (shipit(tid) / "report.md").exists():  # of an earlier build, or of an item with this number in the plan of another repo
+                shipit(tid).rename(shipit(tid).with_name(f"{tid}.old-{time.strftime('%Y%m%d-%H%M%S')}"))
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             new.append(tid)
 

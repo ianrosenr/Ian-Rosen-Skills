@@ -442,3 +442,15 @@ def test_a_worktree_folder_that_the_owner_deleted_does_not_stop_the_wave(tmp_pat
     shutil.rmtree(tmp_path / "app-worktrees" / "T-1")  # git still has the worktree in its list
     states, out, _ = wave(tmp_path, implementme='[ "$(git branch --show-current)" = t-1-x ] && ' + QUESTION)  # the branch name is free again
     assert states == {"T-1": "needs you"}, out
+
+
+def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_item(tmp_path):
+    sandbox(tmp_path, "### Chunk 1: A | status: ready\n- [ ] T-1: Shared (repo: other) (after: none)\n")
+    record = tmp_path / "other" / ".git" / "shipit" / "T-1"  # T-1 of another app was built in `other` before
+    record.mkdir(parents=True)
+    (record / "report.md").write_text("| result | clean after round 1 |\n| PR | #5 |\n")
+    assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
+    (tmp_path / "other-worktrees" / "app-T-1" / "IMPLEMENTME.md").write_text("## Questions\n- none\n")  # the owner answers
+    states, out, calls = wave(tmp_path)
+    assert states == {"T-1": "no PR"} and "/irs:shipit wave-item" in calls[0], out
+    assert list(record.parent.glob("T-1.old-*/report.md"))  # the old record is kept
