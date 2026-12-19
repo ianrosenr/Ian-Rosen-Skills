@@ -4,12 +4,13 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import wave as wave_module  # noqa: E402
-from wave import carrier, carrier_left, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
+from wave import carrier, carrier_left, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -126,10 +127,6 @@ def test_questions_none():
     assert not questions_none("## Questions\n- none of the options fit: which one?\n")
     assert not questions_none("# T-1: no such section\n")
     assert not questions_none("## Questions\n- Q-1: which one?\n")
-
-
-def test_overlap_holds_the_later_item():
-    assert hold_overlaps([("T-11", {"src/a.py"}), ("T-12", {"src/b.py"}), ("T-13", {"src/a.py", "src/c.py"})]) == {"T-13": "T-11"}
 
 
 def test_items_under_another_heading_are_not_in_the_chunk():
@@ -385,14 +382,15 @@ def test_a_folder_with_no_work_and_no_implementme_starts_again(tmp_path):
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
 
 
-def test_a_held_item_keeps_the_answers_of_the_owner(tmp_path):
+def test_an_item_with_the_answers_of_the_owner_builds_at_once_from_its_draft(tmp_path):
     sandbox(tmp_path, TWO)
     draft = tmp_path / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
     # T-1 fails (usage limit). T-2 has a question.
     assert wave(tmp_path, implementme='[ "$n" = 1 ] || ' + QUESTION)[0] == {"T-1": "failed", "T-2": "needs you"}
     draft.write_text("## Files\n- touch: `src/a.py`\n## Decisions\n- the owner chose B\n## Questions\n- none\n")  # the owner answers
     states, out, _ = wave(tmp_path, head_pr='case "$*" in *t-1-x*) echo https://x/pull/1;; esac')
-    assert states == {"T-1": "PR, no CI", "T-2": "held"}
+    # T-2 does not wait for the planning of T-1. Its fake build opens no PR, so T-1 is free. test_wave_loop.py has the held items.
+    assert states == {"T-1": "PR, no CI", "T-2": "no PR"}
     assert "the owner chose B" in draft.read_text()
 
 
@@ -469,13 +467,13 @@ def test_a_reused_process_id_does_not_stop_a_wave(tmp_path, monkeypatch):
         (tmp_path / "shipit" / "wave.pid").write_text(str(other.pid))
         monkeypatch.setattr(wave_module, "PIDS", None)
         monkeypatch.setattr(wave_module.atexit, "register", lambda *a, **k: None)
-        wave_module.one_wave(tmp_path)
+        wave_module.one_wave(tmp_path, "")
         assert (tmp_path / "shipit" / "wave.pid").read_text() == str(os.getpid())
     finally:
         other.kill()
 
 
-def test_checks_that_never_report_cost_one_wait_for_the_whole_wave(tmp_path, monkeypatch, capsys):
+def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monkeypatch, capsys):
     import wave as wave_py
     app = sandbox(tmp_path, TWO)
     plan = 'printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md'
@@ -484,18 +482,15 @@ def test_checks_that_never_report_cost_one_wait_for_the_whole_wave(tmp_path, mon
         monkeypatch.setenv(name, env[name])
     monkeypatch.chdir(app)
     monkeypatch.setattr(wave_py, "ADD_REPORT", tmp_path / "none.sh")
-    clock, waits = [0.0], []
+    both = threading.Barrier(2)  # it opens only when the two waits run together
 
     def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait
-        waits.append(timeout)
-        clock[0] += timeout
+        both.wait(timeout=20)
         return "pending", []
 
-    monkeypatch.setattr(wave_py.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(wave_py, "wait_checks", never_reports)
     wave_py.main()
     assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
-    assert sum(waits) <= wave_py.CI_TIMEOUT, waits
 
 
 def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path):
