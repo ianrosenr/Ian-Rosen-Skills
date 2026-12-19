@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.34.0"
+  version: "1.35.0"
 ---
 
 # shipit
@@ -99,8 +99,10 @@ Steps:
 ## Start (all modes: your first tool call)
 Run exactly this one Bash call. It always exits 0, so it never shows an error. Never test a file with `ls`: a missing file exits 1.
 ```
-c=$(git rev-parse --git-common-dir); echo "implementme: $([ -f IMPLEMENTME.md ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"
+c=$(git rev-parse --git-common-dir); f=IMPLEMENTME.md; echo "implementme: $([ -f $f ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"; echo "gh: $(gh auth status >/dev/null 2>&1 && echo ok || echo 'not logged in')"; [ -f $f ] && { sed -n '1,4p' $f; grep -m1 '^> ' $f; sed -n '/^## Questions/,/^## /p' $f; }; true
 ```
+With an IMPLEMENTME.md it also prints the file's first lines (title, `test_cmd`, `issue:`, `plan:`), the plan.md line and the Questions section. That is all you need from the file. Never `cat` IMPLEMENTME.md: the subagents read it, and each of your later calls would read it again.
+
 Mode:
 - args have a PR# -> comment mode.
 - Else `implementme: yes` -> build mode.
@@ -114,11 +116,11 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 - Send tool calls that do not depend on each other in one reply.
 
 ## Build mode (`/irs:shipit` with IMPLEMENTME.md)
-1. Preconditions:
-   - on a `t-*` branch;
-   - repo-root IMPLEMENTME.md exists;
-   - its Questions section says none (else stop: answer them first);
-   - `gh auth status` ok.
+1. Preconditions, from the Start call's output. Stop on the first one that fails:
+   - `branch:` is a `t-*` branch;
+   - `implementme: yes`;
+   - the Questions section says none (else stop: answer them first);
+   - `gh: ok`.
 
    Then record the start time (`date -u +%FT%TZ`) and copy IMPLEMENTME.md to R (cost.py reads it).
 2. Issue:

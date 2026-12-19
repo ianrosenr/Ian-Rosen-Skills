@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: the Start call gives all that build steps 1-3 need
+- shipit 1.35.0: the Start call also prints `gh: ok`, the first lines of IMPLEMENTME.md, its plan.md line and its Questions section. shipit never prints the whole file. Why: 30 of 32 sessions made a second call, `cat IMPLEMENTME.md; gh auth status`, before steps 1-3. The whole file then stayed in the context of each later call (13 on average), but only the subagents need it.
+
 ## 2026-12-19: each subagent saves its own JSON
 - shipit 1.34.0, shipit implementer 1.18.0, shipit reviewer 1.16.0: the prompt gives `out=<R>/<label>.json`. The subagent saves its JSON there, checks it with `python3 -m json.tool`, and replies with one line. shipit reads the files once, when it needs their content. The fix gets `review-1.json` as its findings file and ignores `wording`. Why: the main session typed each JSON again to save it: 85 times in 32 sessions. That is slow output, and the copy was not always word for word. One session saved `"proof":"see message"`, one changed `read` with a script, and two wrote their own scripts to pull the JSON out of a transcript. quick already works this way ("Write this JSON to the output path").
 
