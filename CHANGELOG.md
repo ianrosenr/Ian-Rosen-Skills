@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: four ideas from "The Coding Agent Guide" (ArjanCodes)
+- shipit implementer 1.15.0: the implementer uses each changed feature once before it returns `done`, and lists it in `tried`. Why: passing checks do not prove that a feature works. The reviewer's proof comes later, and a failure there uses one of the two review rounds.
+- shipit 1.27.0: `## Proof` starts with "Try it yourself": 1-3 steps for the owner.
+- quick build 2.1.0: the End-to-end check is the try, so quick does not do it twice.
+
 ## 2026-12-19: no proof for documentation
 - shipit 1.26.0, shipit reviewer 1.13.0: only a Done-when item that changes code gets a proof. A PR that changes only documentation has no `## Proof` section. Config, CI, deploy and test files count as code. Why: owner: "no need, only actual code changes".
 

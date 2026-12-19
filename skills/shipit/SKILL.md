@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.26.0"
+  version: "1.27.0"
 ---
 
 # shipit
@@ -189,6 +189,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 ## Proof section (`## Proof` in the body of each PR that changes code)
 It shows the owner that the PR does what it says. Write it from `proof` in the JSON of the clean review.
 - The PR changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments; config, CI, deploy and test files count as code) -> write no `## Proof` section, and do not ask the reviewer for proof.
+- Start with `**Try it yourself:**`: the easiest way for the owner to test the change, in 1-3 steps. Each step gives the command or the page to open. The last step says what the owner must see. Not possible before the merge -> say why.
 - One entry per Done-when item that changes code: the item's text, the kind (`run`, `test` or `none`), then the command and its output in a code block.
 - Copy the command and the output word for word. Never write, shorten or correct an output yourself.
 - An entry has a `screenshot` -> write the PR body to `R/pr-body.md`, put `![<the item's text>](./proof-<n>.png)` in the entry, and add `--attach R/proof-<n>.png` to the `gh pr create` or `gh pr edit` command. `gh` uploads the image and corrects the link. The upload fails -> keep the text proof, and write "Screenshot not uploaded". Then delete the local images in both cases (`rm -f R/proof-*.png`): the PR description is the only place for them.

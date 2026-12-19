@@ -1,6 +1,6 @@
 ---
 name: quick-build
-version: "2.0.0"
+version: "2.1.0"
 ---
 
 # quick build (headless session of /irs:quick)
@@ -15,6 +15,7 @@ Nobody can answer you. You run alone, in a fresh session, on branch `quick-<slug
 - No `touch` list: change each file the tool needs.
 - Commit as `quick: <slug>: <what>`, not `T-<n>: <what>`.
 - Mode `comments` does not exist here.
+- The implementer's step "use each changed feature once" = the spec's End-to-end check. Do no other try, and return no `tried`.
 - Skip the architecture page rule. Never edit `docs/architecture/`. A separate session writes the page after the last check.
 
 ## Overrides (this file wins)

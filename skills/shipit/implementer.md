@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.14.0"
+version: "1.15.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -71,6 +71,7 @@ Each model call reads the whole conversation again.
 3. Clean up with tests green.
 4. Before returning:
    - Run `test_cmd`.
+   - Use each changed feature once, as a user does (run the CLI command, call the endpoint with `curl`). Passing tests do not prove that it works. Use localhost and temporary data only, never a live server or a paid service. Stop each process that you started. List it in `tried`; not possible -> give `why_not`. A change to documentation only needs no try.
    - Walk every Done-when item, decision and out-of-scope line: each one -> the test that proves it, or why it doesn't apply.
    - Walk every shortcut in Approach: each one -> its `shortcut:` comment (`grep -rn 'shortcut:'` on the changed files).
    - A check finds a gap in a `touch` file -> fix it and check again. Never return `done` with a known gap.
@@ -80,7 +81,7 @@ Each model call reads the whole conversation again.
 Fix only what findings name.
 1. Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`.
 2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
-3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`.
+3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
 4. You disagree -> don't skip it: put it in `disputed` with evidence.
 5. Commit.
 
@@ -99,6 +100,7 @@ Commit. Never resolve threads.
 {"version":"<this file's version>","mode":"build","status":"done|andon|failing",
  "files_changed":["src/x.py"],"tests":["tests/test_x.py::test_empty_input"],
  "checked":[{"item":"Done when 1","test":"tests/test_x.py::test_ok"},{"item":"D-3","na":"no network in this change"}],
+ "tried":[{"item":"Done when 1","command":"...","result":"..."},{"item":"Done when 2","why_not":"..."}],
  "fixed":["F-1"],"disputed":[{"finding":"F-2","evidence":"..."}],
  "comments":[{"id":"<thread id>","action":"changed|answered|disputed","reply":"..."}],
  "andon":{"question":"...","why_blocking":"...","options":["..."]},
