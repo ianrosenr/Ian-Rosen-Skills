@@ -83,7 +83,7 @@ def find_wave(chunks, merged=frozenset()):
     done, known = {i["id"] for i in items if i["done"]} | set(merged), {i["id"] for i in items}
     wave, notes, finished, tick = [], [], [], []
     for c in chunks:
-        if all(i["done"] for i in c["items"]) and (c["status"] == "ready" or (c["status"] == "done" and c["full"])):
+        if c["items"] and all(i["done"] for i in c["items"]) and (c["status"] == "ready" or (c["status"] == "done" and c["full"])):
             finished.append(c["n"])
         if c["status"] != "ready":
             continue
