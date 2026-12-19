@@ -22,7 +22,7 @@ PATHS = {
     "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
-    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
+    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
     "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*go.mod", "*go.sum", "*cargo.toml"],
     "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
 }
@@ -49,11 +49,11 @@ def git(cwd, *args):
 def changes(cwd, base, head):
     """({path: changed lines, or None for a binary file}, patch) between two commits. A moved file counts as its old and its new path."""
     files = {}
-    for row in (git(cwd, "diff", "--no-renames", "--numstat", "-z", base, head) or "").split("\0"):
+    for row in (git(cwd, "diff", "--no-renames", "--ignore-submodules=none", "--numstat", "-z", base, head) or "").split("\0"):
         if row:
             added, deleted, path = row.split("\t", 2)
             files[path] = None if added == "-" else int(added) + int(deleted)
-    return files, git(cwd, "diff", "--no-renames", "--no-ext-diff", "--no-color", "--unified=0", base, head) or ""
+    return files, git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--no-color", "--unified=0", base, head) or ""
 
 
 def critical(files, patch, extra):
@@ -101,11 +101,12 @@ def same_code(cwd, seen, head):
     """True when `head` is the reviewed commit `seen` merged with main, with no other change. It compares whole files, so a moved line counts."""
     if git(cwd, "merge-base", "--is-ancestor", seen, head) is None:
         return False
-    r = subprocess.run(["git", "merge-tree", "--write-tree", "origin/main", seen], cwd=cwd, capture_output=True, text=True, errors="replace")
-    tree = r.stdout.split("\n", 1)[0]  # exit code 1: a conflict. Its marks are in the tree, so a conflict in a file other than NOT_REVIEWED never passes
-    if r.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree):
-        return False
-    return git(cwd, "diff", "--quiet", "--no-ext-diff", tree, head, "--", ".", *(f":(exclude){f}" for f in NOT_REVIEWED)) is not None
+    r = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "origin/main", seen], cwd=cwd, capture_output=True)
+    tree, *conflicts = r.stdout.decode(errors="replace").strip("\0").split("\0")
+    if r.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree) or set(conflicts) - set(NOT_REVIEWED):
+        return False  # a conflict in a code file: a person solved it, and no reviewer read the result
+    names = git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", "-z", tree, head)
+    return names is not None and set(names.strip("\0").split("\0")) - {""} <= set(NOT_REVIEWED)
 
 
 def last_review(run_dir):

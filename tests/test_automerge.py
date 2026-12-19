@@ -161,3 +161,44 @@ def test_plan_checks_and_check_items():
     assert wave.plan_checks(PLAN + other, one + other.replace("ready", "done")) is None  # it closes a chunk that is not complete
     assert wave.plan_checks(PLAN, PLAN.replace("ready", "done")) is None
     assert wave.plan_checks(one, PLAN) is None  # it takes a check away
+
+
+@pytest.mark.parametrize("pr_deletes", [True, False])
+def test_a_file_that_one_side_deleted_is_a_conflict_that_nobody_reviewed(repo, pr_deletes):
+    path, git = repo
+    def change(delete):
+        (path / "a.py").unlink() if delete else (path / "a.py").write_text("changed\n")
+        git("commit", "-qam", "x")
+    change(pr_deletes)
+    read = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    change(not pr_deletes)
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "t-1-x")
+    subprocess.run(["git", "merge", "-q", "main"], cwd=path, capture_output=True)
+    (path / "a.py").write_text("changed\n")  # a person keeps the file
+    git("add", "a.py")
+    git("commit", "-qm", "solved")
+    assert not automerge.same_code(path, read, "HEAD")
+
+
+def test_a_folder_with_the_name_of_a_plan_file_is_compared(repo):
+    path, git = repo
+    read = git("rev-parse", "HEAD")
+    (path / "IMPLEMENTME.md").mkdir()
+    (path / "IMPLEMENTME.md" / "new.py").write_text("x = 1\n")
+    git("add", ".")
+    git("commit", "-qm", "folder")
+    assert not automerge.same_code(path, read, "HEAD")
+
+
+def test_a_changed_submodule_is_seen_with_each_git_setting(repo):
+    path, git = repo
+    git("config", "diff.ignoreSubmodules", "all")
+    git("update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},sub")
+    git("commit", "-qm", "sub")
+    read = git("rev-parse", "HEAD")
+    git("update-index", "--cacheinfo", f"160000,{'2' * 40},sub")
+    git("commit", "-qm", "sub changed")
+    assert not automerge.same_code(path, read, "HEAD")
+    assert "file mode" in automerge.critical(*automerge.changes(path, read, "HEAD"), "")

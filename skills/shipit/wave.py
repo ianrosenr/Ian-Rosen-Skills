@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 import automerge
-from checks import has_ci, line, wait_checks
+from checks import line, wait_checks
 from roles import PLUGINS, claude_args, session_env, update_plugin
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -537,7 +537,7 @@ def main():
                     return None, "updated with main; its checks run again", False
                 conflicts[tid] = ((head, main), problem)
             return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False
-        if not has_ci(top):
+        if not automerge.git(top, "ls-tree", "--name-only", "origin/main", ".github/workflows/"):
             return None, "you review it: the repo has no checks", False
         live = (common / "irs-auto-merge").is_file()
         key = (head, main, live)
@@ -559,11 +559,11 @@ def main():
         else:
             reason = automerge.last_review(run_dir)["owner_review"]["reason"]
             text = f"shipit {'merges' if live else 'would merge'} this PR without your review. All checks of `automerge.py` pass for {head}. The reviewer: {reason}"
-            if not any(head in c.get("body", "") for c in facts["comments"]):
-                run("gh", "pr", "comment", number, "--body", f"{automerge.MARK}\n{text}", cwd=top)
             run("git", "fetch", "-q", "origin", cwd=top)
             if run("git", "rev-parse", "origin/main", cwd=top) != main:
                 return None, "", False  # the owner merged another PR a moment ago: the next look updates this one first
+            if not any(head in c.get("body", "") for c in facts["comments"]):
+                run("gh", "pr", "comment", number, "--body", f"{automerge.MARK}\n{text}", cwd=top)
             if not live:
                 verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False)
             else:
