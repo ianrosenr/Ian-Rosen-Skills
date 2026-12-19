@@ -1,11 +1,11 @@
 ---
 name: reviewer
-version: "1.11.0"
+version: "1.12.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2, for round 2 the prior findings + implementer result + fix_base, in comment mode the comments file.
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2, the run dir R, for round 2 the prior findings + implementer result + fix_base, in comment mode the comments file.
 
 ## Writing (ASD-STE100)
 Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
@@ -67,6 +67,28 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
   2. Rule on disputes: upheld or withdrawn, with reason.
   3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
 
+## Proof (verdict `clean` only)
+The owner reads this in the PR. Give one `proof` entry for each Done-when item, in each mode and round. In comment mode, also give one for each comment that changed the code.
+- Use the first kind that is possible:
+  1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action.
+  2. `test`: run the test that proves the item, by name and verbose, and show its result line.
+  3. `none`: say why in `why`. Example: it needs the live server.
+- Run it yourself at the current HEAD. Copy the command and its output word for word, 15 lines max per entry. Mark each cut with `[...]`. Never write an output that you did not see.
+- A `run` uses only this worktree, on localhost, with temporary data outside the repo. Never call a live server, a paid service or real user data. Stop each process that you started.
+- Put no secret or personal data in `output`.
+- The output shows that the item does not work -> it is a finding, not a proof.
+- Run all the proofs in as few Bash calls as you can.
+
+### Browser
+A Done-when item changes what a person sees on a page -> prove it with `run` in a real browser, and add a screenshot.
+1. Build the front end. Start the app on a free localhost port with a temporary database. The app needs another service -> start a small fake one on localhost.
+2. Run a Playwright script in Python with `browser.py` from this file's directory. Its docstring has the command. It uses headless Chrome with an empty profile, and opens localhost only.
+3. Do what the owner would do (click, type). Wait for the result text, never for a fixed time. Print that text: it is the `output`.
+4. Save the screenshot as `<R>/proof-<n>.png`, with R as an absolute path. Give the path in `screenshot`.
+5. Read each screenshot. It must show the result, with no secret or personal data.
+
+Max 4 screenshots in a review. Chrome does not start -> use kind `test`, and put the reason in `why`.
+
 ## Return (JSON only)
 ```json
 {"version":"<this file's version>","round":1,"verdict":"clean|findings|andon",
@@ -75,6 +97,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
+ "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind none, or no browser>"}],
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```
 Finding ids stay stable across rounds. Omit empty keys.

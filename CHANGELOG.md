@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: each PR shows proof that it works
+- shipit 1.25.0: the PR body has a `## Proof` section, with a command and its real output for each Done-when item. Comment mode updates the section after a push. Why: owner: "can we add a proof section in the description of every shipit pr that displays the proof of the mr doing what is proposes its doing".
+- shipit reviewer 1.12.0: a clean review returns `proof`. It uses the real feature when possible, else the test result ("even if its just a test case result (worst case scenario), thats fine"). Why the reviewer: it did not write the code, and it already runs the checks.
+- shipit reviewer 1.12.0, `browser.py` (new): the reviewer proves a page change in headless Chrome, with a screenshot in the PR (`gh --attach`). shipit deletes the local image after the upload (owner: "i just want them to be in the mr description thats all"). It is a Python helper that Bash starts, not an MCP server, so no tool definitions load in each call. It opens localhost only, with an empty profile. Why: owner: "lets give the reviewer a browser".
+- quick check 2.1.0: skips the Proof section of `reviewer.md`.
+
 ## 2026-12-18: each role loads only what it needs
 - shipit 1.24.0, `roles.py` (new), `wave.py`: each headless session starts with the tools and instruction files of its role, with no MCP servers, no skill list and no auto memory. `roles.py` also starts a typed skill with its role's context. Numbers: `docs/token-management.md`, "Context per role". Why: owner: "Let's make sure that they only get the markdown files that are relevant to them. And also the tools too."
 - `agents/implementer.md`, `agents/reviewer.md`: `omitClaudeMd: true`. Glob and Grep are gone, and the reviewer has no Write. Why: 114 past runs never used them.
