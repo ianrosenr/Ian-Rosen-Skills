@@ -457,7 +457,7 @@ def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monk
     for name in ("PATH", "HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
         monkeypatch.setenv(name, env[name])
     monkeypatch.chdir(app)
-    monkeypatch.setattr(wave_py, "ADD_REPORT", tmp_path / "none.sh")
+    monkeypatch.setattr(wave_py, "ADD_REPORT", add_report(tmp_path, f'echo "$2" >> "{tmp_path}/saved.txt"'))  # never the real script of the owner
     both = threading.Barrier(2)  # it opens only when the two waits run together
 
     def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait
@@ -467,6 +467,7 @@ def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monk
     monkeypatch.setattr(wave_py, "wait_checks", never_reports)
     wave_py.main()
     assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
+    assert len((tmp_path / "saved.txt").read_text().splitlines()) == 2  # both failure reports went to the fake script
 
 
 def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path):

@@ -284,9 +284,10 @@ Run dir: {run_dir}
 """
 
 
-def save_failure_report(text, run_dir, name, add_report=ADD_REPORT):
+def save_failure_report(text, run_dir, name, add_report=None):
     """Write the report and give it to add-report.sh. Return where it is. A failed save never stops the wave.
     The name is not report.md: the next wave skips an item that has a report.md."""
+    add_report = add_report or ADD_REPORT  # read here, not in the signature: a test can then replace it
     path = run_dir / "wave-failure.md"
     path.write_text(text)
     if not add_report.exists():
