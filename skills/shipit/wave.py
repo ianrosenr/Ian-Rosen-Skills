@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from checks import line, wait_checks
+from roles import WAVE_ENV, claude_args
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
@@ -155,12 +156,12 @@ def session_stats(reply):
     }
 
 
-def claude(wt, prompt, out, env=None, add_dir=None):
-    """One fresh headless session. Save its JSON; return (ok, last part of its reply, session stats)."""
+def claude(wt, role, prompt, out, env=None, add_dir=None):
+    """One fresh headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats)."""
     r = subprocess.run(
-        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json"]
+        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
         + (["--add-dir", str(add_dir)] if add_dir else []),
-        cwd=wt, capture_output=True, text=True, env={**os.environ, **(env or {})},
+        cwd=wt, capture_output=True, text=True, env={**os.environ, **WAVE_ENV, **(env or {})},
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(r.stdout or r.stderr)
@@ -412,7 +413,7 @@ def main():
 
     def implementme(t):
         add_dir = top if t in elsewhere else None  # the headless session can then read plan.md and the ADRs here
-        return claude(wt[t], f"/irs:implementme {t} wave{plan_arg(t)}", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
+        return claude(wt[t], "wave-implementme", f"/irs:implementme {t} wave{plan_arg(t)}", shipit(t) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
 
     def save_failure(t, problem, result, pr=None):
         repo = elsewhere.get(t, this_repo)
@@ -452,7 +453,7 @@ def main():
     def build_item(t):
         # A PR in this repo also checks each item that merged in another repo: the same line in each PR, so no conflict.
         ticks = f" tick {','.join(tick)}" if tick and t not in elsewhere else ""
-        return claude(wt[t], f"/irs:shipit wave-item{ticks}", shipit(t) / "wave-shipit.json")
+        return claude(wt[t], "wave-shipit", f"/irs:shipit wave-item{ticks}", shipit(t) / "wave-shipit.json")
 
     build_start = time.time()
     with ThreadPoolExecutor(max_workers=max(len(build), 1)) as pool:
