@@ -10,7 +10,7 @@
 | item type | code \| page \| infra |
 | mode | build \| comments (PR #<n>) |
 | date | <YYYY-MM-DD> |
-| result | clean after round 1 \| clean after round 2 \| not clean \| andon |
+| result | clean after round 1 \| clean after round 1 (text fix) \| clean after round 2 \| clean after round 3 \| not clean \| andon |
 | PR | #<n> \| no PR |
 | CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
 | plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
@@ -22,7 +22,7 @@
 <The plan.md line item, word for word, on one line that starts with `- [ ] T-<n>: `. Copy the `>` line of IMPLEMENTME.md with a command. Then one sentence: the goal of the item.>
 
 ## Outcome
-- Review rounds: <1 | 2>.
+- Review rounds: <1 | 2 | 3>.
 - Andons (the implementer or reviewer stopped to ask): <count; each question in one line, or none>.
 - Owner steps (the owner had to act during the run): <count; each in one line, or none>.
 - Found outside this task (the implementer's `notes`): <count; each in one line with `file:line`, or none>.
