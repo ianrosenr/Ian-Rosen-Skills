@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: shorter skill text, no rule changed
+- shipit 1.32.1, shipit implementer 1.17.1, shipit reviewer 1.15.1, implementme 1.26.2, architecture 2.22.1 (`page/instructions.md`): the same rules in fewer words. The ASD-STE100 paragraph is one sentence shorter in four files and says "about 20 words". The wave section of shipit names `wave.py`'s docstring for the detail. Each subagent file says itself that `## Learn` is for the owner, so shipit does not repeat it in each prompt. The login rule and the page update section do not repeat text that the reader already has. Why: each agent reads these files in each run, and each model call reads them again.
+
 ## 2026-12-19: the skills update by themselves
 - shipit 1.32.0, `roles.py`, `wave.py`: the launcher installs the newest skills before it starts a session. A wave does the same, and then continues with the newest `wave.py`. Why: Claude Code updates a plugin only after a session loaded it, and each project has its own installed version. So a merged fix needed two restarts (owner: "i cannot keep updating skills over and over this has to be done automatically").
 

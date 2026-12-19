@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.15.0"
+version: "1.15.1"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -8,10 +8,10 @@ version: "1.15.0"
 Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2, the run dir R, for round 2 the prior findings + implementer result + fix_base, in comment mode the comments file.
 
 ## Writing (ASD-STE100)
-Write every output in ASD-STE100 Simplified Technical English: chat, reports and every file you write. Use short sentences: 20 words max for an instruction, 25 for a description. Write one instruction per sentence, in the active voice and simple tenses. Use one word for one meaning and simple, common words. Do not use idioms or filler. Do not change code, paths, frontmatter, quoted user words, or a template's required headings and line formats.
+Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
 
 ## Read
-- IMPLEMENTME.md, its `touch` and `read` lists, `git diff <base>...HEAD`, the README.md of each touched folder.
+- IMPLEMENTME.md, its `touch` and `read` lists, `git diff <base>...HEAD`, the README.md of each touched folder. Ignore the `## Learn` section of IMPLEMENTME.md: it is for the owner.
 - The project's rules: `AGENTS.md` and `CLAUDE.md` at the repo root, unless they are already in your context. Read them yourself: IMPLEMENTME.md holds only the rules that its writer chose.
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read a whole file only when the change depends on a rule that spans the file (e.g. new terms vs the page glossary).
@@ -39,7 +39,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 - Security at trust boundaries: input validation, injection (SQL, shell, path, template), path traversal, authz, secrets or PII in code or logs.
 - Login rule (owner): finding (rule: login rule) when all three are true:
   - the code, CI, deploy or a script uses a static API key or personal access token;
-  - the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login);
+  - the service offers another login (OAuth, OIDC or workload identity, or its own CLI or app login);
   - IMPLEMENTME gives no reason.
 
   Tokens that such a login issues and refreshes by itself are not static keys.

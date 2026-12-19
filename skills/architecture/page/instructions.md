@@ -5,7 +5,6 @@ Two ways to use this file:
 - Full pass: the architecture page line item, or a repo with no page yet. Use the rest of this file.
 
 ## Update with the change (only when the architecture changes)
-You decide if a commit changes the architecture. Typical changes: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary. No such change (most commits) -> leave the page alone.
 1. Change only the parts of `index.html` and `architecture.d2` that the diff makes false or incomplete: steps, parts, glossary, decisions. Add one "What changed" line.
 2. Run `docs/architecture/build.sh`. Render the SVG to PNG and look at it (section Diagram).
 3. Commit the page, the `.d2` and the `.svg` in the same PR as the code.
@@ -14,7 +13,7 @@ You decide if a commit changes the architecture. Typical changes: a component ad
 - A merge conflict in `architecture.svg`: fix `architecture.d2`, then run `build.sh` again. Never edit the SVG by hand.
 
 ## Full pass
-For the line item "Architecture page and diagram for chunk N" (older plans say "Architecture page, diagram and video": same item, no video). Only a chunk whose plan.md line says `Architecture page: rework` has this item. Output lives in the app repo at `docs/architecture/`:
+For the line item "Architecture page and diagram for chunk N" (older plans say "Architecture page, diagram and video": same item, no video). Output lives in the app repo at `docs/architecture/`:
 
 | File | What it is |
 |---|---|
@@ -24,7 +23,7 @@ For the line item "Architecture page and diagram for chunk N" (older plans say "
 
 First time (folder missing): copy every file from this directory's `templates/` into `docs/architecture/` keeping the layout, add a `docs/` line to AGENTS.md Layout if missing, then fill them in.
 
-No video. A `video/` folder or `architecture.mp4` from an older version -> delete them. Delete the page's video section and its nav link, and copy `build.sh` and `README.md` from the templates again.
+No video. A `video/` folder, `architecture.mp4` or a video section on the page from an older version -> delete them, and copy `build.sh` and `README.md` from the templates again.
 
 ## The reader: a junior software engineer
 Knows how to code, use git and a terminal, and what HTTP, JSON, an API and a CLI are. Doesn't yet know infrastructure, security or distributed-systems details. Explain those properly; don't explain the basics.
