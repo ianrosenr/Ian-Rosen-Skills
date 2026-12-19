@@ -107,8 +107,8 @@ def test_done_chunk_is_never_in_the_wave():
     assert wave_of("### Chunk 6: A | status: done\n- [ ] T-1: a | done: c\n")[0] == []
 
 
-def test_touch_files_skip_plan_and_implementme():
-    text = "## Files\n- touch: `src/a.py` (edit): x\n- touch: `plan.md` (edit): tick\n- read: `src/b.py`: y\n"
+def test_touch_files_skip_plan_implementme_and_readme():
+    text = "## Files\n- touch: `src/a.py` (edit): x\n- touch: `plan.md` (edit): tick\n- touch: `src/README.md` (edit): z\n- read: `src/b.py`: y\n"
     assert touch_files(text) == {"src/a.py"}
 
 
