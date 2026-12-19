@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+import wave as wave_module  # noqa: E402
 from wave import carrier, carrier_left, failure_report, find_wave, has_report, hold_overlaps, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, skills_changed, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
@@ -459,3 +460,16 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
     states, out, calls = wave(tmp_path)
     assert states == {"T-1": "no PR"} and "/irs:shipit wave-item" in calls[0], out
     assert list(record.parent.glob("T-1.old-*/report.md"))  # the old record is kept
+
+
+def test_a_reused_process_id_does_not_stop_a_wave(tmp_path, monkeypatch):
+    other = subprocess.Popen(["sleep", "30"])
+    try:
+        (tmp_path / "shipit").mkdir()
+        (tmp_path / "shipit" / "wave.pid").write_text(str(other.pid))
+        monkeypatch.setattr(wave_module, "PIDS", None)
+        monkeypatch.setattr(wave_module.atexit, "register", lambda *a, **k: None)
+        wave_module.one_wave(tmp_path)
+        assert (tmp_path / "shipit" / "wave.pid").read_text() == str(os.getpid())
+    finally:
+        other.kill()

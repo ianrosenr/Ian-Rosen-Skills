@@ -96,7 +96,7 @@ Steps:
 ## Start (all modes: your first tool call)
 Run exactly this one Bash call. It always exits 0, so it never shows an error. Never test a file with `ls`: a missing file exits 1.
 ```
-c=$(git rev-parse --git-common-dir); f=IMPLEMENTME.md; echo "implementme: $([ -f $f ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -e "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"; echo "gh: $(gh auth status >/dev/null 2>&1 && echo ok || echo 'not logged in')"; [ -f $f ] && { sed -n '1,4p' $f; grep -m1 '^> ' $f; sed -n '/^## Questions/,/^## /p' $f; }; true
+c=$(git rev-parse --git-common-dir); f=IMPLEMENTME.md; echo "implementme: $([ -f $f ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -f "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"; echo "gh: $(gh auth status >/dev/null 2>&1 && echo ok || echo 'not logged in')"; [ -f $f ] && { sed -n '1,4p' $f; grep -m1 '^> ' $f; sed -n '/^## Questions/,/^## /p' $f; }; true
 ```
 With an IMPLEMENTME.md it also prints the file's first lines (title, `test_cmd`, `issue:`, `plan:`), the plan.md line and the Questions section. That is all you need from the file. Never `cat` IMPLEMENTME.md: the subagents read it, and each of your later calls would read it again.
 

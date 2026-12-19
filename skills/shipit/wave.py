@@ -342,6 +342,8 @@ def one_wave(common):
             os.kill(int(pid), 0)  # no signal: it only tests that the process is there
         except (OSError, ValueError):
             continue
+        if not re.search(r"wave\.py|claude", run("ps", "-p", pid, "-o", "command=", check=False)):
+            continue  # the system gave this number to another program
         stop(f"A wave already runs in this repo (process {pid}). Wait until it ends, then run again.")
     path.parent.mkdir(exist_ok=True)
     path.write_text(str(os.getpid()))
@@ -433,7 +435,7 @@ def main():
         else:
             run("git", "worktree", "add", "-q", "--detach", str(plan_top), carry, cwd=top)
     open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--json", "number,headRefName", cwd=top))
-    approve_plans = any((common / f).exists() for f in ("irs-approve-plans", "irs-review"))  # irs-review: the old name
+    approve_plans = (common / "irs-approve-plans").exists() or (common / "irs-review").is_file()  # irs-review: the old name. A folder is from an old hook
 
     root, commons, base, wt = {}, {}, {}, {}  # per item: repo main folder, git common dir, start ref, worktree
     for tid in wave:
@@ -477,7 +479,9 @@ def main():
                 run("git", "worktree", "prune", cwd=root[tid], check=False)
                 for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/t-{tid[2:]}-*", cwd=root[tid]).splitlines():
                     run("git", "branch", "-d", branch, cwd=root[tid], check=False)  # -d keeps a branch that has commits
-            if (shipit(tid) / "report.md").exists():  # of an earlier build, or of an item with this number in the plan of another repo
+            # Another plan can have a live item with this number in the same repo: then its record stays.
+            others = [p for p in wt[tid].parent.glob(f"*{tid}") if p != wt[tid]]
+            if (shipit(tid) / "report.md").exists() and not others:  # of an earlier build, or of an item with this number in the plan of another repo
                 shipit(tid).rename(shipit(tid).with_name(f"{tid}.old-{time.strftime('%Y%m%d-%H%M%S')}"))
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             new.append(tid)
