@@ -70,7 +70,7 @@ def main() -> int:
     git_dir = git(cwd, "rev-parse", "--absolute-git-dir").strip()
     if not git_dir:
         return 0
-    folder = Path(git_dir) / "irs-review"
+    folder = Path(git_dir) / "irs-reviewer"  # not `irs-review`: that is the old name of the approve-plans flag
     changed, before = folder / f"{session}.changed", folder / f"{session}-{data.get('agent_id', '')}.json"
     if event == "PreToolUse":
         if changed.exists():
