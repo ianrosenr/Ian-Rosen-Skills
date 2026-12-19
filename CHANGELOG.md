@@ -8,6 +8,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 - shipit 1.36.0, reviewer 1.19.0: no second review when the first one found only text defects and the fix changed only text files. One third review is possible. No build from zero by itself. Why: in 43 second reviews, each of the 4 code defects was in a code fix. 5 builds from zero took 54 minutes, and 2 of them ended clean.
 - `roles.py`: no advisor in the build session. The planning session keeps it. Why: it corrected the plan in 11 of 11 checked cases. In builds it took 0.9 minutes each, and no finding came from it.
 - `wave.py`: four more fixes, each with a test. The PRs of a wave wait for their checks at the same time. A branch such as `plan-chunk-3-backup` does not stop a wave. `- [X]` counts as checked. A ready chunk with no readable item line is not finished.
+- `wave.py`, after the review of the PR: a folder with changes that are not committed stays when its PR appears. A `git` or `gh` command that gives no answer for 120 seconds pauses the loop, and the owner gets a notification. A PR that the owner closes does not start a new build in the same run. Two tests no longer leave their sandbox.
 - architecture 2.23.1, grill 2.8.1, implementme 1.26.3, retro 1.5.1: the texts name the plan PR and the new review limit.
 
 ## 2026-12-19: a wave loses no work

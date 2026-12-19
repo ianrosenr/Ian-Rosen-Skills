@@ -98,7 +98,8 @@ Steps:
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
 | failed | "The planning session wrote no IMPLEMENTME.md. `/clear` and `/irs:shipit` try it again." |
 | held or waiting | "It starts by itself while a run goes. The run ended -> `/clear` and `/irs:shipit` after the next merge." |
-| approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder; then `/clear` and `/irs:shipit`." |
+| approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder. The next start of `/irs:shipit` builds it. A run still goes -> stop it first (`wave-stop`), or wait for its end." |
+| PR closed | "You closed the PR without a merge. `/irs:shipit` builds the item again from zero. You do not want it -> remove the item from plan.md." |
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
 | `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
 | Empty wave and no PR open | Say what is next, as `/irs:implementme` precondition 3 does. |
@@ -141,15 +142,15 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 5. Findings:
    1. Record `fix_base = git rev-parse HEAD`.
    2. Implementer, mode `fix` (findings file: `R/review-1.json`).
-   3. Reviewer, round 2 (prior findings + implementer result + fix_base + R).
+   3. Step 6 decides if a review follows.
 
    Andon from either -> skip to 8.
 6. After the fix, decide the next review. Run this in the same call that reads the implementer's result. It prints each changed file that is not plain text:
    ```
    git diff --name-only <fix_base>..HEAD | awk '/^docs\/adr\//{print;next} /(^|\/)README\.md$|^CHANGELOG\.md$|^docs\/.*\.(md|html|svg|d2)$/{next} {print}'
    ```
-   - It prints nothing, the implementer disputed no finding, and `review-1.json` has no finding in code, tests, config or text that the app shows -> no round 2. The run is clean: `clean after round 1 (text fix)`. Use the `proof` of `review-1.json`.
-   - Else round 2 (step 5.3). Round 2 has findings -> one more fix and one more review: do step 5 again with a new `fix_base`, `R/review-2.json`, `impl-3` and round 3.
+   - The fix changed at least one file, the command prints nothing, the implementer disputed no finding, and `review-1.json` has no finding in code, tests, config or text that the app shows -> no round 2. The run is clean: `clean after round 1 (text fix)`. Use the `proof` of `review-1.json`.
+   - Else reviewer, round 2 (prior findings + implementer result + fix_base + R). Round 2 has findings -> one more fix and one more review: do step 5 again with a new `fix_base`, `R/review-2.json`, `impl-3` and round 3.
    - Stop after round 3 whatever it says. Never a fourth round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7).
 7. Clean. Do these in order:
    - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.

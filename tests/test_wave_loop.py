@@ -39,6 +39,7 @@ if not plan:
     if result != "no report":
         (run_dir / "report.md").write_text(f"| result | {'clean after round 1' if result == 'pr' else 'not clean (round 2 findings)'} |\n")
     if result == "pr":
+        Path("IMPLEMENTME.md").unlink()  # as shipit build step 7
         with (tmp / "prs.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             prs = json.loads((tmp / "prs.json").read_text())
@@ -94,7 +95,7 @@ class World:
         self.proc = None
 
     def start(self):
-        code = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import wave; wave.POLL = 0.2\n"
+        code = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import wave; wave.POLL = 0.2; wave.RUN_TIMEOUT = 3\n"
                 "try:\n    wave.main()\nexcept wave.Stop as e:\n    print(json.dumps({'stop': str(e)})); sys.exit(1)\n")
         env = {**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(self.tmp), "FAKE": str(self.tmp),
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -323,3 +324,65 @@ def test_at_most_four_items_run_or_wait_for_a_merge(world):
     w.until(lambda: w.pr_open("T-6"))
     w.merge("T-6")
     assert states(w.end()) == {t: "merged" for t in ids}
+
+
+def add_pr(w, tid, branch=None, number=None):
+    """The owner opens a PR by hand."""
+    with (w.tmp / "prs.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prs = json.loads((w.tmp / "prs.json").read_text())
+        prs.append({"number": number or int(tid[2:]), "url": "https://x/pull/0", "headRefName": branch or f"t-{tid[2:]}-x", "files": []})
+        (w.tmp / "prs.new").write_text(json.dumps(prs))
+        (w.tmp / "prs.new").replace(w.tmp / "prs.json")
+
+
+def close_prs(w):
+    (w.tmp / "prs.new").write_text("[]")
+    (w.tmp / "prs.new").replace(w.tmp / "prs.json")
+
+
+def test_work_that_is_not_committed_stays_when_the_owner_opens_the_pr(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"result": "not clean"}, "T-2": {}})
+    w.start()
+    w.until(lambda: w.pr_open("T-2") and "T-1: no PR" in w.log())
+    new = w.tmp / "app-worktrees" / "T-1" / "src" / "new.py"
+    new.write_text("not committed")
+    add_pr(w, "T-1")
+    w.until(lambda: "T-1: PR open" in w.log())
+    time.sleep(0.6)
+    assert new.read_text() == "not committed"
+
+
+def test_a_pr_that_the_owner_closes_does_not_start_a_build_from_zero(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    add_pr(w, "T-1")  # from an earlier run
+    w.start()
+    w.until(lambda: "T-1: PR open" in w.log())
+    close_prs(w)
+    assert states(w.end()) == {"T-1": "PR closed"} and not w.events()
+
+
+def test_a_git_command_that_hangs_pauses_the_loop_and_tells_the_owner(world):
+    import shutil
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    (w.tmp / "bin" / "git").write_text(f'#!/bin/sh\nif [ "$1" = fetch ] && [ -e "$FAKE/hang" ]; then sleep 60; fi\nexec {shutil.which("git")} "$@"\n')
+    (w.tmp / "bin" / "git").chmod(0o755)
+    w.start()
+    w.until(lambda: w.pr_open("T-1"))
+    (w.tmp / "hang").touch()
+    w.until(lambda: "wave: paused: git fetch" in w.log() and "asks for a password" in w.log())
+    (w.tmp / "hang").unlink()
+    w.merge("T-1")
+    assert states(w.end()) == {"T-1": "merged"}  # it continued by itself
+
+
+def test_a_plan_pr_with_no_local_branch_is_seen(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    (w.owner / "plan.md").write_text((w.owner / "plan.md").read_text().replace("status: ready", "status: draft"))
+    git(w.owner, "commit", "-q", "-am", "draft")
+    git(w.owner, "push", "-q")
+    add_pr(w, "", branch="plan-chunk-1", number=9)
+    w.start()
+    w.until(lambda: "chunk 1: plan PR: #9" in w.log())
+    close_prs(w)
+    w.end()

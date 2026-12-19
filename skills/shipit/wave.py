@@ -18,6 +18,7 @@ import atexit
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -41,11 +42,13 @@ NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 # Seconds to wait for a PR's CI checks before the wave reports it.
 CI_TIMEOUT = 1200
+# Seconds that one git or gh command can take.
+RUN_TIMEOUT = 120
 # Seconds between two looks at GitHub for a merged PR.
 POLL = 30
 LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
 # The states, next to each PR, that wait for the owner.
-FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR"}
+FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR", "paused"}
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
 PIDS = None  # the file with the process ids of this wave (one_wave)
@@ -149,10 +152,17 @@ def plan_stale(wt, base, implementme):
 
 
 def run(*cmd, cwd=None, check=True):
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    if check and r.returncode:
-        stop(f"{' '.join(cmd)} failed: {r.stderr.strip()[-300:]}")
-    return r.stdout.strip()
+    """The output of a short command. A command that hangs (for example git behind a Keychain window) must not stop the loop."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=RUN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)  # its child processes too: git starts several
+        p.communicate()
+        out, err = "", f"no answer after {RUN_TIMEOUT} s. Look for a window that asks for a password"
+    if check and p.returncode:
+        stop(f"{' '.join(cmd)} failed: {err.strip()[-300:]}")
+    return out.strip()
 
 
 class Stop(Exception):
@@ -376,7 +386,7 @@ def main():
     jobs = {}  # item -> its session that runs now: kind ("plan" or "build"), future, folders
     ended = {}  # item -> the summary line of an item that this run does not start again
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
-    planned_here, said = set(), {}
+    planned_here, had_pr, said = set(), set(), {}
 
     def say(tid, state, detail):
         """Add a line to the progress file when the state of an item changes."""
@@ -443,7 +453,9 @@ def main():
         main_plan = run("git", "show", "origin/main:plan.md", cwd=top)
         plan_prs = []  # the open plan PRs: the wave waits for them
         plan_notes = []
-        for branch in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines():
+        local = run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines()
+        on_github = [p["headRefName"] for p in open_prs if p["headRefName"].startswith(PLAN_BRANCH)]
+        for branch in sorted({*local, *on_github}):
             n = branch[len(PLAN_BRANCH):]
             if not n.isdigit():
                 continue  # not a branch of /irs:ready (for example plan-chunk-3-backup)
@@ -522,9 +534,12 @@ def main():
                 if not ended.get(tid, {}).get("state", "").startswith("PR"):  # not built by this run
                     ended.pop(tid, None)
                     summary.append({"item": tid, "state": "PR open", "detail": f"{pr['url'] if tid in elsewhere else '#' + str(pr['number'])}: review and merge it"})
-                    run("git", "worktree", "remove", "--force", str(wt[tid]), cwd=root[tid], check=False)
+                    run("git", "worktree", "remove", str(wt[tid]), cwd=root[tid], check=False)  # no --force: git keeps a folder with changes that are not committed
+                had_pr.add(tid)
             elif tid in ended:
                 continue
+            elif tid in had_pr:
+                summary.append({"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"})
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
                 report = shipit(tid) / "report.md"
                 result = fact(report.read_text(), "result")

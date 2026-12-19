@@ -42,6 +42,7 @@ def test_typed_role_keeps_every_instruction_file():
 
 def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
     calls = []
+    monkeypatch.setattr(roles, "update_plugin", lambda: None)  # never update the real plugin in a test
     monkeypatch.setattr(roles.os, "execvpe", lambda name, args, env: calls.append((args, env)))
     monkeypatch.setattr(sys, "argv", ["roles.py", "grill", "chunk", "3"])
     roles.main()

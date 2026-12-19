@@ -51,7 +51,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
 3. shipit runs `wave.py` in the background. For each item that can start, the script:
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
    2. starts a headless session that writes IMPLEMENTME.md (`/irs:implementme T-<n> wave`);
-   3. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a `migrations` folder also wait for each other;
+   3. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
    4. starts a second headless session that builds the item (`/irs:shipit`): issue, code and tests, review, at most two fixes with a review each, PR.
 4. You get a notification on your Mac when a PR is ready or an item needs you. Review the PR on GitHub and merge it (see "Merge the PRs of a wave").
 5. After each merge, the script starts the next items within about 30 seconds. You do not start shipit again.
@@ -77,7 +77,8 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10. You 
 | `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then `/clear` and `/irs:shipit` in your repo folder: shipit builds the item. While a run goes, it starts by itself after your answer. |
 | `held` | The item changes a file that another item changes now, or that an open PR changes. | Merge the PR that the line names. The item then starts by itself. |
 | `waiting` | 4 items already run or wait for your merge. | Merge a PR. The item then starts by itself. |
-| `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. |
+| `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. A run still goes? Stop it first, or wait for its end. |
+| `PR closed` | You closed the PR and did not merge it. | `/irs:shipit` builds the item again. You do not want the item: remove it from plan.md. |
 | `no PR` | The build stopped. The review found problems after three rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then see [When a run is not clean](#when-a-run-is-not-clean). |
 | `not clean` | An earlier run of this item stopped. Its folder, branch and report are still there. | Do the step that the line gives. See [When a run is not clean](#when-a-run-is-not-clean). |
 | `owner task` | The item is work that only you can do (for example, create an account). | Do it. Then check it off in plan.md. |
@@ -213,5 +214,5 @@ The model of each step, the cache settings and the measurements behind them are 
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
 | `no PR`, and `report.md` says the review was clean | The build finished, but the push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Open a session in `<repo>-worktrees/T-<n>`. Ask Claude to push the branch and open the PR with the title and body that `report.md` gives. The next run shows this item as `not clean` until the PR is open. |
 | "A wave already runs in this repo" | Another run, or a session of it, still goes. | Wait until it ends. The message gives the progress and stop commands. |
-| `wave: paused` in `wave.log` | The script could not read GitHub or `main`. | Nothing: it tries again every 30 seconds. The line gives the cause. |
+| `wave: paused` in `wave.log` | The script could not read GitHub or `main`. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
 | "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |
