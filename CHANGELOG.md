@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: an answered question no longer stops a wave
+- shipit 1.25.1, `wave.py`: `none` and `- none` under Questions both mean that no question is open. The "needs you" line shows the text it found there. Why: a session saved the owner's answer and wrote `none`, so the next wave asked for the same answer again (owner: "i already made this decision, why do i have to make it again").
+- implementme 1.26.1: says the exact text to write, `- none`.
+
 ## 2026-12-19: each PR shows proof that it works
 - shipit 1.25.0: the PR body has a `## Proof` section, with a command and its real output for each Done-when item. Comment mode updates the section after a push. Why: owner: "can we add a proof section in the description of every shipit pr that displays the proof of the mr doing what is proposes its doing".
 - shipit reviewer 1.12.0: a clean review returns `proof`. It uses the real feature when possible, else the test result ("even if its just a test case result (worst case scenario), thats fine"). Why the reviewer: it did not write the code, and it already runs the checks.

@@ -114,6 +114,9 @@ def test_touch_files_skip_plan_and_implementme():
 
 def test_questions_none():
     assert questions_none("## Questions\n- none\n\n## Learn\nx")
+    assert questions_none("## Questions\nnone\n")
+    assert not questions_none("## Questions\n- none of the options fit: which one?\n")
+    assert not questions_none("# T-1: no such section\n")
     assert not questions_none("## Questions\n- Q-1: which one?\n")
 
 
@@ -219,6 +222,7 @@ def test_item_of_another_repo_builds_first_and_the_plan_rides_in_the_next_item_h
     app, plan_folder = tmp_path / "app", tmp_path / "app-worktrees" / "plan-chunk-2"
     out, log = wave_run(tmp_path, OTHER_FIRST)
     assert [(i["item"], i["state"]) for i in out["items"]] == [("T-1", "needs you")]
+    assert "Found under Questions: " in out["items"][0]["detail"]
     assert f"plan={plan_folder}/plan.md" in log[0] and f"--add-dir {plan_folder}" in log[0]
     assert (plan_folder / "plan.md").read_text() == OTHER_FIRST
 

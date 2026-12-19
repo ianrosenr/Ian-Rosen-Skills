@@ -122,9 +122,14 @@ def touch_files(implementme):
     return set(TOUCH.findall(implementme)) - NOT_COMPARED
 
 
-def questions_none(implementme):
+def questions(implementme):
+    """The text of the Questions section."""
     part = implementme.split("## Questions", 1)
-    return len(part) == 2 and part[1].split("\n## ", 1)[0].strip() == "- none"
+    return part[1].split("\n## ", 1)[0].strip() if len(part) == 2 else "(no Questions section)"
+
+
+def questions_none(implementme):
+    return questions(implementme) in ("- none", "none")
 
 
 def hold_overlaps(planned):
@@ -456,7 +461,7 @@ def main():
         if questions_none(path.read_text()):
             ready.append(tid)
         else:  # keep the draft: the owner answers its questions in the worktree, and the next wave builds it
-            summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}"})
+            summary.append({"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(path.read_text()).split())[:300]}"})
     held = hold_overlaps([(t, {(root[t], f) for f in touch_files((wt[t] / "IMPLEMENTME.md").read_text())}) for t in ready])
     for tid, other in held.items():
         summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; next wave"})

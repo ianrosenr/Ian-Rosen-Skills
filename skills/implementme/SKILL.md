@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.26.0"
+  version: "1.26.1"
 ---
 
 # implementme
@@ -33,7 +33,7 @@ Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' 
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Then delete local branches whose remote branch is gone (merged PR; GitHub deleted it): `git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | awk '$2=="[gone]"{print $1}' | xargs -n1 git branch -D`. Never delete a branch that has no upstream (unpushed work).
 2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
-4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` and `plan:` lines. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to none. Plan again only the parts an answer changes.
+4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` and `plan:` lines. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to exactly `- none`. Plan again only the parts an answer changes.
 5. Each file the line item names (a fixture, a config file) exists in HEAD (main, or the `plan-chunk-<N>` commit that the first item of a wave starts from). Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
 
 ## Read
@@ -85,7 +85,7 @@ Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktr
 - Any other item that, in your judgment, changes the architecture (typical: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary), and `docs/architecture/` exists -> `touch` gets `docs/architecture/index.html`, `architecture.d2` and `architecture.svg`; `read` gets `../architecture/page/instructions.md` from this skill's directory (absolute path); Done when gets: "Given the change, then the architecture page and diagram describe it, and `docs/architecture/build.sh` runs without errors."
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 80 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
-- Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says none.
+- Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says `- none`.
 - A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
 - Login rule (owner): the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> Approach uses that login, whatever the setup work. Never pick a static API key or personal access token to avoid a login step. The login step (OAuth consent, CLI login) goes under Questions: the owner does it before /irs:shipit. Use a static key only when the service has no other login; Approach says why.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
