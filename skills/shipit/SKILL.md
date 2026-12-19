@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.35.0"
+  version: "1.35.1"
 ---
 
 # shipit
@@ -92,9 +92,6 @@ Steps:
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
 | `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
 | Empty wave and no PR open | Say what is next, as `/irs:implementme` precondition 3 does. |
-
-## Fresh session (all modes, before any tool call)
-`/irs:shipit` must start the conversation. Your context has an earlier user request, tool call, tool result, or a summary of them -> stop. Make no tool call. Reply: "Run `/clear`, then type `/irs:shipit` again. Each model call reads the whole conversation again, so a fresh session costs less." Session-start text (CLAUDE.md, memory, system notes) does not count.
 
 ## Start (all modes: your first tool call)
 Run exactly this one Bash call. It always exits 0, so it never shows an error. Never test a file with `ls`: a missing file exits 1.

@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: the hook holds the fresh-session rule
+- shipit 1.35.1: the section "Fresh session" is gone. Why: `hooks/fresh_session.py` blocks `/irs:shipit` in a session with earlier work before the model runs, and `hooks/role_session.py` lets the skill start only in its own session. The text asked the model to judge its own context in each run, for a case that cannot reach it. Limit: a computer with the plugin hooks off has no check.
+
 ## 2026-12-19: the Start call gives all that build steps 1-3 need
 - shipit 1.35.0: the Start call also prints `gh: ok`, the first lines of IMPLEMENTME.md, its plan.md line and its Questions section. shipit never prints the whole file. Why: 30 of 32 sessions made a second call, `cat IMPLEMENTME.md; gh auth status`, before steps 1-3. The whole file then stayed in the context of each later call (13 on average), but only the subagents need it.
 
