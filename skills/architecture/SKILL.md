@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.21.0"
+  version: "2.22.0"
 ---
 
 # architecture
@@ -112,7 +112,10 @@ Pick the scope:
 - Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation; anything you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
-- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
+- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> read the code or ask. Still not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
+  - Plan for parallel work: aim for wide waves. An `after:` mark is only for a real need of the rule above. Never add one only because two items change the same file.
+  - Two items that do not need each other change the same file -> give each feature its own file in the Layout (for example `jobs.py` and `ideas.py`, not one `db.py` for all). An existing shared file blocks several items -> propose a small item that splits it, first in the chunk. shipit builds two items at the same time only when they change different files (READMEs do not count).
+  - Most waves have one item -> tell the user which marks cause it, and what would make the waves wider.
 - Waves page: draw the waves before the user confirms them.
   1. Write notes for the user to `$(git rev-parse --git-common-dir)/waves-notes.md`, in plain words. Say what each wave builds and why; the longest chain of tasks; each fake that a later task replaces; each "Check these" warning and what to do about it. `## ` starts a heading and `- ` a list item.
   2. From the repo root, run `python3 <this skill's dir>/../shipit/waves_html.py --notes <that file>`. It writes `docs/waves.html`: one column per wave, one row per chunk.

@@ -1,6 +1,6 @@
 ---
 name: quick-check
-version: "2.1.1"
+version: "2.1.2"
 ---
 
 # quick check (headless session of /irs:quick)
@@ -18,7 +18,7 @@ You are a fresh session. You did not write this code. Nobody can answer you.
 ## Overrides (this file wins)
 - The owner does not care about style or structure. Skip these checklist items: only `touch` files changed, over-building, and `shortcut:` comments.
 - Skip the Proof section: quick opens no PR that shows it.
-- Round 2: leave out each wording defect. The output has no `wording` key.
+- Each round: leave out each defect that `reviewer.md` puts in `wording`. The output has no `wording` key.
 - Skip the architecture page rule. A separate session writes `docs/architecture/` after the last check. A missing or old page is not a finding.
 - Also run the spec's End-to-end check `run` command. It fails, or its output differs from `expect` -> finding.
 - The spec is silent on a behavior -> not a finding and no andon. The build picks the simplest option.

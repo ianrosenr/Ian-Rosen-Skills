@@ -51,7 +51,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
 3. shipit runs `wave.py` in the background. For each item of the wave, the script:
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
    2. starts a headless session that writes IMPLEMENTME.md (`/irs:implementme T-<n> wave`);
-   3. compares the files that each item will change. Two items that change the same file: the later one waits for the next wave;
+   3. compares the files that each item will change. Two items that change the same file: the later one waits for the next wave. README files do not count;
    4. starts a second headless session that builds the item (`/irs:shipit`): issue, code and tests, review, at most one fix and a second review, PR.
 4. A wave can take up to an hour. Keep this Claude Code session open until shipit tells you the wave is done. If you close it, the wave can stop with items half made (an issue with no PR, a worktree with no commit).
 5. Read the summary: one line per item. The next section says what to do for each line.
@@ -90,6 +90,8 @@ With "up to date before merging" on, merge one PR at a time:
 4. Merge the next PR. Do steps 2-4 again until all PRs are merged.
 
 You can merge the PRs in any order. Each PR checks off only its own line in plan.md, and a blank line separates the item lines, so these edits do not conflict.
+
+Two PRs of a wave can change the same README.md. GitHub shows a merge conflict there -> keep the new lines of both sides.
 
 > Warning: if a PR has a merge conflict in a code file after Update branch, do not fix it on GitHub. The review checked the code before the conflict. Close the PR and its issue, delete its branch, and let the next wave build the item again.
 
@@ -143,7 +145,7 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 
 ## When a run is not clean
 
-shipit never runs a third review round. If two rounds do not fix the problems, a skill has a gap. A wording defect alone (for example a sentence that is too long) does not stop the PR: the PR lists it under `## Open wording`.
+shipit never runs a third review round. If two rounds do not fix the problems, a skill has a gap. A documentation defect alone does not stop the PR, unless a reader who follows it can do damage. The PR lists it under `## Open wording`.
 1. The run saves its report in the private repo `shipit-reports`.
 2. A daily review job (a Claude cloud scheduled task) reads the new reports. It opens a PR in this repo when a skill needs a change.
 3. You review and merge that PR.

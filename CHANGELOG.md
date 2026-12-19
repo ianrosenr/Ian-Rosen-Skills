@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: lax checks for text, and wider waves
+- shipit reviewer 1.15.0, shipit 1.31.0: a docs defect is a finding in round 1 only when a reader can do the wrong thing because of it. In round 2 it stops a PR only when following it can do damage. Each other one goes in `wording`. A missing check table is no finding. Why: owner: "just make every non code check a bit more lax". content-studio T-53 was not clean with three text findings and no code finding.
+- quick check 2.1.2: leaves the same defects out in both rounds.
+- `wave.py`: two items that both change a README.md can build at the same time. Why: all seven feature items of content-studio chunk 2 changed `src/README.md`, so no two of them could run together.
+- architecture 2.22.0: plans for wide waves. `after:` is only for a real need, and each feature gets its own file. Why: chunk 2 had 11 items in 9 waves.
+
 ## 2026-12-19: no lost time after a subagent ends
 - shipit 1.30.0, `hooks/agent_guard.py`: the main session starts each subagent with `run_in_background: false`. The hook blocks a background start and a command that starts with `sleep`, in sessions that wave.py or the launcher starts. Why: the session waited with `sleep 540` for agents that were already done. content-studio T-53 and T-40 and info-collector T-54, T-57 and T-58 lost time this way. A background start also moved the rest of the session from Sonnet to Opus.
 

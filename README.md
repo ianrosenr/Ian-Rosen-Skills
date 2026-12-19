@@ -108,7 +108,7 @@ Build of one item:
      body "Closes #<issue>"; report includes review 1's findings
   you review on GitHub, then merge: issue closes, branch is deleted
 ```
-- A wording defect that is left after review 2 (for example a sentence that is too long) does not stop the PR. The PR lists it under `## Open wording`.
+- A documentation defect that is left after review 2 does not stop the PR, unless a reader who follows it can do damage. The PR lists it under `## Open wording`.
 - Never a third review round: if two rounds don't settle it, the process has a gap. The daily report review finds it and opens a PR here (`/irs:retro` is optional).
 - Implementer or reviewer hits a decision IMPLEMENTME.md doesn't make: it stops and asks (an andon) instead of guessing.
 - Your PR comments: `/irs:shipit <PR#>` runs the same loop on them (fix, review, at most 2 rounds), replies on each thread and pushes. Questions get answers, not code. You resolve threads.

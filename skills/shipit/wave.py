@@ -119,7 +119,8 @@ def carrier_left(chunks, elsewhere):
 
 
 def touch_files(implementme):
-    return set(TOUCH.findall(implementme)) - NOT_COMPARED
+    """The files that two items of a wave must not both change. A README does not count: a conflict there is text, quick to fix."""
+    return {f for f in TOUCH.findall(implementme) if f not in NOT_COMPARED and Path(f).name != "README.md"}
 
 
 def questions(implementme):
