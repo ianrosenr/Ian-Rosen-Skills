@@ -85,7 +85,7 @@ Tokens at session start, in the content-studio repo (`/context`; for a subagent,
 - A subagent gets only the tools that its parent session also has (test, 2026-12-18). A parent with no Edit gives a subagent with no Edit, and no error. `tests/test_roles.py` checks this for shipit.
 - `Agent(<type>)` in `--tools` removed the Agent tool in a test. Use `Agent`.
 - `--setting-sources project,local` did not remove `~/.claude/CLAUDE.md` in a test, and it turned on the skills that the user settings turn off. `claudeMdExcludes` works.
-- A skill cannot remove context that is already loaded. For a typed skill, the launcher starts a new session with the role's options: `python3 skills/shipit/roles.py grill chunk 3`.
+- A skill cannot remove context that is already loaded. For a typed skill, the launcher starts a new session with the role's options: `python3 skills/shipit/roles.py grill chunk 3`. `hooks/role_session.py` blocks the skill in a session without its role.
 - Rules are plain Markdown in each role's file, so they apply to any model. What loads at start is a setting of the tool that starts the agent. `omitClaudeMd`, `--tools` and `claudeMdExcludes` are for Claude Code only.
 - Where the rules went: implementme copies the project rules that apply into IMPLEMENTME.md. The reviewer reads the project files itself, so it can find a rule that implementme missed.
 - Quick sessions still load the CLAUDE.md files, and they also get the role files.
