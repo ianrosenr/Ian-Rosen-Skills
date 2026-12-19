@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.18.0"
+version: "1.18.1"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -83,7 +83,7 @@ Each model call reads the whole conversation again.
 Fix only the entries under `findings` in the findings file. Ignore its `wording` entries.
 1. Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`.
 2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
-3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
+3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> each new term has its glossary entry), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
 4. You disagree -> don't skip it: put it in `disputed` with evidence.
 5. The finding or comment shows a trap of this app that a later change can hit again -> add one line under `## Gotchas` in the README.md of that folder: `- <what happens>: <why>. Do <what> instead. (<file>)`. Most findings are not a trap: add nothing. Add only a fact that you checked in the code. A test or lint rule already catches it -> add nothing. No README.md there -> put the line in `notes`.
 6. Commit.

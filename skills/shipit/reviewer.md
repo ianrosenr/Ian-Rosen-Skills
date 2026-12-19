@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.16.0"
+version: "1.17.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -55,12 +55,17 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 
 ### Docs
 Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is text for people: READMEs, `docs/`, ADRs, plan.md and code comments. Text that the app shows is not docs.
-- A docs defect is a finding only when the text is false, or a needed fact is missing, so that a reader can do the wrong thing. Examples: a wrong command, path, API answer, limit or security claim.
-- Each other docs defect goes in `wording`, in each round. It never changes the verdict. Examples: a long sentence or paragraph, style, the order of the glossary, a term with no explanation, an analogy that does not fit well. This is also true when a Done-when item or a project rule asks for it.
+
+| Docs defect | Round 1 | Round 2 |
+|---|---|---|
+| False text, or a needed fact is missing, so that a reader can do the wrong thing. Examples: a wrong command, path, API answer, limit or security claim; a folder README.md that names files or an interface that the code does not have; a page or diagram statement that the diff makes false. | finding | `wording`. A finding only when a reader who follows the text can lose data, open a security hole or break a live system. |
+| Each other one. Examples: a long sentence or paragraph, style, the order of the glossary, a term with no explanation, an analogy that does not fit well. | `wording` | `wording` |
+
+- `wording` never changes the verdict: no finding -> `clean`. This is also true when a Done-when item or a project rule asks for the text.
+- Do not search for wording defects. List only those that you see while you check the facts.
 - Never report a missing or incomplete table in the implementer's `checked`. Check the page itself.
-- Do not search for more wording defects. List only those that you see while you check the facts.
-- Folder README.md still matches the code (files, public interface).
-- Architecture page rule (owner): the implementer decides if a change needs a page update. Only a page or diagram statement that the diff makes false -> finding (rule: architecture page). A page that only lacks the change is not a finding.
+- Architecture page rule (owner): the implementer decides if a change needs a page update. A page that only lacks the change is not a finding.
+- Do not read `page/instructions.md`, also when `read` lists it: it holds the writer's rules, and most of them are wording.
 
 ### Comment mode
 - Every comment changed or convincingly answered.
@@ -71,8 +76,7 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
   1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `miss_reason` (at most 12 words: the gap that let it through, e.g. "IMPLEMENTME had no test for empty input").
   2. Rule on disputes: upheld or withdrawn, with reason.
   3. Then the checklist on the fix diff only (`git diff <fix_base>...HEAD`), with the same caller grep and file-wide rules.
-  4. Put each docs defect that is still open or new in `wording`, also when the text is false. It does not change the verdict: no other finding -> `clean`. Exception: a reader who follows the text can lose data, open a security hole or break a live system -> it is a finding.
-  5. A defect in code, tests, config or text that the app shows is always a finding.
+  4. A docs defect that is still open or new: the Round 2 column of the Docs table. A defect in code, tests, config or text that the app shows is always a finding.
 
 ## Proof (verdict `clean` only)
 The owner reads this in the PR. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.

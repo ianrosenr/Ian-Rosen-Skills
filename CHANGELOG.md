@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: lax checks for a page, in one place
+- architecture 2.23.0 (`page/instructions.md`): the full pass has no term table, step table and accuracy table. The implementer reads the final page once and corrects what it finds. The diagram gets a close-up only when a label is not readable. Why: owner: "just make every non code check a bit more lax". The reviewer must not report a missing table (reviewer 1.15.0), so the tables had no reader. The two page builds of content-studio T-53 used 20 and 35 model calls in the first implementer, against 10 on average.
+- shipit reviewer 1.17.0: one table gives the result of each docs defect in each round. It replaces rules in three places (Docs, Rounds step 4, the README line). The rule is the same. New: the reviewer does not read `page/instructions.md`. Why: 18 of 54 reviewers read it because `read` listed it, but its rules are for the writer.
+- shipit implementer 1.18.1: the fix step names the glossary entry, not the term table.
+- Old test cases that expect the tables: `architecture/page-accuracy-table`, `architecture/page-term-and-analogy-tables`, `shipit/implementer-fix-new-terms-glossary`. The tests are paused; nobody changed them here.
+
 ## 2026-12-19: the hook holds the fresh-session rule
 - shipit 1.35.1: the section "Fresh session" is gone. Why: `hooks/fresh_session.py` blocks `/irs:shipit` in a session with earlier work before the model runs, and `hooks/role_session.py` lets the skill start only in its own session. The text asked the model to judge its own context in each run, for a case that cannot reach it. Limit: a computer with the plugin hooks off has no check.
 
