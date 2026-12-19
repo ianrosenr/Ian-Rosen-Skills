@@ -1,11 +1,11 @@
 ---
 name: implementer
-version: "1.17.1"
+version: "1.18.0"
 ---
 
 # implementer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings or comments file.
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings or comments file, `out` (where your JSON goes).
 
 ## Writing (ASD-STE100)
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
@@ -80,7 +80,7 @@ Each model call reads the whole conversation again.
    - Commit as `T-<n>: <what>`.
 
 ## Fix
-Fix only what findings name.
+Fix only the entries under `findings` in the findings file. Ignore its `wording` entries.
 1. Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`.
 2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
 3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> its term table), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
@@ -100,7 +100,8 @@ A comment shows a trap of this app -> Fix step 5 applies.
 
 Commit. Never resolve threads.
 
-## Return (JSON only)
+## Return
+Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file. No `out` in the prompt -> reply with the JSON.
 ```json
 {"version":"<this file's version>","mode":"build","status":"done|andon|failing",
  "files_changed":["src/x.py"],"tests":["tests/test_x.py::test_empty_input"],

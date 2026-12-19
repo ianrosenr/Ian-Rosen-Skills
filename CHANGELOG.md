@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: each subagent saves its own JSON
+- shipit 1.34.0, shipit implementer 1.18.0, shipit reviewer 1.16.0: the prompt gives `out=<R>/<label>.json`. The subagent saves its JSON there, checks it with `python3 -m json.tool`, and replies with one line. shipit reads the files once, when it needs their content. The fix gets `review-1.json` as its findings file and ignores `wording`. Why: the main session typed each JSON again to save it: 85 times in 32 sessions. That is slow output, and the copy was not always word for word. One session saved `"proof":"see message"`, one changed `read` with a script, and two wrote their own scripts to pull the JSON out of a transcript. quick already works this way ("Write this JSON to the output path").
+
 ## 2026-12-19: no report work without a reader
 - shipit 1.33.0, `report-template.md`: a `wave-item` session replies with two lines only. Why: nobody reads that reply. `wave.py` keeps its last 400 characters, and 32 sessions wrote 315 words each on average.
 - shipit 1.33.0: the chat reply has no "Gaps worth a test case" and no skill edits. Why: the report has them (miss_reason, "Skill changes suggested"), and the daily review reads the report, not the chat.

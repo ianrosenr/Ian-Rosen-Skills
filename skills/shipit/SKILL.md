@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.33.0"
+  version: "1.34.0"
 ---
 
 # shipit
@@ -30,16 +30,17 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 ## Subagents and limits
 - Implementer and reviewer are fresh subagents (Agent tool): `subagent_type: irs:implementer` (sonnet) and `irs:reviewer` (opus). They do not load CLAUDE.md or AGENTS.md: their instructions file and IMPLEMENTME.md hold what they need.
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
-- Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>." Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
+- Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>, out=<R>/<label>.json." The labels are `impl-1`, `review-1`, `impl-2` and `review-2`. Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
+- Each subagent saves its JSON in `out` and replies with one line: its status or verdict, and the file. Never write that JSON yourself. You need its content (PR body, report, an andon) -> `cat` the files once, in the call that needs them.
 - Start each one with `run_in_background: false`: the call returns its report. Never wait with `sleep`. A subagent that runs in the background (SendMessage) -> end your turn. Its notification starts you again.
-- A report with no valid JSON -> ask the same subagent once for the full JSON (SendMessage). Start the next step only when you have it. Still not valid -> not clean.
+- A reply with no status or verdict, or with no file -> ask the same subagent once to save its JSON (SendMessage). Start the next step only when you have it. Still none -> not clean.
 - Never merge. Never push to main.
 - Never bypass a push-protection block. Remove the secret and redo the commit.
 - A hook says that the reviewer changed the repo -> never work around it. The run is not clean (step 8): name the changed files in the report.
 
 ## Run dir (R)
 `R = $(git rev-parse --git-common-dir)/shipit/T-<n>`: inside the main .git, never committed.
-- Save every subagent's JSON there word for word (`impl-1.json`, `review-1.json`, ...) plus `report.md`. Never shorten or rewrite it: /irs:retro reads it.
+- It holds each subagent's JSON (`impl-1.json`, `review-1.json`, ...) and `report.md`. Never change a subagent's JSON: /irs:retro reads it.
 - Comment mode: `T-<n>` is in the PR title. Run k (1, 2, ...) uses `R/comments-<k>/` as R, `report.md` too, so the build run's files stay.
 
 ## Writing (ASD-STE100)
@@ -109,8 +110,8 @@ Mode:
 Each model call reads the whole conversation again. Do each stage in one Bash call, never one call per command.
 - Stages: build steps 1-3; step 7; the report data (`cost.py`, `git diff --numstat`, the report copies). Comment mode: steps 1-3; step 5.
 - Chain the commands with `&&`, so a failed step stops the stage. Print one short line per step (`gh issue create ... | tail -1`, `git rev-parse HEAD`).
-- Write a file (a subagent's JSON, the PR body) with a quoted heredoc in the same call as the commands that use it.
-- Send tool calls that do not depend on each other in one reply: save `impl-1.json` and start the reviewer together.
+- Write a file (the PR body) with a quoted heredoc in the same call as the commands that use it.
+- Send tool calls that do not depend on each other in one reply.
 
 ## Build mode (`/irs:shipit` with IMPLEMENTME.md)
 1. Preconditions:
@@ -130,11 +131,11 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
 4. Reviewer, round 1 (base, IMPLEMENTME.md, R as an absolute path).
 5. Findings:
    1. Record `fix_base = git rev-parse HEAD`.
-   2. Implementer, mode `fix` (findings file).
+   2. Implementer, mode `fix` (findings file: `R/review-1.json`).
    3. Reviewer, round 2 (prior findings + implementer result + fix_base + R).
 
    Andon from either -> skip to 8.
-6. Stop after round 2 whatever it says. Never a third round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7). Round 1 has findings and `wording` -> the findings file holds only the findings.
+6. Stop after round 2 whatever it says. Never a third round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7).
 7. Clean (round 1 or 2 clean). Do these in order:
    - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.
    - **Update plan.md** (IMPLEMENTME.md has no `plan:` line):
@@ -167,7 +168,7 @@ It shows the owner that the PR does what it says. Write it from `proof` in the J
 - The PR changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments; config, CI, deploy and test files count as code) -> write no `## Proof` section, and do not ask the reviewer for proof.
 - Start with `**Try it yourself:**`: the easiest way for the owner to test the change, in 1-3 steps. Each step gives the command or the page to open. The last step says what the owner must see. Not possible before the merge -> say why.
 - One entry per Done-when item that changes code: the item's text, the kind (`run`, `test` or `none`), then the command and its output in a code block.
-- Copy the command and the output word for word. Never write, shorten or correct an output yourself.
+- Copy the command and the output word for word, with a script that reads the JSON file. Never write, shorten or correct an output yourself.
 - An entry has a `screenshot` -> write the PR body to `R/pr-body.md`, put `![<the item's text>](./proof-<n>.png)` in the entry, and add `--attach R/proof-<n>.png` to the `gh pr create` or `gh pr edit` command. `gh` uploads the image and corrects the link. The upload fails -> keep the text proof, and write "Screenshot not uploaded". Then delete the local images in both cases (`rm -f R/proof-*.png`): the PR description is the only place for them.
 - Kind `none` -> write "Not proven: <why>". Never hide it.
 - An output holds a secret or personal data -> replace that value with `<removed>` before you push.
@@ -176,7 +177,7 @@ It shows the owner that the PR does what it says. Write it from `proof` in the J
 ## Comment mode (`/irs:shipit <PR#>`)
 1. `gh pr checkout <PR#>`; `git pull`. Record the start time. Issue I = the `Closes #I` in the PR body. `gh issue view I --json body` -> `R/issue.md` (the original IMPLEMENTME).
 2. Unresolved review threads (`gh api graphql`, pullRequest.reviewThreads where isResolved false: thread id, path, line, comment bodies) + the latest review's summary body -> `R/comments.json`.
-3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files. Never say how to solve a comment: issue.md can hold an owner decision about it.
+3. `base = HEAD`. Implementer, mode `comments` (issue.md + comments file). Pass only these files and `out`. Never say how to solve a comment: issue.md can hold an owner decision about it.
 4. Reviewer round 1 and 2 as in build steps 4-6, plus it checks every comment was addressed.
 5. Clean -> push; reply on each thread with the implementer's reply + commit sha (`addPullRequestReviewThreadReply`). Never resolve threads; the user does.
    Then replace the `## Proof` section of the PR body with the new proof (`gh pr edit <PR#> --body-file R/pr-body.md`), or add it if there is none. The PR changes only documentation -> skip this step. Read the current body first, and change no other text in it.
