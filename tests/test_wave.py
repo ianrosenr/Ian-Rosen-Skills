@@ -386,3 +386,19 @@ def test_a_held_item_keeps_the_answers_of_the_owner(tmp_path):
     states, out, _ = wave(tmp_path, head_pr='case "$*" in *t-1-x*) echo https://x/pull/1;; esac')
     assert states == {"T-1": "PR, no CI", "T-2": "held"}
     assert "the owner chose B" in draft.read_text()
+
+
+def test_a_folder_with_no_branch_does_not_get_the_pr_of_another_item(tmp_path):
+    sandbox(tmp_path, ONE)
+    # A rebase that stopped, or `git checkout <sha>`: the folder has no current branch. `gh pr list --head ""` lists every open PR.
+    no_branch = "echo x > a.py && git add a.py && git commit -q -m work && git checkout -q --detach"
+    other_pr = 'case "$*" in *"--head  --json"*) echo https://x/pull/99;; esac'
+    states, out, _ = wave(tmp_path, shipit=no_branch, head_pr=other_pr)
+    assert states == {"T-1": "no PR"}, out
+    assert (tmp_path / "app-worktrees" / "T-1" / "a.py").exists()
+
+
+def test_a_folder_that_is_gone_after_the_build_does_not_stop_the_summary(tmp_path):
+    sandbox(tmp_path, ONE)
+    states, _, _ = wave(tmp_path, shipit='git worktree remove --force "$PWD"')
+    assert states == {"T-1": "no PR"}

@@ -508,8 +508,9 @@ def main():
     carried = False  # a PR in this repo checks the tick items
     for tid in build:
         sessions.setdefault(tid, {})["shipit"] = results[tid][2]
-        branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False)
-        pr = run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
+        branch = run("git", "branch", "--show-current", cwd=wt[tid], check=False) if wt[tid].exists() else ""
+        # No current branch (a rebase that stopped) -> no PR: `gh pr list --head ""` gives the PRs of all branches.
+        pr = branch and run("gh", "pr", "list", "--head", branch, "--json", "number,url", "-q", ".[0].url", cwd=root[tid], check=False)
         report = f"report: {shipit(tid) / 'report.md'}"
         if not has_report(shipit(tid), build_start):
             report = save_failure(tid, "shipit wrote no report.md", results[tid], pr)
