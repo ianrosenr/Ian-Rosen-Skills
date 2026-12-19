@@ -183,6 +183,14 @@ Both files are inside `.git`, so they apply only to this clone and are never com
 
 Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent. The wave summary gives each headless session's cost, number of model calls, minutes and cache lifetime, and the total cost of the wave.
 
+Each role loads only the tools and instruction files that it needs. Waves do this by themselves. To start a typed skill in the same way, run the launcher in a terminal, in the app repo:
+
+```
+python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
+```
+
+It opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme`, `shipit` and `retro`. Use one session per skill: the tools stay the same until the session ends.
+
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 
 ## Problems and fixes

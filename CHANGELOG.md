@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-18: each role loads only what it needs
+- shipit 1.23.0, `roles.py` (new), `wave.py`: each headless session starts with the tools and instruction files of its role, with no MCP servers, no skill list and no auto memory. `roles.py` also starts a typed skill with its role's context. Numbers: `docs/token-management.md`, "Context per role". Why: owner: "Let's make sure that they only get the markdown files that are relevant to them. And also the tools too."
+- `agents/implementer.md`, `agents/reviewer.md`: `omitClaudeMd: true`. Glob and Grep are gone, and the reviewer has no Write. Why: 114 past runs never used them.
+- implementme 1.26.0: IMPLEMENTME.md has a section "Project rules that apply", copied from AGENTS.md and CLAUDE.md. Why: the implementer does not load these files now.
+- shipit implementer 1.14.0: rules from the owner's global CLAUDE.md: minimum code, match the style, remove what your change made unused, name old dead code in `notes` and do not delete it. Also: commit, never push.
+- shipit reviewer 1.11.0: reads the project rules itself, and reports a break of one and code that the diff made unused.
+- shipit 1.23.0: the skill holds the rules to save a report with `add-report.sh` and to never bypass push protection. Why: the headless session does not load the files that held them.
+
 ## 2026-12-18: the retro is optional; the daily report review replaces it
 - shipit 1.22.0, retro 1.4.2, `wave.py`: a wave builds a `not clean` item again when the plugin commit differs from the one in its `report.md`. It does not do this for an andon, or when the worktree has work that is newer than the report. Why: the owner does not run `/irs:retro` anymore, because a daily job reads each report. The wave gave only the retro as the next step, so a not-clean item stayed stuck.
 - shipit 1.22.0: a re-run keeps the old commits in a branch `old/t-<n>-<sha>` before `git reset --hard`, and stops when tracked files have uncommitted changes. The report never suggests a fix by hand and then `/irs:shipit`. Why: a report gave that advice, and the re-run removes the fix.

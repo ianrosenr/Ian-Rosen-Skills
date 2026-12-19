@@ -187,7 +187,7 @@ Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder ha
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
-| shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, small start cost); hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
+| shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, no CLAUDE.md); context of each role `roles.py`; hook `hooks/fresh_session.py` (set in `hooks/hooks.json`) blocks the command in a used session |
 | retro | `skills/retro/SKILL.md` |
 | quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |
 

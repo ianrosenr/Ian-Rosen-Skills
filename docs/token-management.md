@@ -63,6 +63,33 @@ Not used:
 
 Measure: each session's `usd`, `calls` and `minutes` are in the quick.py output. The JSON log of each session is in `.git/quick/<slug>/run-<n>/`. Compare `usage.cache_creation` and `usage.input_tokens` between runs.
 
+## Context per role (`skills/shipit/roles.py`, 2026-12-18)
+
+Each role loads only what its job needs. `roles.py` holds the tools, the MCP servers and the instruction files of each session role. `agents/implementer.md` and `agents/reviewer.md` hold them for the two subagents.
+
+Tokens at session start, in the content-studio repo (`/context`; for a subagent, the prompt of its first model call):
+
+| Role | Before | After | Tools | Instruction files |
+|---|---|---|---|---|
+| wave implementme | 22.0k | 6.9k | Read, Edit, Write, Bash | project only |
+| wave shipit | 21.9k | 9.9k | the same + Agent, SendMessage | none |
+| implementer | 10.4k | 6.7k | Read, Edit, Write, Bash | none |
+| reviewer | 10.1k | 6.1k | Read, Bash | none at start; it reads the project files itself |
+| grill, architecture (launcher) | 22.0k | 13.2k | Read, Edit, Write, Bash, WebSearch, WebFetch, AskUserQuestion, Agent | all |
+| research (launcher) | 22.0k | 11.2k | the same, no Agent | all |
+| ready, implementme, retro (launcher) | 22.0k | 9.9k | Read, Edit, Write, Bash, AskUserQuestion | all |
+| shipit (launcher) | 22.0k | 14.4k | Read, Edit, Write, Bash, Agent, SendMessage | all |
+
+- No role loads MCP servers or the skill list. The skill list goes away because the Skill tool is not in `--tools`. A `/irs:` command still works.
+- The tool lists come from past runs. 58 implementer runs and 56 reviewer runs used only Bash and Read. 22 planning and 22 build sessions of waves used only Bash, Read, Write, Edit, Agent and ScheduleWakeup (4 calls). Edit and Write stay for the implementer, so that another model can use them.
+- A subagent gets only the tools that its parent session also has (test, 2026-12-18). A parent with no Edit gives a subagent with no Edit, and no error. `tests/test_roles.py` checks this for shipit.
+- `Agent(<type>)` in `--tools` removed the Agent tool in a test. Use `Agent`.
+- `--setting-sources project,local` did not remove `~/.claude/CLAUDE.md` in a test, and it turned on the skills that the user settings turn off. `claudeMdExcludes` works.
+- A skill cannot remove context that is already loaded. For a typed skill, the launcher starts a new session with the role's options: `python3 skills/shipit/roles.py grill chunk 3`.
+- Rules are plain Markdown in each role's file, so they apply to any model. What loads at start is a setting of the tool that starts the agent. `omitClaudeMd`, `--tools` and `claudeMdExcludes` are for Claude Code only.
+- Where the rules went: implementme copies the project rules that apply into IMPLEMENTME.md. The reviewer reads the project files itself, so it can find a rule that implementme missed.
+- Quick sessions still load the CLAUDE.md files, and they also get the role files.
+
 ## Ideas not built
 
 ### Share the first file reads between the sessions of a wave
