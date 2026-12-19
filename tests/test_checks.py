@@ -42,6 +42,37 @@ def test_a_workflow_file_is_ci(tmp_path):
     assert has_ci(tmp_path)
 
 
+def workflow(tmp_path, text, name="w.yml"):
+    d = tmp_path / ".github" / "workflows"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / name).write_text(text)
+    return tmp_path
+
+
+def test_only_reusable_workflows_is_no_ci(tmp_path):
+    # the word "push" is in a step, not in the `on:` key
+    text = "name: deploy\non:\n  workflow_call:\n    inputs:\n      dir:\n        type: string\njobs:\n  build:\n    steps:\n      - run: docker push image\n"
+    assert not has_ci(workflow(tmp_path, text))
+
+
+def test_schedule_and_manual_start_is_no_ci(tmp_path):
+    assert not has_ci(workflow(tmp_path, "on:\n  schedule:\n    - cron: '0 5 * * *'\n  workflow_dispatch:\njobs: {}\n"))
+
+
+def test_one_pr_workflow_next_to_a_reusable_one_is_ci(tmp_path):
+    workflow(tmp_path, "on:\n  workflow_call:\njobs: {}\n", "deploy.yml")
+    assert has_ci(workflow(tmp_path, "on:\n  pull_request:\n    branches: [main]\njobs: {}\n", "test.yml"))
+
+
+def test_each_form_of_the_on_key_is_ci(tmp_path):
+    for i, text in enumerate(["on: push\n", "on: [push, pull_request]\n", '"on":\n  pull_request_target:\n', "on:\n  # checks\n\n  push:\n    branches: [main]\njobs: {}\n"]):
+        assert has_ci(workflow(tmp_path / str(i), text)), text
+
+
+def test_a_workflow_with_no_on_key_counts_as_ci(tmp_path):
+    assert has_ci(workflow(tmp_path, "jobs: {}\n"))
+
+
 def test_no_ci_returns_at_once_with_its_line(tmp_path):
     from checks import wait_checks
     state, failed = wait_checks(1, cwd=tmp_path, timeout=570)
