@@ -39,6 +39,18 @@ if not plan:
     if result != "no report":
         (run_dir / "report.md").write_text(f"| result | {'clean after round 1' if result == 'pr' else 'not clean (round 2 findings)'} |\n")
     if result == "pr":
+        if cfg.get("write"):  # a real commit, a review, then build step 7
+            for name, text in cfg["write"].items():
+                Path(name).parent.mkdir(parents=True, exist_ok=True)
+                Path(name).write_text(text)
+                git("add", name)
+            git("commit", "-q", "-m", "work")
+            proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
+            review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
+            (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
+            Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
+            git("commit", "-q", "-am", f"{tid}: done")
+            git("push", "-q", "origin", "HEAD")
         Path("IMPLEMENTME.md").unlink()  # as shipit build step 7
         with (tmp / "prs.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -54,7 +66,45 @@ print(json.dumps({"result": "done", "total_cost_usd": 1}))
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
-a, prs = sys.argv[1:], json.loads((Path(os.environ["FAKE"]) / "prs.json").read_text())
+import fcntl, subprocess
+tmp = Path(os.environ["FAKE"])
+a, prs = sys.argv[1:], json.loads((tmp / "prs.json").read_text())
+git = lambda *x, cwd=tmp / "app.git": subprocess.run(["git", *x], cwd=cwd, capture_output=True, text=True).stdout.strip()
+with (tmp / "gh.log").open("a") as f:
+    f.write(json.dumps(a) + "\n")
+for p in prs:
+    p.setdefault("headRefOid", git("rev-parse", "-q", "--verify", p["headRefName"]))
+extra = json.loads((tmp / "gh.json").read_text()) if (tmp / "gh.json").exists() else {}
+if a[:2] == ["pr", "checks"]:
+    print(json.dumps([{"name": "ci", "bucket": "pass", "link": ""}]))
+    sys.exit()
+if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
+    sys.exit()
+if a[:2] == ["pr", "view"]:
+    p = next(p for p in prs if str(p["number"]) == a[2])
+    behind = subprocess.run(["git", "merge-base", "--is-ancestor", "main", p["headRefOid"]], cwd=tmp / "app.git").returncode
+    print(json.dumps({**p, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "BEHIND" if behind else "CLEAN", "labels": [], "reviews": [], "comments": [],
+                      "statusCheckRollup": [{"conclusion": "SUCCESS"}], **extra}))
+    sys.exit()
+if a[:2] == ["pr", "merge"]:  # a squash merge, as on GitHub
+    p = next(p for p in prs if str(p["number"]) == a[2])
+    if "--match-head-commit" in a and a[a.index("--match-head-commit") + 1] != p["headRefOid"]:
+        sys.exit("head changed")
+    behind = subprocess.run(["git", "merge-base", "--is-ancestor", "main", p["headRefOid"]], cwd=tmp / "app.git").returncode
+    with (tmp / "merges.log").open("a") as f:
+        f.write("behind\n" if behind else "newest main\n")
+    c = tmp / f"merge-{a[2]}"
+    git("clone", "-q", str(tmp / "app.git"), str(c), cwd=tmp)
+    git("merge", "-q", "--squash", f"origin/{p['headRefName']}", cwd=c)
+    git("commit", "-q", "-m", f"squash (#{a[2]})", cwd=c)
+    if subprocess.run(["git", "push", "-q", "origin", "main"], cwd=c).returncode:
+        sys.exit("push failed")
+    with (tmp / "prs.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        left = [x for x in json.loads((tmp / "prs.json").read_text()) if str(x["number"]) != a[2]]
+        (tmp / "prs.new").write_text(json.dumps(left))
+        (tmp / "prs.new").replace(tmp / "prs.json")
+    sys.exit()
 if a[:2] == ["repo", "view"]:
     print("me/app")
 elif "--head" in a:
@@ -129,6 +179,20 @@ class World:
     def log(self):
         path = self.app / ".git" / "shipit" / "wave.log"
         return path.read_text() if path.exists() else ""
+
+    def squash(self, tid):
+        """The owner merges the real branch of the PR on GitHub."""
+        env = {**os.environ, "FAKE": str(self.tmp), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run([str(self.tmp / "bin" / "gh"), "pr", "merge", tid[2:], "--squash"], env=env, check=True)
+
+    def gh(self, *start):
+        """The calls of gh that begin with these words, without those of the owner."""
+        path = self.tmp / "gh.log"
+        calls = [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+        return [c for c in calls if c[: len(start)] == list(start)]
+
+    def main(self, name):
+        return subprocess.run(["git", "show", f"main:{name}"], cwd=self.tmp / "app.git", capture_output=True, text=True).stdout
 
     def merge(self, tid, change=()):
         """The owner merges the PR of an item: main gets the check in plan.md and the changed files."""
@@ -271,8 +335,8 @@ def test_the_items_of_a_chunk_start_after_the_merge_of_the_plan_pr(world):
     git(w.owner, "pull", "-q")
     (w.owner / "plan.md").write_text(ready)
     git(w.owner, "commit", "-q", "-am", "Plan: chunk 1 ready (#9)")
-    (w.tmp / "prs.json").write_text("[]")
     git(w.owner, "push", "-q")
+    (w.tmp / "prs.json").write_text("[]")
     w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))  # both start at once
     w.merge("T-1")
     w.merge("T-2")
@@ -395,3 +459,245 @@ def test_a_plan_pr_with_no_local_branch_is_seen(world):
     w.until(lambda: "chunk 1: plan PR: #9" in w.log())
     close_prs(w)
     w.end()
+
+
+def code(name, text="x = 2\n"):
+    """A small change with a test: the kind that can merge alone."""
+    return {"write": {f"src/{name}.py": text, f"tests/test_{name}.py": f"def test_{name}(): pass\n"}, "touch": [f"src/{name}.py", f"tests/test_{name}.py"]}
+
+
+def critical_list(w, text="src/worker.py  starts Claude\n"):
+    (w.owner / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+    (w.owner / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
+    (w.owner / ".github" / "shipit-critical.txt").write_text(text)
+    git(w.owner, "add", ".")
+    git(w.owner, "commit", "-q", "-m", "list")
+    git(w.owner, "push", "-q")
+    if git(w.app, "branch", "--show-current").strip() == "main":
+        git(w.app, "pull", "-q")
+
+
+def test_the_next_item_is_planned_while_the_pr_waits_and_builds_from_main(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: T-2)"], {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3")})
+    w.start()
+    w.until(lambda: "T-2: planned" in w.log())
+    time.sleep(0.5)
+    wt = w.tmp / "app-worktrees" / "T-2"
+    assert (wt / "src" / "n1.py").exists()  # the plan of T-2 saw the code of the open PR
+    assert w.pr_open("T-1") and not w.count("build", "T-2") and not w.count("plan", "T-3")  # one level only
+    w.squash("T-1")
+    w.until(lambda: w.pr_open("T-2"))
+    assert w.count("plan", "T-2") == 1  # nothing changed, so the plan was good
+    history = git(w.app, "log", "--format=%s", "main..origin/t-2-x")
+    assert "squash (#1)" in history and "T-1: done" not in history  # built on main, not on the commits of the PR of T-1
+    w.squash("T-2")
+    w.until(lambda: w.pr_open("T-3"))
+    w.squash("T-3")
+    assert states(w.end()) == {"T-1": "merged", "T-2": "merged", "T-3": "merged"}
+
+
+def test_a_plan_made_ahead_is_made_again_when_the_pr_changed_after_it(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"]}})
+    w.start()
+    w.until(lambda: "T-2: planned" in w.log())
+    git(w.owner, "fetch", "-q")
+    git(w.owner, "checkout", "-q", "t-1-x")  # a review comment changes the PR
+    (w.owner / "src" / "n1.py").write_text("x = 3\n")
+    git(w.owner, "commit", "-q", "-am", "comment")
+    git(w.owner, "push", "-q")
+    w.squash("T-1")
+    w.until(lambda: w.pr_open("T-2"))
+    assert w.count("plan", "T-2") == 2
+    w.squash("T-2")
+    w.end()
+
+
+def test_a_closed_pr_never_starts_the_item_that_was_planned_ahead(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": code("n2")})
+    w.start()
+    w.until(lambda: "T-2: planned" in w.log())
+    close_prs(w)
+    assert states(w.end())["T-1"] == "PR closed" and not w.count("build", "T-2")
+    assert (w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md").exists()
+
+
+def test_questions_of_a_plan_made_ahead_reach_the_owner_early(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "questions": "which colour?"}})
+    w.start()
+    w.until(lambda: "T-2: needs you" in w.log())
+    assert w.pr_open("T-1")
+
+
+def test_the_other_pr_gets_the_newest_main_and_keeps_both_checks_in_the_plan(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": code("n1"), "T-2": code("n2")})
+    plan = w.app / "plan.md"
+    plan.write_text(plan.read_text().replace("\n\n", "\n"))  # lines next to each other: git gives a conflict
+    git(w.app, "commit", "-q", "-am", "plan")
+    git(w.app, "push", "-q")
+    w.start()
+    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))
+    w.squash("T-1")
+    w.until(lambda: "updated with main" in w.log())
+    w.until(lambda: subprocess.run(["git", "merge-base", "--is-ancestor", "main", "t-2-x"], cwd=w.tmp / "app.git").returncode == 0)
+    w.squash("T-2")
+    assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
+    assert w.main("plan.md") == "### Chunk 1: Example | status: done\n- [x] T-1: a (after: none)\n- [x] T-2: b (after: none)\n"
+    assert w.main("src/n1.py") and w.main("src/n2.py")
+    assert not list((w.tmp / "app-worktrees").glob("update-*"))
+
+
+def test_a_code_conflict_goes_to_the_owner_and_the_branch_stays_as_it_was(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("a", "T-1\n")})
+    w.start()
+    w.until(lambda: w.pr_open("T-1"))
+    head = git(w.tmp / "app.git", "rev-parse", "t-1-x")
+    git(w.owner, "pull", "-q")
+    (w.owner / "src" / "a.py").write_text("other\n")
+    git(w.owner, "commit", "-q", "-am", "other")
+    git(w.owner, "push", "-q")
+    w.until(lambda: "T-1: PR, conflict" in w.log())
+    time.sleep(0.5)
+    assert w.log().count("PR, conflict") == 1 and "src/a.py" in w.log()
+    assert git(w.tmp / "app.git", "rev-parse", "t-1-x") == head
+
+
+def test_a_branch_in_use_on_this_mac_is_not_updated(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    w.start()
+    w.until(lambda: w.pr_open("T-1") and not (w.tmp / "app-worktrees" / "T-1").exists())
+    git(w.app, "checkout", "-q", "t-1-x")  # the owner tries the PR, or runs /irs:shipit <PR#>
+    head = git(w.app, "rev-parse", "HEAD")
+    critical_list(w)
+    w.until(lambda: "A folder on this Mac uses its branch" in w.log())
+    assert git(w.tmp / "app.git", "rev-parse", "t-1-x") == head
+
+
+def test_without_the_switch_shipit_only_says_what_it_would_merge(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    w.start()
+    w.until(lambda: "shipit would merge it" in w.log())
+    time.sleep(0.8)
+    assert w.pr_open("T-1") and not w.gh("pr", "merge") and len(w.gh("pr", "comment")) == 1
+    w.squash("T-1")
+    assert states(w.end()) == {"T-1": "merged"}
+
+
+def test_with_the_switch_shipit_merges_safe_items_one_after_the_other(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)", "T-3: c (after: T-1)", "T-4: d (after: none)"],
+              {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3"), "T-4": code("worker")})
+    critical_list(w)
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: "T-4: PR" in w.log() and all(w.main(f"src/n{n}.py") for n in (1, 2, 3)), 30)
+    assert w.pr_open("T-4") and "you review it: starts Claude (src/worker.py)" in w.log()
+    for call in w.gh("pr", "merge"):
+        assert "--squash" in call and "--match-head-commit" in call and "--admin" not in call and "--auto" not in call
+    assert {c[2] for c in w.gh("pr", "merge")} == {"1", "2", "3"}
+    w.squash("T-4")
+    out = w.end()
+    assert states(out) == {"T-1": "merged", "T-2": "merged", "T-3": "merged", "T-4": "merged"}
+    assert "merged by shipit" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
+    assert "T-1: merged by shipit" in (w.tmp / "notify.log").read_text()
+
+
+@pytest.mark.parametrize("reason, review, facts", [
+    ("the reviewer asks for you: money", {"owner_review": {"needed": "yes", "reason": "money"}}, {}),
+    ("the reviewer asks for you", {"owner_review": None}, {}),
+    ("the code is not the code", {"head": "0" * 40}, {}),
+    ("the last review is not clean", {"verdict": "findings"}, {}),
+    ("not fully proven", {"proof": [{"item": "x", "kind": "test", "output": "ok"}]}, {}),
+    ("comment or a review", {}, {"reviews": [{"body": "no"}]}),
+    ("label owner-review", {}, {"labels": [{"name": "owner-review"}]}),
+    ("the checks did not pass", {}, {"statusCheckRollup": [{"conclusion": "FAILURE"}]}),
+    ("GitHub does not allow", {}, {"mergeStateStatus": "BLOCKED"}),
+])
+def test_one_failed_check_gives_the_pr_to_the_owner(world, reason, review, facts):
+    w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
+    critical_list(w)
+    (w.tmp / "gh.json").write_text(json.dumps(facts))
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: "you review it" in w.log())
+    assert reason in w.log() and not w.gh("pr", "merge")
+    assert len([x for x in w.log().split("you review it: ")[1].split("\n")[0].split("; ")]) == 1  # this check alone stopped it
+
+
+@pytest.mark.parametrize("facts", [{"mergeStateStatus": "UNKNOWN"}, {"statusCheckRollup": []}, {"statusCheckRollup": [{"status": "IN_PROGRESS", "conclusion": ""}]}])
+def test_an_answer_that_is_not_known_yet_is_never_a_yes(world, facts):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.tmp / "gh.json").write_text(json.dumps(facts))
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: len(w.gh("pr", "view")) >= 3)
+    assert not w.gh("pr", "merge")
+    (w.tmp / "gh.json").unlink()
+    w.until(lambda: w.gh("pr", "merge"))  # then GitHub knows it
+    assert states(w.end()) == {"T-1": "merged"}
+
+
+def test_a_repo_with_no_critical_list_never_merges_alone(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    git(w.owner, "rm", "-q", ".github/shipit-critical.txt")
+    git(w.owner, "commit", "-q", "-m", "no list")
+    git(w.owner, "push", "-q")
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: "no critical list" in w.log())
+    assert not w.gh("pr", "merge")
+
+
+def test_each_merge_of_shipit_has_the_newest_main(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": code("n1"), "T-2": code("n2")})
+    critical_list(w)
+    (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "UNKNOWN"}))
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: {c[2] for c in w.gh("pr", "view")} == {"1", "2"})
+    (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "CLEAN"}))  # both can merge in the same look. A repo without the rule "up to date" says CLEAN also for an old branch
+    assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
+    assert (w.tmp / "merges.log").read_text() == "newest main\n" * 2
+
+
+def test_code_that_changed_after_the_review_waits_for_the_owner(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "UNKNOWN"}))
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: w.gh("pr", "view"))
+    git(w.owner, "fetch", "-q")
+    git(w.owner, "checkout", "-q", "t-1-x")
+    (w.owner / "src" / "n1.py").write_text("x = 3\n")
+    git(w.owner, "commit", "-q", "-am", "by hand")
+    git(w.owner, "push", "-q")
+    (w.tmp / "gh.json").write_text("{}")
+    w.until(lambda: "you review it" in w.log())
+    assert "you review it: the code is not the code that the reviewer read\n" in w.log() and not w.gh("pr", "merge")
+
+
+@pytest.mark.parametrize("review", [{"proof": ["it works"]}, {"proof": 5}, {"owner_review": "no"}])
+def test_a_review_file_with_a_wrong_form_does_not_stop_the_run(world, review):
+    w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
+    critical_list(w)
+    (w.app / ".git" / "irs-auto-merge").touch()
+    w.start()
+    w.until(lambda: "you review it" in w.log())
+    assert w.proc.poll() is None and not w.gh("pr", "merge")
+    w.squash("T-1")
+    assert states(w.end()) == {"T-1": "merged"}
+
+
+def test_a_branch_that_git_refuses_to_push_is_tried_three_times(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    w.start()
+    w.until(lambda: w.pr_open("T-1"))
+    hook = w.tmp / "app.git" / "hooks" / "update"
+    hook.write_text('#!/bin/sh\ncase "$1" in *t-1-x) echo x >> "$FAKE/pushes"; exit 1;; esac\n')
+    hook.chmod(0o755)
+    critical_list(w)
+    w.until(lambda: "T-1: PR, conflict: " in w.log() and "cannot update the branch" in w.log())
+    time.sleep(0.8)
+    assert len((w.tmp / "pushes").read_text().splitlines()) == 3

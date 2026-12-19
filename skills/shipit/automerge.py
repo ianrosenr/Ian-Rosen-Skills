@@ -1,0 +1,187 @@
+"""Decides if shipit can merge the PR of an item without the owner. wave.py uses it, and the reviewer: python3 automerge.py <base>
+
+The command prints `critical: <rule> (<where>); ...` or `not critical` for `<base>...HEAD`.
+A PR can merge alone only when `reasons()` finds nothing. Each doubt, missing field or unknown value is a reason, so the owner reviews.
+The critical list is PATHS and LINES here, and `.github/shipit-critical.txt` on main of the app repo: one path pattern per line, then
+two spaces and why. A repo without that file never merges alone. The file is under .github/, so a PR that changes it is critical.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+LIST = ".github/shipit-critical.txt"
+SIZE = 300  # changed code lines. Above it, an agent review finds few real defects
+NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the last review (build step 7). reasons() checks plan.md itself
+
+# A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
+PATHS = {
+    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
+    "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
+    "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
+    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
+    "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*go.mod", "*go.sum", "*cargo.toml"],
+    "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
+}
+# An added or removed line of a code file that matches makes the PR critical.
+LINES = {
+    "data deletion": r"(?i)\bdelete\s+from\b|\bdrop\s+(table|column|index)\b|\btruncate\b|unlink(sync)?\(|rmtree\(|rmdir(sync)?\(|rmsync\(|\b(os|fs)\.(remove|rm)\(|\.delete\(|op\.drop_|\balter\s+table\b.*\bdrop\b",
+    "secret or login": r"(?i)authorization|\bbearer\b|api[_-]?key|\bsecret|passw|credential|set-cookie|oauth|_TOKEN\b",
+    "security setting": r"subprocess|child_process|os\.system|os\.popen|pickle|\beval\(|\bexec\(|shell\s*=|verify\s*=|trust_env|follow_redirects|max_redirects|--permission-mode|--tools|--allowedTools|(?i:dangerously)",
+    "paid call": r"(?i)apify|anthropic|api\.x\.com|api\.twitter\.com|openai",
+}
+REMOVED = {"changed limit": r"\b(MAX_[A-Z0-9_]+|[A-Z0-9_]+_(LIMIT|TIMEOUT|MAX|BYTES))\s*="}  # removed lines only
+COMMENT = re.compile(r"\s*(#|//)")
+TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
+TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
+FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
+
+
+def git(cwd, *args):
+    """The output of a local git command, or None when it fails."""
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True)  # bytes: text mode makes a line end of a lone \r, and hides the code after it
+    return r.stdout.decode(errors="replace") if r.returncode == 0 else None
+
+
+def changes(cwd, base, head):
+    """({path: changed lines, or None for a binary file}, patch) between two commits. A moved file counts as its old and its new path."""
+    files = {}
+    for row in (git(cwd, "diff", "--no-renames", "--ignore-submodules=none", "--numstat", "-z", base, head) or "").split("\0"):
+        if row:
+            added, deleted, path = row.split("\t", 2)
+            files[path] = None if added == "-" else int(added) + int(deleted)
+    return files, git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--no-color", "--unified=0", base, head) or ""
+
+
+def critical(files, patch, extra):
+    """{rule: where}. extra: the text of LIST on main, or None when the repo has none."""
+    hits = {}
+    rules = [(rule, g) for rule, globs in PATHS.items() for g in globs]
+    if extra is None:
+        hits["no critical list"] = f"main has no {LIST}"
+    else:
+        rows = [re.split(r"\s{2,}", row.strip(), maxsplit=1) for row in extra.splitlines() if row.strip() and not row.startswith("#")]
+        rules += [(row[1] if len(row) == 2 else "critical in this repo", row[0]) for row in rows]
+    for path, lines in files.items():
+        if Path(path).name == "README.md":
+            continue
+        for rule, glob in rules:
+            if fnmatchcase(path.lower(), glob.lower()):
+                hits.setdefault(rule, path)
+        if lines is None and not TEXT.search(path):
+            hits.setdefault("binary file", path)
+    path, body = "", False
+    for line in patch.split("\n"):  # not splitlines(): it also splits at a form feed or a lone \r
+        if line.startswith("diff --git "):
+            path, body = line.split(" b/", 1)[-1], False
+        elif line.startswith("@@"):
+            body = True
+        elif not body:
+            if re.match(r"(old|new) mode|new file mode 1[26]0000|index \S+ 1[26]0000", line):  # also a link to another file or repo
+                hits.setdefault("file mode", path)
+        elif line[:1] in ("+", "-") and not (TEST.search(path) or TEXT.search(path) or (COMMENT.match(line[1:]) and "\r" not in line[1:-1])):
+            for rule, pattern in [*LINES.items(), *(REMOVED.items() if line[0] == "-" else ())]:
+                if re.search(pattern, line[1:]):
+                    hits.setdefault(rule, path)
+    return hits
+
+
+def ci_state(checks):
+    """"pass", "failed" or "pending", from `statusCheckRollup`. No check is pending: GitHub has not started it, or there is no CI."""
+    results = [c.get("conclusion") or c.get("state") or "" for c in checks or []]
+    if any(r in FAILED for r in results):
+        return "failed"
+    return "pass" if "SUCCESS" in results and all(r in ("SUCCESS", "NEUTRAL", "SKIPPED") for r in results) else "pending"
+
+
+def same_code(cwd, seen, head):
+    """True when `head` is the reviewed commit `seen` merged with main, with no other change. It compares whole files, so a moved line counts."""
+    if git(cwd, "merge-base", "--is-ancestor", seen, head) is None:
+        return False
+    r = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "origin/main", seen], cwd=cwd, capture_output=True)
+    tree, *conflicts = r.stdout.decode(errors="replace").strip("\0").split("\0")
+    if r.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree) or set(conflicts) - set(NOT_REVIEWED):
+        return False  # a conflict in a code file: a person solved it, and no reviewer read the result
+    names = git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", "-z", tree, head)
+    return names is not None and set(names.strip("\0").split("\0")) - {""} <= set(NOT_REVIEWED)
+
+
+def last_review(run_dir):
+    """The JSON of the last review, or {}."""
+    try:
+        files = sorted(Path(run_dir).glob("review-[0-9].json"))
+        review = json.loads(files[-1].read_text()) if files else {}
+        return review if isinstance(review, dict) else {}
+    except ValueError:
+        return {}
+
+
+def review_reasons(review, result, code):
+    """Why the review does not prove that the PR is good. code: the PR changes more than text."""
+    out = []
+    if review.get("verdict") != "clean" or review.get("findings"):
+        out.append("the last review is not clean, or a text fix came after it")
+    if result not in ("clean after round 1", "clean after round 2"):
+        out.append(f"the result of the run is: {result or 'not known'}")
+    owner = review.get("owner_review")
+    if not isinstance(owner, dict) or owner.get("needed") != "no" or not owner.get("reason"):
+        why = owner.get("reason") if isinstance(owner, dict) else ""
+        out.append(f"the reviewer asks for you: {why or 'it gave no answer'}")
+    proof = review.get("proof") or []
+    if code and not proof:
+        out.append("no proof")
+    for p in proof:
+        if not isinstance(p, dict):
+            out.append("not fully proven: the proof has a wrong form")
+        elif p.get("kind") not in ("run", "test") or not p.get("output") or not p.get("fails_without"):
+            out.append(f"not fully proven: {str(p.get('item'))[:80]}")
+    return out
+
+
+def reasons(cwd, pr, run_dir, result, plan_ok):
+    """Why the owner must review this PR. An empty list: shipit can merge it. pr: the JSON of `gh pr view`. plan_ok: plan.md changes only the check of this item."""
+    head, out = pr["headRefOid"], []
+    files, patch = changes(cwd, "origin/main", head)
+    out += [f"{rule} ({where})" for rule, where in critical(files, patch, git(cwd, "show", f"origin/main:{LIST}")).items()]
+    code = sum(n or 0 for f, n in files.items() if not TEST.search(f) and not TEXT.search(f))
+    only_text = all(TEXT.search(f) for f in files)
+    if not files:
+        out.append("the PR changes nothing")
+    if code > SIZE:
+        out.append(f"large: {code} changed code lines")
+    if not only_text and not any(TEST.search(f) for f in files):
+        out.append("no test changed")
+    if not plan_ok:
+        out.append("plan.md changes more than the check of this item")
+    review = last_review(run_dir)
+    out += review_reasons(review, result, not only_text)
+    seen = str(review.get("head") or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", seen) or not same_code(cwd, seen, head):
+        out.append("the code is not the code that the reviewer read")
+    if pr.get("isDraft") or pr.get("baseRefName") != "main":
+        out.append("a draft, or not a PR to main")
+    if any(label["name"] == "owner-review" for label in pr.get("labels") or []):
+        out.append("label owner-review")
+    if pr.get("reviews") or any(MARK not in c.get("body", "") for c in pr.get("comments") or []):
+        out.append("the PR has a comment or a review")
+    if ci_state(pr.get("statusCheckRollup")) != "pass":
+        out.append("the checks did not pass")
+    if pr.get("mergeStateStatus") != "CLEAN":
+        out.append(f"GitHub does not allow the merge now ({pr.get('mergeStateStatus')})")
+    if git(cwd, "merge-base", "--is-ancestor", "origin/main", head) is None:
+        out.append("the branch does not have the newest main")
+    return out
+
+
+MARK = "<!-- shipit auto-merge -->"  # in each comment of shipit, so it does not count as a comment of a person
+
+
+if __name__ == "__main__":
+    start = (git(".", "merge-base", sys.argv[1], "HEAD") or "").strip()
+    if not start:
+        sys.exit(f"not a commit: {sys.argv[1]}")
+    found = critical(*changes(".", start, "HEAD"), git(".", "show", f"origin/main:{LIST}"))
+    print("critical: " + "; ".join(f"{rule} ({where})" for rule, where in found.items()) if found else "not critical")

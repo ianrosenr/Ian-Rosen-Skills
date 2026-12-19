@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: plan ahead, and merges without the owner (off by default)
+- `wave.py` (shipit 1.37.0), implementme 1.26.4: while a PR waits, the item that needs it is planned on the code of that PR. It builds after the merge, from main. main differs from that code in a file that the plan names -> it is planned again. Why: planning is 19% of a chain of items, and it started only after the merge.
+- `wave.py`: after each merge, each other open PR of an item gets the newest main. A conflict in the checks of plan.md is solved by the script. Each other conflict is for the owner. Why: two PRs that check items near each other conflict, and the owner clicked Update branch on each PR.
+- New `automerge.py`, `wave.py`, reviewer 1.20.0: a PR that is proven and not critical can merge without the owner. Default off: shipit then only says what it would merge. Why: owner: "if you have definitive proof and its not a critical change, then i am comfortable with you merging without my review. the reviewer can judge if i need to review or not". On the 32 item PRs since 2026-12-17, 22 are critical.
+
 ## 2026-12-19: shipit runs until the chunk is done
 - `wave.py` (shipit 1.36.0): one run continues until no PR is open. An item builds when its own plan is ready, and the next items start by themselves after each merge. At most 4 items run or wait for a merge. A held item keeps its worktree, and is planned again only when main changed a file that its plan names. The script does not use the main folder after its start, so the owner can plan another chunk there. It shows a notification on the Mac for each PR and each item that needs the owner. Two items that add a file to a `migrations` folder do not build at the same time. Why: owner: "let the research dictate". In the night of 2026-12-18, 28-29% of the time of a PR was useful work, and 19 of 20 waves built one item.
 - ready 2.14.0, `wave.py`: `/irs:ready` opens a plan PR, and all items of the chunk can start after its merge. The rule that the first item PR carries the plan is gone, with its code. Why: other items waited 7 to 78 minutes for that first PR.
