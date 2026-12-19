@@ -1,6 +1,6 @@
 # How to use shipit
 
-`/irs:shipit` turns the action items of your plan into pull requests (PRs). Agents write the code and review it. You read each PR and merge it. You can let shipit merge small, proven changes by itself (see [Automatic merges](#automatic-merges)). This is off by default.
+`/irs:shipit` turns the action items of your plan into pull requests (PRs). Agents write the code and review it. You read each PR and merge it. shipit merges small, proven changes that are not critical by itself (see [Automatic merges](#automatic-merges)). You can turn that off.
 
 This guide tells you how to set up a repo for shipit, how to run it, and what to do with each result.
 
@@ -111,9 +111,9 @@ Two PRs of a wave can change the same README.md. GitHub shows a merge conflict t
 
 ## Automatic merges
 
-shipit can merge a PR without you when the change is fully proven and not critical. The default is **off**: then shipit only writes `shipit would merge it` in the progress file and in a comment on the PR. Compare that with your own decision on about 10 PRs before you turn it on.
+shipit can merge a PR without you when the change is fully proven and not critical. The default is **on**. Off: shipit only writes `shipit would merge it` in the progress file and in a comment on the PR, and you merge.
 
-Turn it on with `/irs:shipit auto-merge on`, and off with `/irs:shipit auto-merge off`. A run that goes sees the change within about 30 seconds.
+Turn it off with `/irs:shipit auto-merge off`, and on again with `/irs:shipit auto-merge on`. A run that goes sees the change within about 30 seconds.
 
 A PR merges alone only when all of these are true. One "no", or one unknown answer, and you review it:
 1. The last review is clean, after two reviews at most.
@@ -208,7 +208,7 @@ The run saves its report in the private repo `shipit-reports`. A daily review jo
 | Setting | Turn on | Turn off | Stored in |
 |---|---|---|---|
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
-| Merge small, proven PRs without you | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-auto-merge` |
+| Merge small, proven PRs without you (on by default) | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-owner-merges` (the file means off) |
 | Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
 
 These files are inside `.git`, so they apply only to this clone and are never committed.
@@ -223,7 +223,7 @@ These files are inside `.git`, so they apply only to this clone and are never co
 
 ## Safety
 
-- shipit never pushes to `main`. With automatic merges off (the default), your merge is the last gate. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges).
+- shipit never pushes to `main`. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges). Each critical or unclear PR waits for you. With automatic merges off, your merge is always the last gate.
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 

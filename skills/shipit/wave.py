@@ -9,7 +9,7 @@ At most LIMIT items run or wait for a merge at the same time.
 An item whose only open `after:` item has a PR is planned ahead, on the code of that PR. It builds after the merge, from main.
 After each merge it puts the newest main into each other open PR of an item (update_branch).
 It ends when no session runs and no PR of the wave is open. Then it prints one JSON summary.
-It merges a PR only when the file `.git/irs-auto-merge` exists and automerge.py finds no reason for the owner. Else it only writes what it would do.
+It merges a PR when automerge.py finds no reason for the owner. The file `.git/irs-owner-merges` turns that off: then it only writes what it would merge.
 Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-stop`. It then starts no new session.
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next PRs here check it in plan.md.
@@ -539,7 +539,7 @@ def main():
             return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False
         if not automerge.git(top, "ls-tree", "--name-only", "origin/main", ".github/workflows/"):
             return None, "you review it: the repo has no checks", False
-        live = (common / "irs-auto-merge").is_file()
+        live = not (common / "irs-owner-merges").exists()
         key = (head, main, live)
         if verdicts.get(tid, ("",))[0] == key:
             return verdicts[tid][1]

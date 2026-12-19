@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. `auto-merge on|off` lets wave.py merge a PR that is not critical and fully proven (default: off). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.37.0"
+  version: "1.38.0"
 ---
 
 # shipit
@@ -69,7 +69,7 @@ Steps:
    - Arg `approve-plans on` -> create it; `approve-plans off` -> delete it and `irs-review`.
    - Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it.
    - Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
-   Auto-merge flag: `$(git rev-parse --git-common-dir)/irs-auto-merge`. Only the user turns it on: arg `auto-merge on` -> create it; `auto-merge off` -> delete it. Never create it for another reason. An arg that only changes a flag, while a run goes -> change the flag, say so, and stop: the run reads it at each look.
+   Auto-merge is on, unless the file `$(git rev-parse --git-common-dir)/irs-owner-merges` exists. Arg `auto-merge off` -> create it; `auto-merge on` -> delete it. Only the user changes it: never delete it for another reason. An arg that only changes a flag, while a run goes -> change the flag, say so, and stop: the run reads it at each look.
 2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (it runs for as long as PRs wait for the user). Then tell the user in one line each:
    - "Merge each PR when it is ready. The next items start by themselves. A notification on the Mac shows each PR."
    - the progress command `tail -f <common git dir>/shipit/wave.log`, and the stop command `touch <common git dir>/shipit/wave-stop`.

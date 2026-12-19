@@ -572,9 +572,10 @@ def test_a_branch_in_use_on_this_mac_is_not_updated(world):
     assert git(w.tmp / "app.git", "rev-parse", "t-1-x") == head
 
 
-def test_without_the_switch_shipit_only_says_what_it_would_merge(world):
+def test_with_auto_merge_off_shipit_only_says_what_it_would_merge(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     critical_list(w)
+    (w.app / ".git" / "irs-owner-merges").touch()
     w.start()
     w.until(lambda: "shipit would merge it" in w.log())
     time.sleep(0.8)
@@ -583,11 +584,10 @@ def test_without_the_switch_shipit_only_says_what_it_would_merge(world):
     assert states(w.end()) == {"T-1": "merged"}
 
 
-def test_with_the_switch_shipit_merges_safe_items_one_after_the_other(world):
+def test_by_default_shipit_merges_safe_items_one_after_the_other(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)", "T-3: c (after: T-1)", "T-4: d (after: none)"],
               {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3"), "T-4": code("worker")})
     critical_list(w)
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: "T-4: PR" in w.log() and all(w.main(f"src/n{n}.py") for n in (1, 2, 3)), 30)
     assert w.pr_open("T-4") and "you review it: starts Claude (src/worker.py)" in w.log()
@@ -616,7 +616,6 @@ def test_one_failed_check_gives_the_pr_to_the_owner(world, reason, review, facts
     w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
     critical_list(w)
     (w.tmp / "gh.json").write_text(json.dumps(facts))
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: "you review it" in w.log())
     assert reason in w.log() and not w.gh("pr", "merge")
@@ -628,7 +627,6 @@ def test_an_answer_that_is_not_known_yet_is_never_a_yes(world, facts):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     critical_list(w)
     (w.tmp / "gh.json").write_text(json.dumps(facts))
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: len(w.gh("pr", "view")) >= 3)
     assert not w.gh("pr", "merge")
@@ -643,7 +641,6 @@ def test_a_repo_with_no_critical_list_never_merges_alone(world):
     git(w.owner, "rm", "-q", ".github/shipit-critical.txt")
     git(w.owner, "commit", "-q", "-m", "no list")
     git(w.owner, "push", "-q")
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: "no critical list" in w.log())
     assert not w.gh("pr", "merge")
@@ -653,7 +650,6 @@ def test_each_merge_of_shipit_has_the_newest_main(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": code("n1"), "T-2": code("n2")})
     critical_list(w)
     (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "UNKNOWN"}))
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: {c[2] for c in w.gh("pr", "view")} == {"1", "2"})
     (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "CLEAN"}))  # both can merge in the same look. A repo without the rule "up to date" says CLEAN also for an old branch
@@ -665,7 +661,6 @@ def test_code_that_changed_after_the_review_waits_for_the_owner(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     critical_list(w)
     (w.tmp / "gh.json").write_text(json.dumps({"mergeStateStatus": "UNKNOWN"}))
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: w.gh("pr", "view"))
     git(w.owner, "fetch", "-q")
@@ -682,7 +677,6 @@ def test_code_that_changed_after_the_review_waits_for_the_owner(world):
 def test_a_review_file_with_a_wrong_form_does_not_stop_the_run(world, review):
     w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
     critical_list(w)
-    (w.app / ".git" / "irs-auto-merge").touch()
     w.start()
     w.until(lambda: "you review it" in w.log())
     assert w.proc.poll() is None and not w.gh("pr", "merge")

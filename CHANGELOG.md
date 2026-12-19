@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: merges without the owner are on by default
+- `wave.py` (shipit 1.38.0): a proven PR that is not critical merges by itself. The file `.git/irs-owner-merges` (`auto-merge off`) stops that. The file `irs-auto-merge` has no meaning any more. The rules in `automerge.py` did not change, and a repo without `.github/shipit-critical.txt` still never merges alone. Why: owner: "make auto merge on the default".
+
 ## 2026-12-19: plan ahead, and merges without the owner (off by default)
 - `wave.py` (shipit 1.37.0), implementme 1.26.4: while a PR waits, the item that needs it is planned on the code of that PR. It builds after the merge, from main. main differs from that code in a file that the plan names -> it is planned again. Why: planning is 19% of a chain of items, and it started only after the merge.
 - `wave.py`: after each merge, each other open PR of an item gets the newest main. A conflict in the checks of plan.md is solved by the script. Each other conflict is for the owner. Why: two PRs that check items near each other conflict, and the owner clicked Update branch on each PR.
