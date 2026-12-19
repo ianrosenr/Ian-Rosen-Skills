@@ -8,7 +8,7 @@ Claude Code plugin `irs`; commands are `/irs:grill`, `/irs:shipit`, ...
 claude plugin marketplace add ianrosenr/Ian-Rosen-Skills
 claude plugin install irs@irskills
 ```
-Every repo made by `/new-repo` already declares it in `.claude/settings.json`, so opening one in Claude Code offers to install it. Update: `claude plugin marketplace update irskills && claude plugin update irs@irskills`.
+Every repo made by `/new-repo` already declares it in `.claude/settings.json`, so opening one in Claude Code offers to install it. The launcher and each wave update the skills by themselves. By hand: `claude plugin marketplace update irskills && claude plugin update irs@irskills`.
 
 Working on the skills themselves: `claude --plugin-dir ~/Projects/Skills` loads your local copy (edits apply on the next session) instead of the installed one.
 

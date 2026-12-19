@@ -193,7 +193,7 @@ Each role loads only the tools and instruction files that it needs. Waves do thi
 python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
 ```
 
-It opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme`, `shipit` and `retro`. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
+It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. Each wave also installs and uses the newest skills, also in a session that is already open. It also works for `research`, `architecture`, `ready`, `implementme`, `shipit` and `retro`. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 

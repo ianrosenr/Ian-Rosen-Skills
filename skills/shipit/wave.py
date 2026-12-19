@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from checks import line, wait_checks
-from roles import claude_args, session_env
+from roles import PLUGINS, claude_args, session_env, update_plugin
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
@@ -318,6 +318,16 @@ def common_dir(path):
     return (path / run("git", "rev-parse", "--git-common-dir", cwd=path)).resolve()
 
 
+def use_newest_skills():
+    """Update the plugin and start its wave.py instead of this one. An open session keeps its old skills, also after /clear."""
+    if not PLUGIN_ROOT.is_relative_to(PLUGINS / "cache"):
+        return  # a clone of the skills repo: the developer chose this version
+    newest = update_plugin()
+    if newest and newest.resolve() != PLUGIN_ROOT:
+        script = str(newest / "skills" / "shipit" / "wave.py")
+        os.execv(sys.executable, [sys.executable, script, *sys.argv[1:]])
+
+
 def main():
     top = Path(run("git", "rev-parse", "--show-toplevel"))
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
@@ -515,4 +525,5 @@ def main():
 
 
 if __name__ == "__main__":
+    use_newest_skills()
     main()
