@@ -267,3 +267,21 @@ def test_item_that_waits_for_the_plan_starts_after_the_merge_of_the_first_pr(wor
     w.merge("T-2")
     assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
     assert "plan-chunk-1" not in git(w.app, "branch")
+
+
+def test_at_most_four_items_run_or_wait_for_a_merge(world):
+    ids = [f"T-{n}" for n in range(1, 7)]
+    w = world([f"{t}: x (after: none)" for t in ids], {t: {"touch": [f"src/{t}.py"]} for t in ids})
+    w.start()
+    w.until(lambda: all(w.pr_open(t) for t in ids[:4]))
+    w.until(lambda: "T-5: waiting: 4 items" in w.log() and "T-6: waiting: 4 items" in w.log())
+    time.sleep(0.6)  # three more looks: the open PRs keep their places
+    assert not w.count("plan", "T-5") and not w.count("plan", "T-6")
+    w.merge("T-1")
+    w.until(lambda: w.pr_open("T-5"))
+    assert not w.count("plan", "T-6")
+    for t in ids[1:5]:
+        w.merge(t)
+    w.until(lambda: w.pr_open("T-6"))
+    w.merge("T-6")
+    assert states(w.end()) == {t: "merged" for t in ids}

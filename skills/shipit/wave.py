@@ -5,6 +5,7 @@ Each item gets its own git worktree and two fresh `claude -p` sessions: /irs:imp
 An item builds when its own IMPLEMENTME.md is ready. It does not wait for the other items.
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
 The script looks at GitHub every POLL seconds. After each merge by the owner, it starts each item that can now start.
+At most LIMIT items run or wait for a merge at the same time.
 It ends when no session runs and no PR of the wave is open. It never merges. Then it prints one JSON summary.
 Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-stop`. It then starts no new session.
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
@@ -43,6 +44,7 @@ IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 CI_TIMEOUT = 1200
 # Seconds between two looks at GitHub for a merged PR.
 POLL = 30
+LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
 PIDS = None  # the file with the process ids of this wave (one_wave)
@@ -573,6 +575,9 @@ def main():
                 new.append(tid)
 
         stopping = stop_file.exists()
+        # An item takes a place from its first session until its PR is merged or closed.
+        full = lambda: len(jobs) + len(busy.keys() - jobs.keys()) >= LIMIT  # noqa: E731
+        no_place = f"{LIMIT} items already run or wait for your merge; it starts when a place is free"
         for tid in planned:
             text = (wt[tid] / "IMPLEMENTME.md").read_text()
             files = {(root[tid], f) for f in touch_files(text)}
@@ -585,6 +590,8 @@ def main():
                 summary.append({"item": tid, "state": "held", "detail": f"edits the same files as {other}; it starts when the PR of {other} is merged"})
             elif stopping:
                 continue
+            elif full():
+                summary.append({"item": tid, "state": "waiting", "detail": no_place})
             elif plan_stale(wt[tid], base[tid], text):
                 new.append(tid)  # main changed a file that the plan names, so plan it again
             else:
@@ -594,6 +601,9 @@ def main():
                 start(tid, "build", build_item, wt[tid], root[tid], f"/irs:shipit wave-item{ticks}", shipit(tid) / "wave-shipit.json", files=files)
                 busy[tid] = files
         for tid in new if not stopping else []:
+            if full():
+                summary.append({"item": tid, "state": "waiting", "detail": no_place})
+                continue
             if wt[tid].exists():
                 remove(wt[tid], root[tid])
             else:  # the owner deleted the folder: git still lists the worktree, and its empty branch is still there
