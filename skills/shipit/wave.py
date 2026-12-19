@@ -207,6 +207,13 @@ def hand_work(wt, report):
     return bool(changes) or int(run("git", "log", "-1", "--format=%ct", cwd=wt)) > report.stat().st_mtime
 
 
+def lost_build(wt, base):
+    """True when the worktree has commits or changes to tracked files of a build. A new start would delete them."""
+    commits = run("git", "log", "--format=%s", f"{base}..HEAD", cwd=wt, check=False).splitlines()
+    changes = run("git", "status", "--porcelain", "--untracked-files=no", cwd=wt, check=False)
+    return bool(changes) or any(not s.startswith("Plan: chunk") for s in commits)
+
+
 def stopped_next(tid, result, wt, by_hand):
     """What the owner does with an item that has a report and no PR."""
     if result.startswith("clean"):
@@ -435,6 +442,9 @@ def main():
         elif (wt[tid] / "IMPLEMENTME.md").exists():
             run("git", "merge", "-q", "--ff-only", base[tid], cwd=wt[tid], check=False)
             planned.append(tid)
+        elif wt[tid].exists() and lost_build(wt[tid], base[tid]):  # the build ended after it removed IMPLEMENTME.md (build step 7)
+            summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
+                            f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}"})
         else:
             if wt[tid].exists():
                 remove(wt[tid], root[tid])

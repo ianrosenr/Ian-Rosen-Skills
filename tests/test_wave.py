@@ -356,3 +356,22 @@ def test_a_wave_builds_each_item_and_reports_its_pr(tmp_path):
     states, _, calls = wave(tmp_path, implementme='printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md', head_pr="echo https://x/pull/1")
     assert states == {"T-1": "PR, no CI", "T-2": "PR, no CI"} and len(calls) == 4
     assert not (tmp_path / "app-worktrees" / "T-1").exists()
+
+
+def test_a_build_that_ended_with_commits_and_no_report_is_kept(tmp_path):
+    app = sandbox(tmp_path, ONE)
+    # Build step 7 removes IMPLEMENTME.md and commits. Then the session ends before the push (closed laptop, usage limit).
+    ended = "echo x > a.py && git add a.py && git commit -q -m 'T-1: work' && rm IMPLEMENTME.md"
+    assert wave(tmp_path, shipit=ended)[0] == {"T-1": "no PR"}
+    built = git(app, "rev-parse", "t-1-x")
+    states, out, calls = wave(tmp_path)
+    assert git(app, "rev-parse", "t-1-x") == built  # the next wave does not delete the commits
+    assert states == {"T-1": "not clean"} and not calls
+    assert "no report.md" in out["items"][0]["detail"]
+
+
+def test_a_folder_with_no_work_and_no_implementme_starts_again(tmp_path):
+    sandbox(tmp_path, ONE)
+    assert wave(tmp_path, implementme=":")[0] == {"T-1": "failed"}
+    git(tmp_path / "app", "worktree", "add", "-q", "-b", "t-1-x", str(tmp_path / "app-worktrees" / "T-1"), "main")  # a wave that was killed
+    assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
