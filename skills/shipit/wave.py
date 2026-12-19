@@ -10,6 +10,7 @@ builds only its first item of this repo, from that branch, so the plan commit ri
 When every item of the wave builds in another repo, they all build, and the plan waits for the next item of this repo.
 """
 
+import atexit
 import json
 import os
 import re
@@ -325,6 +326,20 @@ def common_dir(path):
     return (path / run("git", "rev-parse", "--git-common-dir", cwd=path)).resolve()
 
 
+def one_wave(common):
+    """Stop when another wave of this repo runs: it removes the worktrees of this one and starts each session a second time."""
+    path = common / "shipit" / "wave.pid"
+    try:
+        other = int(path.read_text())
+        os.kill(other, 0)  # no signal: it only tests that the process is there
+    except (OSError, ValueError):  # no file, or its wave ended without a cleanup
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(str(os.getpid()))
+        atexit.register(path.unlink, missing_ok=True)
+        return
+    stop(f"A wave already runs in this repo (process {other}). Wait for its summary, then run again.")
+
+
 def use_newest_skills():
     """Update the plugin and start its wave.py instead of this one. An open session keeps its old skills, also after /clear."""
     if not PLUGIN_ROOT.is_relative_to(PLUGINS / "cache"):
@@ -340,6 +355,7 @@ def main():
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
     if (top / run("git", "rev-parse", "--git-dir", cwd=top)).resolve() != common:
         stop("This is a worktree. Run /irs:shipit in the repo's main folder.")
+    one_wave(common)
     if run("git", "status", "--porcelain", "--untracked-files=no", cwd=top):  # untracked files stay out of the worktrees
         stop("The working tree has changes to tracked files. Commit or stash them, then run again.")
     run("git", "checkout", "main", cwd=top)

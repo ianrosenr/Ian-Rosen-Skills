@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
@@ -402,3 +403,17 @@ def test_a_folder_that_is_gone_after_the_build_does_not_stop_the_summary(tmp_pat
     sandbox(tmp_path, ONE)
     states, _, _ = wave(tmp_path, shipit='git worktree remove --force "$PWD"')
     assert states == {"T-1": "no PR"}
+
+
+def test_a_second_wave_in_the_same_repo_stops(tmp_path):
+    sandbox(tmp_path, ONE)
+    log = tmp_path / "claude.log"
+    command, env = wave_env(tmp_path, implementme="sleep 3; " + QUESTION)
+    first = subprocess.Popen(command, cwd=tmp_path / "app", env=env, stdout=subprocess.PIPE, text=True)
+    while not (log.exists() and log.read_text()):  # the first wave started its session
+        time.sleep(0.1)
+    second = subprocess.run(command, cwd=tmp_path / "app", env=env, capture_output=True, text=True)
+    assert "already runs" in json.loads(second.stdout).get("stop", ""), second.stdout
+    assert [i["state"] for i in json.loads(first.communicate()[0])["items"]] == ["needs you"]
+    assert len(log.read_text().splitlines()) == 1
+    assert wave(tmp_path)[0] == {"T-1": "needs you"}  # the first wave ended, so the next one runs
