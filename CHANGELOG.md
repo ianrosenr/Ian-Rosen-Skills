@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-19: a wave loses no work
+- `wave.py`, `hooks/agent_guard.py` (shipit 1.35.3): eight fixes, each with a test. One wave per repo at a time. A wave keeps a build that has commits and no report, and the folder of a held item from an earlier wave. A build with no branch gets no PR of another branch. An old `report.md` or a deleted worktree folder does not stop a new item. The review record has the folder `irs-reviewer`, so it does not turn on approve-plans. The overlap check reads each file of a `touch` line. Why: a bug hunt with a sandbox that runs a whole wave (`tests/test_wave.py`).
+
 ## 2026-12-19: a subagent reads its two input files in one call
 - `agents/implementer.md`, `agents/reviewer.md`: the first tool call reads the instructions file and the IMPLEMENTME file together. Why: 21 of 53 implementers read only the instructions file first, and paid one more model call for IMPLEMENTME.md. All 54 reviewers already read both together.
 
