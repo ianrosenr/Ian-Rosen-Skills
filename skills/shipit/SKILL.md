@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.28.0"
+  version: "1.29.0"
 ---
 
 # shipit
@@ -159,7 +159,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
    3. Reviewer, round 2 (prior findings + implementer result + fix_base + R).
 
    Andon from either -> skip to 8.
-6. Stop after round 2 whatever it says. Never a third round.
+6. Stop after round 2 whatever it says. Never a third round. Verdict `clean` with `wording` entries is clean: do not fix them, list them (step 7).
 7. Clean (round 1 or 2 clean). Do these in order:
    - **Remove IMPLEMENTME.md:** `git rm IMPLEMENTME.md` if it is tracked, else `rm IMPLEMENTME.md`.
    - **Update plan.md** (IMPLEMENTME.md has no `plan:` line):
@@ -177,6 +177,7 @@ Each model call reads the whole conversation again. Do each stage in one Bash ca
      - what changed, tests, the review summary (below);
      - the PR changes code -> `## Proof` (see "Proof section");
      - an implementer JSON has `notes` -> `## Found outside this task`: each note in one line, with its `file:line`. Open no issue: the owner decides. A security risk -> only in the chat reply and the report, never in the PR (the repo can be public);
+     - the clean review has `wording` -> `## Open wording`: each entry in one line, with its `file:line`;
      - learn mode on -> then `## Learn`: write it from `git diff <base>...HEAD`, with `file:line` in each note. Do not copy IMPLEMENTME's `## Learn`; describe the code as built.
    - **Wait for the PR's CI checks:** `python3 <this skill's dir>/checks.py <n>` (Bash timeout 600000). It prints one line:
      - `checks: pass`
@@ -213,6 +214,7 @@ Chat reply, terse bullets:
 - Built: what changed (files), tests added.
 - Review 1: each finding (id, one line) and how it was fixed. Clean -> "clean".
 - Review 2: clean, or each outstanding finding (id, one line). Not run -> say so.
+- Open wording: each `wording` entry (id, one line), or leave the bullet out. In `R/report.md`: a Review findings row with type `wording` and fix `open`.
 - Disputes and andons (question + options).
 - Found outside this task: each implementer `notes` line, or leave the bullet out.
 - Comment mode: per comment: changed | answered | disputed, one line.
@@ -228,6 +230,6 @@ Chat reply, terse bullets:
 `R/report.md`: follow `report-template.md` in this skill's directory. Repo name (Facts, report file names): `gh repo view --json name -q .name`, never the folder name. A wave item runs in `<repo>-worktrees/T-<n>`. Keep its headings and their order; write "none" in an empty section.
 - Cost: run `python3 <this skill's dir>/cost.py R/IMPLEMENTME.md R impl-1=<transcript> review-1=<transcript> ...` (comment mode: `R/issue.md`). Each transcript is the `output_file` of that subagent's task notification. No `output_file` -> give the agent id from the Agent result (`impl-1=<agentId>`); cost.py finds the transcript. Paste its output unchanged. Then judge each fluff candidate above 5% of its agent's cache read: keep (why the agent needed it) or cut (skill change).
 - Change size: `git diff --numstat <base>...HEAD`, summed into src, tests and other.
-- Finding type: bug, missing test, security, naming, docs or out of scope.
+- Finding type: bug, missing test, security, naming, docs, wording or out of scope.
 - Put the cost tables only in `R/report.md`, not in chat or the PR body.
 - Save the report: `~/Projects/shipit-reports/add-report.sh R/report.md <YYYY-MM-DD>-<repo>-T-<n>`, if that script exists. Never copy a report there by hand. It refuses a bad format once: correct the report, then run it again. A chunk report (wave mode): the same script, with the name `<YYYY-MM-DD>-<repo>-chunk-<N>`.
