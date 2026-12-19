@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md runs a wave: every ready item
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.22.0"
+  version: "1.23.0"
 ---
 
 # shipit
@@ -60,7 +60,9 @@ The plan rides in the first item PR:
 - `/irs:ready` commits a chunk's plan to a local branch `plan-chunk-<N>`, with no PR.
 - While main's plan.md does not show that chunk `ready` or `done`, wave.py rebases the branch on main and reads plan.md from it.
 - It builds only the wave's first item of this repo, from that branch. Each other item is `held`. Why: two PRs that each add the plan and check a different item conflict in plan.md.
-- Once main has the plan, wave.py deletes the branch.
+- Every item of the wave builds in another repo -> all of them build, and the plan waits in the local branch. The next item of this repo carries it. Those sessions read plan.md from the worktree `<repo>-worktrees/plan-chunk-<N>`.
+- No item that is left builds in this repo -> wave.py stops and asks for a plan PR.
+- Once main has the plan, wave.py deletes the branch and that worktree.
 
 How each item builds:
 - Each item gets its own git worktree in `<repo>-worktrees/T-<n>` next to the repo.
