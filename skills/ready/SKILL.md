@@ -4,7 +4,7 @@ description: 'Check one chunk of plan.md for obvious gaps (sessions not done, qu
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.14.0"
+  version: "2.15.0"
 ---
 
 # ready
@@ -34,6 +34,7 @@ Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 
 9. Stored data is output: each ADR in this chunk has an `exposed by:` line, and each T-n it names exists in plan.md. An action item stores data that this service's API does not return and its own code does not use -> blocker.
 
 10. Waves: each `after:` mark names only earlier items that exist in plan.md (so no loops). Two items with no `after:` link between them that change the same function, table or migration chain -> blocker. Item lines of the chunk have a blank line between them; missing -> add it (format only, not a blocker). A chunk with 2 or more items and no `after:` mark -> tell the user all items build one at a time, and offer `/irs:architecture chunk N` to add marks (not a blocker).
+11. Owner decisions that would stop a planning session later. Read each open action item and look for two kinds only. (a) Its new behavior meets an existing rule (pause, block, retry, restart, limit), and no decision says what happens. (b) It names an outside thing (a repo, an account, a field of an API), and nobody checked that it exists: check it now if you can. Each one that is left is a blocker. Why: all 6 questions that stopped an item in 40 planning sessions were gaps in the plan, not in code that did not exist yet. Asked here, they stop no build.
 
 Not blockers: naming, details the implementme step can settle from the code, rare edge cases (add as `E-n` to a later chunk's Questions).
 

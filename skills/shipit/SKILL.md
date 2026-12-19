@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each 
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.38.0"
+  version: "1.39.0"
 ---
 
 # shipit
@@ -101,11 +101,16 @@ Steps:
 | merged | Nothing to do. |
 | plan PR | "Review and merge the plan PR. Then `/clear` and `/irs:shipit`." |
 | no plan PR | "Run the command in the line, then merge the PR." |
-| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/clear` and `/irs:shipit` in the main folder." |
+| old plan branch | "Nothing. You need nothing from the branch -> run the command in the line." |
+| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. While a run goes, the build then starts by itself. No run goes -> `/irs:shipit` in the main folder, in a new session." |
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
-| failed | "The planning session wrote no IMPLEMENTME.md. `/clear` and `/irs:shipit` try it again." |
+| failed | "The session ended with an error. Do the step of the line. It gives none -> `/clear` and `/irs:shipit` try it again." |
 | held or waiting | "It starts by itself while a run goes. The run ended -> `/clear` and `/irs:shipit` after the next merge." |
 | approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder. The next start of `/irs:shipit` builds it. A run still goes -> stop it first (`wave-stop`), or wait for its end." |
+| PR open | "Review and merge it." |
+| not checked | "The PR is merged, but plan.md does not show it. Check the item in plan.md with a small PR before the next `/irs:shipit`." |
+| blocked | "Correct the `after:` mark that the line names with `/irs:architecture`." |
+| owner task | "Only you can do it. Do it, then check it in plan.md." |
 | PR closed | "You closed the PR without a merge. `/irs:shipit` builds the item again from zero. You do not want it -> remove the item from plan.md." |
 | no clone | "Run the clone command in the line. Then `/clear` and `/irs:shipit`." |
 | `merged in <repo>` | The wave's PRs check it -> nothing to do; else "Check it in plan.md in a small PR, or wait for a wave that builds an item here." |
@@ -216,7 +221,7 @@ Chat reply in each other case (the owner reads it), terse bullets:
 - PR link and its checks line, or "no PR".
 - The next step:
   - Not clean, round 3 findings: "Next: the branch and the folder stay. Ask Claude in <folder> to fix the open findings and to open the PR, then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro T-<n>`."
-  - Not clean, andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/clear` and `/irs:shipit` there."
+  - Not clean, andon: "Next: `/irs:implementme T-<n>` in <folder> to answer the question. Then `/irs:shipit` there, in a new session."
   - Checks failed: "Next: open the failed check's link. Re-run it (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`."
   - Checks none: "No test checks this change: read the diff yourself before you merge." Then the clean line.
   - Clean, build mode: "Next: review PR #n on GitHub. Comments -> `/clear`, then `/irs:shipit <n>`. Merged -> `/clear`, then `/irs:shipit` for the next items."

@@ -35,7 +35,9 @@ EXCLUDED_FILES = {
     "wave-shipit": [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"],
 }
 # Nobody talks to a headless session, so it does not load the notes about the user.
-WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+# `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
+# wave.SESSION_TIMEOUT still ends a session that hangs.
+WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000"}
 # The advisor (a second model that a session asks) corrected each checked plan, so planning keeps it. In 38 builds it took
 # 0.9 minutes for each build, and no finding came from it.
 BUILD_ENV = {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"}

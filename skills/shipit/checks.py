@@ -33,10 +33,9 @@ def wait_checks(pr, cwd=None, timeout=570):
         return "none", []
     end = time.monotonic() + timeout
     while True:
-        out = subprocess.run(["gh", "pr", "checks", str(pr), "--json", "name,bucket,link"], cwd=cwd, capture_output=True, text=True).stdout
         try:
-            checks = json.loads(out)
-        except ValueError:  # "no checks reported": GitHub has not started them yet
+            checks = json.loads(subprocess.run(["gh", "pr", "checks", str(pr), "--json", "name,bucket,link"], cwd=cwd, capture_output=True, text=True, timeout=120).stdout)
+        except (ValueError, subprocess.TimeoutExpired):  # "no checks reported": GitHub has not started them yet
             checks = []
         state, failed = summarize(checks)
         if state != "pending" or time.monotonic() > end:
