@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: research subagents can run in the background
+- `hooks/agent_guard.py`: the foreground rule of shipit 1.30.0 applies only to `irs:implementer` and `irs:reviewer`. Why: the hook blocked a research subagent in a wave session of content-studio, although no build step waits for that subagent. Limit: the hook does not check the general-purpose fallback of the two roles. The rule in `SKILL.md` still covers it. New unit tests in `tests/test_hooks.py`.
+
 ## 2026-12-20: the proof shows what the reviewer tried
 - shipit 1.42.0: `## Proof` has no "Try it yourself" steps for the owner (replaces the rule of 1.27.0). Each entry says what the reviewer did and saw. Entries with a screenshot come first, and a test result comes last, marked "Only a test" with the reason. Why: owner: "the proof try it yourself section is mean to be you actually trying the change and proving it works to me, ideally with screenshots or code passing as the weakest form of proof".
 - shipit reviewer 1.22.0: new `did` field in each proof. A `test` proof needs the reason in `why`. A change behind a page also gets a screenshot when the page shows its effect. Not tested: the skill tests are paused.

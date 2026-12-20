@@ -51,15 +51,17 @@ def test_subagent_cannot_publish(command, code, tmp_path):
 
 
 @pytest.mark.parametrize("role, agent, tool, args, code", [
-    ("wave-shipit", "", "Agent", {}, 2),
-    ("wave-shipit", "", "Agent", {"run_in_background": True}, 2),
-    ("shipit", "", "Agent", {}, 2),
-    ("wave-shipit", "", "Agent", {"run_in_background": False}, 0),
+    ("wave-shipit", "", "Agent", {"subagent_type": "irs:implementer"}, 2),
+    ("wave-shipit", "", "Agent", {"subagent_type": "irs:reviewer", "run_in_background": True}, 2),
+    ("shipit", "", "Agent", {"subagent_type": "irs:reviewer"}, 2),
+    ("shipit", "", "Agent", {}, 0),
+    ("shipit", "", "Agent", {"subagent_type": "general-purpose", "run_in_background": True}, 0),
+    ("wave-shipit", "", "Agent", {"subagent_type": "irs:implementer", "run_in_background": False}, 0),
     ("wave-shipit", "", "Bash", {"command": "sleep 540; echo waiting"}, 2),
     ("wave-shipit", "", "Bash", {"command": "python3 checks.py 1"}, 0),
     ("wave-shipit", "irs:implementer", "Bash", {"command": "sleep 2; curl localhost"}, 0),
-    ("grill", "", "Agent", {}, 0),
-    (None, "", "Agent", {}, 0),
+    ("grill", "", "Agent", {"subagent_type": "irs:implementer"}, 0),
+    (None, "", "Agent", {"subagent_type": "irs:implementer"}, 0),
     (None, "", "Bash", {"command": "sleep 5"}, 0),
 ])
 def test_shipit_never_waits_with_sleep(role, agent, tool, args, code, tmp_path):
