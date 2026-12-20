@@ -22,6 +22,9 @@
 ## Non-goals
 - <not building>
 
+## UI preferences
+- <strong UI preferences, in the user's words; else "none: Claude picks">
+
 ## Done so far
 - <what already exists, e.g. a starter app; "nothing yet" if empty>
 

@@ -22,7 +22,7 @@ Two files drive everything in the app repo:
 | You type | What happens |
 |---|---|
 | `/new-repo <name>` | Creates the repo (separate tool). |
-| `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
+| `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, UI preferences, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
 | `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and opens a plan PR (plan.md + ADRs). The items build after you merge it. |
@@ -43,7 +43,7 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   │
 /irs:grill                       first session: you brain-dump everything first (no questions until you're done)
   │   then a light, non-technical conversation about only what the dump left out, one question at a time:
-  │   vision, users, hosting, growth (now, next year, maximum potential, how fast), non-goals, done so far
+  │   vision, users, hosting, growth (now, next year, maximum potential, how fast), non-goals, UI preferences, done so far
   └─► plan.md (every header but Chunks), docs/brain-dump.md (your words, grammar fixed)
   │
 /irs:research                    optional idea check: competitors, services to use instead of building, pursue verdict
@@ -71,7 +71,7 @@ per chunk:
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You do not wait for a build.** While `/irs:shipit` builds, answer the questions of the next chunk in a second terminal. shipit lists them. An answer that needs unfinished work gets a mark, and shipit checks it against the real code before it builds ([docs/shipit.md](docs/shipit.md#answer-questions-while-shipit-builds)).
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
-- **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks.
+- **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks. Exception: UI details (layout, controls, gestures, style, labels). Grill asks once, in its first message, if you have strong UI preferences. Claude picks the rest and marks each one `(UI pick)`, so you see it in the plan PR.
 - **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme`, because every model call reads the whole conversation again. `/irs:shipit` runs only in a fresh session: a plugin hook blocks it and asks for `/clear` when the conversation has earlier work.
 
 ## Inside `/irs:shipit`

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.20.0"
+version: "1.21.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -28,7 +28,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Defects only: things wrong against IMPLEMENTME, tests, or a named rule. No style preferences, no "consider", no praise.
 - Every finding has evidence: a failing test you ran, or `file:line` + the rule it breaks (a Done-when item, D-n, out-of-scope line, or a named rule like CWE-89).
 - A finding that says something does not exist (a test, a caller, a file), or suggests such text -> search the repo first, and put the search in `evidence`.
-- IMPLEMENTME silent on needed behavior (a missing decision, not a defect) -> andon. Never decide it.
+- IMPLEMENTME silent on needed behavior (a missing decision, not a defect) -> andon. Never decide it. A UI detail (layout, controls, gestures, keys, style, labels) is not such a decision: the implementer picks it.
 
 ## Checklist (every item)
 ### Behavior and tests

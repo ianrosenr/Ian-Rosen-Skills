@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.18.1"
+version: "1.19.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -19,7 +19,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 
 ## Rules
 ### Scope
-- IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing.
+- IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing. Exception: a UI detail (layout, controls, gestures, keys, style, labels) -> pick the simplest good option that fits the screens that exist, and name it in `notes`.
 - Change only files under `touch`. Also allowed:
   - the folder README.md and the AGENTS.md Layout line when you add, remove or rename files in a folder;
   - the folder README.md for a gotcha (see Fix);
