@@ -156,7 +156,7 @@ def open_in_vscode(script, name):
     return False
 
 
-def open_window(plan, roles):
+def open_window(plan):
     """Open a terminal window with the next session. Return one line for the owner."""
     drafts = draft_chunks(plan.read_text())
     if not drafts:
@@ -168,17 +168,22 @@ def open_window(plan, roles):
         return "A window with the next session is already open. Continue there."
     script = Path(held.name).with_name("next-session.command")
     held.close()
-    ahead = roles.with_name("ahead.py")
-    command = [sys.executable, str(ahead if ahead.exists() else Path(__file__).resolve()), "--plan", str(plan), "--session"]
+    command = [sys.executable, str(Path(__file__).resolve()), "--plan", str(plan), "--session"]
     script.write_text(f"#!/bin/zsh\nexport PATH={shlex.quote(os.environ['PATH'])}\ncd {shlex.quote(str(plan.parent))} && exec {shlex.join(command)}\n")
     script.chmod(0o755)
     where = "terminal beside this one"
-    if not open_in_vscode(script, f"shipit: chunk {drafts[0]['n']}"):
+    try:
+        split = open_in_vscode(script, f"shipit: chunk {drafts[0]['n']}")
+    except (OSError, ValueError):
+        split = False
+    if not split:
         where = "window of the Terminal app"
         r = subprocess.run(["open", str(script)], capture_output=True, text=True)
         if r.returncode:
             return f"No window opened ({r.stderr.strip()}). Start the first session above yourself."
-    return f"A new {where} opened for chunk {drafts[0]['n']} ({drafts[0]['name']}): /irs:{drafts[0]['next']}. Type /exit there when a session is finished, and the next one starts in the same place."
+    n = drafts[0]["n"]
+    first = f"/irs:{drafts[0]['next']}" if f"plan-chunk-{n}" not in plan_branches(plan.parent) else "it waits there if the plan PR is not merged yet"
+    return f"A new {where} opened for chunk {n} ({drafts[0]['name']}): {first}. Type /exit there when a session is finished, and the next one starts in the same place."
 
 
 def update_main(folder):
@@ -201,11 +206,13 @@ def sessions(plan, roles):
         c = drafts[0]
         n, step = c["n"], (c["n"], c["next"])
         if f"plan-chunk-{n}" in plan_branches(plan.parent):
-            input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. Then press Enter here. "
-                  f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")
-            if problem := update_main(plan.parent):
+            if problem := update_main(plan.parent):  # the owner can have merged it on GitHub already
                 sys.exit(f"Cannot get the newest main: {problem}")
             before = None
+            if n not in [d["n"] for d in draft_chunks(plan.read_text())]:
+                continue
+            input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. Then press Enter here. "
+                  f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")
             continue
         if step == before:
             input(f"\n/irs:{c['next']} for chunk {n} is not finished. Press Enter to open it again, or close this window.\n")
@@ -235,7 +242,7 @@ def main():
         except (KeyboardInterrupt, EOFError):
             sys.exit("\nStopped. The next /irs:shipit opens this window again.")
     print(report(plan.read_text(), plan.parent, roles, a.chunk, plan_branches(plan.parent)))
-    if a.open and (said := open_window(plan, roles)):
+    if a.open and (said := open_window(plan)):
         print(said)
 
 

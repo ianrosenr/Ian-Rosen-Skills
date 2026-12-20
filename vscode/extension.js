@@ -8,9 +8,14 @@ const vscode = require("vscode");
 const DIR = path.join(os.homedir(), ".claude", "shipit-split");
 
 async function look() {
-  for (const name of fs.readdirSync(DIR).filter((n) => n.endsWith(".json"))) {
+  const names = fs.existsSync(DIR) ? fs.readdirSync(DIR) : [];
+  for (const name of names.filter((n) => n.endsWith(".json"))) {
     const file = path.join(DIR, name);
     try {
+      if (Date.now() - fs.statSync(file).mtimeMs > 10000) {
+        fs.unlinkSync(file); // its program was killed, and another program can have its process id now
+        continue;
+      }
       const request = JSON.parse(fs.readFileSync(file, "utf8"));
       const terminals = [...vscode.window.terminals];
       const pids = await Promise.all(terminals.map((t) => t.processId));

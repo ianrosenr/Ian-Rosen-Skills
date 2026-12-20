@@ -239,3 +239,21 @@ def test_in_vscode_the_extension_opens_the_terminal_and_the_terminal_app_is_the_
     # No extension takes the request.
     assert "A new window of the Terminal app opened" in ahead("--open").communicate()[0]
     assert (tmp_path / "opened").exists() and not list(folder.iterdir())
+
+
+def test_a_plan_pr_that_is_merged_already_needs_no_enter(tmp_path):
+    git, ahead = window(tmp_path, (2, "draft"), (3, "draft"))
+    ahead("--session").communicate("")  # it stops at the plan PR of chunk 2
+    git("push", "-q", "origin", "plan-chunk-2:main")
+    if sys.platform == "darwin":
+        assert "waits there if the plan PR is not merged yet" in ahead("--open").communicate()[0]
+    out, _ = ahead("--session").communicate("")
+    assert "plan PR of chunk 2" not in out and "Chunk 3 (C3): /irs:grill" in out
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+def test_an_error_with_vscode_still_opens_the_terminal_app(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
+    (tmp_path / ".claude" / "shipit-split").write_text("a file, not a folder")
+    out, err = ahead("--open").communicate()
+    assert "A new window of the Terminal app opened" in out and not err and (tmp_path / "opened").exists()
