@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: Claude picks the UI details
+- grill 2.11.0: the brain dump request also names how the app should look. There is no separate UI question. A UI preference in the dump goes in the new plan.md header `## UI preferences`. After that, grill asks no question about a UI detail (layout, navigation, controls, gestures, keys, style, labels). It picks one and marks it `(UI pick)` in the action item. It still asks what the app does, which data it shows or stores, security and data loss. Why: owner: "i trust opus 5.5 to make good sound ui choices, the decisions I really want to be making in the shipit workflow are implementation and design ones".
+- architecture 2.26.0, implementme 1.29.0, ready 2.18.0, implementer 1.19.0, reviewer 1.21.0: the same rule, so a UI detail does not stop a plan or a build. Not tested: the skill tests are paused.
+
 ## 2026-12-20: shipit opens the next session
 - `ahead.py --open` (shipit 1.41.0): at the start of a run, a terminal window opens with the next session of the first draft chunk. `/exit` ends a session, and the next one starts in the same window (grill, architecture, ready, then the next chunk). After ready, the window waits for the merge of the plan PR. One window for each repo. New folder `vscode/`: an extension that splits the VS Code terminal of the run and opens it there. Without the extension, the Terminal app opens. grill 2.10.0, architecture 2.25.0, ready 2.17.0: their last message says it. Why: owner: "instead of me needing to manually open a terminal to start another grill session for instance, shipit should be smart enough to know what comes next in the sequence and open up one for me".
 

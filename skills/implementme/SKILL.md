@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.28.0"
+  version: "1.29.0"
 ---
 
 # implementme
@@ -89,6 +89,7 @@ Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktr
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
 - Fits one screen (about 80 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> don't guess: put it under Questions. /irs:shipit won't run until Questions says `- none`.
+- Exception, UI details (layout, navigation, controls, gestures, keys, style, labels): never a gap and never a Question. Follow `## UI preferences` in plan.md and the screens that exist. Else pick the simplest good option, and name it under Approach as `UI pick: <what>`.
 - A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
 - A test needs a pushed branch or a PR (for example a workflow run on GitHub) -> the implementer cannot push. Put it under Questions: who runs the test, and when.
 - Login rule (owner): the service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> Approach uses that login, whatever the setup work. Never pick a static API key or personal access token to avoid a login step. The login step (OAuth consent, CLI login) goes under Questions: the owner does it before /irs:shipit. Use a static key only when the service has no other login; Approach says why.
