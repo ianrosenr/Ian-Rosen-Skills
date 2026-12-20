@@ -50,12 +50,12 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 
 ## First time (no plan.md)
 Goal: every plan.md header except Chunks answered, plus the cleaned brain dump. No chunks, no action items, no decisions.
-1. First message asks for the brain dump and nothing else: "Tell me everything you have in mind about the idea: what it is, who it's for, what it must do, anything you already know you want or don't want. Any order, any length. If it has a screen: do you have strong UI preferences? If you name none, I pick the UI." No options, no other question. Stop and wait.
+1. First message asks for the brain dump and nothing else: "Tell me everything you have in mind about the idea: what it is, who it's for, what it must do, anything you already know you want or don't want, also how it should look. Any order, any length." No options, no other question. Stop and wait.
 2. Write `docs/brain-dump.md`: `# Brain dump`, then `## First session (<date>)` and the cleaned dump.
 3. Create plan.md from `plan-template.md` in this skill's directory (its `## Decisions` keeps the empty mermaid decision map and In force table for /irs:architecture). Fill each header from the dump, in the user's words. What the app must do goes in Vision.
 4. Check the dump against the headers: Vision, Users, Hosting (where it runs, who can reach it), Growth, Non-goals, UI preferences, Done so far. Ask only about what it left out, left vague, or contradicts; blank headers first (often Growth). Build each question on their words ("You said X. ..."). Never re-ask what the dump answered.
    - Growth is four answers, all recorded: now, next year, maximum potential (the most it could become if it takes off), and how fast it could get there. Push for a real number on the last two; "it could go viral" is an answer (then: how big, how soon?). Ask one missing growth part per message, never two in one reply (not "is 10 the max? and how fast?").
-   - UI preferences: the dump names none -> write `- none: Claude picks`. Do not ask again.
+   - UI preferences: the dump names none -> write `- none: Claude picks`. Do not ask.
    - An answer with "for now" or "later" is answered: record the later part under its header in the user's words.
 5. Dump covers every header -> confirm the plan in one message instead of asking (offer research in that message).
 
@@ -78,7 +78,7 @@ Pick the chunk:
 Then run these steps on that chunk:
 
 Goal: the chunk's action items, in as much step-by-step detail as the conversation gives.
-1. First message: show the chunk's description, its questions and its action items, then ask only: "Tell me everything you have in mind about this chunk: what should happen, step by step, what you want or don't want. Any order, any length, or 'nothing'." The chunk has a screen -> also show the `## UI preferences` lines, and add to the question: "Do you have strong UI preferences for this chunk? If you name none, I pick the UI." Stop and wait.
+1. First message: show the chunk's description, its questions and its action items, then ask only: "Tell me everything you have in mind about this chunk: what should happen, step by step, what you want or don't want. Any order, any length, or 'nothing'." The chunk has a screen -> write "what you want or don't want, also how it should look" in that sentence. Never ask about UI preferences in a separate question. Stop and wait.
 2. Append the cleaned dump to `docs/brain-dump.md` under `## Chunk N: <name> (<date>)`. Add each new UI preference to `## UI preferences` in plan.md. Old plan.md without that header -> add it after Non-goals.
 3. Ask until each of the chunk's questions is answered and every step of what happens in the chunk is clear: what the user sees or gets, what goes in and comes out, the edge cases they care about. Not how it is built, and not UI details (Rules).
 4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Put a blank line between two item lines. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in this skill's directory, and tell the user. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation, except a `(UI pick)`.
