@@ -203,6 +203,7 @@ def wave_run(tmp_path, plan, other_prs="[]"):
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--state all"*) cat "{tmp_path}/prs.json";; *) echo "[]";; esac',
         "claude": f'echo "$PWD $*" >> "{tmp_path}/claude.log"\nprintf "## Questions\\n- one\\n" > IMPLEMENTME.md\necho "{{}}"',
         "osascript": ":",
+        "caffeinate": ":",
     }
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -312,6 +313,7 @@ def wave_env(tmp_path, implementme=NO_QUESTIONS, shipit=":", head_pr="", script=
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--head "*) {head_pr or ":"};; *) echo "[]";; esac',
         "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) {shipit};;\nesac\necho "{{}}"',
         "osascript": ":",
+        "caffeinate": ":",
     }
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
