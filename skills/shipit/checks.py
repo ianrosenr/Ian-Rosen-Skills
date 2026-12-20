@@ -5,6 +5,7 @@ It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; .
 """
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -21,10 +22,39 @@ def summarize(checks):
     return ("failed" if failed else "pass"), failed
 
 
+ON_KEY = re.compile(r"""^(on|"on"|'on')\s*:(.*)$""")
+PR_EVENT = re.compile(r"\b(pull_request|pull_request_target|push)\b")
+
+
+def on_block(text):
+    """Return the text of the top-level `on:` key of a workflow file, or None when the file has no such key."""
+    lines = text.splitlines()
+    for i, raw in enumerate(lines):
+        m = ON_KEY.match(raw)
+        if not m:
+            continue
+        block = [m.group(2)]
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and not nxt[0].isspace() and not nxt.startswith("#"):
+                break  # the next top-level key
+            block.append(nxt)
+        return "\n".join(block)
+    return None
+
+
+def runs_on_pr(text):
+    """True if the workflow can start a check on a PR. A file with no readable `on:` key counts as true, so a doubt waits."""
+    block = on_block(text)
+    return block is None or bool(PR_EVENT.search(block))
+
+
 def has_ci(cwd=None):
-    """True if the checkout at cwd has a GitHub Actions workflow file. No file -> no check can ever start."""
+    """True if the checkout at cwd has a GitHub Actions workflow that a PR or a push starts.
+
+    No such file -> no check can ever start. A workflow with only `workflow_call`, `workflow_dispatch` or `schedule` does not count.
+    """
     d = Path(cwd or ".") / ".github" / "workflows"
-    return d.is_dir() and any(d.glob("*.y*ml"))
+    return d.is_dir() and any(runs_on_pr(f.read_text(errors="replace")) for f in d.glob("*.y*ml"))
 
 
 def wait_checks(pr, cwd=None, timeout=570):

@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: report review 0052-0093
+- `checks.py`: a repo counts as "no CI" when no workflow has a `pull_request` or `push` trigger in its `on:` key. A workflow with only `workflow_call`, `workflow_dispatch` or `schedule` starts no check on a PR. A file with no readable `on:` key still counts as CI. Why: report 0074 shows a repo with only reusable workflows. `checks.py` waited 570 s for checks that cannot start, and `wave.py` waits 1200 s in the same case. New unit tests in `tests/test_checks.py`. quick: `quick.py` uses the same function, so such a repo now merges as a repo with no CI does.
+- implementme 1.28.0: a test that needs a pushed branch or a PR goes under Questions, and never to the implementer. Why: `hooks/agent_guard.py` blocks `git push` for the implementer. Reports 0072 and 0073 show two builds of one item that stopped with the same andon: IMPLEMENTME.md gave the implementer a workflow test that needs a push. Report 0074 shows that the owner then had to approve the push. quick: no change, because a quick spec has no such test list and its build session is not a subagent.
+
 ## 2026-12-20: answer the next questions while shipit builds
 Why: owner: "why not just begin to answer other questions that I'm going to have to answer anyway instead of just waiting the whole time". Of 108 past decisions, 78 did not depend on the chunk built before, and 26 needed only its plan.
 - New `ahead.py` (shipit 1.40.0): at the start of a run, shipit lists the next 2 draft chunks with the command of their next session, and the owner tasks that can be done now.
