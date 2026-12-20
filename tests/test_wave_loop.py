@@ -170,7 +170,9 @@ class World:
     def until(self, test, seconds=20):
         end = time.time() + seconds
         while not test():
-            assert time.time() < end, f"timeout. events: {self.events()} log: {self.log()}"
+            if time.time() > end:
+                ended = self.proc.communicate() if self.proc.poll() is not None else "the wave still runs"
+                raise AssertionError(f"timeout. wave: {ended} events: {self.events()} log: {self.log()}")
             time.sleep(0.05)
 
     def pr_open(self, tid):
@@ -724,6 +726,7 @@ def test_the_mac_stays_awake_for_each_session_and_not_for_the_owner(world):
     w.start()
     w.until(lambda: w.pr_open("T-1"))
     pids = (w.app / ".git" / "shipit" / "wave.pid").read_text().split()[1:]
+    w.until(lambda: len((w.tmp / "awake.log").read_text().splitlines()) == 4)  # the last call comes after the PR opens
     calls = (w.tmp / "awake.log").read_text().splitlines()
     assert sorted(calls) == sorted([f"-i -s -w {p}" for p in pids] + ["-i -s -t 900"] * 2)  # the planning and the build session
     w.merge("T-1")
