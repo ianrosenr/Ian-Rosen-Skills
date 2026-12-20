@@ -62,7 +62,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
 - Progress: `tail -f .git/shipit/wave.log` in your repo folder.
 - Stop: `touch .git/shipit/wave-stop` in your repo folder. No new session starts, and the sessions that run come to their end.
 - Keep the Claude Code session open while the run goes. The run ended early? Start `/irs:shipit` again: it finds the open PRs and the kept work.
-- You can plan the next chunk in your repo folder at the same time. The script does not change your files there after its start.
+- You can plan the next chunk in your repo folder at the same time. The script does not change your files there after its start. See [Answer questions while shipit builds](#answer-questions-while-shipit-builds).
 
 Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10. You merge it. T-11, T-12 and T-13 then start at the same time.
 
@@ -94,7 +94,24 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10. You 
 
 When the last item of a chunk is checked off on `main`, the next `/irs:shipit` run writes a chunk report in `.git/shipit/chunk-<N>.md`. The PR that checks the last item also sets the chunk to `status: done`. The next `/irs:ready` shortens the done chunk in plan.md.
 
-> Warning: run `/irs:shipit` once after the last PR of a chunk merges, before `/irs:ready` for the next chunk. A chunk that `/irs:ready` already shortened gets no chunk report.
+`/irs:ready` shortens a done chunk in plan.md only when that report exists.
+
+## Answer questions while shipit builds
+
+You do not need to wait for a run. At the start, shipit lists what you can do now: the next 2 chunks with no finished plan, and each owner task that waits for nothing. Each line has the command. Run it in a second terminal. Run `ahead.py` again at any time to see a new list: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/ahead.py` in your repo folder.
+
+An answer can need something that shipit still builds. Then the item that uses the answer gets a mark, for example `(after: T-12) (rests on T-12: it returns the topic id in the JSON)`. What happens next:
+- T-12 merges as planned -> nothing. Your answer is used.
+- T-12 merges with a different result -> the planning session of the item sees it in the real code. The item shows `needs you`, and the question says what is true now.
+- The PR of T-12 changes while the item is already planned -> shipit plans the item again. It keeps your earlier answers that still fit.
+- T-12 is closed or not clean -> the item waits. Nothing builds on your answer.
+- T-12 is removed from plan.md -> `/irs:ready` stops, or the item shows `blocked`.
+
+A mark can also name a decision (`rests on D-7`) or another repo (`rests on info-collector D-74`).
+
+> Warning: no script can find a mark that a session forgot. Read the marks in the plan PR.
+
+Merge an open plan PR before you start a session for the next chunk. The session stops when you forget it.
 
 ## Merge the PRs of a wave
 

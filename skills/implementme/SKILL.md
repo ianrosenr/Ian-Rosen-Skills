@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.26.5"
+  version: "1.27.0"
 ---
 
 # implementme
@@ -22,6 +22,8 @@ Read `learn.md` in this skill's directory only when the first Bash call prints `
 - Skip preconditions 1 and 2: wave.py did them. Item = the `T-n` given. Run step 5.
 - The worktree is at `origin/main`, or at the open PR of the item that yours needs: then plan on that code, as if it is merged. It has no branch. Create branch `t-<n>-<slug>` with `git checkout -b` and no start point, so it starts from HEAD.
 - Never use AskUserQuestion. Write each gap, split or merge proposal, new dependency or owner step under Questions: the problem, 2-4 options, your recommendation. wave.py stops the item and keeps its worktree; the user answers in `/irs:implementme T-n` in that worktree.
+- The worktree is at an open PR -> name under `read` each file of that PR that your plan uses. The PR can still change: wave.py then plans the item again.
+- `$(git rev-parse --git-common-dir)/shipit/T-<n>/IMPLEMENTME.before.md` exists -> it is the earlier plan of this item, with the answers of the user. The code changed, so you plan it again. Keep each answer that the code still allows. Put under Questions only what the change opened again.
 - Never edit plan.md. Other items' PRs change it at the same time.
 - Done reply: one line: the path and the number of Questions.
 
@@ -31,7 +33,7 @@ The item is built in another repo, and its plan.md is in this project's repo. Re
 ## Preconditions (in order; stop with a message on the first one that fails)
 Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' <this skill's dir>/SKILL.md` (for the `implementme:` line) and `c=$(git rev-parse --git-common-dir); [ -e "$c/irs-learn" ] && echo 'learn: on' || echo 'learn: off'; [ -e "$c/irs-approve-plans" ] || [ -f "$c/irs-review" ] && echo 'approve-plans: on' || echo 'approve-plans: off'` in one Bash call, chained with `&&`. In the same reply, read plan.md and `implementme-template.md` with the Read tool, not `cat`: Bash output over about 30k characters goes to a file and costs one more call. In a git worktree (`git rev-parse --git-dir` differs from `--git-common-dir`), skip step 1: main is checked out in the main folder. Run step 5 in the same call as the first code read. Never use one call per command.
 1. Clean working tree. `git checkout main && git pull --ff-only && git fetch --prune`. Never delete a branch here: `/irs:shipit` does it, and only when a merged PR has all the commits.
-2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel.
+2. Open PRs (`gh pr list --state open --json number,headRefName`): a `t-<n>-*` PR for this item, or for an item its `after:` mark names (no mark: the item above it) -> "Review and merge PR #n first." A PR for another item is fine: items build in parallel. Exception: this folder has an IMPLEMENTME.md of the item with Questions -> skip this step: wave.py planned it on that open PR, and the user answers now.
 3. Item = `T-n` if given, else the first unchecked item of the first `status: ready` chunk that has no open PR. Skip the `Grill session` / `Architecture session` items. None left -> say which chunk is next and which of its sessions are unticked (`/irs:grill chunk N`, `/irs:architecture chunk N`), else `/irs:ready chunk N`.
 4. Item is `T-n` and branch `t-<n>-*` exists with an IMPLEMENTME.md (a re-run after /irs:retro) -> rewrite that file in place, keep its `issue:` and `plan:` lines. Its Questions are not none (a wave item that needs the user; you run in its worktree) -> do not plan again from zero: ask each question (AskUserQuestion), write the answers into the file, and set Questions to exactly `- none`. Plan again only the parts an answer changes.
 5. Each file the line item names (a fixture, a config file) exists in HEAD. Missing -> find the open PR that adds it (`gh pr list --state open --json number,files`) and stop: "Merge PR #n first."
@@ -52,6 +54,7 @@ The implementer gets one narrow task. You must know what the repo is for. Check 
 - Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
 - Stored data: each field is returned by this service's API or used by its own later code, through an action item -> else gap. Judge it by this service's job, never by a named caller.
 - Each gap -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`. Then re-read the `done:` text of this item and of each later item in the chunk. Fix each one that the new or edited item makes wrong.
+- Early answer: the line item has `(rests on T-x: <fact>)` -> the user answered a question before T-x was built. Check the fact against the code in HEAD. Put the file that shows it under `read`, with the fact, so wave.py plans the item again when that file changes. `(rests on D-x: <fact>)` -> check the In force table. `<repo> D-x` or `<repo> T-x` -> check `git -C <path of ../<repo> next to the main folder> show origin/main:plan.md` or the code there. You cannot check it -> say so under Questions. The fact is not true -> gap: say what is true now, and give 2-4 options.
 - Not sure it is a gap -> ask. A short pause costs less than a missed field.
 
 ## Choose the approach

@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: answer the next questions while shipit builds
+Why: owner: "why not just begin to answer other questions that I'm going to have to answer anyway instead of just waiting the whole time". Of 108 past decisions, 78 did not depend on the chunk built before, and 26 needed only its plan.
+- New `ahead.py` (shipit 1.40.0): at the start of a run, shipit lists the next 2 draft chunks with the command of their next session, and the owner tasks that can be done now.
+- grill 2.9.0, architecture 2.24.0: a session can run while items build. It first gets the newest main and keeps edits that are not committed. An answer that needs unfinished work puts `(rests on T-x: <fact>)` on the item that uses it. A mark can also name a decision, or another repo.
+- implementme 1.27.0: the planning session checks each mark against the real code, and asks the user again only when the fact is not true. It also names the files of an open PR that its plan uses, so a change of that PR gives a new plan. The user can answer its questions while that PR is open.
+- `wave.py`: a new plan keeps the old one as `IMPLEMENTME.before.md`. Before, the answers of the user were deleted, and the same questions came again.
+- ready 2.16.0: `ahead.py --chunk N` blocks on a mark that is not safe. A done chunk is shortened only when its chunk report exists. Before, a run over two chunks could lose the report of the first one. The update of main cannot leave the edits in the stash after a failed pull.
+
 ## 2026-12-19: shipit loses no work, and one bad session does not stop a run
 Four review agents tried to break shipit 1.38.0, and one ran it on a real test repo. Each fix has a test that failed before. Not tested: a second read of the `auto-merge off` switch before the merge, the time limit of `gh` in `checks.py`, and the lines that say "no test".
 - `wave.py` (shipit 1.39.0), no lost work: a local branch is deleted only when a merged PR or main has all its commits. Before, the start of a run deleted each branch whose remote branch was gone, also with commits that were not pushed. A folder with changes or new files of a build stays, also when main changed a file of its plan. A worktree of the owner whose disk is not connected stays known to git.

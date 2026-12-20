@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.23.1"
+  version: "2.24.0"
 ---
 
 # architecture
@@ -34,6 +34,11 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research.md`, and its earlier findings.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask. The ADR's `exposed by:` line names the endpoint or later code and its T-n.
+- Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.
+  - The fact is a decision that can change, here or in another repo -> `(rests on D-x: <fact>)` or `(rests on <repo> D-x: <fact>)`.
+  - State a behavior or an interface, never a file name. The planning session of the item checks the fact, and asks the user again only when it is not true.
+  - The plan does not say the fact, or only a real result can show it -> keep the question in Questions and name T-x in it. T-x is checked -> read the code, and write no mark.
+- A decision that replaces or amends D-x -> `grep -n 'rests on D-x:' plan.md`. The new decision makes a fact false -> ask that question again now.
 
 ## Brain dump (first message of every session)
 - First time: show plan.md's Vision and Growth in two lines. Not first time: show the chunk's description, questions and action items. Then ask only: "Tell me everything you already have in mind for how to build this: tech you want or don't want, constraints, things you've used before, worries. Any order, any length, or 'nothing'." No options, no other question. Stop and wait.
@@ -68,6 +73,11 @@ Goal: the chunk headers and descriptions from now to project completion: how man
 - Next: `/irs:grill chunk 1`.
 
 ## Not first time (plan.md has chunks)
+Start (a `/irs:shipit` run can merge PRs while this session goes):
+1. Bring local main up to date, and keep the plan edits that are not committed: `git checkout main && git fetch && git merge --ff-only --autostash origin/main`.
+2. The command fails, or `git diff --name-only --diff-filter=U` prints a file -> stop. Show the error or the files that conflict. Do not fix them. With a conflict, the edits are also in `git stash list`.
+3. `git branch --list 'plan-chunk-*'` names a chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first." Its ids and its text are not on main yet.
+
 Pick the scope:
 - `chunk N` -> chunk N.
 - `T-n` -> one action item marked `(needs: architecture)`.

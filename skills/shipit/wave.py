@@ -808,6 +808,8 @@ def main():
                     new.append(tid)
         def prepare(tid):
             """A new worktree on the start commit of the item, for its planning session."""
+            old = wt[tid] / "IMPLEMENTME.md"
+            before = old.read_text() if old.exists() else ""  # the owner can have answered its questions
             if wt[tid].exists():
                 remove(wt[tid], root[tid])
             else:  # the owner deleted the folder: git still lists the worktree, and its empty branch is still there
@@ -820,6 +822,8 @@ def main():
                 shipit(tid).rename(shipit(tid).with_name(f"{tid}.old-{time.strftime('%Y%m%d-%H%M%S')}"))
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             shipit(tid).mkdir(parents=True, exist_ok=True)
+            if before:
+                (shipit(tid) / "IMPLEMENTME.before.md").write_text(before)
             (shipit(tid) / "planned-on").write_text(run("git", "rev-parse", "HEAD", cwd=wt[tid]))
             planned_here.add(tid)
 

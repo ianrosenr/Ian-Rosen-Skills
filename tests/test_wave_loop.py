@@ -695,3 +695,24 @@ def test_a_branch_that_git_refuses_to_push_is_tried_three_times(world):
     w.until(lambda: "T-1: PR, conflict: " in w.log() and "cannot update the branch" in w.log())
     time.sleep(0.8)
     assert len((w.tmp / "pushes").read_text().splitlines()) == 3
+
+
+def test_a_new_plan_keeps_the_answers_of_the_owner(world):
+    """T-2 is planned on the PR of T-1 and has a question. The owner answers it. Then the PR of T-1 changes a file that the plan of T-2 names."""
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"], "questions": "which colour?"}})
+    w.start()
+    w.until(lambda: "T-2: needs you" in w.log())
+    plan = w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
+    plan.write_text("# T-2\nissue: none\n\n## Approach\n- Owner answer: blue\n\n## Files\n- touch: `src/n1.py` (edit): x\n\n## Questions\n- none\n")
+    w.until(lambda: "T-2: planned" in w.log())
+    git(w.owner, "fetch", "-q")
+    git(w.owner, "checkout", "-q", "t-1-x")
+    (w.owner / "src" / "n1.py").write_text("x = 3\n")
+    git(w.owner, "commit", "-q", "-am", "comment")
+    git(w.owner, "push", "-q")
+    git(w.owner, "checkout", "-q", "main")
+    w.squash("T-1")
+    w.until(lambda: w.count("plan", "T-2", "end") == 2)
+    assert "Owner answer: blue" in (w.app / ".git" / "shipit" / "T-2" / "IMPLEMENTME.before.md").read_text()
+    (w.app / ".git" / "shipit" / "wave-stop").touch()
+    w.end()
