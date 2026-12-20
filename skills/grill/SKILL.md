@@ -36,6 +36,7 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask.
 - Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.
+  - Write one mark for each T-x or D-x, in exactly this form. `ahead.py` cannot read another form.
   - The fact is a decision that can change, here or in another repo -> `(rests on D-x: <fact>)` or `(rests on <repo> D-x: <fact>)`.
   - State a behavior or an interface, never a file name. The planning session of the item checks the fact, and asks the user again only when it is not true.
   - The plan does not say the fact, or only a real result can show it -> keep the question in Questions and name T-x in it. T-x is checked -> read the code, and write no mark.
@@ -64,7 +65,7 @@ Goal: every plan.md header except Chunks answered, plus the cleaned brain dump. 
 Start (a `/irs:shipit` run can merge PRs while this session goes):
 1. Bring local main up to date, and keep the plan edits that are not committed: `git checkout main && git fetch && git merge --ff-only --autostash origin/main`.
 2. The command fails, or `git diff --name-only --diff-filter=U` prints a file -> stop. Show the error or the files that conflict. Do not fix them. With a conflict, the edits are also in `git stash list`.
-3. `git branch --list 'plan-chunk-*'` names a chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first." Its ids and its text are not on main yet.
+3. `git branch --list 'plan-chunk-*'` names a chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first." Its ids and its text are not on main yet. The user closed that PR -> `git branch -D plan-chunk-N`, after their yes.
 
 Pick the chunk:
 - `chunk N` -> chunk N.

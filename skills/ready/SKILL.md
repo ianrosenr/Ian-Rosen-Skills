@@ -18,6 +18,7 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Start
 1. Bring local main up to date before the checks. The sessions' plan edits are not committed yet, so keep them: `git checkout main && git fetch && git merge --ff-only --autostash origin/main`.
 2. The command fails, or `git diff --name-only --diff-filter=U` prints a file -> stop. Show the error or the files that conflict. Do not fix them. With a conflict, the edits are also in `git stash list`.
+3. `git branch --list 'plan-chunk-*'` names another chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first."
 Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 commit behind. The plan branch would start from an old main.
 
 ## Checks (obvious gaps only)

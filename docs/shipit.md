@@ -109,7 +109,7 @@ An answer can need something that shipit still builds. Then the item that uses t
 
 A mark can also name a decision (`rests on D-7`) or another repo (`rests on info-collector D-74`).
 
-> Warning: no script can find a mark that a session forgot. Read the marks in the plan PR.
+> Warning: no script can find a mark that a session forgot. Read the marks in the plan PR. You replace a decision after its chunk is ready -> merge that change soon: the planning session reads only `main`.
 
 Merge an open plan PR before you start a session for the next chunk. The session stops when you forget it.
 
