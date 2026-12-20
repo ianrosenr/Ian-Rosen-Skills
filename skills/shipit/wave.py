@@ -14,7 +14,8 @@ Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next PRs here check it in plan.md.
 The script never changes the files in the main folder after its start, so the owner can plan the next chunk there.
-/irs:ready opens a plan PR for each chunk (branch `plan-chunk-N`). The items of the chunk start when the owner merged it.
+/irs:ready opens and merges a plan PR for each chunk (branch `plan-chunk-N`). The items of the chunk start after that merge.
+A plan PR that is still open merges here when plan_pr.py allows it. Else it waits for the owner.
 """
 
 import atexit
@@ -30,6 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import automerge
+import plan_pr
 from checks import line, wait_checks
 from roles import PLUGINS, claude_args, session_env, update_plugin
 
@@ -656,12 +658,16 @@ def main():
             if plan_landed(main_plan, int(n)) and (branch not in local or drop_merged(branch, top)):
                 continue
             if pr:
-                plan_prs.append(branch)
-                plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"#{pr['number']}: review and merge it; then the items of the chunk start"})
+                plan_prs.append(branch)  # also after a merge here: the next look reads the new main
+                ok, why = plan_pr.merge(pr, top, timeout=0)
+                if ok:
+                    plan_notes.append({"item": f"chunk {n}", "state": "plan merged", "detail": f"{why}: merged by shipit; the items of the chunk start at the next look"})
+                else:
+                    plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"{why}. shipit did not merge it: review and merge it; then the items of the chunk start"})
             elif plan_landed(main_plan, int(n)):
                 plan_notes.append({"item": f"chunk {n}", "state": "old plan branch", "detail": f"the plan of chunk {n} is on main, but {branch} has commits that shipit cannot find in a merged PR, so it keeps the branch. You need nothing from it: git branch -D {branch}"})
             else:
-                plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; then merge it"})
+                plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; shipit merges it at the next look"})
 
         chunks = parse_plan(main_plan)
         items = {i["id"]: i for c in chunks for i in c["items"]}

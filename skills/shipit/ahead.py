@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import plan_pr  # noqa: E402
 from wave import parse_plan  # noqa: E402
 
 HEADER = re.compile(r"^### Chunk (\d+): (.*?) \| status: (\w+)")
@@ -211,7 +212,11 @@ def sessions(plan, roles):
             before = None
             if n not in [d["n"] for d in draft_chunks(plan.read_text())]:
                 continue
-            input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. Then press Enter here. "
+            merged, why = plan_pr.merge_chunk(n, plan.parent)  # /irs:ready merges it. This is for a plan PR that is still open
+            if merged:
+                print(f"\nshipit merged the plan PR of chunk {n} ({why}).", flush=True)
+                continue
+            input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. shipit did not merge it: {why}. Then press Enter here. "
                   f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")
             continue
         if step == before:

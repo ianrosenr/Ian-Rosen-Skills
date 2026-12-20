@@ -321,29 +321,30 @@ def test_restart_after_a_kill_does_not_lose_or_double_work(world):
     assert [w.count(kind, t) for kind in ("plan", "build") for t in ("T-1", "T-2", "T-3")] == [1] * 6
 
 
-def test_the_items_of_a_chunk_start_after_the_merge_of_the_plan_pr(world):
+def test_shipit_merges_the_plan_pr_and_the_items_of_the_chunk_start(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {}, "T-2": {}})
     plan = w.app / "plan.md"  # as /irs:ready leaves it: main has a draft plan, and the plan PR has the ready plan
     ready = plan.read_text()
+    git(w.app, "checkout", "-q", "-b", "plan-chunk-1")
+    git(w.app, "push", "-q", "origin", "plan-chunk-1")
+    git(w.app, "checkout", "-q", "main")
     plan.write_text(ready.replace("status: ready", "status: draft"))
     git(w.app, "commit", "-q", "-am", "draft")
     git(w.app, "push", "-q")
-    git(w.app, "branch", "plan-chunk-1")
+    git(w.app, "checkout", "-q", "plan-chunk-1")
+    git(w.app, "merge", "-q", "-X", "theirs", "main", "-m", "main")  # the plan branch starts from the newest main
+    plan.write_text(ready)
+    git(w.app, "commit", "-q", "-am", "Plan: chunk 1 ready")
+    git(w.app, "push", "-q", "origin", "plan-chunk-1")
+    git(w.app, "checkout", "-q", "main")
+    git(w.app, "branch", "-q", "-D", "plan-chunk-1")  # `gh pr merge --delete-branch` deletes it; the fake gh does not
     (w.tmp / "prs.json").write_text(json.dumps([{"number": 9, "url": "https://x/pull/9", "headRefName": "plan-chunk-1", "files": [{"path": "plan.md"}]}]))
     w.start()
-    w.until(lambda: "chunk 1: plan PR: #9" in w.log())
-    time.sleep(0.5)
-    assert w.proc.poll() is None and not w.events()  # it waits for the owner
-    git(w.owner, "pull", "-q")
-    (w.owner / "plan.md").write_text(ready)
-    git(w.owner, "commit", "-q", "-am", "Plan: chunk 1 ready (#9)")
-    git(w.owner, "push", "-q")
-    (w.tmp / "prs.json").write_text("[]")
-    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))  # both start at once
+    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))  # both start at once, with no merge by the owner
+    assert w.gh("pr", "merge")[0][:3] == ["pr", "merge", "9"]
     w.merge("T-1")
     w.merge("T-2")
     assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
-    assert "plan-chunk-1" not in git(w.app, "branch")
 
 
 def test_two_items_that_add_a_migration_do_not_build_at_the_same_time(world):
