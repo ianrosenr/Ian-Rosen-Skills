@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.21.0"
+version: "1.22.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -82,12 +82,13 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 ## Proof (verdict `clean`, or round 1 with docs findings only)
 Round 1 has only findings that are docs defects -> give the proof too: after a text fix there is no round 2.
-The owner reads this in the PR. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
+The owner reads this in the PR. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
 - An item that changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments) gets no entry. All items are like that -> omit `proof`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
-  1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action.
-  2. `test`: run the test that proves the item, by name and verbose, and show its result line.
+  1. `run`: use the real feature and show the result. A page shows the effect of the change -> use that page and add a screenshot (see Browser). Else, examples: call the endpoint with `curl`, run the CLI command, query the database after the action.
+  2. `test`: run the test that proves the item, by name and verbose, and show its result line. This is the weakest proof. Use it only when a `run` is not possible, and say in `why` what stopped the `run`.
   3. `none`: say why in `why`. Example: it needs the live server.
+- Write `did` for each `run` and `test`: what you did and what you saw, in 1-2 plain sentences. Example: "I opened /posts, typed a title and clicked Save. The page showed 'Saved'." Never write it as a step for the owner.
 - Run it yourself at the current HEAD. Copy the command and its output word for word, 15 lines max per entry. Mark each cut with `[...]`. Never write an output that you did not see.
 - A `run` uses only this worktree, on localhost, with temporary data outside the repo. Never call a live server, a paid service or real user data. Stop each process that you started.
 - Put no secret or personal data in `output`.
@@ -95,7 +96,7 @@ The owner reads this in the PR. Give one `proof` entry for each Done-when item t
 - Run all the proofs in as few Bash calls as you can.
 
 ### Browser
-A Done-when item changes what a person sees on a page -> prove it with `run` in a real browser, and add a screenshot.
+A person can see the effect of a Done-when item on a page, also when the item changes only the code behind the page -> prove it with `run` in a real browser, and add a screenshot.
 1. Build the front end. Start the app on a free localhost port with a temporary database. The app needs another service -> start a small fake one on localhost.
 2. Run a Playwright script in Python with `browser.py` from this file's directory. Its docstring has the command. It uses headless Chrome with an empty profile, and opens localhost only.
 3. Do what the owner would do (click, type). Wait for the result text, never for a fixed time. Print that text: it is the `output`.
@@ -128,7 +129,7 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
- "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
+ "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","did":"<what you did and saw>","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind test or none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
  "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```

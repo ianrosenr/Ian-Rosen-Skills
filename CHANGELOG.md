@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: the proof shows what the reviewer tried
+- shipit 1.42.0: `## Proof` has no "Try it yourself" steps for the owner (replaces the rule of 1.27.0). Each entry says what the reviewer did and saw. Entries with a screenshot come first, and a test result comes last, marked "Only a test" with the reason. Why: owner: "the proof try it yourself section is mean to be you actually trying the change and proving it works to me, ideally with screenshots or code passing as the weakest form of proof".
+- shipit reviewer 1.22.0: new `did` field in each proof. A `test` proof needs the reason in `why`. A change behind a page also gets a screenshot when the page shows its effect. Not tested: the skill tests are paused.
+
 ## 2026-12-20: Claude picks the UI details
 - grill 2.11.0: the brain dump request also names how the app should look. There is no separate UI question. A UI preference in the dump goes in the new plan.md header `## UI preferences`. After that, grill asks no question about a UI detail (layout, navigation, controls, gestures, keys, style, labels). It picks one and marks it `(UI pick)` in the action item. It still asks what the app does, which data it shows or stores, security and data loss. Why: owner: "i trust opus 5.5 to make good sound ui choices, the decisions I really want to be making in the shipit workflow are implementation and design ones".
 - architecture 2.26.0, implementme 1.29.0, ready 2.18.0, implementer 1.19.0, reviewer 1.21.0: the same rule, so a UI detail does not stop a plan or a build. Not tested: the skill tests are paused.
