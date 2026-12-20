@@ -165,9 +165,19 @@ else:
     git("commit", "-qam", "plan"); git("checkout", "-q", "main")
 """
 
+NO_GH = "#!/bin/sh\necho 'gh cannot reach GitHub' >&2\nexit 1\n"
+# A plan PR of only plan.md for each local plan branch. A merge puts the branch on main of the remote and deletes it, as GitHub does.
+MERGING_GH = """#!/bin/sh
+case "$1 $2" in
+"pr list") echo '[{"number": 5, "headRefOid": "x", "files": [{"path": "plan.md"}]}]' ;;
+"pr merge") b=$(git for-each-ref --format='%(refname:short)' 'refs/heads/plan-chunk-*' | head -1)
+  git push -q origin "$b:main" && git branch -q -D "$b" ;;
+esac
+"""
 
-def window(tmp_path, *chunks, **env_more):
-    """A repo with a remote, the fake roles.py and a copy of ahead.py next to it."""
+
+def window(tmp_path, *chunks, gh=NO_GH, **env_more):
+    """A repo with a remote, the fake roles.py, a fake gh and a copy of ahead.py next to it."""
     def git(*a, cwd=tmp_path / "app"):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)
     git("init", "-q", "--bare", "-b", "main", "app.git", cwd=tmp_path)
@@ -182,6 +192,8 @@ def window(tmp_path, *chunks, **env_more):
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "open").write_text('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     (tmp_path / "bin" / "open").chmod(0o755)
+    (tmp_path / "bin" / "gh").write_text(gh)
+    (tmp_path / "bin" / "gh").chmod(0o755)
     env = {**os.environ, "TERM_PROGRAM": "", "HOME": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}, **env_more}
     return git, lambda *a, **k: subprocess.Popen([sys.executable, str(SHIPIT / "ahead.py"), *a], cwd=tmp_path / "app", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **k)
 
@@ -201,6 +213,13 @@ def test_a_window_runs_each_session_and_waits_for_the_plan_pr(tmp_path):
     out, err = p.communicate("\n")  # Enter. Then the plan PR of chunk 3 is open, and no more Enter comes
     assert (tmp_path / "calls").read_text().split("\n")[3:-1] == ["grill 3", "architecture 3", "ready 3"]
     assert "Merge the plan PR of chunk 3" in out and "Stopped" in err and "Traceback" not in err
+
+
+def test_a_window_merges_each_plan_pr_and_starts_the_next_chunk_once(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"), (3, "draft"), gh=MERGING_GH)
+    out, err = ahead("--session").communicate("", timeout=60)
+    assert (tmp_path / "calls").read_text().split("\n")[:-1] == ["grill 2", "architecture 2", "ready 2", "grill 3", "architecture 3", "ready 3"]
+    assert "shipit merged the plan PR of chunk 2 (#5)" in out and "No draft chunk is left" in out and "Merge the plan PR" not in out and "Traceback" not in err
 
 
 def test_a_session_that_is_not_finished_opens_again_only_after_enter(tmp_path):

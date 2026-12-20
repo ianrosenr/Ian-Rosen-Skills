@@ -1,8 +1,8 @@
-"""Merge the plan PR of a chunk without the owner. Run it from the app repo's main folder: python3 plan_pr.py <chunk number>
+"""Merge a PR of only plan text without the owner. Run it from the app repo's main folder: python3 plan_pr.py <chunk number>
 
 The owner's yes in /irs:ready is the review of the plan, so the plan PR needs no second review by the owner.
+Owner: "any documentatioin only mrs should be done automatically". wave.py also merges each other open PR of only plan text.
 It merges only when all of these are true:
-- the branch is `plan-chunk-<N>`;
 - each changed file is plan text: plan.md, a file under docs/, a README.md or the root AGENTS.md;
 - the checks pass, or the repo has no CI;
 - the file `.git/irs-owner-merges` does not exist.

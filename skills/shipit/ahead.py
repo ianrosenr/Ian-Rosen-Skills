@@ -215,6 +215,8 @@ def sessions(plan, roles):
             merged, why = plan_pr.merge_chunk(n, plan.parent)  # /irs:ready merges it. This is for a plan PR that is still open
             if merged:
                 print(f"\nshipit merged the plan PR of chunk {n} ({why}).", flush=True)
+                if problem := update_main(plan.parent):  # else the old plan.md shows the chunk as a draft, and ready starts again
+                    sys.exit(f"Cannot get the newest main: {problem}")
                 continue
             input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. shipit did not merge it: {why}. Then press Enter here. "
                   f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")

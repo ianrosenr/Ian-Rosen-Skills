@@ -732,3 +732,25 @@ def test_the_mac_stays_awake_for_each_session_and_not_for_the_owner(world):
     assert sorted(calls) == sorted([f"-i -s -w {p}" for p in pids] + ["-i -s -t 900"] * 2)  # the planning and the build session
     w.merge("T-1")
     w.end()
+
+
+def test_another_pr_of_only_plan_text_merges_and_a_pr_with_code_waits(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    for name, path in (("docs-notes", "docs/notes.md"), ("owner-code", "src/x.py")):
+        git(w.app, "checkout", "-q", "-b", name)
+        (w.app / path).parent.mkdir(parents=True, exist_ok=True)
+        (w.app / path).write_text("x\n")
+        git(w.app, "add", ".")
+        git(w.app, "commit", "-qm", name)
+        git(w.app, "push", "-q", "origin", name)
+        git(w.app, "checkout", "-q", "main")
+    (w.tmp / "prs.json").write_text(json.dumps([
+        {"number": 21, "url": "https://x/pull/21", "headRefName": "docs-notes", "files": [{"path": "docs/notes.md"}]},
+        {"number": 22, "url": "https://x/pull/22", "headRefName": "owner-code", "files": [{"path": "src/x.py"}]},
+    ]))
+    w.start()
+    w.until(lambda: any(c[2] == "21" for c in w.gh("pr", "merge")))
+    w.until(lambda: w.pr_open("T-1"))
+    w.merge("T-1")
+    w.end()
+    assert not any(c[2] == "22" for c in w.gh("pr", "merge"))
