@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.42.0"
+  version: "1.43.0"
 ---
 
 # shipit
@@ -34,7 +34,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - Each subagent saves its JSON in `out` and replies with one line: its status or verdict, and the file. Never write that JSON yourself. You need its content (PR body, report, an andon) -> `cat` the files once, in the call that needs them.
 - Start each one with `run_in_background: false`: the call returns its report. Never wait with `sleep`. A subagent that runs in the background (SendMessage) -> end your turn. Its notification starts you again.
 - A reply with no status or verdict, or with no file -> ask the same subagent once to save its JSON (SendMessage). Start the next step only when you have it. Still none -> not clean.
-- Never merge. Never push to main. Only wave.py can merge, after the checks in `automerge.py`.
+- Never merge. Never push to main. Only scripts merge: wave.py merges an item PR after the checks in `automerge.py`. `plan_pr.py` merges a plan PR (from /irs:ready, wave.py or ahead.py) and each other PR of only plan text (from wave.py).
 - Never bypass a push-protection block. Remove the secret and redo the commit.
 - A hook says that the reviewer changed the repo -> never work around it. The run is not clean (step 8): name the changed files in the report.
 
@@ -59,7 +59,7 @@ A wave = each unchecked item of a ready chunk whose `after:` items are checked o
 - An item whose only open `after:` item has a PR is `planned` while that PR waits. It builds after the merge, from main.
 - After each merge, wave.py puts the newest main into each other open PR of an item. It solves a conflict in the checks of plan.md. Each other conflict is for the user.
 - For each PR with passed checks, `automerge.py` decides if the user must review it. The line gives each reason. With `auto-merge off` it only says what it would merge.
-- `/irs:ready` opens a plan PR (branch `plan-chunk-<N>`). The items of that chunk start when the user merged it.
+- `/irs:ready` opens a plan PR (branch `plan-chunk-<N>`) and merges it with `plan_pr.py`. A plan PR that is still open merges in wave.py when each file is plan text and the checks pass. The items of that chunk start after the merge. Each other open PR of only plan text (not an item PR, not a draft) merges the same way.
 - An item with `(repo: <name>)` builds in the clone `../<name>`. Its issue, PR and R are there. Its PR merged -> it counts as done, and each build here gets `tick T-<n>`.
 - A session that ends without its IMPLEMENTME.md or `report.md` gets `R/wave-failure.md`. wave.py saves it. Do not save it again.
 - A `not clean` item needs no `/irs:retro`: a daily job reads each report and improves the skills. Its branch and worktree stay. wave.py never builds it again by itself, because a build from zero makes new code with new defects.
@@ -101,8 +101,12 @@ Steps:
 | PR, conflict | "Open a session in the main folder. Ask Claude to merge main into the branch that the line names, and read the result: no reviewer checks it." |
 | planned | "Nothing. It builds when the PR that the line names is merged." |
 | merged | Nothing to do. |
-| plan PR | "Review and merge the plan PR. Then `/clear` and `/irs:shipit`." |
-| no plan PR | "Run the command in the line, then merge the PR." |
+| plan PR | "shipit did not merge it, for the reason in the line. Repair that, or review and merge the PR yourself. Then `/clear` and `/irs:shipit`." |
+| plan merged | Nothing to do. The items of the chunk start. |
+| plan PR, checks run | Nothing. shipit merges it when its checks pass. |
+| docs merged | Nothing to do. |
+| docs PR | "shipit did not merge this PR of only plan text, for the reason in the line. Repair that, or review and merge it yourself." |
+| no plan PR | "Run the command in the line. shipit merges the PR." |
 | old plan branch | "Nothing. You need nothing from the branch -> run the command in the line." |
 | needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. While a run goes, the build then starts by itself. No run goes -> `/irs:shipit` in the main folder, in a new session." |
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |

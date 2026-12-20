@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-20: plan PRs merge without the owner
+- ready 2.19.0: after the yes, ready merges the plan PR with the new `shipit/plan_pr.py`. The question says that the yes also merges, and names AGENTS.md when it changed. Why: owner: "I dont every want to have to merge plan prs myself. any documentatioin only mrs should be done automatically".
+- shipit 1.43.0: `plan_pr.py` merges a plan PR only when the branch is `plan-chunk-<N>`, each file is plan text (plan.md, `docs/`, a README.md, the root AGENTS.md), the checks pass and `.git/irs-owner-merges` does not exist. It never uses `--admin`. `wave.py` merges a plan PR that is still open at each look (new states `plan merged`, `plan PR, checks run`). It also merges each other open PR of only plan text that is not an item PR and not a draft, for example "Plan: T-57 done" (new states `docs merged`, `docs PR`). `ahead.py --session` merges the plan PR before it asks the owner, then gets the new main, so ready does not start again. `automerge.py` does not change: an item PR that changes an ADR or AGENTS.md still waits for the owner. New unit tests in `tests/test_plan_pr.py`; the loop test of the plan PR now expects the merge by shipit; new loop test for a docs-only PR; new window test with a fake gh that merges. Not tested: the skill tests are paused.
+
 ## 2026-12-20: research subagents can run in the background
 - `hooks/agent_guard.py`: the foreground rule of shipit 1.30.0 applies only to `irs:implementer` and `irs:reviewer`. Why: the hook blocked a research subagent in a wave session of content-studio, although no build step waits for that subagent. Limit: the hook does not check the general-purpose fallback of the two roles. The rule in `SKILL.md` still covers it. New unit tests in `tests/test_hooks.py`.
 

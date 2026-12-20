@@ -14,7 +14,9 @@ Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
 Once that PR merges, it counts as done, and the next PRs here check it in plan.md.
 The script never changes the files in the main folder after its start, so the owner can plan the next chunk there.
-/irs:ready opens a plan PR for each chunk (branch `plan-chunk-N`). The items of the chunk start when the owner merged it.
+/irs:ready opens and merges a plan PR for each chunk (branch `plan-chunk-N`). The items of the chunk start after that merge.
+A plan PR that is still open merges here when plan_pr.py allows it. Else it waits for the owner.
+Each other open PR of only plan text (not an item PR, not a draft) merges the same way.
 """
 
 import atexit
@@ -30,6 +32,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import automerge
+import plan_pr
 from checks import line, wait_checks
 from roles import PLUGINS, claude_args, session_env, update_plugin
 
@@ -55,7 +58,7 @@ SESSION_TIMEOUT = 2 * 60 * 60
 POLL = 30
 LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
 # The states, next to each PR, that wait for the owner.
-FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR", "paused", "not checked"}
+FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR", "docs PR", "paused", "not checked"}
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
 PIDS = None  # the file with the process ids of this wave (one_wave)
@@ -635,7 +638,7 @@ def main():
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files", cwd=top))
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft", cwd=top))
         run("git", "fetch", "-q", "--prune", "origin", cwd=top)
         if not again and run("git", "branch", "--show-current", cwd=top) == "main":
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
@@ -656,12 +659,29 @@ def main():
             if plan_landed(main_plan, int(n)) and (branch not in local or drop_merged(branch, top)):
                 continue
             if pr:
-                plan_prs.append(branch)
-                plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"#{pr['number']}: review and merge it; then the items of the chunk start"})
+                plan_prs.append(branch)  # also after a merge here: the next look reads the new main
+                ok, why = plan_pr.merge(pr, top, timeout=0)
+                if ok:
+                    plan_notes.append({"item": f"chunk {n}", "state": "plan merged", "detail": f"{why}: merged by shipit; the items of the chunk start at the next look"})
+                elif "checks: not done" in why:
+                    plan_notes.append({"item": f"chunk {n}", "state": "plan PR, checks run", "detail": f"#{pr['number']}: shipit merges it when its checks pass"})
+                else:
+                    plan_notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"{why}. shipit did not merge it: review and merge it; then the items of the chunk start"})
             elif plan_landed(main_plan, int(n)):
                 plan_notes.append({"item": f"chunk {n}", "state": "old plan branch", "detail": f"the plan of chunk {n} is on main, but {branch} has commits that shipit cannot find in a merged PR, so it keeps the branch. You need nothing from it: git branch -D {branch}"})
             else:
-                plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; then merge it"})
+                plan_notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; shipit merges it at the next look"})
+        for pr in open_prs:  # another PR of only plan text, for example "Plan: T-57 done" (owner: docs-only PRs merge automatically)
+            branch = pr["headRefName"]
+            if branch.startswith(PLAN_BRANCH) or re.match(r"t-\d+-", branch) or pr.get("isDraft") or not pr.get("files"):
+                continue  # an item PR goes through automerge.py
+            if not all(plan_pr.plan_file(f["path"]) for f in pr["files"]):
+                continue
+            ok, why = plan_pr.merge(pr, top, timeout=0)
+            if ok:
+                plan_notes.append({"item": f"PR {why}", "state": "docs merged", "detail": f"{branch}: only plan text, merged by shipit"})
+            elif "checks: not done" not in why:
+                plan_notes.append({"item": f"PR #{pr['number']}", "state": "docs PR", "detail": f"{why}. shipit did not merge it: review and merge it"})
 
         chunks = parse_plan(main_plan)
         items = {i["id"]: i for c in chunks for i in c["items"]}

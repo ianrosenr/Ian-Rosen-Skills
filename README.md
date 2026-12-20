@@ -25,7 +25,7 @@ Two files drive everything in the app repo:
 | `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, UI preferences, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
 | `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
-| `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready and opens a plan PR (plan.md + ADRs). The items build after you merge it. |
+| `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready, opens a plan PR (plan.md + ADRs) and merges it when its checks pass. You never merge a plan PR. |
 | `/irs:shipit` (no IMPLEMENTME.md) | Builds the ready items of all ready chunks: each item whose `after:` items are merged, at most 4 at the same time, in its own worktree with fresh sessions, one PR each. After each merge the next items start by themselves. Your `/irs:ready` yes approves the items. `approve-plans on` makes you approve each IMPLEMENTME.md first. The reviewer agent runs in all cases. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most two fixes, each with a review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
@@ -66,7 +66,7 @@ per chunk:
 /irs:ready                       checks the chunk for obvious gaps (open questions, security,
   │                              data loss, items that split one feature or are too big, missing ADRs)
   │   gaps → answer them (in chat or another /irs:architecture), re-run /irs:ready
-  └─► your yes → status: ready = chunk approved; you merge the plan PR (plan.md + ADRs)
+  └─► your yes → status: ready = chunk approved; ready merges the plan PR (plan.md + ADRs)
 ```
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You do not wait for a build.** While `/irs:shipit` builds, answer the questions of the next chunk in a second terminal. shipit lists them. An answer that needs unfinished work gets a mark, and shipit checks it against the real code before it builds ([docs/shipit.md](docs/shipit.md#answer-questions-while-shipit-builds)).
@@ -158,7 +158,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | A chunk's line items need technical decisions | `/irs:architecture chunk N` |
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
-| Plan PR merged, or a wave's PRs merged | `/clear`, then `/irs:shipit` |
+| Chunk ready (plan PR merged), or a wave's PRs merged | `/clear`, then `/irs:shipit` |
 | A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. A run that goes then builds it by itself. Else start `/irs:shipit` in the main folder, in a new session |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
