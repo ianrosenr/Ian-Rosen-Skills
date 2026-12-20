@@ -22,7 +22,7 @@ TYPES = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>"""
 
 with tempfile.TemporaryDirectory() as tmp:
-    vsix = Path(tmp) / "shipit-terminal.vsix"
+    vsix = Path(tmp) / "shipit-split.vsix"
     with zipfile.ZipFile(vsix, "w") as z:
         z.writestr("extension.vsixmanifest", MANIFEST)
         z.writestr("[Content_Types].xml", TYPES)

@@ -228,13 +228,13 @@ def test_no_draft_chunk_opens_no_window(tmp_path):
 @pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
 def test_in_vscode_the_extension_opens_the_terminal_and_the_terminal_app_is_the_backup(tmp_path):
     _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
-    folder, p = tmp_path / ".claude" / "shipit-terminal", ahead("--open")
+    folder, p = tmp_path / ".claude" / "shipit-split", ahead("--open")
     while not (found := list(folder.glob("*.json"))):  # this loop is the extension
         assert p.poll() is None
         time.sleep(0.02)
     request = json.loads(found[0].read_text())
     found[0].unlink()
-    assert "A new VS Code terminal opened for chunk 2" in p.communicate()[0] and not (tmp_path / "opened").exists()
+    assert "A new terminal beside this one opened for chunk 2" in p.communicate()[0] and not (tmp_path / "opened").exists()
     assert p.pid in request["pids"] and os.getpid() in request["pids"] and Path(request["script"]).exists()
     # No extension takes the request.
     assert "A new window of the Terminal app opened" in ahead("--open").communicate()[0]

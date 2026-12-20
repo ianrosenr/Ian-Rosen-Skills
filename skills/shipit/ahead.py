@@ -7,7 +7,7 @@ Under "Problems" it prints each mark `(rests on T-x: <fact>)` or `(rests on D-x:
 A mark says: the owner gave an answer that needs this fact, before T-x was built or while D-x was in force. The planning session of the marked item
 checks the fact. A mark can name another repo: `(rests on <repo> D-x: <fact>)`. Only the planning session checks that one.
 
---open also opens a terminal that runs --session: in VS Code when shipit runs there and its extension is installed, else in the Terminal app. One window for each repo: an open one stays.
+--open also opens a terminal that runs --session: in VS Code beside the terminal of shipit when its extension is installed, else in the Terminal app. One window for each repo: an open one stays.
 --session starts the next session (grill, architecture or ready) of the first draft chunk. The session ends -> it starts the one after it.
 """
 
@@ -133,7 +133,7 @@ def lock(folder):
 
 
 def open_in_vscode(script, name):
-    """Ask the VS Code extension of this repo (folder vscode/) for a terminal in the window that shipit runs in. True if it opened."""
+    """Ask the VS Code extension of this repo (folder vscode/) to split the terminal that shipit runs in. True if it opened."""
     if os.environ.get("TERM_PROGRAM") != "vscode":
         return False
     parents = dict(x.split() for x in subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines())
@@ -141,7 +141,7 @@ def open_in_vscode(script, name):
     while pid in parents:  # the shell of the VS Code terminal is one of them: it tells which window
         pids.append(int(pid))
         pid = parents[pid]
-    request = Path.home() / ".claude" / "shipit-terminal" / f"{os.getpid()}.json"
+    request = Path.home() / ".claude" / "shipit-split" / f"{os.getpid()}.json"
     request.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     part = request.with_suffix(".part")
     part.write_text(json.dumps({"pids": pids, "name": name, "cwd": str(Path.cwd()), "script": str(script)}))
@@ -172,7 +172,7 @@ def open_window(plan, roles):
     command = [sys.executable, str(ahead if ahead.exists() else Path(__file__).resolve()), "--plan", str(plan), "--session"]
     script.write_text(f"#!/bin/zsh\nexport PATH={shlex.quote(os.environ['PATH'])}\ncd {shlex.quote(str(plan.parent))} && exec {shlex.join(command)}\n")
     script.chmod(0o755)
-    where = "VS Code terminal"
+    where = "terminal beside this one"
     if not open_in_vscode(script, f"shipit: chunk {drafts[0]['n']}"):
         where = "window of the Terminal app"
         r = subprocess.run(["open", str(script)], capture_output=True, text=True)

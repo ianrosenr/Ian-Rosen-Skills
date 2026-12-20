@@ -1,7 +1,7 @@
 {
-  "name": "shipit-terminal",
-  "displayName": "shipit terminal",
-  "description": "Opens the next session of shipit in a terminal of this VS Code window.",
+  "name": "shipit-split",
+  "displayName": "shipit split terminal",
+  "description": "Opens the next session of shipit beside its terminal.",
   "publisher": "irs",
   "version": "1.0.0",
   "engines": { "vscode": "^1.80.0" },
