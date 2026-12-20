@@ -94,7 +94,7 @@ def report(text, folder, roles, chunk=None, branches=()):
     lines = ["Answer now, while shipit builds:" if drafts else "No draft chunk: nothing to answer now."]
     for c in drafts:
         if chunk is None and f"plan-chunk-{c['n']}" in branches:
-            lines.append(f"- Chunk {c['n']} ({c['name']}): its plan has a branch plan-chunk-{c['n']}. Merge its plan PR first. You closed that PR -> git branch -D plan-chunk-{c['n']}")
+            lines.append(f"- Chunk {c['n']} ({c['name']}): its plan has a branch plan-chunk-{c['n']}. Merge its plan PR first. You closed that PR, and you do not want the answers on that branch -> git branch -D plan-chunk-{c['n']}")
             continue
         args = f"chunk {c['n']}"
         lines.append(f"- Chunk {c['n']} ({c['name']}): next is /irs:{c['next']}. "

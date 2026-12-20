@@ -77,7 +77,7 @@ Goal: the chunk headers and descriptions from now to project completion: how man
 Start (a `/irs:shipit` run can merge PRs while this session goes):
 1. Bring local main up to date, and keep the plan edits that are not committed: `git checkout main && git fetch && git merge --ff-only --autostash origin/main`.
 2. The command fails, or `git diff --name-only --diff-filter=U` prints a file -> stop. Show the error or the files that conflict. Do not fix them. With a conflict, the edits are also in `git stash list`.
-3. `git branch --list 'plan-chunk-*'` names a chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first." Its ids and its text are not on main yet. The user closed that PR -> `git branch -D plan-chunk-N`, after their yes.
+3. `git branch --list 'plan-chunk-*'` names a chunk that plan.md shows as `draft` -> stop: "Merge the plan PR of chunk N first." Its ids and its text are not on main yet. The user closed that PR -> ask first: the branch holds the answers of chunk N. They do not want them -> `git branch -D plan-chunk-N`.
 
 Pick the scope:
 - `chunk N` -> chunk N.

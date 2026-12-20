@@ -235,6 +235,13 @@ def session_stats(reply):
     }
 
 
+def keep_awake(*how):
+    """Stop the idle sleep of the Mac: it pauses each session, so a build of 2 minutes took 22. A closed lid still lets it sleep."""
+    if sys.platform == "darwin":
+        with suppress(OSError):
+            subprocess.Popen(["caffeinate", "-i", "-s", *how], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def claude(wt, role, prompt, out, env=None, add_dir=None):
     """One fresh headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats)."""
     r = subprocess.Popen(
@@ -245,6 +252,7 @@ def claude(wt, role, prompt, out, env=None, add_dir=None):
     if PIDS:  # a session lives on when this script is killed, so the next wave must see it
         with PIDS.open("a") as f:
             f.write(f" {r.pid}")
+    keep_awake("-w", str(r.pid))  # until the session ends
     try:
         stdout, stderr = r.communicate(timeout=SESSION_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -254,6 +262,7 @@ def claude(wt, role, prompt, out, env=None, add_dir=None):
         except subprocess.TimeoutExpired:
             r.kill()
         stdout, stderr = "", f"the session did not end after {SESSION_TIMEOUT // 60} minutes, so shipit stopped it"
+    keep_awake("-t", "900")  # for the checks, the merge and the next start. Not longer: then only the owner can continue
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(stdout or stderr)
     try:

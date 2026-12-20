@@ -8,6 +8,7 @@ Why: owner: "why not just begin to answer other questions that I'm going to have
 - grill 2.9.0, architecture 2.24.0: a session can run while items build. It first gets the newest main and keeps edits that are not committed. An answer that needs unfinished work puts `(rests on T-x: <fact>)` on the item that uses it. A mark can also name a decision, or another repo.
 - implementme 1.27.0: the planning session checks each mark against the real code, and asks the user again only when the fact is not true. It also names the files of an open PR that its plan uses, so a change of that PR gives a new plan. The user can answer its questions while that PR is open.
 - `wave.py`: a new plan keeps the old one as `IMPLEMENTME.before.md`. Before, the answers of the user were deleted, and the same questions came again.
+- `wave.py`: the Mac does not go to sleep while a session runs, and for 15 minutes after it. Why: in a real run on 2026-12-20 with the charger connected, the Mac slept three times, and a build of some minutes took 22.
 - ready 2.16.0: `ahead.py --chunk N` blocks on a mark that is not safe. A done chunk is shortened only when its chunk report exists. Before, a run over two chunks could lose the report of the first one. The update of main cannot leave the edits in the stash after a failed pull.
 
 ## 2026-12-19: shipit loses no work, and one bad session does not stop a run

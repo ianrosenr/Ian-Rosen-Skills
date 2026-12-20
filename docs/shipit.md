@@ -57,6 +57,7 @@ Always start shipit in a new session: type `/clear` first. A plugin hook stops s
 5. After each merge, the script starts the next items within about 30 seconds. You do not start shipit again. While a PR waits for you, the script already plans the item that needs it. So the build can start at once after your merge.
 6. The run ends when no session runs and no PR is open. Then shipit gives one line per item. The next section says what to do for each line.
 
+- shipit keeps the Mac awake while a session runs, and for 15 minutes after it. A closed lid still lets the Mac sleep, and the run then pauses. It continues when the Mac wakes up.
 - A session that runs for 2 hours is stopped, and you get a notification (`SESSION_TIMEOUT` in `wave.py`).
 - Limit: at most 4 items run or wait for your merge at the same time (`LIMIT` in `wave.py`). Merge a PR to free a place.
 - Progress: `tail -f .git/shipit/wave.log` in your repo folder.

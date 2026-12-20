@@ -136,7 +136,7 @@ class World:
         git(self.app, "push", "-q", "-u", "origin", "main")
         git(tmp, "clone", "-q", "app.git", "owner")
         (tmp / "bin").mkdir()
-        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("osascript", FAKE_OSASCRIPT)):
+        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("osascript", FAKE_OSASCRIPT), ("caffeinate", '#!/bin/sh\necho "$@" >> "$FAKE/awake.log"\n')):
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         (tmp / "cfg.json").write_text(json.dumps(cfg))
@@ -715,4 +715,16 @@ def test_a_new_plan_keeps_the_answers_of_the_owner(world):
     w.until(lambda: w.count("plan", "T-2", "end") == 2)
     assert "Owner answer: blue" in (w.app / ".git" / "shipit" / "T-2" / "IMPLEMENTME.before.md").read_text()
     (w.app / ".git" / "shipit" / "wave-stop").touch()
+    w.end()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS sleep")
+def test_the_mac_stays_awake_for_each_session_and_not_for_the_owner(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    w.start()
+    w.until(lambda: w.pr_open("T-1"))
+    pids = (w.app / ".git" / "shipit" / "wave.pid").read_text().split()[1:]
+    calls = (w.tmp / "awake.log").read_text().splitlines()
+    assert sorted(calls) == sorted([f"-i -s -w {p}" for p in pids] + ["-i -s -t 900"] * 2)  # the planning and the build session
+    w.merge("T-1")
     w.end()
