@@ -99,7 +99,12 @@ When the last item of a chunk is checked off on `main`, the next `/irs:shipit` r
 
 ## Answer questions while shipit builds
 
-You do not need to wait for a run. At the start, shipit lists what you can do now: the next 2 chunks with no finished plan, and each owner task that waits for nothing. Each line has the command. Run it in a second terminal. Run `ahead.py` again at any time to see a new list: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/ahead.py` in your repo folder.
+You do not need to wait for a run. At the start, shipit lists what you can do now: the next 2 chunks with no finished plan, and each owner task that waits for nothing. It also opens a terminal with the next session. You run shipit in VS Code, and you installed the small extension of this repo (`python3 ~/.claude/plugins/marketplaces/irskills/vscode/install.py`, one time) -> the terminal of shipit splits, and the session opens beside it. Else the Mac app Terminal opens.
+1. Answer the questions in that window. Type `/exit` when the session is finished.
+2. The next session starts in the same window: grill, then architecture, then ready.
+3. After ready, merge the plan PR on GitHub and press Enter in the window. The run builds the new chunk, and the window starts the first session of the chunk after it.
+
+Close the window to stop. The next `/irs:shipit` opens it again. Each line of the list also has the command, to start a session yourself. Run `ahead.py` again at any time to see a new list: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/ahead.py` in your repo folder.
 
 An answer can need something that shipit still builds. Then the item that uses the answer gets a mark, for example `(after: T-12) (rests on T-12: it returns the topic id in the JSON)`. What happens next:
 - T-12 merges as planned -> nothing. Your answer is used.

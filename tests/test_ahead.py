@@ -1,6 +1,9 @@
 """Free tests for skills/shipit/ahead.py. Run: uv run --with pytest pytest -q tests/test_ahead.py"""
+import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -141,3 +144,116 @@ def test_a_chunk_with_an_open_plan_branch_waits_for_its_plan_pr():
 def test_no_plan_gives_one_line(tmp_path):
     r = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / "skills" / "shipit" / "ahead.py")], cwd=tmp_path, capture_output=True, text=True)
     assert r.returncode == 1 and r.stderr.startswith("No plan.md in") and "Traceback" not in r.stderr
+
+
+SHIPIT = Path(__file__).resolve().parents[1] / "skills" / "shipit"
+CHUNK = "### Chunk {n}: C{n} | status: {status}\n- [{g}] Grill session (`/irs:grill chunk {n}`)\n- [{a}] Architecture session (`/irs:architecture chunk {n}`)\n\n"
+# It does what each session does to the repo, and writes down its start.
+FAKE_ROLES = """import pathlib, subprocess, sys
+role, chunk = sys.argv[1:]
+n = chunk.split()[1]
+with open("../calls", "a") as f: f.write(f"{role} {n}\\n")
+p = pathlib.Path("plan.md"); head, mark, rest = p.read_text().partition(f"### Chunk {n}:")
+if pathlib.Path("../lazy").exists():
+    pathlib.Path("../lazy").unlink(); sys.exit()
+git = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True)
+if role in ("grill", "architecture"):
+    p.write_text(head + mark + rest.replace(f"[ ] {role.capitalize()}", f"[x] {role.capitalize()}", 1))
+else:
+    git("checkout", "-q", "-b", f"plan-chunk-{n}")
+    p.write_text(head + mark + rest.replace("status: draft", "status: ready", 1))
+    git("commit", "-qam", "plan"); git("checkout", "-q", "main")
+"""
+
+
+def window(tmp_path, *chunks, **env_more):
+    """A repo with a remote, the fake roles.py and a copy of ahead.py next to it."""
+    def git(*a, cwd=tmp_path / "app"):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)
+    git("init", "-q", "--bare", "-b", "main", "app.git", cwd=tmp_path)
+    git("clone", "-q", "app.git", "app", cwd=tmp_path)
+    git("checkout", "-q", "-B", "main")
+    (tmp_path / "app" / "plan.md").write_text("".join(CHUNK.format(n=n, status=s, g=" ", a=" ") for n, s in chunks))
+    for x in (["add", "."], ["commit", "-qm", "start"], ["push", "-qu", "origin", "main"]):
+        git(*x)
+    clone = tmp_path / ".claude" / "plugins" / "marketplaces" / "irskills" / "skills" / "shipit"
+    clone.mkdir(parents=True)
+    (clone / "roles.py").write_text(FAKE_ROLES)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "open").write_text('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
+    (tmp_path / "bin" / "open").chmod(0o755)
+    env = {**os.environ, "TERM_PROGRAM": "", "HOME": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}, **env_more}
+    return git, lambda *a, **k: subprocess.Popen([sys.executable, str(SHIPIT / "ahead.py"), *a], cwd=tmp_path / "app", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **k)
+
+
+def test_a_window_runs_each_session_and_waits_for_the_plan_pr(tmp_path):
+    git, ahead = window(tmp_path, (1, "ready"), (2, "draft"), (3, "draft"))
+    p = ahead("--session")
+    for line in p.stdout:
+        if line.startswith("Merge the plan PR of chunk 2"):
+            break
+    assert (tmp_path / "calls").read_text().split("\n")[:-1] == ["grill 2", "architecture 2", "ready 2"]
+    # Another window does not start, and --open opens none.
+    assert "already open" in ahead("--session").communicate()[1]
+    assert "A window with the next session is already open" in ahead("--open").communicate()[0] or sys.platform != "darwin"
+    assert not (tmp_path / "opened").exists()
+    git("push", "-q", "origin", "plan-chunk-2:main")  # the owner merges the plan PR
+    out, err = p.communicate("\n")  # Enter. Then the plan PR of chunk 3 is open, and no more Enter comes
+    assert (tmp_path / "calls").read_text().split("\n")[3:-1] == ["grill 3", "architecture 3", "ready 3"]
+    assert "Merge the plan PR of chunk 3" in out and "Stopped" in err and "Traceback" not in err
+
+
+def test_a_session_that_is_not_finished_opens_again_only_after_enter(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"))
+    (tmp_path / "lazy").touch()
+    out, _ = ahead("--session").communicate("")
+    assert (tmp_path / "calls").read_text() == "grill 2\n" and "/irs:grill for chunk 2 is not finished" in out
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+def test_open_starts_a_window_that_runs_the_sessions(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"))
+    out, err = ahead("--open").communicate()
+    assert "A new window of the Terminal app opened for chunk 2 (C2): /irs:grill" in out and not err
+    script = (tmp_path / "opened").read_text().strip()
+    subprocess.run([script], stdin=subprocess.DEVNULL, capture_output=True, env={"HOME": str(tmp_path), **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}})
+    assert (tmp_path / "calls").read_text() == "grill 2\narchitecture 2\nready 2\n"
+
+
+def test_no_draft_chunk_opens_no_window(tmp_path):
+    _, ahead = window(tmp_path, (1, "ready"))
+    assert ahead("--open").communicate() == ("No draft chunk: nothing to answer now.\n", "") and not (tmp_path / "opened").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+def test_in_vscode_the_extension_opens_the_terminal_and_the_terminal_app_is_the_backup(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
+    folder, p = tmp_path / ".claude" / "shipit-split", ahead("--open")
+    while not (found := list(folder.glob("*.json"))):  # this loop is the extension
+        assert p.poll() is None
+        time.sleep(0.02)
+    request = json.loads(found[0].read_text())
+    found[0].unlink()
+    assert "A new terminal beside this one opened for chunk 2" in p.communicate()[0] and not (tmp_path / "opened").exists()
+    assert p.pid in request["pids"] and os.getpid() in request["pids"] and Path(request["script"]).exists()
+    # No extension takes the request.
+    assert "A new window of the Terminal app opened" in ahead("--open").communicate()[0]
+    assert (tmp_path / "opened").exists() and not list(folder.iterdir())
+
+
+def test_a_plan_pr_that_is_merged_already_needs_no_enter(tmp_path):
+    git, ahead = window(tmp_path, (2, "draft"), (3, "draft"))
+    ahead("--session").communicate("")  # it stops at the plan PR of chunk 2
+    git("push", "-q", "origin", "plan-chunk-2:main")
+    if sys.platform == "darwin":
+        assert "waits there if the plan PR is not merged yet" in ahead("--open").communicate()[0]
+    out, _ = ahead("--session").communicate("")
+    assert "plan PR of chunk 2" not in out and "Chunk 3 (C3): /irs:grill" in out
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+def test_an_error_with_vscode_still_opens_the_terminal_app(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
+    (tmp_path / ".claude" / "shipit-split").write_text("a file, not a folder")
+    out, err = ahead("--open").communicate()
+    assert "A new window of the Terminal app opened" in out and not err and (tmp_path / "opened").exists()

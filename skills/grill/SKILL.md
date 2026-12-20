@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.9.0"
+  version: "2.10.0"
 ---
 
 # grill
@@ -87,4 +87,4 @@ Goal: the chunk's action items, in as much step-by-step detail as the conversati
 
 ### Done (not first time)
 - Report: chunk name, action items added, questions answered / moved / still open.
-- Next: `/irs:architecture chunk N`.
+- Next: `/irs:architecture chunk N`. If shipit opened this window: type `/exit`, and that session starts here by itself.
