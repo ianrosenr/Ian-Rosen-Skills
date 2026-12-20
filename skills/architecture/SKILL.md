@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.24.0"
+  version: "2.25.0"
 ---
 
 # architecture
@@ -110,7 +110,7 @@ Pick the scope:
 
 ### Done (not first time)
 - Report: decisions added (id + one line), ADR files written, action item count, questions left.
-- Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs to a plan branch and opens the plan PR.
+- Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs to a plan branch and opens the plan PR. If shipit opened this window: type `/exit`, and that session starts here by itself.
 - A file the session makes outside plan.md, `docs/adr/` and `docs/` (for example a saved test fixture) also goes in that plan commit, never in a side PR. Add a line for it to its folder's README.md.
 
 ## Write (every session)

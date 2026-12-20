@@ -1,16 +1,22 @@
-"""What the owner can answer now, while /irs:shipit builds. Run it from the app repo's main folder: python3 ahead.py [--plan plan.md] [--chunk N]
+"""What the owner can answer now, while /irs:shipit builds. Run it from the app repo's main folder: python3 ahead.py [--plan plan.md] [--chunk N | --open | --session]
 
-It reads the plan.md of the folder, with the answers that are not committed. It uses no network and changes nothing.
+It reads the plan.md of the folder, with the answers that are not committed. Without --open and --session it uses no network and changes nothing.
 For the first 2 draft chunks in build order (or only chunk N) it prints the next session, the listed questions and the command that starts the session.
 Then it prints each owner task that can be done now.
 Under "Problems" it prints each mark `(rests on T-x: <fact>)` or `(rests on D-x: <fact>)` that is not safe. /irs:ready blocks on those lines.
 A mark says: the owner gave an answer that needs this fact, before T-x was built or while D-x was in force. The planning session of the marked item
 checks the fact. A mark can name another repo: `(rests on <repo> D-x: <fact>)`. Only the planning session checks that one.
+
+--open also opens a terminal window on the Mac that runs --session. One window for each repo: an open one stays.
+--session starts the next session (grill, architecture or ready) of the first draft chunk. The session ends -> it starts the one after it.
 """
 
 import argparse
+import fcntl
+import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -105,17 +111,103 @@ def report(text, folder, roles, chunk=None, branches=()):
     return "\n".join(lines + (["Problems:"] + [f"- {p}" for p in found] if found else []))
 
 
+def plan_branches(folder):
+    """The local branches of the plan PRs."""
+    return subprocess.run(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads/plan-chunk-*"], cwd=folder, capture_output=True, text=True).stdout.split()
+
+
+def lock(folder):
+    """The open lock file of this repo's session window, or None when another window has it. It is free when its process ends."""
+    git_dir = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=folder, capture_output=True, text=True, check=True).stdout.strip()
+    path = folder / git_dir / "shipit" / "next-session.lock"
+    path.parent.mkdir(exist_ok=True)
+    f = path.open("w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def open_window(plan, roles):
+    """Open a terminal window with the next session. Return one line for the owner."""
+    drafts = draft_chunks(plan.read_text())
+    if not drafts:
+        return ""
+    if sys.platform != "darwin":
+        return "shipit opens a window only on a Mac. Start the first session above yourself."
+    held = lock(plan.parent)
+    if not held:
+        return "A window with the next session is already open. Continue there."
+    script = Path(held.name).with_name("next-session.command")
+    held.close()
+    ahead = roles.with_name("ahead.py")
+    command = [sys.executable, str(ahead if ahead.exists() else Path(__file__).resolve()), "--plan", str(plan), "--session"]
+    script.write_text(f"#!/bin/zsh\nexport PATH={shlex.quote(os.environ['PATH'])}\ncd {shlex.quote(str(plan.parent))} && exec {shlex.join(command)}\n")
+    script.chmod(0o755)
+    r = subprocess.run(["open", str(script)], capture_output=True, text=True)
+    if r.returncode:
+        return f"No window opened ({r.stderr.strip()}). Start the first session above yourself."
+    return f"A new terminal window opened for chunk {drafts[0]['n']} ({drafts[0]['name']}): /irs:{drafts[0]['next']}. Type /exit there when a session is finished, and the next one starts in the same window."
+
+
+def update_main(folder):
+    """Get the newest main, and keep the edits that are not committed. Return the problem, or an empty string."""
+    for cmd in (["checkout", "-q", "main"], ["fetch", "-q"], ["merge", "-q", "--ff-only", "--autostash", "origin/main"]):
+        r = subprocess.run(["git", *cmd], cwd=folder, capture_output=True, text=True)
+        if r.returncode:
+            return r.stderr.strip()
+    files = subprocess.run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=folder, capture_output=True, text=True).stdout.split()
+    return f"These files conflict: {', '.join(files)}. The edits are also in `git stash list`." if files else ""
+
+
+def sessions(plan, roles):
+    """Start one session after the other, until no draft chunk is left or the owner closes the window."""
+    held = lock(plan.parent)  # keep the name: the lock is free when the file closes
+    if not held:
+        sys.exit("A window with the next session is already open for this repo.")
+    before = None
+    while drafts := draft_chunks(plan.read_text()):
+        c = drafts[0]
+        n, step = c["n"], (c["n"], c["next"])
+        if f"plan-chunk-{n}" in plan_branches(plan.parent):
+            input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. Then press Enter here. "
+                  f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")
+            if problem := update_main(plan.parent):
+                sys.exit(f"Cannot get the newest main: {problem}")
+            before = None
+            continue
+        if step == before:
+            input(f"\n/irs:{c['next']} for chunk {n} is not finished. Press Enter to open it again, or close this window.\n")
+        before = step
+        print(f"\nChunk {n} ({c['name']}): /irs:{c['next']}. Type /exit when the session is finished. The next one starts here.", flush=True)
+        old = signal.signal(signal.SIGINT, lambda *_: None)  # Ctrl+C belongs to the session, not to this loop
+        subprocess.run([sys.executable, str(roles), c["next"], f"chunk {n}"], cwd=plan.parent)
+        signal.signal(signal.SIGINT, old)
+    print("\nNo draft chunk is left. You can close this window.")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--plan", default="plan.md")
-    p.add_argument("--chunk", type=int)
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--chunk", type=int)
+    how.add_argument("--open", action="store_true")
+    how.add_argument("--session", action="store_true")
     a = p.parse_args()
     roles = CLONE if CLONE.exists() else Path(__file__).resolve().with_name("roles.py")
     plan = Path(a.plan).resolve()
     if not plan.exists():
         sys.exit(f"No plan.md in {plan.parent}. Run this in the main folder of the app repo.")
-    branches = subprocess.run(["git", "for-each-ref", "--format=%(refname:short)", "refs/heads/plan-chunk-*"], cwd=plan.parent, capture_output=True, text=True).stdout.split()
-    print(report(plan.read_text(), plan.parent, roles, a.chunk, branches))
+    if a.session:
+        try:
+            return sessions(plan, roles)
+        except (KeyboardInterrupt, EOFError):
+            sys.exit("\nStopped. The next /irs:shipit opens this window again.")
+    print(report(plan.read_text(), plan.parent, roles, a.chunk, plan_branches(plan.parent)))
+    if a.open and (said := open_window(plan, roles)):
+        print(said)
 
 
 if __name__ == "__main__":
