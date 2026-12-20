@@ -1,0 +1,11 @@
+{
+  "name": "shipit-terminal",
+  "displayName": "shipit terminal",
+  "description": "Opens the next session of shipit in a terminal of this VS Code window.",
+  "publisher": "irs",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.80.0" },
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js"
+}

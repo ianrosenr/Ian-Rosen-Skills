@@ -1,7 +1,9 @@
 """Free tests for skills/shipit/ahead.py. Run: uv run --with pytest pytest -q tests/test_ahead.py"""
+import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -164,7 +166,7 @@ else:
 """
 
 
-def window(tmp_path, *chunks):
+def window(tmp_path, *chunks, **env_more):
     """A repo with a remote, the fake roles.py and a copy of ahead.py next to it."""
     def git(*a, cwd=tmp_path / "app"):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)
@@ -180,7 +182,7 @@ def window(tmp_path, *chunks):
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "open").write_text('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     (tmp_path / "bin" / "open").chmod(0o755)
-    env = {**os.environ, "HOME": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}}
+    env = {**os.environ, "TERM_PROGRAM": "", "HOME": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}, **env_more}
     return git, lambda *a, **k: subprocess.Popen([sys.executable, str(SHIPIT / "ahead.py"), *a], cwd=tmp_path / "app", env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **k)
 
 
@@ -212,7 +214,7 @@ def test_a_session_that_is_not_finished_opens_again_only_after_enter(tmp_path):
 def test_open_starts_a_window_that_runs_the_sessions(tmp_path):
     _, ahead = window(tmp_path, (2, "draft"))
     out, err = ahead("--open").communicate()
-    assert "A new terminal window opened for chunk 2 (C2): /irs:grill" in out and not err
+    assert "A new window of the Terminal app opened for chunk 2 (C2): /irs:grill" in out and not err
     script = (tmp_path / "opened").read_text().strip()
     subprocess.run([script], stdin=subprocess.DEVNULL, capture_output=True, env={"HOME": str(tmp_path), **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}})
     assert (tmp_path / "calls").read_text() == "grill 2\narchitecture 2\nready 2\n"
@@ -221,3 +223,19 @@ def test_open_starts_a_window_that_runs_the_sessions(tmp_path):
 def test_no_draft_chunk_opens_no_window(tmp_path):
     _, ahead = window(tmp_path, (1, "ready"))
     assert ahead("--open").communicate() == ("No draft chunk: nothing to answer now.\n", "") and not (tmp_path / "opened").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+def test_in_vscode_the_extension_opens_the_terminal_and_the_terminal_app_is_the_backup(tmp_path):
+    _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
+    folder, p = tmp_path / ".claude" / "shipit-terminal", ahead("--open")
+    while not (found := list(folder.glob("*.json"))):  # this loop is the extension
+        assert p.poll() is None
+        time.sleep(0.02)
+    request = json.loads(found[0].read_text())
+    found[0].unlink()
+    assert "A new VS Code terminal opened for chunk 2" in p.communicate()[0] and not (tmp_path / "opened").exists()
+    assert p.pid in request["pids"] and os.getpid() in request["pids"] and Path(request["script"]).exists()
+    # No extension takes the request.
+    assert "A new window of the Terminal app opened" in ahead("--open").communicate()[0]
+    assert (tmp_path / "opened").exists() and not list(folder.iterdir())
