@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import pytest  # noqa: E402
-from cost import find_transcript, listed_paths  # noqa: E402
+from cost import classify, find_transcript, listed_paths  # noqa: E402
 
 
 def test_notes_after_the_json_do_not_stop_the_run(tmp_path):
@@ -33,3 +33,17 @@ def test_an_unknown_agent_id_stops_with_a_message(tmp_path):
     with pytest.raises(SystemExit) as e:
         find_transcript("nope", tmp_path)
     assert "agent-nope.jsonl" in str(e.value)
+
+
+def test_a_step_name_leaves_out_the_first_cd():
+    long_path = "/Users/x/Projects/some-long-repo-name-worktrees/T-12"
+    what, tag = classify("Bash", {"command": f"cd {long_path}; git diff abc...HEAD"}, False, 9000, set(), set())
+    assert what == "Bash git diff abc...HEAD"
+    assert tag == "long output"
+    what, _ = classify("Bash", {"command": f"cd {long_path}/web && ls . && cat src/a.ts"}, False, 10, set(), set())
+    assert what == "Bash ls . && cat src/a.ts"
+
+
+def test_a_step_name_with_no_cd_does_not_change():
+    what, _ = classify("Bash", {"command": "B=abc123; git  diff $B...HEAD"}, False, 10, set(), set())
+    assert what == "Bash B=abc123; git diff $B...HEAD"

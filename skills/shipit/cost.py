@@ -24,6 +24,7 @@ CHECK = re.compile(
     r"pytest|ruff|mypy|build\.sh|tsc\b|npm (run )?test|cargo test|go test"
 )
 READ_CMD = re.compile(r"^\s*(cd [^;&]+[;&]+\s*)?(cat|sed|head|tail|less|nl|awk)\b")
+LEAD_CD = re.compile(r"^cd [^;&]+[;&]+\s*")  # the worktree path says nothing about the step
 PATH = re.compile(r"[\w.\-/]+\.[A-Za-z0-9]{1,5}\b")
 FLUFF = ("reread", "unlisted read", "error", "long output")
 
@@ -103,7 +104,7 @@ def classify(
         cmd = " ".join(
             raw.split("<<")[0].split()
         )  # heredoc bodies are data, not commands
-        what = f"Bash {' '.join(raw.split())[:70]}"
+        what = f"Bash {LEAD_CD.sub('', ' '.join(raw.split()))[:70]}"
         if error:
             return what, "error"
         if "<<" in raw and re.search(r"(cat|tee)\s+>|python3? -", cmd):
