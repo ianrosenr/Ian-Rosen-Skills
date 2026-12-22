@@ -246,6 +246,21 @@ The run saves its report in the private repo `shipit-reports`. A daily review jo
 
 These files are inside `.git`, so they apply only to this clone and are never committed.
 
+### Question tiers: `edge-cases` and `flow`
+
+Two settings say how many questions the planning sessions ask you. The default is `key` in each repo, also a new one.
+
+| Tier | `edge-cases`: unusual situations | `flow`: what a person does, step by step |
+|---|---|---|
+| `all` | Each edge case | Each step, and the look and feel (layout, controls, labels) |
+| `key` (default) | Only likely cases where the answer clearly changes the app | The main path, and each choice that changes what a person can do |
+| `core` | Only the always-ask list | Only the main path, start to end |
+
+- Change a tier: `/irs:shipit edge-cases core` or `/irs:shipit flow all`. With no other arg, this builds nothing. You can also add it to a planning session: `/irs:grill chunk 3 flow all`.
+- Each tier still asks about security, money (payments in the app, and anything that can give you a bill), data loss, and choices that are expensive to reverse.
+- Claude decides each gap below your tier, and still builds and tests it. plan.md marks it `(edge pick)`, `(flow pick)` or `(UI pick)`. The session lists the picks at its end. You can change each one, but you do not have to answer.
+- The files are `.git/irs-edge-cases` and `.git/irs-flow`. No file means `key`. Rules: `skills/implementme/tiers.md`.
+
 ## Where things are
 
 | What | Where |
