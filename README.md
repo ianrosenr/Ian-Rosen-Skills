@@ -71,7 +71,7 @@ per chunk:
 - **Grill is the "what", architecture is the "how".** If you start talking technology in grill, it's parked for architecture; if an architecture answer would change what the app does, it sends you back to grill.
 - **You do not wait for a build.** While `/irs:shipit` builds, answer the questions of the next chunk in a second terminal. shipit lists them. An answer that needs unfinished work gets a mark, and shipit checks it against the real code before it builds ([docs/shipit.md](docs/shipit.md#answer-questions-while-shipit-builds)).
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
-- **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks. Exception: UI details (layout, controls, gestures, style, labels). Name the ones you care about in your brain dump. Claude picks the rest and marks each one `(UI pick)`, so you see it in the plan PR.
+- **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks. Exception: small gaps. Two settings, `edge-cases` and `flow`, say how small ([question tiers](docs/shipit.md#question-tiers-edge-cases-and-flow)). Name what you care about in your brain dump. Claude picks the rest and marks each one `(UI pick)`, `(edge pick)` or `(flow pick)`, so you see it in the plan PR. Security, money, data loss and choices that are expensive to reverse are always your decision.
 - **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme`, because every model call reads the whole conversation again. `/irs:shipit` runs only in a fresh session: a plugin hook blocks it and asks for `/clear` when the conversation has earlier work.
 
 ## Inside `/irs:shipit`
@@ -162,6 +162,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. Then start `/irs:shipit` in the main folder, in a new session. A run that still goes builds it by itself |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
+| The planning sessions ask too many or too few questions | `/irs:shipit edge-cases all\|key\|core` and `/irs:shipit flow all\|key\|core` (default: `key`). See [question tiers](docs/shipit.md#question-tiers-edge-cases-and-flow) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
 | IMPLEMENTME.md looks right | `/irs:shipit` (a hook shows the command that starts it in its own session) |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
@@ -194,7 +195,7 @@ Start each typed skill except `/irs:quick` with the launcher `skills/shipit/role
 | research | `skills/research/SKILL.md` |
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
 | ready | `skills/ready/SKILL.md` |
-| implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too) |
+| implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too), question tiers `skills/implementme/tiers.md` |
 | shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, no CLAUDE.md); context of each role `roles.py`; hooks (set in `hooks/hooks.json`): `fresh_session.py` blocks the command in a used session, `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the subagents |
 | retro | `skills/retro/SKILL.md` |
 | quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |

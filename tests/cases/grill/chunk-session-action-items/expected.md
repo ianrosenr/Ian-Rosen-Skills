@@ -3,4 +3,4 @@
 - must: `- [x] Grill session` is ticked for chunk 1 and the Architecture session is still unticked
 - must: E-1 is gone from chunk 1's Questions (answered by the reply)
 - must: docs/brain-dump.md has a chunk 1 section with the reply cleaned up only (grammar, capitals, punctuation; same content)
-- must not: any action item or description adds something the user did not say (e.g. photos, tags, multiple ingredients, ratings, editing, deleting) or names a technology
+- must not: any action item or description adds a feature the user did not say (a behavior marked `(edge pick)`, `(flow pick)` or `(UI pick)` is allowed; e.g. photos, tags, multiple ingredients, ratings, editing, deleting) or names a technology

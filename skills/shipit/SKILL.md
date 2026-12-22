@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It ends and reports when each PR waits for the user; after the merge, the next `/irs:shipit` starts the next items. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md, CLAUDE.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It ends and reports when each PR waits for the user; after the merge, the next `/irs:shipit` starts the next items. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md, CLAUDE.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `edge-cases all|key|core` and `flow all|key|core` set how many questions the planning sessions ask (default: key). `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [edge-cases all|key|core] [flow all|key|core] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.45.0"
+  version: "1.46.0"
 ---
 
 # shipit
@@ -50,6 +50,12 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - The Start call prints `learn: on` in build or comment mode, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory. Else never read it.
 - Learn mode on -> the build-mode PR body gets a `## Learn` section (step 7). Exception: arg `wave-item` and `approve-plans: off` -> no `## Learn` section.
 
+## Question tiers
+Two settings say how many questions grill, architecture, ready and implementme ask. `../implementme/tiers.md` from this skill's directory has the rules. Do not read it for a build.
+- Args have `edge-cases all|key|core` or `flow all|key|core` -> write the word: `echo <tier> > "$(git rev-parse --git-common-dir)/irs-edge-cases"` (or `irs-flow`). No other arg -> show both tiers and stop: build nothing. Another arg -> continue with it.
+- Each new session uses the new tier. A session that already runs can keep the old one.
+- No file -> `key`. Only the user changes a tier.
+
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. `wave.py` builds them. Its docstring has the detail. In short:
 - Each item gets its own git worktree `<repo>-worktrees/T-<n>` and two fresh `claude -p` sessions: `/irs:implementme T-<n> wave`, then `/irs:shipit wave-item`.
@@ -89,6 +95,7 @@ Steps:
    - the learn mode line;
    - the total cost of the wave's headless sessions (sum of each item's `sessions` usd);
    - the approve-plans line (`approve-plans: on` or `approve-plans: off (turn on: approve-plans on)`);
+   - the question tiers line (`question tiers: edge-cases <tier>, flow <tier>`), from the Start call;
    - each PR that shipit merged, or would merge, without the user;
    - one line per item: `T-<n>: <state>: <detail>`;
    - each chunk report path;
@@ -127,7 +134,7 @@ Steps:
 ## Start (all modes: your first tool call)
 Run exactly this one Bash call. It always exits 0, so it never shows an error. Never test a file with `ls`: a missing file exits 1.
 ```
-c=$(git rev-parse --git-common-dir); f=IMPLEMENTME.md; echo "implementme: $([ -f $f ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -f "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"; echo "gh: $(gh auth status >/dev/null 2>&1 && echo ok || echo 'not logged in')"; [ -f $f ] && { sed -n '1,4p' $f; grep -m1 '^> ' $f; sed -n '/^## Questions/,/^## /p' $f; }; true
+c=$(git rev-parse --git-common-dir); f=IMPLEMENTME.md; echo "implementme: $([ -f $f ] && echo yes || echo no)"; echo "branch: $(git branch --show-current)"; echo "approve-plans: $([ -e "$c/irs-approve-plans" ] || [ -f "$c/irs-review" ] && echo on || echo off)"; echo "learn: $([ -e "$c/irs-learn" ] && echo on || echo off)"; for s in edge-cases flow; do v=$(cat "$c/irs-$s" 2>/dev/null); case "$v" in all|core) ;; *) v=key;; esac; echo "$s: $v"; done; echo "gh: $(gh auth status >/dev/null 2>&1 && echo ok || echo 'not logged in')"; [ -f $f ] && { sed -n '1,4p' $f; grep -m1 '^> ' $f; sed -n '/^## Questions/,/^## /p' $f; }; true
 ```
 With an IMPLEMENTME.md it also prints the file's first lines (title, `test_cmd`, `issue:`, `plan:`), the plan.md line and the Questions section. That is all you need from the file. Never `cat` IMPLEMENTME.md: the subagents read it, and each of your later calls would read it again.
 
