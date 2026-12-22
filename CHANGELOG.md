@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-22: the root CLAUDE.md is plan text
+- shipit 1.45.0: `plan_pr.py` counts the root CLAUDE.md as plan text, the same as the root AGENTS.md. So `wave.py` merges a docs-only PR that changes it. Before, that one file left the whole PR for the owner. A CLAUDE.md in a subfolder and each SKILL.md still wait: a SKILL.md can be app code. `automerge.py` does not change: an item PR that changes CLAUDE.md still waits for the owner. Why: owner: "I thought i made it clear that documentation only prs should be merged automatically".
+- ready 2.20.0: the question names CLAUDE.md when it changed, because the yes is its only review. The plan commit includes it.
+
 ## 2026-12-21: the wave reports when each PR waits, and one wave runs for each repo
 - shipit 1.44.0: `wave.py` ends when no session runs and only the owner can move the work. Before, it ran until no PR was open, so the Claude session said nothing for hours. It still waits for a plan made ahead that runs, for its own merges and the items that they start, and for GitHub (checks, an update with main, a merge) for at most `WAIT_LIMIT` (20 minutes) with no session; then it reports `wave: paused`. A network pause had no limit before. After the owner's merge, the next `/irs:shipit` updates the other PRs and starts the next items. Why: owner: "I want it to report back to me when the wave has created all of its prs and then stop".
 - shipit 1.44.0: one wave for each GitHub repo. `one_wave()` takes an `fcntl.flock` on `~/.claude/shipit/waves/<owner>--<repo>.lock` and gives the descriptor to each session (`pass_fds`). The system frees it when the wave and each session end, also after a crash. Before, `.git/shipit/wave.pid` missed a second clone, two starts at the same moment, and a process id that macOS gave to another program. The message names the repo, folder, start time and the stop command. Why: owner: "if one updates the plan and another is already going then were going to have issues".
