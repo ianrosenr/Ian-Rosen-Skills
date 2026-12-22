@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It continues after each merge until no PR is open. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It ends and reports when each PR waits for the user; after the merge, the next `/irs:shipit` starts the next items. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.43.0"
+  version: "1.44.0"
 ---
 
 # shipit
@@ -12,7 +12,7 @@ metadata:
 You orchestrate. Two fresh subagents do the work: one writes the code, one reviews it.
 
 ## At a glance
-1. Wave mode builds each item that can start, each one in its own session. After each merge by the user it starts the next ones.
+1. Wave mode builds each item that can start, each one in its own session. It reports when each PR waits for the user. After the user merges, the next `/irs:shipit` starts the next items.
 2. Build mode builds one item: issue -> implementer -> reviewer -> at most two fixes, each with a review -> PR.
 3. Comment mode runs the same loop on the user's PR comments.
 4. Clean -> PR. Not clean -> no PR, and the report says why.
@@ -53,11 +53,12 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 ## Wave mode (`/irs:shipit` with no PR# and no repo-root IMPLEMENTME.md)
 A wave = each unchecked item of a ready chunk whose `after:` items are checked on main. `wave.py` builds them. Its docstring has the detail. In short:
 - Each item gets its own git worktree `<repo>-worktrees/T-<n>` and two fresh `claude -p` sessions: `/irs:implementme T-<n> wave`, then `/irs:shipit wave-item`.
-- The run continues until no session runs and no PR of the wave is open. After each merge it starts the next items by itself. It reads GitHub and `origin/main`, and leaves the main folder alone, so the user can plan the next chunk there.
+- The run ends when no session runs and only the user can move the work: each PR waits for the user's review or merge. It waits for a plan made ahead that runs. It waits for GitHub (checks, an update with main, its own merge) at most 20 minutes with no session; then it reports `wave: paused`. After its own merge it starts the next items in the same run. It reads GitHub and `origin/main`, and leaves the main folder alone, so the user can plan the next chunk there.
+- Only one wave runs for one GitHub repo, also from a second clone. A second start stops with a message: what runs, where, and how to stop it.
 - At most 4 items run or wait for a merge at the same time, from all ready chunks.
 - An item builds when its own IMPLEMENTME.md is ready. It is `held` while another item builds or has an open PR on the same file, or on the same `migrations` folder.
-- An item whose only open `after:` item has a PR is `planned` while that PR waits. It builds after the merge, from main.
-- After each merge, wave.py puts the newest main into each other open PR of an item. It solves a conflict in the checks of plan.md. Each other conflict is for the user.
+- An item whose only open `after:` item has a PR is `planned` while that PR waits. The next `/irs:shipit` after the merge builds it, from main. Its line in plan.md changed on main -> it is planned again.
+- At each look, wave.py puts the newest main into each other open PR of an item. It solves a conflict in the checks of plan.md. Each other conflict is for the user.
 - For each PR with passed checks, `automerge.py` decides if the user must review it. The line gives each reason. With `auto-merge off` it only says what it would merge.
 - `/irs:ready` opens a plan PR (branch `plan-chunk-<N>`) and merges it with `plan_pr.py`. A plan PR that is still open merges in wave.py when each file is plan text and the checks pass. The items of that chunk start after the merge. Each other open PR of only plan text (not an item PR, not a draft) merges the same way.
 - An item with `(repo: <name>)` builds in the clone `../<name>`. Its issue, PR and R are there. Its PR merged -> it counts as done, and each build here gets `tick T-<n>`.
@@ -70,8 +71,8 @@ Steps:
    - Flag on -> wave.py stops each new item after its IMPLEMENTME.md; the next run builds it.
    - Flag off (default) -> the user approved the items at `/irs:ready`, so each IMPLEMENTME.md with no Questions builds at once.
    Auto-merge is on, unless the file `$(git rev-parse --git-common-dir)/irs-owner-merges` exists. Arg `auto-merge off` -> create it; `auto-merge on` -> delete it. Only the user changes it: never delete it for another reason. An arg that only changes a flag, while a run goes -> change the flag, say so, and stop: the run reads it at each look.
-2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (it runs for as long as PRs wait for the user). Then tell the user in one line each:
-   - "Merge each PR when it is ready. The next items start by themselves. A notification on the Mac shows each PR."
+2. Run `python3 <this skill's dir>/wave.py` with Bash `run_in_background` (it ends when each PR waits for the user). Then tell the user in one line each:
+   - "shipit reports here when each PR waits for you. Then merge, and run `/clear` and `/irs:shipit` for the next items."
    - the progress command `tail -f <common git dir>/shipit/wave.log`, and the stop command `touch <common git dir>/shipit/wave-stop`.
 
    Then run `python3 <this skill's dir>/ahead.py --open` and show its output word for word. It lists what the user can answer while the items build, and opens a terminal window with the next session. Add: "You do not need to wait for this run."
@@ -97,9 +98,9 @@ Steps:
 |---|---|
 | PR, CI failed or PR, CI not done | "Open the check's link. Re-run a failed check (`gh run rerun <run id> --failed`). It passes -> the test is flaky: treat the item as a PR, and fix the test in its own PR. It fails again -> name the failure in a PR review comment, then `/clear` and `/irs:shipit <PR#>`." |
 | PR, no CI | "The repo has no CI, so no test checks this change. Read the diff yourself, then merge." |
-| PRs | "Review and merge them in any order. After a merge, shipit updates each other open PR: wait for its checks." |
+| PRs | "Review and merge them in any order. Then `/clear` and `/irs:shipit`: it updates each other open PR and starts the next items." |
 | PR, conflict | "Open a session in the main folder. Ask Claude to merge main into the branch that the line names, and read the result: no reviewer checks it." |
-| planned | "Nothing. It builds when the PR that the line names is merged." |
+| planned | "Merge the PR that the line names. Then `/clear` and `/irs:shipit` builds it." |
 | merged | Nothing to do. |
 | plan PR | "shipit did not merge it, for the reason in the line. Repair that, or review and merge the PR yourself. Then `/clear` and `/irs:shipit`." |
 | plan merged | Nothing to do. The items of the chunk start. |
@@ -108,10 +109,11 @@ Steps:
 | docs PR | "shipit did not merge this PR of only plan text, for the reason in the line. Repair that, or review and merge it yourself." |
 | no plan PR | "Run the command in the line. shipit merges the PR." |
 | old plan branch | "Nothing. You need nothing from the branch -> run the command in the line." |
-| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. While a run goes, the build then starts by itself. No run goes -> `/irs:shipit` in the main folder, in a new session." |
+| needs you | "Open a session in the folder the line names and run the `/irs:implementme` command the line gives (an item of another repo needs its `plan=` arg): it asks you its questions and updates the draft. Then `/irs:shipit` in the main folder, in a new session. A run that still goes builds it by itself." |
 | not clean or no PR | Give the next step from the line. A `no PR` line gives none -> use "Not clean" in Report. |
 | failed | "The session ended with an error. Do the step of the line. It gives none -> `/clear` and `/irs:shipit` try it again." |
-| held or waiting | "It starts by itself while a run goes. The run ended -> `/clear` and `/irs:shipit` after the next merge." |
+| held or waiting | "Merge the PR that blocks it. Then `/clear` and `/irs:shipit`." |
+| paused | "shipit waited 20 minutes for GitHub. Look at the reason in the line (network, a password window). Then `/clear` and `/irs:shipit`: it continues." |
 | approve plan | "Read the file; ask for edits in `/irs:implementme T-<n>` in that folder. The next start of `/irs:shipit` builds it. A run still goes -> stop it first (`wave-stop`), or wait for its end." |
 | PR open | "Review and merge it." |
 | not checked | "The PR is merged, but plan.md does not show it. Check the item in plan.md with a small PR before the next `/irs:shipit`." |

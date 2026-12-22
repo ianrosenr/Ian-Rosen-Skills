@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import wave as wave_module  # noqa: E402
 from wave import compared, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, stopped_next, touch_files  # noqa: E402
@@ -438,17 +440,56 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
     assert list(record.parent.glob("T-1.old-*/report.md"))  # the old record is kept
 
 
-def test_a_reused_process_id_does_not_stop_a_wave(tmp_path, monkeypatch):
-    other = subprocess.Popen(["sleep", "30"])
+def test_the_lock_file_of_an_ended_wave_does_not_stop_a_wave(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(wave_module, "LOCK", None)
+    path = wave_module.lock_path("me/app")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"pid": os.getpid(), "folder": "/old"}))  # a wave that crashed: its process id is in use again
+    wave_module.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     try:
-        (tmp_path / "shipit").mkdir()
-        (tmp_path / "shipit" / "wave.pid").write_text(str(other.pid))
-        monkeypatch.setattr(wave_module, "PIDS", None)
-        monkeypatch.setattr(wave_module.atexit, "register", lambda *a, **k: None)
-        wave_module.one_wave(tmp_path, "")
-        assert (tmp_path / "shipit" / "wave.pid").read_text() == str(os.getpid())
+        assert json.loads(path.read_text())["folder"] == str(tmp_path)
     finally:
-        other.kill()
+        wave_module.LOCK.close()
+        monkeypatch.setattr(wave_module, "LOCK", None)
+
+
+def test_a_wave_in_a_second_clone_of_the_same_repo_stops(tmp_path):
+    sandbox(tmp_path, ONE)
+    git(tmp_path, "clone", "-q", "app.git", "clone")
+    log = tmp_path / "claude.log"
+    command, env = wave_env(tmp_path, implementme="sleep 3; " + QUESTION)
+    first = subprocess.Popen(command, cwd=tmp_path / "app", env=env, stdout=subprocess.PIPE, text=True)
+    while not (log.exists() and log.read_text()):
+        time.sleep(0.1)
+    second = subprocess.run(command, cwd=tmp_path / "clone", env=env, capture_output=True, text=True)
+    stop = json.loads(second.stdout).get("stop", "")
+    assert "A wave already runs for me/app" in stop and str(tmp_path / "app") in stop and "wave-stop" in stop, second.stdout
+    first.communicate()
+
+
+def test_two_waves_that_start_at_the_same_moment_do_not_both_run(tmp_path):
+    sandbox(tmp_path, ONE)
+    command, env = wave_env(tmp_path, implementme="sleep 2; " + QUESTION)
+    procs = [subprocess.Popen(command, cwd=tmp_path / "app", env=env, stdout=subprocess.PIPE, text=True) for _ in range(3)]
+    outs = [json.loads(p.communicate()[0]) for p in procs]
+    assert sum("stop" in o for o in outs) == 2, outs
+
+
+def test_waves_of_two_repos_run_at_the_same_time(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(wave_module, "LOCK", None)
+    wave_module.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    first = wave_module.LOCK
+    try:
+        monkeypatch.setattr(wave_module, "LOCK", None)
+        wave_module.one_wave("me/other", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+        wave_module.LOCK.close()
+        monkeypatch.setattr(wave_module, "LOCK", None)
+        with pytest.raises(wave_module.Stop, match="already runs for Me/App"):
+            wave_module.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    finally:
+        first.close()
 
 
 def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monkeypatch, capsys):

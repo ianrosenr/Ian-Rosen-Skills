@@ -4,11 +4,14 @@ A wave is the unchecked items of ready chunks whose `after:` items are all check
 Each item gets its own git worktree and two fresh `claude -p` sessions: /irs:implementme, then /irs:shipit.
 An item builds when its own IMPLEMENTME.md is ready. It does not wait for the other items.
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
-The script looks at GitHub every POLL seconds. After each merge by the owner, it starts each item that can now start.
+The script looks at GitHub every POLL seconds. After each merge by shipit, it starts each item that can now start.
 At most LIMIT items run or wait for a merge at the same time.
 An item whose only open `after:` item has a PR is planned ahead, on the code of that PR. It builds after the merge, from main.
 After each merge it puts the newest main into each other open PR of an item (update_branch).
-It ends when no session runs and no PR of the wave is open. Then it prints one JSON summary.
+It ends when no session runs and only the owner can move the work: each PR waits for the owner, or for nothing.
+It waits for GitHub (checks, an update, a merge) at most WAIT_LIMIT seconds with no session. Then it prints one JSON summary.
+After the owner merges, the next /irs:shipit starts the items that can start then.
+Only one wave runs for one GitHub repo (one_wave), also from a second clone.
 It merges a PR when automerge.py finds no reason for the owner. The file `.git/irs-owner-merges` turns that off: then it only writes what it would merge.
 Progress: `.git/shipit/wave.log`. To stop it: create the file `.git/shipit/wave-stop`. It then starts no new session.
 An item marked `(repo: <name>)` builds in the clone `../<name>` next to this repo, with its issue and PR there.
@@ -19,13 +22,14 @@ A plan PR that is still open merges here when plan_pr.py allows it. Else it wait
 Each other open PR of only plan text (not an item PR, not a draft) merges the same way.
 """
 
-import atexit
+import fcntl
 import json
 import os
 import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
@@ -54,14 +58,16 @@ CI_TIMEOUT = 1200
 RUN_TIMEOUT = 120
 # Seconds that one session can take. The longest real one took about 25 minutes. Without a limit, one that hangs keeps the run open forever.
 SESSION_TIMEOUT = 2 * 60 * 60
-# Seconds between two looks at GitHub for a merged PR.
+# Seconds between two looks at GitHub.
 POLL = 30
+# Seconds that the run waits for GitHub (checks, an update with main, a merge) when no session runs. Then it reports.
+WAIT_LIMIT = CI_TIMEOUT
 LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
-# The states, next to each PR, that wait for the owner.
-FOR_OWNER = {"needs you", "approve plan", "not clean", "no PR", "failed", "plan PR", "no plan PR", "docs PR", "paused", "not checked"}
 # Saves a report for the daily review. A computer without this script keeps only the local file.
 ADD_REPORT = Path.home() / "Projects" / "shipit-reports" / "add-report.sh"
-PIDS = None  # the file with the process ids of this wave (one_wave)
+LOCK = None  # the open lock file of this wave (one_wave). Each session gets it too, so a session that outlives this script holds the lock
+RECORD = {}  # what the lock file says: the wave, its folder, its start and its sessions
+RECORD_LOCK = threading.Lock()
 
 
 def parse_plan(text):
@@ -251,10 +257,12 @@ def claude(wt, role, prompt, out, env=None, add_dir=None):
         ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
         + (["--add-dir", str(add_dir)] if add_dir else []),
         cwd=wt, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**session_env(role), **(env or {})},
+        pass_fds=(LOCK.fileno(),) if LOCK else (),
     )
-    if PIDS:  # a session lives on when this script is killed, so the next wave must see it
-        with PIDS.open("a") as f:
-            f.write(f" {r.pid}")
+    if LOCK:
+        with RECORD_LOCK:
+            RECORD.setdefault("sessions", []).append(r.pid)
+            write_record()
     keep_awake("-w", str(r.pid))  # until the session ends
     try:
         stdout, stderr = r.communicate(timeout=SESSION_TIMEOUT)
@@ -449,32 +457,57 @@ def common_dir(path):
     return (path / run("git", "rev-parse", "--git-common-dir", cwd=path)).resolve()
 
 
-def one_wave(common, how):
-    """Stop when another wave of this repo, or one of its sessions, still runs: a second wave removes its worktrees
-    and starts each session a second time. The file has the process id of the wave, then of each session."""
-    global PIDS
-    path = common / "shipit" / "wave.pid"
-    for pid in path.read_text().split() if path.exists() else []:
+def lock_path(repo):
+    """One lock file for each GitHub repo, so a second clone of the repo sees it too."""
+    return Path.home() / ".claude" / "shipit" / "waves" / (repo.lower().replace("/", "--") + ".lock")
+
+
+def write_record():
+    LOCK.seek(0)
+    LOCK.truncate()
+    LOCK.write(json.dumps(RECORD))
+    LOCK.flush()
+
+
+def one_wave(repo, top, log, stop_file):
+    """Stop when another wave of this GitHub repo, or one of its sessions, still runs: a second wave removes its worktrees
+    and starts each session a second time. The system frees the lock when the wave and each of its sessions ended."""
+    global LOCK
+    path = lock_path(repo)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = path.open("a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.seek(0)
         try:
-            os.kill(int(pid), 0)  # no signal: it only tests that the process is there
-        except (OSError, ValueError):
-            continue
-        command = run("ps", "-p", pid, "-o", "command=", check=False)
-        if "<defunct>" in command or not re.search(r"wave\.py|claude", command):
-            continue  # it ended (Linux keeps its name for some time), or the system gave this number to another program
-        stop(f"A wave already runs in this repo (process {pid}). Wait until it ends, then run again. {how}")
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(str(os.getpid()))
-    atexit.register(path.unlink, missing_ok=True)
-    PIDS = path
+            other = json.loads(f.read())
+        except ValueError:
+            other = {}
+        f.close()
+        stop(refusal(repo, other))
+    LOCK = f
+    RECORD.clear()
+    RECORD.update({"pid": os.getpid(), "folder": str(top), "started": time.strftime("%Y-%m-%d %H:%M %z"), "log": str(log), "stop": str(stop_file)})
+    write_record()
 
 
-def notify(text):
-    """Show a notification on the owner's Mac. The Claude session hears nothing until the wave ends."""
-    if sys.platform != "darwin":
-        return
-    with suppress(OSError, subprocess.TimeoutExpired):
-        subprocess.run(["osascript", "-e", "on run a", "-e", 'display notification (item 1 of a) with title "shipit"', "-e", "end run", text], capture_output=True, timeout=5)
+def refusal(repo, other):
+    """The message for a second wave: what runs, where, since when, and how to stop it."""
+    where = f" It started {other.get('started', '(time not known)')} in {other.get('folder', '(folder not known)')}."
+    how = f" Progress: tail -f {other['log']}. To stop it: touch {other['stop']}. It then starts no new session, and the sessions that run come to their end." if other.get("log") else ""
+    try:
+        pid = int(other.get("pid", 0))
+        live = pid > 0 and os.kill(pid, 0) is None  # no signal: it only tests that the process is there
+    except (OSError, ValueError):
+        live = False
+    if not other.get("pid"):
+        return f"A wave for {repo} starts at this moment. Wait one minute, then run /irs:shipit again to see its state."
+    if live:
+        return f"A wave already runs for {repo} (process {other['pid']}).{where}{how} Wait until it ends, then run /irs:shipit again."
+    sessions = " ".join(str(p) for p in other.get("sessions", []))
+    return (f"A wave already runs for {repo}: wave.py ended, but one of its sessions still runs.{where} Session processes: {sessions or 'not known'}. "
+            "Wait until they end, or stop them (kill <process>). Then run /irs:shipit again.")
 
 
 def use_newest_skills():
@@ -493,10 +526,11 @@ def main():
     if (top / run("git", "rev-parse", "--git-dir", cwd=top)).resolve() != common:
         stop("This is a worktree. Run /irs:shipit in the repo's main folder.")
     log, stop_file = common / "shipit" / "wave.log", common / "shipit" / "wave-stop"
-    one_wave(common, f"Progress: tail -f {log}. To stop it: touch {stop_file}")
+    log.parent.mkdir(exist_ok=True)
+    this_full = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=top)
+    one_wave(this_full, top, log, stop_file)
     stop_file.unlink(missing_ok=True)
     worktrees = top.parent / f"{top.name}-worktrees"
-    this_full = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=top)
     this_repo = this_full.split("/")[-1]
     # An item built in another repo: its PR body says this line (shipit build step 7). Several apps can share
     # that repo and reuse T-numbers, so the line, not the branch name, tells that the PR is for this plan.
@@ -512,12 +546,9 @@ def main():
     def say(tid, state, detail):
         """Add a line to the progress file when the state of an item changes."""
         if said.get(tid) != (state, detail):
-            new_state = said.get(tid, ("",))[0] != state
             said[tid] = (state, detail)
-            with log.open("a") as f:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {tid}: {state}: {detail}\n")
-            if new_state and (state.startswith("PR") or state in FOR_OWNER or tid in alone):
-                notify(f"{tid}: {state}{' by shipit' if tid in alone else ''}")
+            with log.open("a") as f:  # with the offset: the Mac can change its time zone during a run
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S %z')} {tid}: {state}: {detail}\n")
 
     def build_item(wt, root, prompt, out):
         """Runs in a thread: the build session, then the wait for the CI checks of its PR."""
@@ -565,29 +596,30 @@ def main():
             ended[tid] = {"item": tid, "state": "no PR", "detail": f"{result[1]} ({report}; folder: {wt})"}
 
     def care(tid, pr, run_dir, can_check, merged_one):
-        """Keep the open PR of an item up to date with main, then decide who merges it. Return (new state or None, note, merged now)."""
+        """Keep the open PR of an item up to date with main, then decide who merges it. Return (new state or None, note, merged now, waits for GitHub).
+        "Waits for GitHub": shipit can still move this PR without the owner (checks, an update, a merge), so the run does not end yet."""
         branch, number = pr["headRefName"], str(pr["number"])
         head, main = (automerge.git(top, "rev-parse", "-q", "--verify", f"origin/{b}") for b in (branch, "main"))
         if not head:
-            return None, "", False  # merged or deleted since the list was read
+            return None, "", False, False  # merged or deleted since the list was read, or a branch of a fork: nothing for shipit to do
         head, main = head.strip(), main.strip()
         if automerge.git(top, "merge-base", "--is-ancestor", main, head) is None:
             if f"branch refs/heads/{branch}\n" in run("git", "worktree", "list", "--porcelain", cwd=top) + "\n":
-                return None, "behind main. A folder on this Mac uses its branch, so shipit does not update it", False
+                return None, "behind main. A folder on this Mac uses its branch, so shipit does not update it", False, False
             if conflicts.get(tid, ("",))[0] != (head, main):
                 try:
                     problem = update_branch(top, worktrees / f"update-{tid}", branch)
                 except Stop as e:  # for example no network: the next look tries again, 3 times at most
                     refused[tid] = [x for x in refused.get(tid, []) if x == (head, main)] + [(head, main)]
                     if len(refused[tid]) < 3:
-                        return None, f"not updated with main yet: {e}", False
+                        return None, f"not updated with main yet: {e}", False, True
                     problem = f"shipit cannot update the branch: {e}"
                 if not problem:
-                    return None, "updated with main; its checks run again", False
+                    return None, "updated with main; its checks run again", False, True
                 conflicts[tid] = ((head, main), problem)
-            return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False
+            return "PR, conflict", f"{conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False, False
         if not automerge.git(top, "ls-tree", "--name-only", "origin/main", ".github/workflows/"):
-            return None, "you review it: the repo has no checks", False
+            return None, "you review it: the repo has no checks", False, False
         live = not (common / "irs-owner-merges").exists()
         key = (head, main, live)
         if verdicts.get(tid, ("",))[0] == key:
@@ -596,42 +628,42 @@ def main():
         facts = json.loads(run("gh", "pr", "view", number, "--json", fields, cwd=top))
         ci = automerge.ci_state(facts["statusCheckRollup"])
         if facts["headRefOid"] != head or ci == "pending" or facts["mergeStateStatus"] == "UNKNOWN":
-            return None, "", False  # not known yet: the next look asks again
+            return None, "", False, True  # not known yet: the next look asks again
         before, after = (run("git", "show", f"{ref}:plan.md", cwd=top) for ref in ("origin/main", head))
         checked = plan_checks(before, after)
         report = run_dir / "report.md"
         why = automerge.reasons(top, facts, run_dir, fact(report.read_text(), "result") if report.exists() else "", checked is not None and tid in checked and checked <= can_check)
         if why:
-            verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False)
+            verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False, False)
             if ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
                 return verdict  # GitHub or the owner can change this with no new commit, so the next look asks again
         elif live and merged_one:
-            return None, "shipit merges it after the other merge", False  # it needs the newest main first
+            return None, "shipit merges it after the other merge", False, True  # it needs the newest main first
         else:
             reason = automerge.last_review(run_dir)["owner_review"]["reason"]
             text = f"shipit {'merges' if live else 'would merge'} this PR without your review. All checks of `automerge.py` pass for {head}. The reviewer: {reason}"
             run("git", "fetch", "-q", "origin", cwd=top)
             if run("git", "rev-parse", "origin/main", cwd=top) != main:
-                return None, "", False  # the owner merged another PR a moment ago: the next look updates this one first
+                return None, "", False, True  # the owner merged another PR a moment ago: the next look updates this one first
             if not any(head in c.get("body", "") for c in facts["comments"]):
                 run("gh", "pr", "comment", number, "--body", f"{automerge.MARK}\n{text}", cwd=top)
             if not live:
-                verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False)
+                verdict = ("PR", "shipit would merge it without your review (auto-merge is off)", False, False)
             else:
                 if (common / "irs-owner-merges").exists():
-                    return None, "", False  # the owner turned it off a moment ago
+                    return None, "", False, True  # the owner turned it off a moment ago
                 try:
                     run("gh", "pr", "merge", number, "--squash", "--match-head-commit", head, cwd=top)
                 except Stop as e:
                     refused[tid] = [x for x in refused.get(tid, []) if x == key] + [key]
                     if len(refused[tid]) < 3:
-                        return None, f"not merged yet, shipit tries again: {e}", False
-                    verdict = (None, f"you review it: {e}", False)
+                        return None, f"not merged yet, shipit tries again: {e}", False, True
+                    verdict = (None, f"you review it: {e}", False, False)
                 else:
                     alone.add(tid)
                     run("gh", "label", "create", "merged-alone", "--description", "shipit merged this PR without a review by the owner", "--force", cwd=top, check=False)
                     run("gh", "pr", "edit", number, "--add-label", "merged-alone", cwd=top, check=False)
-                    return None, "merged by shipit", True
+                    return None, "merged by shipit", True, True
         verdicts[tid] = (key, verdict)
         return verdict
 
@@ -647,7 +679,7 @@ def main():
                 drop_merged(ref.split()[0], top)
 
         main_plan = run("git", "show", "origin/main:plan.md", cwd=top)
-        plan_prs = []  # the open plan PRs: the wave waits for them
+        waits = False  # True while shipit can still move a PR without the owner: then the run does not end yet
         plan_notes = []
         local = run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{PLAN_BRANCH}*", cwd=top).splitlines()
         on_github = [p["headRefName"] for p in open_prs if p["headRefName"].startswith(PLAN_BRANCH)]
@@ -659,8 +691,8 @@ def main():
             if plan_landed(main_plan, int(n)) and (branch not in local or drop_merged(branch, top)):
                 continue
             if pr:
-                plan_prs.append(branch)  # also after a merge here: the next look reads the new main
                 ok, why = plan_pr.merge(pr, top, timeout=0)
+                waits = waits or ok or "checks: not done" in why  # after a merge here, the next look reads the new main
                 if ok:
                     plan_notes.append({"item": f"chunk {n}", "state": "plan merged", "detail": f"{why}: merged by shipit; the items of the chunk start at the next look"})
                 elif "checks: not done" in why:
@@ -678,6 +710,7 @@ def main():
             if not all(plan_pr.plan_file(f["path"]) for f in pr["files"]):
                 continue
             ok, why = plan_pr.merge(pr, top, timeout=0)
+            waits = waits or ok or "checks: not done" in why
             if ok:
                 plan_notes.append({"item": f"PR {why}", "state": "docs merged", "detail": f"{branch}: only plan text, merged by shipit"})
             elif "checks: not done" not in why:
@@ -727,6 +760,20 @@ def main():
             wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
+        def saved_pr(tid):
+            """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run.
+            The file names the plan: another plan can build an item with the same number in the same repo."""
+            try:
+                saved = json.loads((shipit(tid) / "pr").read_text())
+            except (OSError, ValueError):
+                return ""
+            return str(saved.get("pr", "")) if isinstance(saved, dict) and saved.get("plan") == this_full else ""
+
+        def line_changed(tid):
+            """True when the plan.md line of the item on main differs from the line that its planning session read."""
+            path = shipit(tid) / "planned-line"
+            return path.exists() and path.read_text().strip() != items[tid]["line"].strip()
+
         def planned_on(tid):
             path = shipit(tid) / "planned-on"
             return path.read_text().strip() if path.exists() else ""
@@ -764,13 +811,22 @@ def main():
                     ended[tid] = {"item": tid, "state": "PR open", "detail": f"{pr['url'] if tid in elsewhere else '#' + str(pr['number'])}: review and merge it"}
                     run("git", "worktree", "remove", str(wt[tid]), cwd=root[tid], check=False)  # no --force: git keeps a folder with changes that are not committed
                 had_pr[tid] = str(pr.get("number") or pr["url"])
+                if saved_pr(tid) != had_pr[tid]:
+                    shipit(tid).mkdir(parents=True, exist_ok=True)
+                    (shipit(tid) / "pr").write_text(json.dumps({"plan": this_full, "pr": had_pr[tid]}))
                 if tid not in elsewhere:
                     here[tid] = pr
-            elif tid in had_pr and tid not in alone:
-                if '"MERGED"' in run("gh", "pr", "view", had_pr[tid], "--json", "state", cwd=root[tid], check=False):
-                    ended[tid] = {"item": tid, "state": "not checked", "detail": f"its PR is merged, but plan.md does not show it. Check {tid} in plan.md with a small PR. Else the next /irs:shipit builds it again"}
-                else:
+            elif (number := had_pr.get(tid) or saved_pr(tid)) and tid not in alone:
+                had_pr[tid] = number
+                state = run("gh", "pr", "view", number, "--json", "state", cwd=root[tid], check=False)
+                if '"MERGED"' in state:
+                    ended[tid] = {"item": tid, "state": "not checked", "detail": f"its PR is merged, but plan.md does not show it. Check {tid} in plan.md with a small PR"}
+                elif '"CLOSED"' in state:
+                    (shipit(tid) / "pr").unlink(missing_ok=True)  # so the next run builds it again
                     ended[tid] = {"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"}
+                else:  # gh failed (network): never build it again on a doubt. The next look asks again
+                    waits = True
+                    ended.setdefault(tid, {"item": tid, "state": "PR open", "detail": f"#{number}: shipit cannot read its state now"})
             elif tid in ended:
                 continue
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
@@ -810,12 +866,12 @@ def main():
                 continue
             elif full():
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
-            elif plan_stale(wt[tid], base[tid], text, planned_on(tid)):
+            elif plan_stale(wt[tid], base[tid], text, planned_on(tid)) or line_changed(tid):
                 if lost_build(wt[tid], base[tid], planned_on(tid)):
-                    summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed a file of its plan: "
+                    summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed its plan: "
                                     f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
                 else:
-                    new.append(tid)  # main changed a file that the plan names, so plan it again
+                    new.append(tid)  # main changed a file that the plan names, or the line of the item: plan it again
             elif not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
                 summary.append({"item": tid, "state": "needs you", "detail": f"git cannot put {wt[tid]} on main: look at `git status` there. It can have changes that are not committed"})
             else:
@@ -854,6 +910,7 @@ def main():
             if before:
                 (shipit(tid) / "IMPLEMENTME.before.md").write_text(before)
             (shipit(tid) / "planned-on").write_text(run("git", "rev-parse", "HEAD", cwd=wt[tid]))
+            (shipit(tid) / "planned-line").write_text(items[tid]["line"])
             planned_here.add(tid)
 
         for tid in new if not stopping else []:
@@ -878,9 +935,10 @@ def main():
             entry = next(s for s in summary if s["item"] == tid)
             entry["detail"] = entry["detail"].split(" | ")[0]
             try:
-                state, note, merge = care(tid, pr, shipit(tid), {tid} | set(tick), merged_one)
+                state, note, merge, more = care(tid, pr, shipit(tid), {tid} | set(tick), merged_one)
             except Exception as e:  # an agent wrote some of these files. One bad file must not stop the other items, and it is never a yes
-                state, note, merge = None, f"you review it: the check of shipit failed: {type(e).__name__}: {e}", False
+                state, note, merge, more = None, f"you review it: the check of shipit failed: {type(e).__name__}: {e}", False, isinstance(e, Stop)  # a command that failed (network): ask again
+            waits = waits or more
             if state and (state != "PR" or entry["state"] != "PR open"):
                 entry["state"] = state
             entry["detail"] += f" | {note}" if note else ""
@@ -894,9 +952,9 @@ def main():
         summary.sort(key=lambda s: order.get(s["item"], -1))
         for s in summary:
             say(s["item"], s["state"], s["detail"])
-        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, bool(busy or plan_prs), merged_one
+        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, waits, merged_one
 
-    out, errors = None, 0  # errors: looks in sequence that ended with an error of this script
+    out, errors, quiet, problem = None, 0, None, ""  # errors: looks in sequence that ended with an error of this script. quiet: since when no session runs
     while True:
         for tid in [t for t in jobs if jobs[t]["future"].done()]:
             job = jobs.pop(tid)
@@ -905,7 +963,7 @@ def main():
             except Exception as e:  # one bad session must not end the run
                 ended[tid] = {"item": tid, "state": "failed", "detail": f"shipit could not read the result of the session: {type(e).__name__}: {e}. Folder: {job['wt']}"}
         try:
-            out, open_work, merged_one = look(out is not None)
+            out, waits, merged_one = look(out is not None)
         except Exception as e:
             if out is None:
                 raise
@@ -913,19 +971,27 @@ def main():
             if errors == 10:  # it does not go away by itself
                 say("wave", "failed", f"shipit stopped: {type(e).__name__}: {e}")
                 raise
-            say("wave", "paused", str(e) if isinstance(e, Stop) else f"{type(e).__name__}: {e}")  # the next look tries again
-            open_work, merged_one = True, False
+            problem = str(e) if isinstance(e, Stop) else f"{type(e).__name__}: {e}"
+            say("wave", "paused", problem)  # the next look tries again
+            waits, merged_one = True, False
         else:
             said.pop("wave", None)
-            errors = 0
+            errors, problem = 0, ""
         if merged_one:
+            quiet = None
             continue  # look at once: the next items can start
-        if not jobs and (not open_work or stop_file.exists()):
-            break
         if jobs:
+            quiet = None
             wait([j["future"] for j in jobs.values()], timeout=POLL, return_when="FIRST_COMPLETED")
-        else:
-            time.sleep(POLL)
+            continue
+        if not waits or stop_file.exists():
+            break  # only the owner can move the work now: report
+        quiet = quiet or time.monotonic()  # monotonic: a sleep of the Mac does not count
+        if time.monotonic() - quiet >= WAIT_LIMIT:
+            out["items"].append({"item": "wave", "state": "paused", "detail": f"shipit waited {WAIT_LIMIT // 60} minutes for GitHub and stopped"
+                                 f"{': ' + problem if problem else ''}. Run /irs:shipit again later: it continues"})
+            break
+        time.sleep(POLL)
     for s in out["items"]:
         if s["item"] in sessions:
             s["sessions"] = sessions[s["item"]]

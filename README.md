@@ -26,14 +26,14 @@ Two files drive everything in the app repo:
 | `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
 | `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready, opens a plan PR (plan.md + ADRs) and merges it when its checks pass. You never merge a plan PR. |
-| `/irs:shipit` (no IMPLEMENTME.md) | Builds the ready items of all ready chunks: each item whose `after:` items are merged, at most 4 at the same time, in its own worktree with fresh sessions, one PR each. After each merge the next items start by themselves. Your `/irs:ready` yes approves the items. `approve-plans on` makes you approve each IMPLEMENTME.md first. The reviewer agent runs in all cases. |
+| `/irs:shipit` (no IMPLEMENTME.md) | Builds the ready items of all ready chunks: each item whose `after:` items are merged, at most 4 at the same time, in its own worktree with fresh sessions, one PR each. It reports when each PR waits for you; after your merge, the next `/irs:shipit` starts the next items. A merge by shipit starts them in the same run. Your `/irs:ready` yes approves the items. `approve-plans on` makes you approve each IMPLEMENTME.md first. The reviewer agent runs in all cases. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most two fixes, each with a review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
 | `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean, the architecture page is complete and no security or cost item applies. |
 | `/irs:retro` | Optional: a daily review job reads each shipit report and opens a PR here. Use this when you want to look at one miss yourself: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
-After each merge, the `/irs:shipit` run starts the next items by itself. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
+The `/irs:shipit` run reports when each PR waits for you. After your merge, the next `/irs:shipit` starts the next items. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
 
 ## Planning: from idea to a ready chunk
 Before any code, two conversations build `plan.md`. Nothing is committed until you approve a chunk.
@@ -85,11 +85,11 @@ Waves: architecture gives each item an `after:` mark, for example `(after: T-10)
 3. In each worktree, a fresh `claude -p` session writes IMPLEMENTME.md (`/irs:implementme T-n wave`). An item with Questions stops and waits for you.
 4. Two items that touch the same file: the later one waits until the PR of the other one is merged.
 5. A second fresh session runs the build below. At most 4 items run or wait for your merge at the same time.
-6. While a PR waits for you, it plans the item that needs it. After each merge it updates the other PRs and starts the next items. It merges small, proven changes that are not critical by itself (`auto-merge off` stops that). It ends when no PR is open, and gives one line per item: merged, PR, needs you or not clean.
+6. While a PR waits for you, it plans the item that needs it. It merges small, proven changes that are not critical by itself (`auto-merge off` stops that), and then starts the next items. It ends when each PR waits for you, and gives one line per item: merged, PR, needs you or not clean. After your merge, the next `/irs:shipit` updates the other PRs and starts the next items. One wave runs for one repo at a time.
 
 Waves page: `/irs:architecture` and `/irs:ready` draw the planned waves in `docs/waves.html` (`skills/shipit/waves_html.py`): one column per wave, one row per chunk, warnings, and notes in plain words. Open it to check the plan by eye before you confirm it.
 
-Example: T-11, T-12 and T-13 need T-10. `/irs:shipit` builds T-10. You merge it. The other three then start by themselves, at the same time. Parallel PRs can pass CI alone and break main together, so the repo must require tests and an up-to-date branch before a merge.
+Example: T-11, T-12 and T-13 need T-10. `/irs:shipit` builds T-10. You merge it and run `/irs:shipit` again. The other three then start at the same time. Parallel PRs can pass CI alone and break main together, so the repo must require tests and an up-to-date branch before a merge.
 
 Build of one item:
 
@@ -159,7 +159,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Chunk ready (plan PR merged), or a wave's PRs merged | `/clear`, then `/irs:shipit` |
-| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. A run that goes then builds it by itself. Else start `/irs:shipit` in the main folder, in a new session |
+| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. Then start `/irs:shipit` in the main folder, in a new session. A run that still goes builds it by itself |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
