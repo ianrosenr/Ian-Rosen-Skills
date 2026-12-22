@@ -81,7 +81,12 @@ if a[:2] == ["pr", "checks"]:
 if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
     sys.exit()
 if a[:2] == ["pr", "view"]:
-    p = next(p for p in prs if str(p["number"]) == a[2])
+    p = next((p for p in prs if str(p["number"]) == a[2]), None)
+    if p is None:  # not open: the owner closed it
+        if (tmp / "gh-fails").exists():
+            sys.exit("error connecting to api.github.com")
+        print(json.dumps({"number": int(a[2]), "state": "CLOSED"}))
+        sys.exit()
     behind = subprocess.run(["git", "merge-base", "--is-ancestor", "main", p["headRefOid"]], cwd=tmp / "app.git").returncode
     print(json.dumps({**p, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "BEHIND" if behind else "CLEAN", "labels": [], "reviews": [], "comments": [],
                       "statusCheckRollup": [{"conclusion": "SUCCESS"}], **extra}))
@@ -773,3 +778,25 @@ def test_a_plan_is_made_again_when_its_line_in_plan_md_changed(world):
     assert w.count("plan", "T-2") == 2 and w.count("build", "T-2") == 1
 
 
+
+
+def test_a_saved_pr_of_another_plan_does_not_stop_an_item(world):
+    """Another plan can build an item with the same number in this repo. Its saved PR is not the PR of this item."""
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    run_dir = w.app / ".git" / "shipit" / "T-1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "pr").write_text(json.dumps({"plan": "me/other", "pr": "7"}))
+    w.start()
+    assert states(w.end()) == {"T-1": "PR, no CI"}
+
+
+def test_a_pr_state_that_gh_cannot_read_never_builds_the_item_again(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {}})
+    w.start()
+    assert states(w.end()) == {"T-1": "PR, no CI"}
+    close_prs(w)
+    (w.tmp / "gh-fails").touch()  # gh pr view fails: the state of the PR is not known
+    start = w.start()
+    w.until(lambda: len(w.gh("pr", "view")) >= 2)
+    (w.tmp / "gh-fails").unlink()
+    assert states(w.end(start)) == {"T-1": "PR closed"} and w.count("build", "T-1") == 1

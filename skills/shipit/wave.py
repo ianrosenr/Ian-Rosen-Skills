@@ -501,6 +501,8 @@ def refusal(repo, other):
         live = pid > 0 and os.kill(pid, 0) is None  # no signal: it only tests that the process is there
     except (OSError, ValueError):
         live = False
+    if not other.get("pid"):
+        return f"A wave for {repo} starts at this moment. Wait one minute, then run /irs:shipit again to see its state."
     if live:
         return f"A wave already runs for {repo} (process {other['pid']}).{where}{how} Wait until it ends, then run /irs:shipit again."
     sessions = " ".join(str(p) for p in other.get("sessions", []))
@@ -759,9 +761,13 @@ def main():
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
         def saved_pr(tid):
-            """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run."""
-            path = shipit(tid) / "pr"
-            return path.read_text().strip() if path.exists() else ""
+            """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run.
+            The file names the plan: another plan can build an item with the same number in the same repo."""
+            try:
+                saved = json.loads((shipit(tid) / "pr").read_text())
+            except (OSError, ValueError):
+                return ""
+            return str(saved.get("pr", "")) if isinstance(saved, dict) and saved.get("plan") == this_full else ""
 
         def line_changed(tid):
             """True when the plan.md line of the item on main differs from the line that its planning session read."""
@@ -807,16 +813,20 @@ def main():
                 had_pr[tid] = str(pr.get("number") or pr["url"])
                 if saved_pr(tid) != had_pr[tid]:
                     shipit(tid).mkdir(parents=True, exist_ok=True)
-                    (shipit(tid) / "pr").write_text(had_pr[tid])
+                    (shipit(tid) / "pr").write_text(json.dumps({"plan": this_full, "pr": had_pr[tid]}))
                 if tid not in elsewhere:
                     here[tid] = pr
             elif (number := had_pr.get(tid) or saved_pr(tid)) and tid not in alone:
                 had_pr[tid] = number
-                if '"MERGED"' in run("gh", "pr", "view", number, "--json", "state", cwd=root[tid], check=False):
+                state = run("gh", "pr", "view", number, "--json", "state", cwd=root[tid], check=False)
+                if '"MERGED"' in state:
                     ended[tid] = {"item": tid, "state": "not checked", "detail": f"its PR is merged, but plan.md does not show it. Check {tid} in plan.md with a small PR"}
-                else:
+                elif '"CLOSED"' in state:
                     (shipit(tid) / "pr").unlink(missing_ok=True)  # so the next run builds it again
                     ended[tid] = {"item": tid, "state": "PR closed", "detail": "its PR was closed without a merge. The next start of /irs:shipit builds it again"}
+                else:  # gh failed (network): never build it again on a doubt. The next look asks again
+                    waits = True
+                    ended.setdefault(tid, {"item": tid, "state": "PR open", "detail": f"#{number}: shipit cannot read its state now"})
             elif tid in ended:
                 continue
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():
@@ -858,7 +868,7 @@ def main():
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
             elif plan_stale(wt[tid], base[tid], text, planned_on(tid)) or line_changed(tid):
                 if lost_build(wt[tid], base[tid], planned_on(tid)):
-                    summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed a file of its plan: "
+                    summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has changes of a build that are not committed, and main changed its plan: "
                                     f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
                 else:
                     new.append(tid)  # main changed a file that the plan names, or the line of the item: plan it again
