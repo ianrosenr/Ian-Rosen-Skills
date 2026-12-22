@@ -118,9 +118,6 @@ def git(cwd, *args):
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-FAKE_OSASCRIPT = '#!/bin/sh\nfor a; do :; done; echo "$a" >> "$FAKE/notify.log"\n'
-
-
 class World:
     def __init__(self, tmp, plan, cfg):
         self.tmp, self.app, self.owner = tmp, tmp / "app", tmp / "owner"
@@ -136,7 +133,7 @@ class World:
         git(self.app, "push", "-q", "-u", "origin", "main")
         git(tmp, "clone", "-q", "app.git", "owner")
         (tmp / "bin").mkdir()
-        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("osascript", FAKE_OSASCRIPT), ("caffeinate", '#!/bin/sh\necho "$@" >> "$FAKE/awake.log"\n')):
+        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("caffeinate", '#!/bin/sh\necho "$@" >> "$FAKE/awake.log"\n')):
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         (tmp / "cfg.json").write_text(json.dumps(cfg))
@@ -177,6 +174,11 @@ class World:
 
     def pr_open(self, tid):
         return any(p["number"] == int(tid[2:]) for p in json.loads((self.tmp / "prs.json").read_text()))
+
+    def sessions(self):
+        """The process ids of the sessions of the wave that runs, from its lock file."""
+        path = self.tmp / ".claude" / "shipit" / "waves" / "me--app.lock"
+        return [str(p) for p in json.loads(path.read_text()).get("sessions", [])] if path.exists() else []
 
     def log(self):
         path = self.app / ".git" / "shipit" / "wave.log"
@@ -238,17 +240,16 @@ def test_item_builds_when_its_own_plan_is_ready_and_a_held_item_starts_after_the
         "T-3": {"plan": 0.9, "touch": ["src/c.py", "src/a.py"]},
     })
     w.start()
-    w.until(lambda: w.pr_open("T-2"))
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "PR, no CI", "T-3": "held"}
     assert w.at("build", "T-1") < w.at("plan", "T-2", "end")  # T-1 did not wait for the planning of T-2
-    assert w.pr_open("T-1") and not w.count("build", "T-3")  # T-3 waits: T-1 changes src/a.py and its PR is open
+    assert not w.count("build", "T-3")  # T-3 waits: T-1 changes src/a.py and its PR is open
     assert "T-3: held: edits the same files as T-1" in w.log()
     merged = w.merge("T-1", change=["src/a.py"])
+    w.start()
     w.until(lambda: w.pr_open("T-3"))
+    w.end()
     assert w.at("build", "T-3") > merged
     assert w.count("plan", "T-3") == 2  # main changed src/a.py, so the old plan of T-3 was not valid
-    w.merge("T-2")
-    w.merge("T-3")
-    assert states(w.end()) == {"T-1": "merged", "T-2": "merged", "T-3": "merged"}  # it ended by itself
     assert w.count("plan", "T-1") == w.count("build", "T-1") == w.count("build", "T-3") == 1
 
 
@@ -259,19 +260,19 @@ def test_held_item_keeps_a_valid_plan_and_the_stop_file_ends_the_run(world):
         "T-3": {},
     })
     w.start()
-    w.until(lambda: w.pr_open("T-1") and "T-2: held" in w.log())
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "held"}
     w.merge("T-1")  # this merge changed no file that the plan of T-2 names
+    w.start()
     w.until(lambda: w.count("build", "T-2"))
     (w.app / ".git" / "shipit" / "wave-stop").touch()
     out = w.end()
-    assert states(out) == {"T-1": "merged", "T-2": "PR, no CI"}  # the build that ran came to its end
+    assert states(out) == {"T-2": "PR, no CI"}  # the build that ran came to its end
     assert w.count("plan", "T-2") == 1  # the plan was not paid for twice
-    assert out["items"][1]["sessions"] == {"implementme": {"usd": 1, "calls": None, "minutes": 0.0, "cache": "none"}, "shipit": {"usd": 1, "calls": None, "minutes": 0.0, "cache": "none"}}
+    assert out["items"][0]["sessions"] == {"shipit": {"usd": 1, "calls": None, "minutes": 0.0, "cache": "none"}}
     w.merge("T-2")
     w.start()  # the stop file does not stop the next start
     w.until(lambda: w.pr_open("T-3"))
-    w.merge("T-3")
-    assert states(w.end()) == {"T-3": "merged"}
+    assert states(w.end()) == {"T-3": "PR, no CI"}
 
 
 def test_failed_and_not_clean_items_stop_once_and_the_other_items_continue(world):
@@ -284,16 +285,15 @@ def test_failed_and_not_clean_items_stop_once_and_the_other_items_continue(world
         "T-6": {"questions": "Q-1: which one?"},
     })
     w.start()
-    w.until(lambda: w.pr_open("T-4"))
-    w.merge("T-4")  # a merge in the middle: T-5 starts by itself
-    w.until(lambda: w.pr_open("T-5"))
-    w.merge("T-5")
     out = w.end()
-    assert states(out) == {"T-1": "failed", "T-2": "no PR", "T-3": "no PR", "T-4": "merged", "T-5": "merged", "T-6": "needs you"}
+    assert states(out) == {"T-1": "failed", "T-2": "no PR", "T-3": "no PR", "T-4": "PR, no CI", "T-6": "needs you"}
     assert w.count("plan", "T-1") == w.count("build", "T-2") == w.count("build", "T-3") == w.count("plan", "T-6") == 1  # no second try in the same run
     assert (w.app / ".git" / "shipit" / "T-2" / "wave-failure.md").exists()
+    w.merge("T-4")
     w.start()  # the next start does not build the not-clean item again: the skills did not change
-    assert states(w.end())["T-3"] == "not clean" and w.count("build", "T-3") == 1
+    w.until(lambda: w.pr_open("T-5"))
+    out = states(w.end())
+    assert out["T-3"] == "not clean" and out["T-5"] == "PR, no CI" and w.count("build", "T-3") == 1
 
 
 def test_restart_after_a_kill_does_not_lose_or_double_work(world):
@@ -307,17 +307,16 @@ def test_restart_after_a_kill_does_not_lose_or_double_work(world):
     first.send_signal(signal.SIGKILL)  # the build session of T-1 stays alive
     first.wait()
     out, _ = w.start().communicate(timeout=30)  # a start while that session runs does nothing
-    assert "A wave already runs" in json.loads(out)["stop"] and "wave-stop" in out
+    stop = json.loads(out)["stop"]
+    assert "A wave already runs" in stop and "one of its sessions still runs" in stop
     w.until(lambda: w.pr_open("T-1"))
     time.sleep(0.3)  # the session ends just after it opens the PR
-    second = w.start()
-    w.until(lambda: "T-1: PR open" in w.log() and "T-2: PR open" in w.log())
+    assert states(w.end(w.start())) == {"T-1": "PR open", "T-2": "PR open", "T-3": "held"}
     assert not (w.tmp / "app-worktrees" / "T-1").exists()
     w.merge("T-1")
+    w.start()  # the owner runs /irs:shipit after the merge
     w.until(lambda: w.pr_open("T-3"))
-    w.merge("T-2")
-    w.merge("T-3")
-    assert states(w.end(second)) == {"T-1": "merged", "T-2": "merged", "T-3": "merged"}
+    w.end()
     assert [w.count(kind, t) for kind in ("plan", "build") for t in ("T-1", "T-2", "T-3")] == [1] * 6
 
 
@@ -340,11 +339,8 @@ def test_shipit_merges_the_plan_pr_and_the_items_of_the_chunk_start(world):
     git(w.app, "branch", "-q", "-D", "plan-chunk-1")  # `gh pr merge --delete-branch` deletes it; the fake gh does not
     (w.tmp / "prs.json").write_text(json.dumps([{"number": 9, "url": "https://x/pull/9", "headRefName": "plan-chunk-1", "files": [{"path": "plan.md"}]}]))
     w.start()
-    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))  # both start at once, with no merge by the owner
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "PR, no CI"}  # both started in the same run, with no merge by the owner
     assert w.gh("pr", "merge")[0][:3] == ["pr", "merge", "9"]
-    w.merge("T-1")
-    w.merge("T-2")
-    assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
 
 
 def test_two_items_that_add_a_migration_do_not_build_at_the_same_time(world):
@@ -353,44 +349,35 @@ def test_two_items_that_add_a_migration_do_not_build_at_the_same_time(world):
         "T-2": {"plan": 0.6, "touch": ["src/migrations/004_b.sql"]},
     })
     w.start()
-    w.until(lambda: w.pr_open("T-1") and "T-2: held: edits the same files as T-1" in w.log())
+    w.end()
+    assert "T-2: held: edits the same files as T-1" in w.log()
     (w.owner / "src" / "migrations").mkdir()
     (w.owner / "src" / "migrations" / "004_a.sql").write_text("x")
     git(w.owner, "add", ".")
     w.merge("T-1")
-    w.until(lambda: w.pr_open("T-2"))
-    assert w.count("plan", "T-2") == 2  # the new plan sees that number 004 is taken
-    w.merge("T-2")
-    w.end()
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="a macOS notification")
-def test_the_owner_gets_one_notification_for_each_pr(world):
-    w = world(["T-1: a (after: none)"], {"T-1": {}})
     w.start()
-    w.until(lambda: w.pr_open("T-1") and (w.tmp / "notify.log").exists())
-    time.sleep(0.6)  # more looks at the same open PR
-    w.merge("T-1")
+    w.until(lambda: w.pr_open("T-2"))
     w.end()
-    assert (w.tmp / "notify.log").read_text() == "T-1: PR, no CI\n"
+    assert w.count("plan", "T-2") == 2  # the new plan sees that number 004 is taken
 
 
 def test_at_most_four_items_run_or_wait_for_a_merge(world):
     ids = [f"T-{n}" for n in range(1, 7)]
     w = world([f"{t}: x (after: none)" for t in ids], {t: {"touch": [f"src/{t}.py"]} for t in ids})
     w.start()
-    w.until(lambda: all(w.pr_open(t) for t in ids[:4]))
-    w.until(lambda: "T-5: waiting: 4 items" in w.log() and "T-6: waiting: 4 items" in w.log())
-    time.sleep(0.6)  # three more looks: the open PRs keep their places
+    out = states(w.end())
+    assert [out[t] for t in ids] == ["PR, no CI"] * 4 + ["waiting"] * 2
     assert not w.count("plan", "T-5") and not w.count("plan", "T-6")
     w.merge("T-1")
+    w.start()
     w.until(lambda: w.pr_open("T-5"))
+    w.end()
     assert not w.count("plan", "T-6")
     for t in ids[1:5]:
         w.merge(t)
+    w.start()
     w.until(lambda: w.pr_open("T-6"))
-    w.merge("T-6")
-    assert states(w.end()) == {t: "merged" for t in ids}
+    w.end()
 
 
 def add_pr(w, tid, branch=None, number=None):
@@ -411,12 +398,11 @@ def close_prs(w):
 def test_work_that_is_not_committed_stays_when_the_owner_opens_the_pr(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"result": "not clean"}, "T-2": {}})
     w.start()
-    w.until(lambda: w.pr_open("T-2") and "T-1: no PR" in w.log())
+    assert states(w.end()) == {"T-1": "no PR", "T-2": "PR, no CI"}
     new = w.tmp / "app-worktrees" / "T-1" / "src" / "new.py"
     new.write_text("not committed")
     add_pr(w, "T-1")
-    w.until(lambda: "T-1: PR open" in w.log())
-    time.sleep(0.6)
+    assert states(w.end(w.start()))["T-1"] == "PR open"
     assert new.read_text() == "not committed"
 
 
@@ -424,18 +410,17 @@ def test_a_pr_that_the_owner_closes_does_not_start_a_build_from_zero(world):
     w = world(["T-1: a (after: none)"], {"T-1": {}})
     add_pr(w, "T-1")  # from an earlier run
     w.start()
-    w.until(lambda: "T-1: PR open" in w.log())
+    assert states(w.end()) == {"T-1": "PR open"}
     close_prs(w)
-    assert states(w.end()) == {"T-1": "PR closed"} and not w.events()
+    assert states(w.end(w.start())) == {"T-1": "PR closed"} and not w.events()
 
 
 def test_a_closed_pr_of_this_run_shows_as_closed(world):
     w = world(["T-1: a (after: none)"], {"T-1": {}})
     w.start()
-    w.until(lambda: "T-1: PR, no CI" in w.log())
-    time.sleep(0.5)
+    assert states(w.end()) == {"T-1": "PR, no CI"}
     close_prs(w)
-    assert states(w.end()) == {"T-1": "PR closed"} and w.count("build", "T-1") == 1
+    assert states(w.end(w.start())) == {"T-1": "PR closed"} and w.count("build", "T-1") == 1
 
 
 def test_a_git_command_that_hangs_pauses_the_loop_and_tells_the_owner(world):
@@ -443,13 +428,13 @@ def test_a_git_command_that_hangs_pauses_the_loop_and_tells_the_owner(world):
     w = world(["T-1: a (after: none)"], {"T-1": {}})
     (w.tmp / "bin" / "git").write_text(f'#!/bin/sh\nif [ "$1" = fetch ] && [ -e "$FAKE/hang" ]; then sleep 60; fi\nexec {shutil.which("git")} "$@"\n')
     (w.tmp / "bin" / "git").chmod(0o755)
+    claude = w.tmp / "bin" / "claude"
+    claude.write_text(claude.read_text().replace('event("end")\n', 'event("end")\nif not plan:\n    (tmp / "hang").touch()  # git hangs from the end of the build\n'))
     w.start()
-    w.until(lambda: w.pr_open("T-1"))
-    (w.tmp / "hang").touch()
     w.until(lambda: "wave: paused: git fetch" in w.log() and "asks for a password" in w.log())
+    assert w.proc.poll() is None  # a pause does not end the run
     (w.tmp / "hang").unlink()
-    w.merge("T-1")
-    assert states(w.end()) == {"T-1": "merged"}  # it continued by itself
+    assert states(w.end()) == {"T-1": "PR, no CI"}  # it continued by itself, then it reported
 
 
 def test_a_plan_pr_with_no_local_branch_is_seen(world):
@@ -459,9 +444,8 @@ def test_a_plan_pr_with_no_local_branch_is_seen(world):
     git(w.owner, "push", "-q")
     add_pr(w, "", branch="plan-chunk-1", number=9)
     w.start()
-    w.until(lambda: "chunk 1: plan PR: #9" in w.log())
-    close_prs(w)
     w.end()
+    assert "chunk 1: plan PR: #9" in w.log()
 
 
 def code(name, text="x = 2\n"):
@@ -483,44 +467,48 @@ def critical_list(w, text="src/worker.py  starts Claude\n"):
 def test_the_next_item_is_planned_while_the_pr_waits_and_builds_from_main(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: T-2)"], {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3")})
     w.start()
-    w.until(lambda: "T-2: planned" in w.log())
-    time.sleep(0.5)
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "planned"}
     wt = w.tmp / "app-worktrees" / "T-2"
     assert (wt / "src" / "n1.py").exists()  # the plan of T-2 saw the code of the open PR
-    assert w.pr_open("T-1") and not w.count("build", "T-2") and not w.count("plan", "T-3")  # one level only
+    assert not w.count("build", "T-2") and not w.count("plan", "T-3")  # one level only
     w.squash("T-1")
+    w.start()
     w.until(lambda: w.pr_open("T-2"))
+    w.end()
     assert w.count("plan", "T-2") == 1  # nothing changed, so the plan was good
-    history = git(w.app, "log", "--format=%s", "main..origin/t-2-x")
+    history = git(w.app, "log", "--format=%s", "origin/t-2-x")
     assert "squash (#1)" in history and "T-1: done" not in history  # built on main, not on the commits of the PR of T-1
     w.squash("T-2")
+    w.start()
     w.until(lambda: w.pr_open("T-3"))
-    w.squash("T-3")
-    assert states(w.end()) == {"T-1": "merged", "T-2": "merged", "T-3": "merged"}
+    w.end()
 
 
 def test_a_plan_made_ahead_is_made_again_when_the_pr_changed_after_it(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"]}})
     w.start()
-    w.until(lambda: "T-2: planned" in w.log())
+    w.end()
+    assert "T-2: planned" in w.log()
     git(w.owner, "fetch", "-q")
     git(w.owner, "checkout", "-q", "t-1-x")  # a review comment changes the PR
     (w.owner / "src" / "n1.py").write_text("x = 3\n")
     git(w.owner, "commit", "-q", "-am", "comment")
     git(w.owner, "push", "-q")
     w.squash("T-1")
+    w.start()
     w.until(lambda: w.pr_open("T-2"))
-    assert w.count("plan", "T-2") == 2
-    w.squash("T-2")
     w.end()
+    assert w.count("plan", "T-2") == 2
 
 
 def test_a_closed_pr_never_starts_the_item_that_was_planned_ahead(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": code("n2")})
     w.start()
-    w.until(lambda: "T-2: planned" in w.log())
+    w.end()
+    assert "T-2: planned" in w.log()
     close_prs(w)
-    assert states(w.end())["T-1"] == "PR closed" and not w.count("build", "T-2")
+    assert states(w.end(w.start()))["T-1"] == "PR closed"  # the next run knows the PR of the run before
+    assert not w.count("build", "T-2")
     assert (w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md").exists()
 
 
@@ -538,12 +526,13 @@ def test_the_other_pr_gets_the_newest_main_and_keeps_both_checks_in_the_plan(wor
     git(w.app, "commit", "-q", "-am", "plan")
     git(w.app, "push", "-q")
     w.start()
-    w.until(lambda: w.pr_open("T-1") and w.pr_open("T-2"))
+    w.end()
     w.squash("T-1")
-    w.until(lambda: "updated with main" in w.log())
-    w.until(lambda: subprocess.run(["git", "merge-base", "--is-ancestor", "main", "t-2-x"], cwd=w.tmp / "app.git").returncode == 0)
+    w.start()
+    w.end()
+    assert "updated with main" in w.log()
+    assert subprocess.run(["git", "merge-base", "--is-ancestor", "main", "t-2-x"], cwd=w.tmp / "app.git").returncode == 0
     w.squash("T-2")
-    assert states(w.end()) == {"T-1": "merged", "T-2": "merged"}
     assert w.main("plan.md") == "### Chunk 1: Example | status: done\n- [x] T-1: a (after: none)\n- [x] T-2: b (after: none)\n"
     assert w.main("src/n1.py") and w.main("src/n2.py")
     assert not list((w.tmp / "app-worktrees").glob("update-*"))
@@ -552,14 +541,13 @@ def test_the_other_pr_gets_the_newest_main_and_keeps_both_checks_in_the_plan(wor
 def test_a_code_conflict_goes_to_the_owner_and_the_branch_stays_as_it_was(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("a", "T-1\n")})
     w.start()
-    w.until(lambda: w.pr_open("T-1"))
+    w.end()
     head = git(w.tmp / "app.git", "rev-parse", "t-1-x")
     git(w.owner, "pull", "-q")
     (w.owner / "src" / "a.py").write_text("other\n")
     git(w.owner, "commit", "-q", "-am", "other")
     git(w.owner, "push", "-q")
-    w.until(lambda: "T-1: PR, conflict" in w.log())
-    time.sleep(0.5)
+    assert states(w.end(w.start())) == {"T-1": "PR, conflict"}
     assert w.log().count("PR, conflict") == 1 and "src/a.py" in w.log()
     assert git(w.tmp / "app.git", "rev-parse", "t-1-x") == head
 
@@ -567,11 +555,14 @@ def test_a_code_conflict_goes_to_the_owner_and_the_branch_stays_as_it_was(world)
 def test_a_branch_in_use_on_this_mac_is_not_updated(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     w.start()
-    w.until(lambda: w.pr_open("T-1") and not (w.tmp / "app-worktrees" / "T-1").exists())
+    w.end()
+    assert not (w.tmp / "app-worktrees" / "T-1").exists()
     git(w.app, "checkout", "-q", "t-1-x")  # the owner tries the PR, or runs /irs:shipit <PR#>
     head = git(w.app, "rev-parse", "HEAD")
     critical_list(w)
-    w.until(lambda: "A folder on this Mac uses its branch" in w.log())
+    w.start()
+    w.end()
+    assert "A folder on this Mac uses its branch" in w.log()
     assert git(w.tmp / "app.git", "rev-parse", "t-1-x") == head
 
 
@@ -580,11 +571,9 @@ def test_with_auto_merge_off_shipit_only_says_what_it_would_merge(world):
     critical_list(w)
     (w.app / ".git" / "irs-owner-merges").touch()
     w.start()
-    w.until(lambda: "shipit would merge it" in w.log())
-    time.sleep(0.8)
+    assert states(w.end()) == {"T-1": "PR"}
+    assert "shipit would merge it" in w.log()
     assert w.pr_open("T-1") and not w.gh("pr", "merge") and len(w.gh("pr", "comment")) == 1
-    w.squash("T-1")
-    assert states(w.end()) == {"T-1": "merged"}
 
 
 def test_by_default_shipit_merges_safe_items_one_after_the_other(world):
@@ -592,16 +581,14 @@ def test_by_default_shipit_merges_safe_items_one_after_the_other(world):
               {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3"), "T-4": code("worker")})
     critical_list(w)
     w.start()
-    w.until(lambda: "T-4: PR" in w.log() and all(w.main(f"src/n{n}.py") for n in (1, 2, 3)), 30)
+    out = w.end()  # the merges of shipit start the next items in the same run
+    assert states(out) == {"T-1": "merged", "T-2": "merged", "T-3": "merged", "T-4": "PR"}
+    assert all(w.main(f"src/n{n}.py") for n in (1, 2, 3))
     assert w.pr_open("T-4") and "you review it: starts Claude (src/worker.py)" in w.log()
     for call in w.gh("pr", "merge"):
         assert "--squash" in call and "--match-head-commit" in call and "--admin" not in call and "--auto" not in call
     assert {c[2] for c in w.gh("pr", "merge")} == {"1", "2", "3"}
-    w.squash("T-4")
-    out = w.end()
-    assert states(out) == {"T-1": "merged", "T-2": "merged", "T-3": "merged", "T-4": "merged"}
     assert "merged by shipit" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
-    assert "T-1: merged by shipit" in (w.tmp / "notify.log").read_text()
 
 
 @pytest.mark.parametrize("reason, review, facts", [
@@ -681,22 +668,20 @@ def test_a_review_file_with_a_wrong_form_does_not_stop_the_run(world, review):
     w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "review": review}})
     critical_list(w)
     w.start()
-    w.until(lambda: "you review it" in w.log())
-    assert w.proc.poll() is None and not w.gh("pr", "merge")
-    w.squash("T-1")
-    assert states(w.end()) == {"T-1": "merged"}
+    assert states(w.end()) == {"T-1": "PR"}
+    assert "you review it" in w.log() and not w.gh("pr", "merge")
 
 
 def test_a_branch_that_git_refuses_to_push_is_tried_three_times(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     w.start()
-    w.until(lambda: w.pr_open("T-1"))
+    w.end()
     hook = w.tmp / "app.git" / "hooks" / "update"
     hook.write_text('#!/bin/sh\ncase "$1" in *t-1-x) echo x >> "$FAKE/pushes"; exit 1;; esac\n')
     hook.chmod(0o755)
     critical_list(w)
-    w.until(lambda: "T-1: PR, conflict: " in w.log() and "cannot update the branch" in w.log())
-    time.sleep(0.8)
+    assert states(w.end(w.start())) == {"T-1": "PR, conflict"}
+    assert "cannot update the branch" in w.log()
     assert len((w.tmp / "pushes").read_text().splitlines()) == 3
 
 
@@ -704,10 +689,10 @@ def test_a_new_plan_keeps_the_answers_of_the_owner(world):
     """T-2 is planned on the PR of T-1 and has a question. The owner answers it. Then the PR of T-1 changes a file that the plan of T-2 names."""
     w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"], "questions": "which colour?"}})
     w.start()
-    w.until(lambda: "T-2: needs you" in w.log())
+    assert states(w.end())["T-2"] == "needs you"
     plan = w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
     plan.write_text("# T-2\nissue: none\n\n## Approach\n- Owner answer: blue\n\n## Files\n- touch: `src/n1.py` (edit): x\n\n## Questions\n- none\n")
-    w.until(lambda: "T-2: planned" in w.log())
+    assert states(w.end(w.start()))["T-2"] == "planned"
     git(w.owner, "fetch", "-q")
     git(w.owner, "checkout", "-q", "t-1-x")
     (w.owner / "src" / "n1.py").write_text("x = 3\n")
@@ -715,6 +700,7 @@ def test_a_new_plan_keeps_the_answers_of_the_owner(world):
     git(w.owner, "push", "-q")
     git(w.owner, "checkout", "-q", "main")
     w.squash("T-1")
+    w.start()
     w.until(lambda: w.count("plan", "T-2", "end") == 2)
     assert "Owner answer: blue" in (w.app / ".git" / "shipit" / "T-2" / "IMPLEMENTME.before.md").read_text()
     (w.app / ".git" / "shipit" / "wave-stop").touch()
@@ -726,12 +712,10 @@ def test_the_mac_stays_awake_for_each_session_and_not_for_the_owner(world):
     w = world(["T-1: a (after: none)"], {"T-1": {}})
     w.start()
     w.until(lambda: w.pr_open("T-1"))
-    pids = (w.app / ".git" / "shipit" / "wave.pid").read_text().split()[1:]
-    w.until(lambda: len((w.tmp / "awake.log").read_text().splitlines()) == 4)  # the last call comes after the PR opens
+    pids = w.sessions()
+    w.end()
     calls = (w.tmp / "awake.log").read_text().splitlines()
     assert sorted(calls) == sorted([f"-i -s -w {p}" for p in pids] + ["-i -s -t 900"] * 2)  # the planning and the build session
-    w.merge("T-1")
-    w.end()
 
 
 def test_another_pr_of_only_plan_text_merges_and_a_pr_with_code_waits(world):
@@ -749,8 +733,43 @@ def test_another_pr_of_only_plan_text_merges_and_a_pr_with_code_waits(world):
         {"number": 22, "url": "https://x/pull/22", "headRefName": "owner-code", "files": [{"path": "src/x.py"}]},
     ]))
     w.start()
-    w.until(lambda: any(c[2] == "21" for c in w.gh("pr", "merge")))
-    w.until(lambda: w.pr_open("T-1"))
-    w.merge("T-1")
     w.end()
+    assert any(c[2] == "21" for c in w.gh("pr", "merge")) and w.pr_open("T-1")
     assert not any(c[2] == "22" for c in w.gh("pr", "merge"))
+
+
+def test_the_owner_needs_no_message_to_get_the_report_of_a_pr_that_waits(world):
+    """The run ends when each PR waits for the owner, also with held, planned and waiting items. The owner merges, then starts the next run."""
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: none)", "T-4: d (after: none)", "T-5: e (after: none)", "T-6: f (after: none)", "T-7: g (after: none)"],
+              {"T-1": code("n1"), "T-2": code("n2"), "T-3": {**code("n3"), "touch": ["src/n1.py"], "plan": 0.6}, "T-4": code("n4"), "T-5": code("n5"), "T-6": code("n6"), "T-7": code("n7")})
+    w.start()
+    out = w.end()  # no merge, no stop file: it ends by itself
+    got = states(out)
+    assert got["T-1"] == "PR, no CI" and got["T-2"] == "planned" and got["T-3"] == "held"
+    assert "waiting" in got.values()
+    assert w.proc.returncode == 0
+
+
+def test_the_run_waits_for_a_plan_made_ahead_before_it_reports(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "plan": 1.5}})
+    w.start()
+    out = w.end()
+    assert states(out) == {"T-1": "PR, no CI", "T-2": "planned"}
+    assert w.at("plan", "T-2", "end") > w.at("build", "T-1", "end")  # the planning session ended after the PR, and the run waited for it
+
+
+def test_a_plan_is_made_again_when_its_line_in_plan_md_changed(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"touch": ["src/a.py"]}, "T-2": {"plan": 0.6, "touch": ["src/a.py"]}})
+    w.start()
+    assert states(w.end())["T-2"] == "held"
+    git(w.owner, "pull", "-q")  # the owner changes what T-2 must do
+    (w.owner / "plan.md").write_text((w.owner / "plan.md").read_text().replace("T-2: b (after: none)", "T-2: b, now with c (after: none)"))
+    git(w.owner, "commit", "-q", "-am", "plan")
+    git(w.owner, "push", "-q")
+    w.merge("T-1")
+    w.start()
+    w.until(lambda: w.pr_open("T-2"))
+    w.end()
+    assert w.count("plan", "T-2") == 2 and w.count("build", "T-2") == 1
+
+
