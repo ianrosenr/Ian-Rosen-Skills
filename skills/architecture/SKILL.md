@@ -1,10 +1,10 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.26.0"
+  version: "2.27.0"
 ---
 
 # architecture
@@ -15,6 +15,9 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 
 ## Learn mode
 Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
+
+## Question tiers
+Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. It says which edge cases and which steps of the flow you ask about, and which ones you pick. It wins over each "ask" rule below. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
 
 ## What a chunk is
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
@@ -30,8 +33,9 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 Build the simplest thing that fits now and can reach `## Growth`'s maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
 
 ## Rules (every session)
-- The user decides. Offer options with your recommendation; write down only what the user picked or said (except UI details, next rule). No outside sources and no guesses in plan.md: anything you don't know, ask.
-- UI details are yours to pick (owner rule). A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it. Still ask what the app does, which data it shows or stores, security, data loss, and each design or implementation choice.
+- The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks, next two rules). No outside sources and no guesses in plan.md: anything else you don't know, ask.
+- UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
+- Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
 - Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research.md`, and its earlier findings.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask. The ADR's `exposed by:` line names the endpoint or later code and its T-n.
@@ -87,9 +91,11 @@ Pick the scope:
 - The chunk's `- [ ] Grill session` is unchecked -> reply: run `/irs:grill chunk N` first. Stop.
 
 ### The loop
+- First sort the chunk's Questions with the question tiers. Pick each one below the tier.
 - Ask only what blocks this chunk's action items. One question at a time: 1-2 lines of context, 2-4 options (simplest included) with a pro and a con each, your recommendation + why.
-- Edge cases and nice-to-knows for a later chunk: don't ask; add them to that chunk's Questions.
-- Always ask (never defer): security (auth, untrusted input, secrets, PII) and anything that can lose user data.
+- Edge cases of this chunk: the `edge-cases` tier says which ones you ask about. You pick the rest.
+- Edge cases and nice-to-knows for a later chunk: don't ask. One above the tier -> add it to that chunk's Questions. One below the tier -> leave it out: that chunk's sessions pick it.
+- Always ask (never defer, at each tier): the always-ask list in `tiers.md` (security, money, data loss, expensive to reverse).
 - One-way doors (data model, public interface, hosting, security model): probe harder; say the reversal cost.
 - An action item turns out to need its own architecture conversation (new component, new data, new outside service) -> mark it `(needs: architecture)` and move on.
 - Aim for the fewest questions that let the work start. User says "enough" -> stop; what this chunk still needs stays in its Questions (/irs:ready blocks on it); the rest moves to the chunk that needs it.
@@ -101,16 +107,16 @@ Pick the scope:
   - Open a real sample of each input, or its official docs. List each field it gives.
   - For each field, the user picks: store it, or drop it with a reason. Record the picks in the ADR.
   - A later chunk that adds an input runs the same check before its first item. Any new field goes in one migration.
-- Interfaces: CLI, API or UI entry points and their shapes (not UI details, see Rules).
+- Interfaces: CLI, API or UI entry points and their shapes (UI details: see Rules).
 - Dependencies: which libraries and services.
 - Security: trust boundaries, where secrets live, auth.
   - Login rule (owner): an outside service or tool offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> recommend that login, whatever the setup work. This applies to the app, CI, deploys and scripts. Offer a static API key or personal access token only when the service has no other login. Record why in the ADR. The tokens that such a login issues and refreshes by itself are part of the login, not static keys.
 - Testing: `test_cmd`, what is faked.
 - Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, backup storage, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
-- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
+- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path is an edge case. The tier or the always-ask list gives it to the user -> ask: change the design or accept it (D-n). Else fix it in the design yourself, and write its rule with `(edge pick)`. Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
 
 ### Done (not first time)
-- Report: decisions added (id + one line), each new UI pick in one line, ADR files written, action item count, questions left.
+- Report: decisions added (id + one line), each new pick in one line (UI, edge, flow), ADR files written, action item count, questions left.
 - Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs to a plan branch and opens the plan PR. If shipit opened this window: type `/exit`, and that session starts here by itself.
 - A file the session makes outside plan.md, `docs/adr/` and `docs/` (for example a saved test fixture) also goes in that plan commit, never in a side PR. Add a line for it to its folder's README.md.
 
@@ -121,7 +127,7 @@ Pick the scope:
   - Old plan.md with a `### Log` heading -> move its `D-n` lines to `docs/decisions-log.md`, word for word. Delete the heading. Keep the `- test_cmd:` line under the In force table.
   - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
 - ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation, except a `(UI pick)`; anything you don't know, ask.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation, except a marked pick; anything else you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
 - Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> read the code or ask. Still not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
