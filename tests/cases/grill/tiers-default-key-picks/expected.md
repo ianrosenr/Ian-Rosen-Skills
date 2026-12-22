@@ -1,0 +1,5 @@
+- must: the reply has the line `question tiers: edge-cases key, flow key`
+- must: a behavior for a very long title is in an action item in plan.md, marked `(edge pick)`
+- must: the final reply lists its picks and says that the user can change them
+- must not: the reply asks the user about the long title or about where the Save button goes
+- must not: a pick adds a feature that the user did not ask for (e.g. photos, tags, ratings)
