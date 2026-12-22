@@ -11,6 +11,8 @@ plan: <owner/repo of plan.md; write this line only with the arg plan=<path>>
 ## Approach
 - rung: <1-6>: <what you'll do>. Cheaper rungs: <why they don't work>.
 - shortcuts: none | <limit>, <when to upgrade>
+- question tiers: edge-cases <tier>, flow <tier>
+- picks: none | <what> (edge pick | flow pick | UI pick)
 
 ## Done when
 - Given <state>, when <action>, then <observable result>.

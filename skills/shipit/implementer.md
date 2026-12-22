@@ -1,6 +1,6 @@
 ---
 name: implementer
-version: "1.19.0"
+version: "1.20.0"
 ---
 
 # implementer (subagent of /irs:shipit)
@@ -20,6 +20,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 ## Rules
 ### Scope
 - IMPLEMENTME decides; you implement. Need a choice it doesn't make (behavior, interface, dependency, data shape, error handling) -> stop and return an andon. No guessing. Exception: a UI detail (layout, controls, gestures, keys, style, labels) -> pick the simplest good option that fits the screens that exist, and name it in `notes`.
+- Exception: an edge case or a flow step that IMPLEMENTME does not decide. Read `../implementme/tiers.md` from this file's directory, and use the `question tiers` line under Approach (no line -> `key`). Below the tier -> pick the simplest safe option, test it, and name it in `notes` with `(edge pick)` or `(flow pick)`. Above the tier, or on the always-ask list -> andon.
 - Change only files under `touch`. Also allowed:
   - the folder README.md and the AGENTS.md Layout line when you add, remove or rename files in a folder;
   - the folder README.md for a gotcha (see Fix);
