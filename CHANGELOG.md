@@ -5,9 +5,13 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 ## 2026-12-22: question tiers for edge cases and flow
 - New file `skills/implementme/tiers.md` 1.0.0: two settings, `edge-cases` and `flow`, each `all`, `key` or `core`. The default is `key` in each repo: no file in `.git` means `key`. Claude picks each gap below the tier, marks it `(edge pick)` or `(flow pick)`, and lists it. Security, money, data loss and choices that are expensive to reverse are asked at each tier. Why: owner: "picking answers for every single one is very exhausting" and "once i make the core security and application decisions, filling in the tinier gaps im not concerned with for the most part".
 - grill 2.12.0, architecture 2.27.0: they sort old and new questions with the tiers. A bug path of a state flow is an edge case, so it no longer always gets a question. `flow all` asks about UI details again.
-- ready 2.20.0, implementme 1.30.0, implementer 1.20.0, reviewer 1.23.0: a gap below the tier is a pick, not a blocker, a Question or an andon. Without this, the same question came back later.
-- shipit 1.45.0: args `edge-cases <tier>` and `flow <tier>`. With no other arg, they build nothing.
+- ready 2.21.0, implementme 1.30.0, implementer 1.20.0, reviewer 1.23.0: a gap below the tier is a pick, not a blocker, a Question or an andon. Without this, the same question came back later.
+- shipit 1.46.0: args `edge-cases <tier>` and `flow <tier>`. With no other arg, they build nothing.
 - Tests: two new grill cases. Not tested: the skill tests are paused.
+
+## 2026-12-22: the root CLAUDE.md is plan text
+- shipit 1.45.0: `plan_pr.py` counts the root CLAUDE.md as plan text, the same as the root AGENTS.md. So `wave.py` merges a docs-only PR that changes it. Before, that one file left the whole PR for the owner. A CLAUDE.md in a subfolder and each SKILL.md still wait: a SKILL.md can be app code. `automerge.py` does not change: an item PR that changes CLAUDE.md still waits for the owner. Why: owner: "I thought i made it clear that documentation only prs should be merged automatically".
+- ready 2.20.0: the question names CLAUDE.md when it changed, because the yes is its only review. The plan commit includes it.
 
 ## 2026-12-21: the wave reports when each PR waits, and one wave runs for each repo
 - shipit 1.44.0: `wave.py` ends when no session runs and only the owner can move the work. Before, it ran until no PR was open, so the Claude session said nothing for hours. It still waits for a plan made ahead that runs, for its own merges and the items that they start, and for GitHub (checks, an update with main, a merge) for at most `WAIT_LIMIT` (20 minutes) with no session; then it reports `wave: paused`. A network pause had no limit before. After the owner's merge, the next `/irs:shipit` updates the other PRs and starts the next items. Why: owner: "I want it to report back to me when the wave has created all of its prs and then stop".

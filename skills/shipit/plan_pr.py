@@ -3,7 +3,7 @@
 The owner's yes in /irs:ready is the review of the plan, so the plan PR needs no second review by the owner.
 Owner: "any documentatioin only mrs should be done automatically". wave.py also merges each other open PR of only plan text.
 It merges only when all of these are true:
-- each changed file is plan text: plan.md, a file under docs/, a README.md or the root AGENTS.md;
+- each changed file is plan text: plan.md, a file under docs/, a README.md, the root AGENTS.md or the root CLAUDE.md;
 - the checks pass, or the repo has no CI;
 - the file `.git/irs-owner-merges` does not exist.
 It never uses `--admin`, so a rule of the repo (for example a required review) still stops it.
@@ -23,7 +23,7 @@ OFF = "irs-owner-merges"
 
 def plan_file(path):
     """True for a file that a plan session writes."""
-    return path in ("plan.md", "AGENTS.md") or path.startswith("docs/") or Path(path).name == "README.md"
+    return path in ("plan.md", "AGENTS.md", "CLAUDE.md") or path.startswith("docs/") or Path(path).name == "README.md"
 
 
 def gh(cwd, *args):

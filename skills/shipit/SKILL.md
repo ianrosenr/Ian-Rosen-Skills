@@ -1,10 +1,10 @@
 ---
 name: shipit
-description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It ends and reports when each PR waits for the user; after the merge, the next `/irs:shipit` starts the next items. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `edge-cases all|key|core` and `flow all|key|core` set how many questions the planning sessions ask (default: key). `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [edge-cases all|key|core] [flow all|key|core] [wave-item [tick T-a,T-b]]\""
+description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each item whose `after:` items are merged, at most 4 at the same time, each in its own worktree and fresh sessions, one PR each. It ends and reports when each PR waits for the user; after the merge, the next `/irs:shipit` starts the next items. With IMPLEMENTME.md it builds that file: issue, implementer, reviewer, at most 3 review rounds, PR, report. `/irs:shipit <PR#>` addresses the user's review comments on that PR with the same loop. The session never merges. wave.py merges a PR that is not critical and fully proven, and a PR of only plan text (plan.md, docs/, README.md, AGENTS.md, CLAUDE.md) with passed checks; `auto-merge off` stops that (default: on). `approve-plans on|off` makes the user approve each IMPLEMENTME.md before its build. `learn on|off` toggles learn mode. `edge-cases all|key|core` and `flow all|key|core` set how many questions the planning sessions ask (default: key). `wave-item [tick T-a,T-b]`: set by wave.py for one item's build. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [edge-cases all|key|core] [flow all|key|core] [wave-item [tick T-a,T-b]]\""
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.45.0"
+  version: "1.46.0"
 ---
 
 # shipit
