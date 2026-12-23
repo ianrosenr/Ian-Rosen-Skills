@@ -231,30 +231,49 @@ class Builds:
     def __init__(self, folder, roles):
         self.folder, self.roles = folder, roles
         self.common = (folder / command_output(folder, "git", "rev-parse", "--git-common-dir")).resolve()
-        self.tried, self.opened = None, None  # (main, items) of the last start, and its time
+        self.name, self.tried, self.opened = folder.name, None, None  # (main, items) of the last start, and its time
 
-    def needs_owner(self, tid):
-        """True when a wave left this item for the owner: a build that is not clean, or a plan with questions."""
-        wt = self.folder.parent / f"{self.folder.name}-worktrees" / tid
-        plan = wt / "IMPLEMENTME.md"
-        return (wt.exists() and (self.common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
+    def needs_owner(self, tid, other):
+        """True when a wave left this item for the owner: a build that is not clean, a plan with questions, or no clone of its repo (other)."""
+        root = self.folder.parent / other if other else self.folder
+        if not (root / ".git").exists():
+            return True
+        wt = root.parent / f"{root.name}-worktrees" / (f"{self.name}-{tid}" if other else tid)
+        plan, common = wt / "IMPLEMENTME.md", root / ".git" if other else self.common
+        return (wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
+
+    def prs_elsewhere(self, tid, other, repo):
+        """The states of the PRs of an item that builds in another repo. The PR body names this plan (wave.py, `marker`)."""
+        out = command_output(self.folder.parent / other, "gh", "pr", "list", "--state", "all", "--search", f"{tid} in:title", "--json", "state,title,body")
+        return {p["state"] for p in json.loads(out) if p["title"].startswith(f"{tid}:") and f"plan.md is in {repo}." in (p["body"] or "")}
 
     def start(self, chunk_ready):
         """Open the terminal if there is work for it. Return one line for the owner, or an empty string.
         chunk_ready: a chunk became ready in this window. Then an old `wave-stop` file does not count."""
+        stopped = (self.common / "shipit" / "wave-stop").exists()
         try:
             command_output(self.folder, "git", "fetch", "-q", "origin")
             main = command_output(self.folder, "git", "rev-parse", "origin/main")
-            wave = find_wave(parse_plan(command_output(self.folder, "git", "show", "origin/main:plan.md")))[0]  # the rule of wave.py
-            items = [t for t in wave if not self.needs_owner(t)]
-            if not items or self.tried == (main, items) or (self.opened and time.monotonic() - self.opened < START_TIME):
+            chunks = parse_plan(command_output(self.folder, "git", "show", "origin/main:plan.md"))
+            left = [i for c in chunks if c["status"] == "ready" for i in c["items"] if not i["done"]]
+            if not left or (self.opened and time.monotonic() - self.opened < START_TIME):
                 return ""
-            if wave_runs(command_output(self.folder, "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")):
-                return "" if not chunk_ready else "A build already runs. It also takes the new items."
+            repo = command_output(self.folder, "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
+            self.name = repo.split("/")[-1]
+            other = {i["id"]: name for i in left if i["repo"] and (name := i["repo"].split("/")[-1]) != self.name}
+            states = {t: self.prs_elsewhere(t, name, repo) for t, name in other.items() if (self.folder.parent / name / ".git").exists()}
+            wave = find_wave(chunks, {t for t, s in states.items() if "MERGED" in s})[0]  # the rule of wave.py
+            items = [t for t in wave if not self.needs_owner(t, other.get(t))]
+            if not items or self.tried == (main, items):
+                return ""
+            if wave_runs(repo):
+                if not chunk_ready:
+                    return ""
+                return "A build still runs, but you stopped it, so it starts no new item. When it ends, type /irs:shipit in a new session." if stopped else "A build already runs. It also takes the new items."
             heads = json.loads(command_output(self.folder, "gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "headRefName"))
         except (OSError, ValueError) as e:
             return f"shipit cannot see if an item can build ({e}). To build: type /irs:shipit in a new session."
-        with_pr = {f"T-{m[1]}" for h in heads if (m := re.match(r"t-(\d+)-", h["headRefName"]))}
+        with_pr = {f"T-{m[1]}" for h in heads if (m := re.match(r"t-(\d+)-", h["headRefName"]))} | {t for t, s in states.items() if "OPEN" in s}
         free = [t for t in items if t not in with_pr]
         if not free or len(with_pr) >= LIMIT:
             return ""
@@ -263,7 +282,7 @@ class Builds:
         by_hand = f"Start it yourself: cd {shlex.quote(str(self.folder))} && {shlex.join(command)}"
         if (self.common / "irs-approve-plans").exists() or (self.common / "irs-review").is_file():
             return f"{names}. approve-plans is on, and a start approves each plan that waits. So shipit does not start by itself. {by_hand}"
-        if (self.common / "shipit" / "wave-stop").exists() and not chunk_ready:
+        if stopped and not chunk_ready:
             return f"{names}, but you stopped the last run. {by_hand}"
         if sys.platform != "darwin":
             return f"{names}. {by_hand}"

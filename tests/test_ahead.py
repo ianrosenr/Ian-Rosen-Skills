@@ -283,6 +283,7 @@ BUILDING_GH = """#!/bin/sh
 case "$*" in
 "repo view"*) echo 'Me/App' ;;
 "pr list"*--head*) echo '[{"number": 5, "headRefOid": "x", "files": [{"path": "plan.md"}]}]' ;;
+"pr list"*in:title*) cat ../other ;;
 "pr list"*) cat ../heads 2>/dev/null || echo '[]' ;;
 "pr merge"*) b=$(git for-each-ref --format='%(refname:short)' 'refs/heads/plan-chunk-*' | head -1)
   git push -q origin "$b:main" && git branch -q -D "$b" ;;
@@ -342,6 +343,10 @@ def test_no_second_build_while_a_wave_runs_and_its_record_stays(tmp_path):
     with lock.open("a+") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         out, _ = ahead("--session").communicate("", timeout=60)
+        (tmp_path / "app" / ".git" / "shipit" / "wave-stop").touch()
+        (tmp_path / "app" / "plan.md").write_text(CHUNK.format(n=13, status="draft", g=" ", a=" ") + (tmp_path / "app" / "plan.md").read_text())
+        stopped, _ = ahead("--session").communicate("", timeout=60)
+    assert "but you stopped it, so it starts no new item" in stopped
     assert "A build already runs. It also takes the new items." in out and not opened(tmp_path) and lock.read_text() == '{"pid": 1}'
 
 
@@ -383,3 +388,17 @@ def test_a_github_error_does_not_stop_the_next_session(tmp_path):
     (tmp_path / "bin" / "gh").write_text(NO_GH)
     out, err = ahead("--session").communicate("", timeout=60)
     assert "shipit cannot see if an item can build" in out and "Chunk 2 (C2): /irs:architecture" in out and "Traceback" not in err
+
+
+@mac
+@pytest.mark.parametrize("state, windows, line", [("MERGED", 1, "T-2 can build"), ("OPEN", 0, "")])
+def test_an_item_of_another_repo_counts_with_its_pr_there(tmp_path, state, windows, line):
+    git, ahead = building(tmp_path, (1, "ready"), (2, "draft"))
+    plan = tmp_path / "app" / "plan.md"
+    plan.write_text(plan.read_text().replace("(after: none)", "(after: none) (repo: homelab)"))
+    git("commit", "-qam", "repo")
+    git("push", "-q")
+    (tmp_path / "homelab" / ".git").mkdir(parents=True)
+    (tmp_path / "other").write_text(json.dumps([{"state": state, "title": "T-1: One", "body": "plan.md is in Me/App. The next wave"}, {"state": "MERGED", "title": "T-1: Not this plan", "body": "plan.md is in Me/Else."}]))
+    out, err = ahead("--session").communicate("", timeout=60)
+    assert opened(tmp_path) == windows and line in out and "T-1 can build" not in out and "T-1, T-2" not in out and "Traceback" not in err
