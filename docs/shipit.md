@@ -108,7 +108,15 @@ When the last item of a chunk is checked off on `main`, the next `/irs:shipit` r
 You do not need to wait for a run. At the start, shipit lists what you can do now: the next 2 chunks with no finished plan, and each owner task that waits for nothing. It also opens a terminal with the next session. You run shipit in VS Code, and you installed the small extension of this repo (`python3 ~/.claude/plugins/marketplaces/irskills/vscode/install.py`, one time) -> the terminal of shipit splits, and the session opens beside it. Else the Mac app Terminal opens.
 1. Answer the questions in that window. Type `/exit` when the session is finished.
 2. The next session starts in the same window: grill, then architecture, then ready.
-3. After ready, merge the plan PR on GitHub and press Enter in the window. The next `/irs:shipit` builds the new chunk, and the window starts the first session of the chunk after it.
+3. After ready, type `/exit`. shipit merges the plan PR. It did not merge -> the window gives the reason: merge the PR on GitHub, then press Enter.
+4. The window then starts two things: `/irs:shipit` in a second terminal, and the first session of the next chunk here. You do not wait for the build.
+
+The window looks for work after each session, not only after ready. So after you merge the PRs of one wave, the next `/exit` starts the next wave. It starts no build when:
+- a wave already runs: that wave takes the new items;
+- each item that can start has an open PR, or waits for your answer;
+- 4 item PRs are open;
+- `approve-plans` is on: a start approves the plans that wait, so you type `/irs:shipit` yourself;
+- you stopped the last run with `wave-stop`, and no chunk became ready after that.
 
 Close the window to stop. The next `/irs:shipit` opens it again. Each line of the list also has the command, to start a session yourself. Run `ahead.py` again at any time to see a new list: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/ahead.py` in your repo folder.
 

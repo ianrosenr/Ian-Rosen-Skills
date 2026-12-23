@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each 
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.46.0"
+  version: "1.47.0"
 ---
 
 # shipit
@@ -81,7 +81,7 @@ Steps:
    - "shipit reports here when each PR waits for you. Then merge, and run `/clear` and `/irs:shipit` for the next items."
    - the progress command `tail -f <common git dir>/shipit/wave.log`, and the stop command `touch <common git dir>/shipit/wave-stop`.
 
-   Then run `python3 <this skill's dir>/ahead.py --open` and show its output word for word. It lists what the user can answer while the items build, and opens a terminal window with the next session. Add: "You do not need to wait for this run."
+   Then run `python3 <this skill's dir>/ahead.py --open` and show its output word for word. It lists what the user can answer while the items build, and opens a terminal window with the next session. When a session there ends, that window starts `/irs:shipit` in a second terminal, if an item can build and no wave runs. Add: "You do not need to wait for this run."
 
    Do not poll; wait for the notification that the run ended. Read its JSON output.
 3. Handle two keys first:

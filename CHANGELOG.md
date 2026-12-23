@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-22: the planning window also starts the builds
+- shipit 1.47.0: when a planning session ends, `ahead.py --session` opens `/irs:shipit` in a second terminal, if an item can build and no wave runs. It uses the rule of the wave (`find_wave`) on `origin/main`. Before, it started only the next grill, architecture or ready session, so a chunk that became ready did not build when no wave ran. It starts nothing with `approve-plans` on, because a start approves the plans that wait. After `wave-stop`, it starts only when a chunk becomes ready. Why: owner: "you should be able to do both, build if theres any non architecture or grill steps that need to be completed anywhere in the plan that the chunk is marked ready, and then ask me grill questions after for the next chunk".
+- ready 2.22.0: the question says that the yes also starts the build.
+- A window that is already open keeps the old code. Close it, then run `/irs:shipit`.
+- Tests: new cases in `tests/test_ahead.py`. Not tested: the skill tests are paused.
+
 ## 2026-12-22: question tiers for edge cases and flow
 - New file `skills/implementme/tiers.md` 1.0.0: two settings, `edge-cases` and `flow`, each `all`, `key` or `core`. The default is `key` in each repo: no file in `.git` means `key`. Claude picks each gap below the tier, marks it `(edge pick)` or `(flow pick)`, and lists it. Security, money, data loss and choices that are expensive to reverse are asked at each tier. Why: owner: "picking answers for every single one is very exhausting" and "once i make the core security and application decisions, filling in the tinier gaps im not concerned with for the most part".
 - grill 2.12.0, architecture 2.27.0: they sort old and new questions with the tiers. A bug path of a state flow is an edge case, so it no longer always gets a question. `flow all` asks about UI details again.
