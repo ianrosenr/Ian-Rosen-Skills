@@ -276,3 +276,110 @@ def test_an_error_with_vscode_still_opens_the_terminal_app(tmp_path):
     (tmp_path / ".claude" / "shipit-split").write_text("a file, not a folder")
     out, err = ahead("--open").communicate()
     assert "A new window of the Terminal app opened" in out and not err and (tmp_path / "opened").exists()
+
+
+# The plan PR merges as in MERGING_GH. `../heads` holds the branches of the open item PRs.
+BUILDING_GH = """#!/bin/sh
+case "$*" in
+"repo view"*) echo 'Me/App' ;;
+"pr list"*--head*) echo '[{"number": 5, "headRefOid": "x", "files": [{"path": "plan.md"}]}]' ;;
+"pr list"*) cat ../heads 2>/dev/null || echo '[]' ;;
+"pr merge"*) b=$(git for-each-ref --format='%(refname:short)' 'refs/heads/plan-chunk-*' | head -1)
+  git push -q origin "$b:main" && git branch -q -D "$b" ;;
+esac
+"""
+ITEMS = "- [ ] T-1: One: x | done: y (after: none)\n\n- [ ] T-2: Two: x | done: y (after: T-1)\n\n"
+mac = pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
+
+
+def building(tmp_path, *chunks, items_in=1):
+    """A window() whose chunk `items_in` has two items: T-2 needs T-1."""
+    git, ahead = window(tmp_path, *chunks, gh=BUILDING_GH)
+    plan = tmp_path / "app" / "plan.md"
+    head, mark, rest = plan.read_text().partition(f"### Chunk {items_in}:")
+    plan.write_text(head + mark + rest.replace("\n\n", f"\n\n{ITEMS}", 1))
+    git("commit", "-qam", "items")
+    git("push", "-q")
+    return git, ahead
+
+
+def opened(tmp_path):
+    """The number of terminals that opened."""
+    return len((tmp_path / "opened").read_text().splitlines()) if (tmp_path / "opened").exists() else 0
+
+
+@mac
+def test_a_chunk_that_becomes_ready_builds_and_the_next_grill_still_starts(tmp_path):
+    _, ahead = building(tmp_path, (12, "draft"), (13, "draft"), items_in=12)
+    out, err = ahead("--session").communicate("", timeout=60)
+    assert "T-1 can build. /irs:shipit starts in a new window" in out and "T-2" not in out and "Traceback" not in err
+    assert opened(tmp_path) == 1 and out.index("T-1 can build") < out.index("Chunk 13 (C13): /irs:grill")
+    assert "roles.py shipit" in (tmp_path / "app" / ".git" / "shipit" / "build.command").read_text()
+
+
+@mac
+def test_the_last_draft_chunk_also_builds(tmp_path):
+    _, ahead = building(tmp_path, (12, "draft"), items_in=12)
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert opened(tmp_path) == 1 and out.index("T-1 can build") < out.index("No draft chunk is left")
+
+
+@mac
+def test_items_of_an_older_chunk_build_when_a_grill_ends_and_not_at_the_start_of_the_window(tmp_path):
+    _, ahead = building(tmp_path, (1, "ready"), (2, "draft"))
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert out.index("Chunk 2 (C2): /irs:grill") < out.index("T-1 can build") < out.index("Chunk 2 (C2): /irs:architecture")
+    assert opened(tmp_path) == 1  # three sessions ended
+
+
+@mac
+def test_no_second_build_while_a_wave_runs_and_its_record_stays(tmp_path):
+    import fcntl
+    _, ahead = building(tmp_path, (12, "draft"), items_in=12)
+    lock = tmp_path / ".claude" / "shipit" / "waves" / "me--app.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text('{"pid": 1}')
+    with lock.open("a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        out, _ = ahead("--session").communicate("", timeout=60)
+    assert "A build already runs. It also takes the new items." in out and not opened(tmp_path) and lock.read_text() == '{"pid": 1}'
+
+
+@mac
+def test_an_item_with_an_open_pr_or_that_waits_for_the_owner_starts_no_build(tmp_path):
+    _, ahead = building(tmp_path, (1, "ready"), (2, "draft"))
+    (tmp_path / "heads").write_text('[{"headRefName": "t-1-one"}]')
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert not opened(tmp_path) and "can build" not in out
+    other = tmp_path / "b"
+    other.mkdir()
+    _, ahead = building(other, (1, "ready"), (2, "draft"))
+    (other / "app-worktrees" / "T-1").mkdir(parents=True)
+    (other / "app-worktrees" / "T-1" / "IMPLEMENTME.md").write_text("## Questions\n- which one?\n")
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert not opened(other) and "can build" not in out
+
+
+@mac
+def test_approve_plans_on_never_starts_a_build_by_itself(tmp_path):
+    _, ahead = building(tmp_path, (12, "draft"), items_in=12)
+    (tmp_path / "app" / ".git" / "irs-approve-plans").touch()
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert not opened(tmp_path) and "approve-plans is on" in out and "Start it yourself: cd " in out
+
+
+@mac
+def test_a_stopped_run_starts_again_only_for_a_chunk_that_became_ready(tmp_path):
+    _, ahead = building(tmp_path, (1, "ready"), (2, "draft"))
+    (tmp_path / "app" / ".git" / "shipit").mkdir()
+    (tmp_path / "app" / ".git" / "shipit" / "wave-stop").touch()
+    out, _ = ahead("--session").communicate("", timeout=60)
+    assert "but you stopped the last run" in out and opened(tmp_path) == 1
+    assert out.index("you stopped the last run") < out.index("/irs:ready. Type") < out.index("/irs:shipit starts in a new")
+
+
+def test_a_github_error_does_not_stop_the_next_session(tmp_path):
+    _, ahead = building(tmp_path, (1, "ready"), (2, "draft"))
+    (tmp_path / "bin" / "gh").write_text(NO_GH)
+    out, err = ahead("--session").communicate("", timeout=60)
+    assert "shipit cannot see if an item can build" in out and "Chunk 2 (C2): /irs:architecture" in out and "Traceback" not in err
