@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each 
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.46.0"
+  version: "1.47.0"
 ---
 
 # shipit

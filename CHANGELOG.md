@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-22: the advisor is off in each session
+- shipit 1.47.0, `roles.py`: `BUILD_ENV` is gone. The headless shipit session no longer sets `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` itself. The owner's user settings now set it for each session, planning too. Each repo drops `advisorModel` from `.claude/settings.json`. Why: owner: "turn off the advisor on every project". Risk: the advisor corrected the plan in 11 of 11 checked planning cases. See `docs/token-management.md`.
+
 ## 2026-12-22: question tiers for edge cases and flow
 - New file `skills/implementme/tiers.md` 1.0.0: two settings, `edge-cases` and `flow`, each `all`, `key` or `core`. The default is `key` in each repo: no file in `.git` means `key`. Claude picks each gap below the tier, marks it `(edge pick)` or `(flow pick)`, and lists it. Security, money, data loss and choices that are expensive to reverse are asked at each tier. Why: owner: "picking answers for every single one is very exhausting" and "once i make the core security and application decisions, filling in the tinier gaps im not concerned with for the most part".
 - grill 2.12.0, architecture 2.27.0: they sort old and new questions with the tiers. A bug path of a state flow is an edge case, so it no longer always gets a question. `flow all` asks about UI details again.

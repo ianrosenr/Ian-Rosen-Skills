@@ -167,12 +167,6 @@ def test_two_files_in_a_migrations_folder_overlap():
     assert not compared(["src/a.py"]) & compared(["src/b.py"]) and not compared(["src/README.md", "plan.md"])
 
 
-def test_only_the_build_session_has_no_advisor():
-    from roles import session_env
-    off = lambda role: "CLAUDE_CODE_DISABLE_ADVISOR_TOOL" in session_env(role)  # noqa: E731
-    assert off("wave-shipit") and not off("wave-implementme") and not off("grill")
-
-
 def git(cwd, *args):
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
