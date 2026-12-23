@@ -19,6 +19,41 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 
 The owner chose these on 2026-12-08. One frontmatter value covers each skill in all its modes: implementme covers the typed and the headless session; shipit covers build, comment and wave mode and the headless shipit session.
 
+The skills use the aliases `sonnet` and `opus`. Claude Code maps each alias to the newest model of its line. Since 2026-12-21 they map to Sonnet 5.6 and Opus 5.6 (test: `claude -p --model sonnet` on 2026-12-22 answered as `claude-sonnet-5-6`). A new model release needs no edit here.
+
+### Effort
+
+Each session runs at effort `medium`. The owner wants `medium` (2026-12-22).
+- Source: `"effortLevel": "medium"` in the owner's `~/.claude/settings.json`. The Claude Code default for Opus 5.5 and later and Sonnet 5.5 and later is also `medium`.
+- No skill or agent sets `effort` in its frontmatter, and no script passes `--effort`.
+- The Claude API default for Sonnet changed from `high` (5.5) to `medium` (5.6). This does not change Claude Code: it used `medium` for Sonnet 5.5 too.
+
+### Reviewer replay: Sonnet 5.6 against Opus 5.6 (2026-12-22)
+
+Question: can the reviewer subagent move from Opus to Sonnet 5.6? Answer: no. Keep Opus.
+
+Method:
+- 10 items with a round-1 bug or security finding and a run dir on disk: info-collector T-7, T-19, T-54, T-64, T-67; content-studio T-5, T-38, T-64; pipeline-templates T-54, T-55. They have 17 known bugs (the Opus 5.5 findings).
+- Each item: a detached worktree at the head of round 1, `base` from `R/base`, `R/start.txt` or the implementme end time. Each diff size matched the report.
+- One headless round-1 review per item: `claude -p --agent irs:reviewer --model <m> --tools Read,Bash --permission-mode auto`, with the current `reviewer.md` (1.22.0).
+- Sonnet 5.6 on all 10 items. Opus 5.6 only on the 4 items where Sonnet missed a bug.
+
+| | Sonnet 5.6 | Opus 5.6 |
+|---|---|---|
+| 10 items | 11 of 17 bugs | not run |
+| The 4 items with a Sonnet miss | 4 of 10 | 9 of 10 |
+| Cost per review on those 4 items | about $0.65 | about $1.03 |
+
+- Sonnet missed: two holes in the CI security check (a second `no-new-privileges:false`; a root lifecycle hook), a failed way-back unit that blocks later runs, the 1-minute timer accuracy, and Claude output that leaves a job on `running`. Opus 5.6 found all five.
+- Both missed the `.` / `..` subtopic path (rated low severity in the first review).
+- Each Sonnet review called the Opus advisor about two times (see below). So 11 of 17 is Sonnet with Opus help.
+- Limits: one run for each model and item. Opus ran only on the hard items, so 9 vs 4 makes the gap look larger. The answer key is from Opus 5.5. Sonnet also reported new problems that nobody checked (for example, bytes after the gzip stream escape the 5 MiB cap in info-collector T-54).
+- Cost of the test: $10.78.
+
+### Advisor
+
+`"advisorModel": "opus"` in the owner's `~/.claude/settings.json` gives each session and subagent an Opus advisor. In about 150 recent shipit transcripts: the Opus implementme sessions called it about 3 times each, the Opus reviewer about 1 time each, and the Sonnet implementer 4 times in 42 runs. An advisor helps only when it is stronger than the model that calls it, so Opus calling Opus can cost money for little gain. The cost of these calls is not measured.
+
 ## Prompt cache: how it works here
 
 - The cache is shared by all sessions of the account, but only for a prompt prefix that is byte-identical. The order is tools, then system prompt, then messages. The first different byte ends the shared part.
@@ -57,7 +92,7 @@ Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cl
 
 Not used:
 - `--bare`: it skips CLAUDE.md, hooks, skills and MCP, but it needs an API key. It ignores the claude.ai login, so it moves cost from the plan to per-token billing.
-- `--effort medium` on the build: it cuts tokens, but quality loss is not measured. Try it after a few runs give a baseline.
+- `--effort medium`: not needed. Each session already runs at `medium` (see "Effort" under Models).
 - `--max-turns`: in the docs, but not in `claude --help` of 2.1.345. The budget cap does the same job.
 - Build (Sonnet) and check (Opus) cannot share a cache, because the cache depends on the model.
 
