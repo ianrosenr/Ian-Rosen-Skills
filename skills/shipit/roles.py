@@ -38,9 +38,6 @@ EXCLUDED_FILES = {
 # `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
 # wave.SESSION_TIMEOUT still ends a session that hangs.
 WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000"}
-# The advisor (a second model that a session asks) corrected each checked plan, so planning keeps it. In 38 builds it took
-# 0.9 minutes for each build, and no finding came from it.
-BUILD_ENV = {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"}
 
 
 PLUGINS = Path.home() / ".claude" / "plugins"
@@ -63,7 +60,7 @@ def update_plugin(cwd=None):
 
 def session_env(role):
     """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
-    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {}), **(BUILD_ENV if role == "wave-shipit" else {})}
+    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {})}
 
 
 def claude_args(role):

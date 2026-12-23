@@ -52,7 +52,9 @@ Method:
 
 ### Advisor
 
-`"advisorModel": "opus"` in the owner's `~/.claude/settings.json` gives each session and subagent an Opus advisor. In about 150 recent shipit transcripts: the Opus implementme sessions called it about 3 times each, the Opus reviewer about 1 time each, and the Sonnet implementer 4 times in 42 runs. An advisor helps only when it is stronger than the model that calls it, so Opus calling Opus can cost money for little gain. The cost of these calls is not measured.
+The advisor is off in each session (owner, 2026-12-22). `"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"` in the `env` of the owner's `~/.claude/settings.json` turns it off. No repo sets `advisorModel`, and `new-repo` does not add it.
+
+Before: `"advisorModel": "opus"` gave each session and subagent an Opus advisor. Only the headless shipit session had it off (`roles.py`). In about 150 recent shipit transcripts: the Opus implementme sessions called it about 3 times each, the Opus reviewer about 1 time each, and the Sonnet implementer 4 times in 42 runs. An advisor helps only when it is stronger than the model that calls it. An earlier check found that it corrected the plan in 11 of 11 checked planning cases. Watch the first implementme runs without it.
 
 ## Prompt cache: how it works here
 
