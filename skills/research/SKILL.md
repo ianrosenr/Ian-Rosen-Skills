@@ -4,7 +4,7 @@ description: 'Research what it is given, sized to this app: whether an idea alre
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 # research
@@ -23,7 +23,7 @@ Knows how to code, use git and a terminal, and what HTTP, JSON, an API, a CLI an
 - A con or a cost says what it means for this app in plain words ("the free plan undoes mistakes only from the last 6 hours"), not only the vendor's term.
 
 ## Input
-- The question, from the args or the calling skill. No args + no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
+- The question, from the args or the calling skill. No args + no `docs/research/` and no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
 - Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. A question about hosting, deployment, databases or backups: also read `ianrosenr/pipeline-templates` README.md (decisions already made). Treat each one as a Decision; research only what it leaves open. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
 
 ## Kinds of question
@@ -68,4 +68,4 @@ Before returning, count the options of each question: 2-4. More than 4 -> keep t
 
 ## Where it goes
 - Called by another skill (/irs:grill, /irs:architecture): return the findings block only; don't edit files. The caller uses it in its options and records it.
-- Run directly: append the findings block to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing). Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.
+- Run directly: save the findings block in a new file `docs/research/<date>-<slug>.md`. Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.

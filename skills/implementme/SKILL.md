@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.30.1"
+  version: "1.31.0"
 ---
 
 # implementme
@@ -46,13 +46,15 @@ Run steps 1 and 2, `git branch --list 't-*'` (for step 4), `grep -m1 'version:' 
 
 ## Read
 Purpose first, then code. Read all the docs that tell what the repo is for. Read only the code that the change needs. Save tokens on code, never on purpose.
-- Read many files in one tool call: plan.md, `AGENTS.md` and the folder READMEs together, then the code files together, then all the greps together. Each call reads the whole conversation again, so fewer calls cost less. Read `AGENTS.md` only when the repo's CLAUDE.md does not import it (`@AGENTS.md`); else it is already in your context.
-- `plan.md` in full: Vision, Users, checked items (done work), Decisions, this chunk's description, and the later chunks that use this item's output. A decision that applies to the item -> read its ADR for the why and the detail. Never read `docs/decisions-log.md`: it is history, and the In force table and the ADRs hold what applies now.
-- `AGENTS.md` `## Layout`: pick the folders the item touches.
+- Read many files in one tool call: plan.md, `docs/decisions.md`, `AGENTS.md` and the folder READMEs together, then the code files together, then all the greps together. Each call reads the whole conversation again, so fewer calls cost less. Read `AGENTS.md` only when the repo's CLAUDE.md does not import it (`@AGENTS.md`); else it is already in your context.
+- `plan.md` in full: Vision, Users, checked items (done work), this chunk's description, and the later chunks that use this item's output.
+- `docs/decisions.md` in full: each row is the rule of today (no such file -> the In force table of plan.md). Open an ADR only for a reason, or for the list `## Rules in force` that a row names: the other text of an ADR can be old.
+- `docs/hosting.md` for a change of the deploy, the network or the data on disk. `docs/outside-systems.md` when the item uses another repo or a live system: run the command that it gives.
+- `AGENTS.md`: `## Checks` has the command for `test_cmd`. `## Layout`: pick the folders the item touches.
 - Those folders' `README.md`, then only the files the change needs. `git log --oneline -20` for recent work.
 - Every place the change must reach: grep each function, class and file you will change for its callers, tests, fixtures, config and exports. Callers that would break go in `touch`; the rest in `read`. A new file in a numbered series (for example a migration) has no callers: grep the tests for the current last number, and put a test that pins it in `touch`.
 - What the change could break for users: data it could destroy or expose, callers that stop working.
-- Not sure what an item is for -> read more docs (ADRs, `docs/research.md`, `docs/brain-dump.md`) or ask. Never read the whole repo.
+- Not sure what an item is for -> read more docs (ADRs, `docs/research/`, `docs/brain-dump.md`) or ask. Never read the whole repo.
 
 ## Check the whole picture (before Choose and Write)
 The implementer gets one narrow task. You must know what the repo is for. Check the item against plan.md:
@@ -60,7 +62,7 @@ The implementer gets one narrow task. You must know what the repo is for. Check 
 - Outside data (a feed, an API response, an upload): list the fields the input gives. A field that the plan drops and cannot get back later -> gap.
 - Stored data: each field is returned by this service's API or used by its own later code, through an action item -> else gap. Judge it by this service's job, never by a named caller.
 - Each gap that is not below the tier -> stop and ask the user now (AskUserQuestion), 2-4 options and your recommendation, before you write. Record the answer in plan.md as the user decides: a new action item, an edit to this one, or a Question on a later chunk. A new decision -> tell the user to run `/irs:architecture T-n`. Then re-read the `done:` text of this item and of each later item in the chunk. Fix each one that the new or edited item makes wrong.
-- Early answer: the line item has `(rests on T-x: <fact>)` -> the user answered a question before T-x was built. Check the fact against the code in HEAD. Put the file that shows it under `read`, with the fact, so wave.py plans the item again when that file changes. `(rests on D-x: <fact>)` -> check the In force table. `<repo> D-x` or `<repo> T-x` -> check that repo, in its folder next to this repo's main folder (the first line of `git worktree list` is the main folder): `git -C <folder> fetch -q`, then `git -C <folder> show origin/main:plan.md`, or its code the same way. You cannot check it -> say so under Questions. The fact is not true -> gap: say what is true now, and give 2-4 options.
+- Early answer: the line item has `(rests on T-x: <fact>)` -> the user answered a question before T-x was built. Check the fact against the code in HEAD. Put the file that shows it under `read`, with the fact, so wave.py plans the item again when that file changes. `(rests on D-x: <fact>)` -> check `docs/decisions.md`. `<repo> D-x` or `<repo> T-x` -> check that repo, in its folder next to this repo's main folder (the first line of `git worktree list` is the main folder): `git -C <folder> fetch -q`, then `git -C <folder> show origin/main:plan.md`, or its code the same way. You cannot check it -> say so under Questions. The fact is not true -> gap: say what is true now, and give 2-4 options.
 - Not sure that a missing field or a missing part of Vision is a gap -> ask. A short pause costs less than a missed field.
 
 ## Choose the approach
@@ -68,7 +70,7 @@ Take the first rung that fully works:
 1. Not needed: part of the item already works, or nobody asked for it -> drop that part and name it under Out of scope.
 2. Existing code in this repo (helper, module, pattern) -> use it the way the surrounding code does.
 3. Standard library or platform feature.
-4. A dependency already installed. Never add one for a few lines; a new dependency needs a plan.md decision, else it goes under Questions.
+4. A dependency already installed. Never add one for a few lines; a new dependency needs a decision, else it goes under Questions.
 5. A line or two a reader gets at a glance.
 6. The minimum new code that works.
 
@@ -83,17 +85,19 @@ Rules:
 ## Write
 Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktree starts at). Write repo-root `IMPLEMENTME.md` from `implementme-template.md` in this skill's directory. Leave it uncommitted.
 - Quote: under the `issue:` line, copy the plan.md line item word for word as a `>` quote. Change nothing in it.
-- One feature, end to end (plan.md Action item rule). The item is two features, or more than about 400 changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
+- One feature, end to end (`../grill/plan-rules.md` from this skill's directory). The item is two features, or more than about 400 changed lines -> stop and propose a split. The next unchecked item finishes the same feature (e.g. this item stores a field, the next returns it) -> propose a merge. The user decides; you edit plan.md.
 - Approach: the rung you took and, in one line, why the cheaper rungs don't work.
 - Exact: file paths, function names, test names. The implementer reads only this file and the files it lists.
-- Copy the text of every decision that applies; don't just cite ids.
-- Project rules that apply: copy each rule of the repo's `AGENTS.md` and `CLAUDE.md` that this change can break, word for word. The implementer does not load these files. Typical: secrets, hosting and network access for a deploy change; folder README. Leave out a rule for another role (PRs, `plan.md`, how to talk to the user). Not sure -> copy it.
+- Decisions that apply: write one line for each, `- D-n: <why it applies>`, or `- D-n (only: <part>): <why>`. Then run `python3 <this skill's dir>/../shipit/decisions_md.py IMPLEMENTME.md` (with `--plan <path>` for the arg `plan=<path>`). It pastes the rule below each line. Never write or change the pasted text.
+- A row and the code do not agree -> the code can have a defect, or the row can be old. Do not choose. The item needs the answer -> ask in Questions. It does not need it -> name it under Approach, `notes`.
+- You learned a fact about another repo or a live system, and no file holds it -> put it where the item needs it, and under `notes` as `outside fact: <fact> | <date> | <where you saw it>`. Do not put `docs/outside-systems.md` in `touch`.
+- Rules of the plan repo: only with the arg `plan=<path>`. Copy each rule of the plan repo's `AGENTS.md` that this change can break, word for word. The implementer reads the `AGENTS.md` of its own repo, so never copy those rules.
 - Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Item creates a top-level folder -> include its `README.md` and the `AGENTS.md` Layout line in `touch`.
-- Line item lists `rules: ADR NNNN R-n` -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
+- Line item lists `rules: NNNN/R-n` (or the old form `ADR NNNN R-n`) -> that ADR under `read`; a Done-when item per rule: a test that fails if the code breaks it.
 - Any other item that, in your judgment, changes the architecture (typical: a component added or removed (service, database, queue, outside service), a hop between components added or changed, or a new trust boundary), and `docs/architecture/` exists -> `touch` gets `docs/architecture/index.html`, `architecture.d2` and `architecture.svg`; `read` gets `../architecture/page/instructions.md` from this skill's directory (absolute path); Done when gets: "Given the change, then the architecture page and diagram describe it, and `docs/architecture/build.sh` runs without errors."
 - Architecture page item -> under `read`: `../architecture/page/instructions.md` from this skill's directory (absolute path), the ADRs, the code of every part it describes, and the tests of that code (the page's claims about tests come from them). Also every file on each walk-through's path, other repos included: the shared deploy workflow the app's workflow calls, and the cluster's manifest for this app (`gh api repos/<owner>/<repo>/contents/<path>`). Read them before you write a walk-through. Approach lists each walk-through as numbered steps. Each step names the file in `read` that shows it. A step with no file behind it -> Questions. Copy that file's "Done when" list into Done when. `docs/architecture/` missing -> `touch` gets every file in `../architecture/page/templates/` as new. test_cmd for this item: `docs/architecture/build.sh`.
-- Fits one screen (about 80 lines, `## Learn` not counted). Longer -> the item is too big: propose a split.
+- Fits one screen (about 80 lines; `## Learn` and the pasted rules not counted). Longer -> the item is too big: propose a split.
 - Behavior nobody decided -> an edge case or a flow step below the tier: pick it (Question tiers). Else don't guess: put it under Questions. /irs:shipit won't run until Questions says `- none`.
 - Exception, UI details (layout, navigation, controls, gestures, keys, style, labels): never a gap and never a Question, also at `flow all` (grill and architecture ask then). Follow `## UI preferences` in plan.md and the screens that exist. Else pick the simplest good option, and name it under Approach, `picks`, with `(UI pick)`.
 - A step needs owner input (type a secret, log in, click) -> the implementer is a subagent and cannot ask. Put it under Questions: the owner does it before /irs:shipit, or pick a source that needs no input.
