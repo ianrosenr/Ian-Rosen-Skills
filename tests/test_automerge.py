@@ -202,3 +202,10 @@ def test_a_changed_submodule_is_seen_with_each_git_setting(repo):
     git("commit", "-qm", "sub changed")
     assert not automerge.same_code(path, read, "HEAD")
     assert "file mode" in automerge.critical(*automerge.changes(path, read, "HEAD"), "")
+
+
+def test_a_docs_entry_is_not_a_proof_of_code():
+    review = {"verdict": "clean", "owner_review": {"needed": "no", "reason": "x"}, "proof": [{"item": "Done when 2", "kind": "docs"}]}
+    assert automerge.review_reasons(review, "clean after round 1", True) == ["no proof"]
+    review["proof"].append({"item": "Done when 1", "kind": "test", "output": "1 passed", "fails_without": "1 failed"})
+    assert automerge.review_reasons(review, "clean after round 1", True) == []

@@ -138,7 +138,7 @@ def review_reasons(review, result, code):
     if not isinstance(owner, dict) or owner.get("needed") != "no" or not owner.get("reason"):
         why = owner.get("reason") if isinstance(owner, dict) else ""
         out.append(f"the reviewer asks for you: {why or 'it gave no answer'}")
-    proof = review.get("proof") or []
+    proof = [p for p in review.get("proof") or [] if not (isinstance(p, dict) and p.get("kind") == "docs")]  # docs: the item changes only text
     if code and not proof:
         out.append("no proof")
     for p in proof:

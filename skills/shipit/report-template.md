@@ -40,7 +40,7 @@
 ## Review findings
 | id | round | type | finding (one line) | fix (commit) | miss_reason |
 |---|---|---|---|---|---|
-<type: bug | missing test | security | naming | docs | out of scope. An open `wording` entry: type `docs`, fix `open (wording)`. No finding and no `wording` entry -> write only "none", with no table.>
+<type: bug | missing test | security | naming | docs | out of scope. No finding -> write only "none", with no table.>
 
 ## Deviations from the skill
 <Each place where the run did not follow shipit, implementer.md or reviewer.md: what, and why. Or none.>
