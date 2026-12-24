@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.27.0"
+  version: "2.28.0"
 ---
 
 # architecture
@@ -33,6 +33,7 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 Build the simplest thing that fits now and can reach `## Growth`'s maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
 
 ## Rules (every session)
+- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question.
 - The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks, next two rules). No outside sources and no guesses in plan.md: anything else you don't know, ask.
 - UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
 - Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
@@ -92,7 +93,7 @@ Pick the scope:
 
 ### The loop
 - First sort the chunk's Questions with the question tiers. Pick each one below the tier.
-- Ask only what blocks this chunk's action items. One question at a time: 1-2 lines of context, 2-4 options (simplest included) with a pro and a con each, your recommendation + why.
+- Ask only what blocks this chunk's action items. The options include the simplest one.
 - Edge cases of this chunk: the `edge-cases` tier says which ones you ask about. You pick the rest.
 - Edge cases and nice-to-knows for a later chunk: don't ask. One above the tier -> add it to that chunk's Questions. One below the tier -> leave it out: that chunk's sessions pick it.
 - Always ask (never defer, at each tier): the always-ask list in `tiers.md` (security, money, data loss, expensive to reverse).

@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: one form for each question
+- grill 2.13.0, architecture 2.28.0, new `implementme/asking.md` 1.0.0: a question gives the subject with an example, 2-4 options with what the owner gets and what it costs, a recommendation, and the question in one line. The owner does not understand -> the skill explains with one example and never sends the same text again. Why: in past sessions the owner often had to ask what a question was about.
+- Not tested: the skill tests are paused. The owner judges it in the next 5 sessions.
+
 ## 2026-12-24: a smaller and safer start for each session
 - shipit 2.5.0, `roles.py`: each session starts with `--no-chrome` and with no connection to the editor. Why: the browser tools were used 0 times in past grill and research sessions, and each call pays for their text. You need the browser in one talk -> start Claude Code by hand with `--chrome`.
 - `roles.py`: the headless agents do not load `~/.claude/rules/`. Their own instructions hold the rules.
