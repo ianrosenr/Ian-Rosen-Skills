@@ -5,6 +5,7 @@ import json
 import automerge
 from failure_report import fact
 from plan_md import plan_checks
+from run_record import result
 from shell import Stop, run
 from worktrees import update_branch
 
@@ -53,8 +54,9 @@ class ItemPrs:
             return None, "", False, True  # not known yet: the next look asks again
         before, after = (run("git", "show", f"{ref}:plan.md", cwd=self.top) for ref in ("origin/main", head))
         checked = plan_checks(before, after)
-        report = run_dir / "report.md"
-        why = automerge.reasons(self.top, facts, run_dir, fact(report.read_text(), "result") if report.exists() else "", checked is not None and tid in checked and checked <= can_check)
+        report = run_dir / "report.md"  # a build from before result.json has only its report
+        ended = result(run_dir).get("result") or (fact(report.read_text(), "result") if report.exists() else "")
+        why = automerge.reasons(self.top, facts, run_dir, ended, checked is not None and tid in checked and checked <= can_check)
         if why:
             verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False, False)
             if ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):

@@ -1,13 +1,11 @@
 """The loop of one item build: implement, review, and at most two fixes, each with a review. The decisions are fixed here."""
 
-import re
-
 import automerge
+from automerge import TEXT_FIX, only_docs_findings, text_fix
 from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
 from shell import run
 
 LAST = 3  # never a fourth review
-TEXT_FIX = "clean after round 1 (text fix)"
 
 
 def changed_files(wt, start, end="HEAD"):
@@ -16,17 +14,6 @@ def changed_files(wt, start, end="HEAD"):
 
 def changes_code(files):
     return any(not automerge.TEXT.search(f) for f in files)
-
-
-def only_docs_findings(review):
-    """True when each finding is about text for people. The reviewer gives the type, and the path must agree: a doubt means one more review."""
-    found = review.get("findings") or []
-    return bool(found) and all(f.get("type") == "docs" and automerge.PLAIN.match(re.sub(r":\d+(-\d+)?$", "", str(f.get("where")))) for f in found)
-
-
-def text_fix(review, fix, files):
-    """True when the fix of round 1 needs no second review: only docs findings, nothing disputed, and only plain text changed."""
-    return only_docs_findings(review) and not fix.get("disputed") and bool(files) and all(automerge.PLAIN.match(f) for f in files)
 
 
 def question(data):

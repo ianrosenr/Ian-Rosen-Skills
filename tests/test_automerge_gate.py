@@ -170,3 +170,43 @@ def test_fs_remove_is_data_deletion():
 @pytest.mark.parametrize("path, row", [("my dir/pay.py", "my dir/pay.py  moves money"), ("src/a b.py", "src/a b.py"), ("my dir/pay.py", "my dir/  moves money")])
 def test_a_path_with_a_space_in_the_critical_list_protects_the_file(path, row):
     assert automerge.critical({path: 1}, "", row + "\n")
+
+
+# --- a PR of only documentation, after a text fix that needed no second review ---
+
+DOCS = {"id": "F-1", "type": "docs", "where": "docs/a.md:1", "problem": "p"}
+
+
+def after_text_fix(repo, tmp_path, first, fix, finding=DOCS, answer=None, owner="no", later=None):
+    """reasons() for a PR whose review 1 read `first`, and whose fix is `fix`."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    seen = commit(repo, first)
+    built = commit(repo, fix)
+    head = commit(repo, later) if later else built
+    (run_dir / "review-1.json").write_text(json.dumps({"verdict": "findings", "findings": [finding], "head": seen, "owner_review": {"needed": owner, "reason": "small"}, "proof": [{"item": "a", "kind": "docs"}]}))
+    (run_dir / "impl-2.json").write_text(json.dumps(answer or {"status": "done", "fixed": ["F-1"]}))
+    (run_dir / "state.json").write_text(json.dumps({"built": built}))
+    pr = {"headRefOid": head, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "CLEAN", "statusCheckRollup": [{"conclusion": "SUCCESS"}], "labels": [], "reviews": [], "comments": []}
+    return automerge.reasons(repo[0], pr, run_dir, automerge.TEXT_FIX, True)
+
+
+def test_a_docs_pr_can_merge_after_a_text_fix(repo, tmp_path):
+    assert after_text_fix(repo, tmp_path, {"docs/a.md": "1\n"}, {"docs/a.md": "2\n"}) == []
+
+
+@pytest.mark.parametrize("more", [
+    {"first": {"docs/a.md": "1\n", "src/a.py": "x = 2\n", "tests/test_a.py": "def test_a(): assert True\n"}},  # the PR has code
+    {"first": {"docs/a.md": "1\n", "docs/adr/0001-x.md": "a decision\n"}},
+    {"first": {"docs/a.md": "1\n", "AGENTS.md": "a rule\n"}},
+    {"first": {"docs/a.md": "1\n", "CLAUDE.md": "a rule\n"}},
+    {"fix": {"docs/a.md": "2\n", "docs/adr/0001-x.md": "a decision\n"}},
+    {"fix": {"docs/a.md": "2\n", "CLAUDE.md": "a rule\n"}},
+    {"finding": {**DOCS, "type": "bug"}},
+    {"finding": {**DOCS, "where": "src/a.py:1"}},
+    {"answer": {"status": "done", "disputed": [{"finding": "F-1"}]}},
+    {"owner": "yes"},
+    {"later": {"docs/a.md": "3\n"}},  # a commit after the build
+])
+def test_each_other_text_fix_waits_for_the_owner(repo, tmp_path, more):
+    assert after_text_fix(repo, tmp_path, **{"first": {"docs/a.md": "1\n"}, "fix": {"docs/a.md": "2\n"}, **more})

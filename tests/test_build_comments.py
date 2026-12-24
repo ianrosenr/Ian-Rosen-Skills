@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from build_world import BUG, CLEAN, CODE, PROOF, World, found
+from build_world import BUG, CLEAN, CODE, World, found
 
 THREADS = [
     {"id": "t1", "isResolved": False, "path": "src/a.py", "line": 1, "comments": {"nodes": [{"author": {"login": "o"}, "body": "rename it"}]}},
