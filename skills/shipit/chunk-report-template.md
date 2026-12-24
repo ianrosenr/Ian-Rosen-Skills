@@ -11,7 +11,7 @@
 | chunk | <N>: <name> |
 | items | <count of PR items>; owner tasks: <count> |
 | plan | plan PR #<n> (before shipit 1.36.0: carried by an item PR): <files> plan files, <lines added> lines added; open <hours> h from created to merged |
-| decisions | <count of D-n with `chunk: <N>`>; ADRs: <count> |
+| decisions | <count of ADRs with `- chunk: <N>`> |
 | plan commit to last item PR | <YYYY-MM-DD> to <YYYY-MM-DD> |
 
 ## Items

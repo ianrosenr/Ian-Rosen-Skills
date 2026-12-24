@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_pr  # noqa: E402
+import decisions_md  # noqa: E402
 from implementme_md import questions_none  # noqa: E402
 from plan_md import find_wave, parse_plan  # noqa: E402
 from roles import CLONE, start_command  # noqa: E402
@@ -36,7 +37,6 @@ HEADER = re.compile(r"^### Chunk (\d+): (.*?) \| status: (\w+)")
 RESTS = re.compile(r"\(rests on ([TD]-\d+): ")  # not a mark that names another repo
 ANY_MARK = re.compile(r"(?i)\(\s*rests\s+on\b[^)]{0,40}")
 GOOD_MARK = re.compile(r"\(rests on ((?![TD]-\d)[\w./-]+ )?[TD]-\d+: ")  # the optional word is another repo
-IN_FORCE = re.compile(r"^\|[^|]*\|([^|]*)\|", re.M)  # the Decision column of the In force table
 SESSIONS = ("grill", "architecture")
 START_TIME = 300  # seconds that a new /irs:shipit can need before its wave has the lock: it updates the skills first
 
@@ -74,11 +74,11 @@ def needs(tid, items):
     return seen
 
 
-def problems(text, chunk=None):
-    """One line for each `rests on` mark that the planning session cannot check at the correct time."""
+def problems(text, chunk=None, decisions=""):
+    """One line for each `rests on` mark that the planning session cannot check at the correct time. decisions: the text of docs/decisions.md."""
     out, chunks = [], parse_plan(text)
     items = {i["id"]: i for c in chunks for i in c["items"]}
-    in_force = set(re.findall(r"D-\d+", " ".join(IN_FORCE.findall(text.split("### In force", 1)[-1].split("\n## ", 1)[0]))))
+    in_force = decisions_md.rows(decisions_md.table(decisions, text))
     for c in chunks:
         for i in c["items"] if chunk in (None, c["n"]) else []:
             if i["done"]:
@@ -101,7 +101,7 @@ def problems(text, chunk=None):
     return out
 
 
-def report(text, folder, chunk=None, branches=()):
+def report(text, folder, chunk=None, branches=(), decisions=""):
     """branches: the local branches. A draft chunk with a `plan-chunk-N` branch waits for the merge of its plan PR."""
     drafts = [c for c in draft_chunks(text) if chunk in (None, c["n"])][: None if chunk else 2]
     lines = ["Answer now, while shipit builds:" if drafts else "No draft chunk: nothing to answer now."]
@@ -114,7 +114,7 @@ def report(text, folder, chunk=None, branches=()):
                      f"{'' if c['next'] == 'ready' else str(c['questions']) + ' questions listed, and a session finds more. '}"
                      f"Start: {start_command(folder, c['next'], args)}")
     lines += [f"- Owner task: {t}" for t in owner_tasks(text)] if chunk is None else []
-    found = problems(text, chunk)
+    found = problems(text, chunk, decisions)
     return "\n".join(lines + (["Problems:"] + [f"- {p}" for p in found] if found else []))
 
 
@@ -356,7 +356,8 @@ def main():
             return sessions(plan, roles)
         except (KeyboardInterrupt, EOFError):
             sys.exit("\nStopped. The next /irs:shipit opens this window again.")
-    print(report(plan.read_text(), plan.parent, a.chunk, plan_branches(plan.parent)))
+    decisions = plan.parent / decisions_md.FILE
+    print(report(plan.read_text(), plan.parent, a.chunk, plan_branches(plan.parent), decisions.read_text() if decisions.exists() else ""))
     if a.open and (said := open_window(plan)):
         print(said)
 

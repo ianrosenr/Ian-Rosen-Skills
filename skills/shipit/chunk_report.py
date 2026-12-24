@@ -116,9 +116,8 @@ def write(top, repo, n):
         plan = f"plan PR #{pr['number']}: {len(pr['files'])} plan files, {sum(f['additions'] for f in pr['files'])} lines added; open {(day(pr['mergedAt']) - day(pr['createdAt'])) / 3600:.1f} h from created to merged"
         start = pr["mergedAt"][:10]
     merged = [run("gh", "pr", "view", f["pr"], "--json", "mergedAt", "-q", ".mergedAt", cwd=folders[tid], check=False)[:10] for tid, f in items.items() if f["pr"] and folders[tid].is_dir()]
-    log = run("git", "show", "origin/main:docs/decisions-log.md", cwd=top, check=False)
-    decided = [x for x in log.splitlines() if re.search(rf"\| chunk: {n}\b", x)]
-    report = text(repo, n, title, items, len(chunk["items"]) - len(items), plan, f"{len(decided)}; ADRs: {sum(bool(re.search(r'adr: [0-9]', x)) for x in decided)}",
+    decided = run("git", "grep", "-lE", rf"^- chunk: {n}([^0-9]|$)", "origin/main", "--", "docs/adr/", cwd=top, check=False).splitlines()  # each decision has one ADR
+    report = text(repo, n, title, items, len(chunk["items"]) - len(items), plan, str(len(decided)),
                   f"{start} to {max(filter(None, merged), default=UNKNOWN)}")
     path = common / "shipit" / f"chunk-{n}.md"
     path.parent.mkdir(exist_ok=True)

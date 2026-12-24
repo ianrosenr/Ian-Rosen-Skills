@@ -208,8 +208,9 @@ def test_the_end_of_a_wave_has_the_cost_and_one_next_step_for_items_with_the_sam
 def test_a_finished_chunk_gets_its_report_one_time(one):
     plan = one.app / "plan.md"
     plan.write_text("### Chunk 1: A | status: done\n- [x] T-1: Add x | done: it works (after: none)\n\n- [x] T-2: Pay (owner task): do it | done: paid\n\n- [x] T-3: Old | done: it works\n")
-    (one.app / "docs").mkdir()
-    (one.app / "docs" / "decisions-log.md").write_text("- D-1: a | why: b | door: one-way | chunk: 1 | adr: 0001\n- D-2: a | why: b | door: two-way | chunk: 1\n- D-3: a | why: b | chunk: 12\n")
+    (one.app / "docs" / "adr").mkdir(parents=True)
+    for k, chunk in enumerate(("1", "1 (line item T-1)", "12"), 1):
+        (one.app / "docs" / "adr" / f"000{k}-x.md").write_text(f"# 000{k}: x\n\n- chunk: {chunk}\n- plan.md: D-{k}\n")
     one.git("add", ".")
     one.git("commit", "-q", "-m", "done")
     one.git("push", "-q")
@@ -222,7 +223,7 @@ def test_a_finished_chunk_gets_its_report_one_time(one):
     out = ship(one).stdout
     text = (one.app / ".git" / "shipit" / "chunk-1.md").read_text()
     assert "chunk report: " in out and "| T-1 | #20 | 1,025 | 2 | 2 | 5,000 | 12.5 | 4.5 |" in text, text
-    assert "| T-3 | not recorded |" in text and "| items | 2; owner tasks: 1 |" in text and "| decisions | 2; ADRs: 1 |" in text and "Largest item: T-1, 1,025 lines. Under 400: no." in text
+    assert "| T-3 | not recorded |" in text and "| items | 2; owner tasks: 1 |" in text and "| decisions | 2 |" in text and "Largest item: T-1, 1,025 lines. Under 400: no." in text
     heads = lambda t: [x for x in t.splitlines() if x.startswith("## ")]  # noqa: E731
     template = (SHIPIT / "chunk-report-template.md").read_text()
     assert heads(text) == heads(template)

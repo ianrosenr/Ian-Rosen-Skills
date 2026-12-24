@@ -5,6 +5,7 @@ import subprocess
 import time
 
 import automerge
+import decisions_md
 from implementme_md import compared
 from plan_md import check_items, plan_checks
 from shell import Stop, run, stop
@@ -18,9 +19,14 @@ def earlier_build(wt, base, planned_on):
 
 
 def plan_stale(wt, base, implementme, planned_on=""):
-    """True when `base` differs from what the planning session read, in a file that this IMPLEMENTME.md names."""
+    """True when `base` differs from what the planning session read, in a file or a decision that this IMPLEMENTME.md names."""
     if earlier_build(wt, base, planned_on):
         return False  # build.py handles that
+    at = lambda ref: decisions_md.rows(decisions_md.table(*(run("git", "show", f"{ref}:{f}", cwd=wt, check=False) for f in (decisions_md.FILE, "plan.md"))))  # noqa: E731
+    before, now = at("HEAD"), at(base)
+    named = decisions_md.ID.findall(implementme.split("\n## Decisions that apply", 1)[-1].split("\n## ", 1)[0])
+    if any(before.get(d, {}).get("rule") != now.get(d, {}).get("rule") for d in named):
+        return True
     changed = compared(run("git", "diff", "--no-renames", "--name-only", "HEAD", base, cwd=wt).splitlines())
     files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
     return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
