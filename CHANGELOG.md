@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: a short command starts shipit
+- shipit 2.2.0, `roles.py` `start_command`: the messages of shipit, `ahead.py` and the hook show `shipit` or `irs <skill>` when the Mac has these commands, and the long path when it does not. docs/shipit.md says how to make the two commands. Why: owner: "that is way too long of a command to just run shipit".
+
 ## 2026-12-24: the planning window also starts the builds
 - shipit 2.1.0: when a planning session ends, `ahead.py --session` starts shipit in a second terminal, if an item can build and no wave runs. It uses the rule of the wave (`find_wave`) on `origin/main`. Before, it started only the next grill, architecture or ready session, so a chunk that became ready did not build when no wave ran. It starts nothing with `approve-plans` on, because a start approves the plans that wait. After `wave-stop`, it starts only when a chunk becomes ready. Why: owner: "you should be able to do both, build if theres any non architecture or grill steps that need to be completed anywhere in the plan that the chunk is marked ready, and then ask me grill questions after for the next chunk".
 - ready 2.22.0: the question says that the yes also starts the build.

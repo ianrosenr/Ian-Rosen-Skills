@@ -23,18 +23,13 @@ from pathlib import Path
 import chunk_report
 import ctrl_c
 import settings
+from roles import start_command
 from run_record import can_continue
 from shell import Stop, common_dir, run
 from wave import run_wave
 from wave_report import render
 
 HERE = Path(__file__).resolve().parent
-CLONE = Path.home() / ".claude" / "plugins" / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"  # a fixed path: the folder of the plugin has the version in its name
-
-
-def again(folder):
-    """The command that starts shipit in this folder."""
-    return f"cd {shlex.quote(str(folder))} && python3 {shlex.quote(str(CLONE if CLONE.exists() else HERE / 'roles.py'))} shipit"
 
 
 def show(text):
@@ -68,7 +63,7 @@ def wave(top, common):
             reports.append(chunk_report.write(top, out["repo"], n))
         except Exception as e:  # a report is for the daily review. It must not hide the result of the run
             reports.append(f"chunk {n}: not written: {type(e).__name__}: {e}")
-    text = render(out, again(top), reports)
+    text = render(out, start_command(top, "shipit"), reports)
     (common / "shipit" / "wave-result.txt").write_text(text + "\n")
     print(text)
 

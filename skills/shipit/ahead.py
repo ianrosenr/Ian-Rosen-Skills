@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_pr  # noqa: E402
 from implementme_md import questions_none  # noqa: E402
 from plan_md import find_wave, parse_plan  # noqa: E402
+from roles import CLONE, start_command  # noqa: E402
 from run_lock import lock_path  # noqa: E402
 from wave import LIMIT  # noqa: E402
 
@@ -38,8 +39,6 @@ GOOD_MARK = re.compile(r"\(rests on ((?![TD]-\d)[\w./-]+ )?[TD]-\d+: ")  # the o
 IN_FORCE = re.compile(r"^\|[^|]*\|([^|]*)\|", re.M)  # the Decision column of the In force table
 SESSIONS = ("grill", "architecture")
 START_TIME = 300  # seconds that a new /irs:shipit can need before its wave has the lock: it updates the skills first
-# The marketplace clone has a fixed path. The plugin's own folder has the version in its name (hooks/role_session.py).
-CLONE = Path.home() / ".claude" / "plugins" / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"
 
 
 def draft_chunks(text):
@@ -102,7 +101,7 @@ def problems(text, chunk=None):
     return out
 
 
-def report(text, folder, roles, chunk=None, branches=()):
+def report(text, folder, chunk=None, branches=()):
     """branches: the local branches. A draft chunk with a `plan-chunk-N` branch waits for the merge of its plan PR."""
     drafts = [c for c in draft_chunks(text) if chunk in (None, c["n"])][: None if chunk else 2]
     lines = ["Answer now, while shipit builds:" if drafts else "No draft chunk: nothing to answer now."]
@@ -113,7 +112,7 @@ def report(text, folder, roles, chunk=None, branches=()):
         args = f"chunk {c['n']}"
         lines.append(f"- Chunk {c['n']} ({c['name']}): next is /irs:{c['next']}. "
                      f"{'' if c['next'] == 'ready' else str(c['questions']) + ' questions listed, and a session finds more. '}"
-                     f"Start: cd {shlex.quote(str(folder))} && python3 {shlex.quote(str(roles))} {c['next']} {shlex.quote(args)}")
+                     f"Start: {start_command(folder, c['next'], args)}")
     lines += [f"- Owner task: {t}" for t in owner_tasks(text)] if chunk is None else []
     found = problems(text, chunk)
     return "\n".join(lines + (["Problems:"] + [f"- {p}" for p in found] if found else []))
@@ -282,7 +281,7 @@ class Builds:
             return ""
         names = f"{', '.join(free)} can build"
         command = [sys.executable, str(self.roles), "shipit"]
-        by_hand = f"Start it yourself: cd {shlex.quote(str(self.folder))} && {shlex.join(command)}"
+        by_hand = f"Start it yourself: {start_command(self.folder, 'shipit')}"
         if (self.common / "irs-approve-plans").exists() or (self.common / "irs-review").is_file():
             return f"{names}. approve-plans is on, and a start approves each plan that waits. So shipit does not start by itself. {by_hand}"
         if stopped and not chunk_ready:
@@ -357,7 +356,7 @@ def main():
             return sessions(plan, roles)
         except (KeyboardInterrupt, EOFError):
             sys.exit("\nStopped. The next /irs:shipit opens this window again.")
-    print(report(plan.read_text(), plan.parent, roles, a.chunk, plan_branches(plan.parent)))
+    print(report(plan.read_text(), plan.parent, a.chunk, plan_branches(plan.parent)))
     if a.open and (said := open_window(plan)):
         print(said)
 

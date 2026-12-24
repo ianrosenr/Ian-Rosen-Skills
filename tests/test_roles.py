@@ -60,3 +60,16 @@ def test_launcher_refuses_a_wave_role(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["roles.py", "wave-implementme"])
     with pytest.raises(SystemExit):
         roles.main()
+
+
+def test_the_start_command_is_short_only_when_our_command_is_on_the_mac(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert re.fullmatch(r"cd '/my app' && python3 \S+/roles.py shipit 12", roles.start_command("/my app", "shipit", "12"))
+    for name in ("shipit", "irs"):
+        (tmp_path / name).write_text("#!/bin/sh\nanother program\n")
+        (tmp_path / name).chmod(0o755)
+    assert "roles.py" in roles.start_command("/a", "shipit") and "roles.py" in roles.start_command("/a", "grill")
+    for name in ("shipit", "irs"):
+        (tmp_path / name).write_text("#!/bin/sh\nexec python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py\n")
+    assert roles.start_command("/my app", "shipit", "12") == "cd '/my app' && shipit 12"
+    assert roles.start_command("/a", "grill", "chunk 3") == "cd /a && irs grill 'chunk 3'"

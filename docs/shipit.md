@@ -47,10 +47,21 @@ Why: shipit builds several items at the same time. Each PR passes its tests agai
 shipit is a script. No Claude session runs it. In your repo folder, run:
 
 ```
-python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py shipit
+shipit
 ```
 
-Add the PR number or a setting at the end, for example `... shipit 42` or `... shipit learn on`. You can also type `/irs:shipit` in Claude Code: a hook then shows this command with your folder and your args. This guide writes `/irs:shipit` for this command.
+Add the PR number or a setting at the end, for example `shipit 42` or `shipit learn on`.
+
+`shipit` and `irs` are two small files that you make one time. `irs` starts each other skill, for example `irs grill chunk 3`:
+
+```
+mkdir -p ~/.local/bin && cd ~/.local/bin
+printf '#!/bin/sh\nexec python3 "$HOME/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py" "$@"\n' > irs
+printf '#!/bin/sh\nexec python3 "$HOME/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py" shipit "$@"\n' > shipit
+chmod 755 irs shipit
+```
+
+`~/.local/bin` must be in your `PATH`. Without the files, use the long form: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py shipit`. You can also type `/irs:shipit` in Claude Code: a hook then shows this command with your folder and your args. This guide writes `/irs:shipit` for this command.
 
 The script first installs the newest skills. It does each step itself: git, GitHub, the order of the steps, the PR text and the report. It starts a Claude session only for the work that needs judgment: write IMPLEMENTME.md, write code, review code, and write the `## Learn` section.
 
@@ -309,7 +320,7 @@ Each role loads only the tools and instruction files that it needs. Waves do thi
 python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
 ```
 
-It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme` and `retro`. `shipit` starts the same way, but as a script. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
+The short form is `irs grill chunk 3` ([how](#start-it-in-a-terminal)). It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme` and `retro`. `shipit` starts the same way, but as a script. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 
