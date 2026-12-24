@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 from contextlib import suppress
-from pathlib import Path
 
 import run_lock
 from contracts import MODES, ROOT, claude_args, rules_text, session_env

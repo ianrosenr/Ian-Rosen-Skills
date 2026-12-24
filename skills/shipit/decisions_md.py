@@ -4,7 +4,6 @@ plan_check.py and wave.py paste the rule of each decision that IMPLEMENTME.md na
 """
 
 import re
-from pathlib import Path
 
 FILE = "docs/decisions.md"
 ROW = re.compile(r"^\| ([^|]*) \| (D-\d+[^|]*)\| (.*) \| ([^|]*)\|\s*$")
