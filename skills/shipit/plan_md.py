@@ -6,6 +6,7 @@ CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ xX])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
+BUILT = re.compile(r"(?m)^(- \[[xX]\] T-\d+: .*) \(pr: [\w./-]+#\d+\)$")  # the PR of a checked item that was built in another repo
 
 
 def parse_plan(text):
@@ -89,13 +90,16 @@ def find_ahead(chunks, wave, done, with_pr):
 def plan_checks(before, after):
     """The items that a PR checks in plan.md, or None when it also changes something else there."""
     ids = {i["id"] for c in parse_plan(after) for i in c["items"] if i["done"]} - {i["id"] for c in parse_plan(before) for i in c["items"] if i["done"]}
+    before, after = BUILT.sub(r"\1", before), BUILT.sub(r"\1", after)
     return ids if after.strip() in (check_items(before, ids).strip(), check_items(before, ids, close=False).strip()) else None
 
 
-def check_items(text, ids, close=True):
-    """plan.md with these items checked. A ready chunk with each item checked gets `status: done`."""
+def check_items(text, ids, close=True, prs=None):
+    """plan.md with these items checked. A ready chunk with each item checked gets `status: done`.
+    prs: {item: repo#n} for items built in another repo. The line then gets the mark `(pr: repo#n)`."""
     for tid in ids:
-        text = re.sub(rf"(?m)^- \[ \] {tid}:", f"- [x] {tid}:", text)
+        mark = f" (pr: {prs[tid]})" if tid in (prs or {}) else ""
+        text = re.sub(rf"(?m)^- \[ \] {tid}:(.*)$", lambda m: f"- [x] {tid}:{m[1]}{mark}", text)  # noqa: B023
     for c in parse_plan(text) if close else []:
         if c["status"] == "ready" and c["items"] and all(i["done"] for i in c["items"]):
             text = re.sub(rf"(?m)^(### Chunk {c['n']}: .*?\| status: )ready\b", r"\1done", text)

@@ -173,6 +173,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
             run("git", "fetch", "-q", "--prune", "origin", cwd=clone)
         merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}
         wave, summary, finished, tick = find_wave(chunks, merged)
+        ticks = [f"{t}={elsewhere[t]}#{next(p['url'].rsplit('/', 1)[-1] for p in other_prs[t] if p['state'] == 'MERGED')}" for t in tick]
         summary += plan_notes
         plan_top = worktrees / "plan"  # the sessions of other repos read plan.md and the ADRs of origin/main here
         if any(t in elsewhere for t in wave):
@@ -325,7 +326,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
             else:
                 # A PR in this repo also checks each item that merged in another repo: the same line in each PR, so no conflict.
                 shipit(tid).mkdir(parents=True, exist_ok=True)
-                start(tid, "build", build_item, wt[tid], shipit(tid), tick if tid not in elsewhere else [], files=files)
+                start(tid, "build", build_item, wt[tid], shipit(tid), ticks if tid not in elsewhere else [], files=files)
                 busy[tid] = files
         for tid in ahead:
             if tid in jobs or tid in ended:

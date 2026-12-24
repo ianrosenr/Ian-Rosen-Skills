@@ -162,6 +162,10 @@ def test_plan_checks_and_check_items():
     assert plan_md.plan_checks(PLAN + other, one + other.replace("ready", "done")) is None  # it closes a chunk that is not complete
     assert plan_md.plan_checks(PLAN, PLAN.replace("ready", "done")) is None
     assert plan_md.plan_checks(one, PLAN) is None  # it takes a check away
+    marked = plan_md.check_items(PLAN, {"T-1"}, prs={"T-1": "homelab#12"})
+    assert "- [x] T-1: a (after: none) (pr: homelab#12)\n" in marked and plan_md.plan_checks(PLAN, marked) == {"T-1"}
+    assert plan_md.plan_checks(PLAN, marked.replace("[x] T-1: a", "[x] T-1: other")) is None
+    assert plan_md.plan_checks(PLAN, marked.replace("homelab#12)", "homelab#12) and more")) is None
 
 
 @pytest.mark.parametrize("pr_deletes", [True, False])
