@@ -405,3 +405,13 @@ def test_a_second_answer_never_drops_a_docs_finding(world):
     w = world({"impl-1": CODE, "review-1": {"answer": docs, "resumed": CLEAN["answer"]}, "impl-2": fix(2, **{"README.md": "right\n"}), "review-2": CLEAN})
     w.build()
     assert "impl-2" in w.labels() and "a wrong command" in (w.R / "review-1.json").read_text()
+
+
+def test_a_wrong_project_file_goes_back_to_the_implementer_one_time(world):
+    row = "| Area | Decision | The full rule | Links |\n|---|---|---|---|\n| Data | D-1 | SQLite | {} |\n"
+    adr = "- status: accepted\n- plan.md: D-1\n"
+    bad = {"src/a.py": "x\n", "docs/decisions.md": row.format("amends D-9"), "docs/adr/0001-a.md": adr}
+    w = world({"impl-1": {**CODE, "files": bad}, "impl-1b": {"files": {"docs/decisions.md": row.format("-")}, "answer": {"status": "done"}}, "review-1": {"answer": {**CLEAN["answer"], "notes": ["false text: x"]}}})
+    assert w.build()["state"] == "pr", w.out
+    assert w.labels() == ["impl-1", "impl-1b", "review-1"] and "D-9, which is not in force" in (w.R / "findings-impl-1.json").read_text()
+    assert "false text: x" in (w.R / "report.md").read_text()

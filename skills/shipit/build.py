@@ -139,7 +139,7 @@ class Build:
         facts["report"] = "none: the build is not at its end"
         short = {k: facts[k] for k in ("state", "reason", "result", "item", "mode", "pr", "url", "checks", "old_branches", "minutes")}
         short |= {"head": self.head(), "usd": round(sum(s.get("usd") or 0 for s in state["sessions"]), 2), "rounds": len(facts["reviews"]), "findings": sum(len(d.get("findings") or []) for d in facts["reviews"]),
-                  "security_notes": run_report.notes([d for _, d in facts["implementations"]])[1], "next": run_report.next_step(facts)}
+                  "security_notes": run_report.notes([d for _, d in answers])[1], "next": run_report.next_step(facts)}
         write_json(self.run_dir / "result.json", short)
         if end.state != PAUSED:
             try:
