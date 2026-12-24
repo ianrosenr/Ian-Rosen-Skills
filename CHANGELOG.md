@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: repairs in the review loop and in quick
+- shipit 2.4.1, `rounds.py`: shipit asks a reviewer for a missing proof one time. A new verdict in that second answer now counts. Before, shipit dropped it, but the file of the review had it. A finding of the first answer stays open.
+- `rounds.py`, reviewer 1.24.1: the first review of a comment run gets the replies of the implementer. The reviewer must judge them, and nothing gave them before.
+- quick 1.6.0, `quick.py`: a build or a fix that says `failing` stops the run. A check with no result runs one more time, and never starts a fix for a file that does not exist. quick-check 2.2.0: the second check gets the result of the fix, so it sees a disputed finding.
+- Tests: 7 new cases in `tests/test_build.py`, `tests/test_build_comments.py` and `tests/test_quick.py`. Each one failed on the old scripts.
+
 ## 2026-12-24: the scripts read the decisions from docs/decisions.md
 - shipit 2.4.0: the apps move their decisions out of plan.md into one table, `docs/decisions.md`. The scripts now read that file, and the "In force" table of plan.md in an app that has not moved. New: `decisions_md.py`. `ahead.py`, `chunk_report.py` (it counts the ADRs of a chunk) and `implementme_md.py` use the new layout. Why: owner decision, 2026-12-24: each fact has one place, because a copy can become false.
 - `worktrees.py` `plan_stale`: a decision that a plan names changed on main -> shipit plans the item again. Before, the item was built with the old rule.
