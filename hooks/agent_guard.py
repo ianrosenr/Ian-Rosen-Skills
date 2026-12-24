@@ -1,8 +1,8 @@
 """PreToolUse hook (Bash): the limits of the shipit agents. Exit code 2 blocks the tool call.
 
-- The implementer and the reviewer never push and never open or merge a PR.
-- They never skip a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
-build.py starts each agent as its own headless session. Its IRS_ROLE says who it is.
+- An agent never pushes and never opens or merges a PR.
+- It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
+shipit starts each agent as its own headless session. Its IRS_ROLE says who it is.
 build.py also compares the repo before and after each review.
 shortcut: it reads the text of the command, so a script that pushes is not found. Use a container for a full limit.
 """
@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-AGENTS = {"irs:implementer", "irs:reviewer"}
+AGENTS = {"irs:implementer", "irs:reviewer", "irs:learn", "irs:wave-implementme"}  # each headless role of roles.py
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)

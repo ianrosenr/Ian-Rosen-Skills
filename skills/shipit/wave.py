@@ -46,7 +46,6 @@ from worktrees import drop_merged, earlier_build, lost_build, move_to, plan_stal
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
 # 1.25x input against 2x for the 1-hour default. Not for the agents of a build: one command of them can take longer than 5 minutes.
 # The setting is not in the Claude Code docs. See docs/token-management.md.
-IMPLEMENTME_ENV = {"FORCE_PROMPT_CACHING_5M": "1"}
 BUILD = [sys.executable, str(Path(__file__).resolve().with_name("build.py"))]  # the program that builds one item
 CHECKS = {"checks: pass": "PR", "checks: none": "PR, no CI", "checks: failed": "PR, CI failed"}  # the checks line of a build -> the state of the item
 # Seconds between two looks at GitHub.
@@ -376,7 +375,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
                 summary.append({"item": tid, "state": "needs you", "detail": f"git cannot make {wt[tid]}: {e}"})
                 continue
             add_dir = plan_top if tid in elsewhere else None  # the headless session can then read plan.md and the ADRs there
-            start(tid, "plan", claude, wt[tid], "wave-implementme", f"/irs:implementme {tid} wave{plan_arg(tid)}", shipit(tid) / "wave-implementme.json", IMPLEMENTME_ENV, add_dir)
+            start(tid, "plan", claude, wt[tid], "wave-implementme", f"/irs:implementme {tid} wave{plan_arg(tid)}", shipit(tid) / "wave-implementme.json", None, add_dir)
 
         summary += ended.values()
         merged_one = False
