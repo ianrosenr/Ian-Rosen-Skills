@@ -1,35 +1,29 @@
 """Runner for /irs:quick. Run it from the repo's main folder: python3 quick.py docs/quick/<slug>.md
 
 It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
-build (shipit implementer rules + build.md) -> check round 1 (shipit reviewer rules + check.md) -> (findings: fix -> check round 2)
--> architecture page (page.md). Then it pushes and opens one PR.
+build -> check round 1 -> (findings: fix -> check round 2) -> architecture page. Then it pushes and opens one PR.
+rules/contracts.json has the tools, the model and the limits of each one (modes quick-build, quick-check, quick-fix, quick-check-2, quick-page).
 The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
 beyond the spec's approved list), CI passes and the architecture page is complete.
 Run files go to .git/quick/<slug>/run-<n>/ (never committed). It prints one JSON summary.
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SHIPIT = HERE.parent / "shipit"
-sys.path.insert(0, str(SHIPIT))
+sys.path.insert(0, str(HERE.parent / "shipit"))
+from agent_input import block, message, project_rules
+from agents import Agents
+from automerge import critical
 from checks import line, wait_checks
+from run_record import FAILED, End, State
 
 CI_TIMEOUT = 1200  # seconds to wait for the PR's CI checks
-BUILD_MODEL, CHECK_MODEL, PAGE_MODEL = "sonnet", "opus", "sonnet"
-BUDGET_USD = {"build": 10, "fix": 5, "check": 5, "page": 5}  # cap per session; a runaway session stops at it
-# Lean start for each headless session (docs/token-management.md, "quick sessions"): no MCP servers, no skills,
-# only the tools a build needs. Not --bare: it needs an API key and ignores the claude.ai login.
-LEAN = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands",
-        "--tools", "Read,Edit,Write,Bash,Grep,Glob"]
-# 5-minute cache: no subagents, so model calls are seconds apart. Short Bash output keeps test logs small.
-LEAN_ENV = {"FORCE_PROMPT_CACHING_5M": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "BASH_MAX_OUTPUT_LENGTH": "10000"}
-PAGE_KIT = HERE.parent / "architecture" / "page"  # the full flow's page instructions and templates
+TEMPLATES = HERE.parent / "architecture" / "page" / "templates"
 # the only files the page session may change; a change elsewhere blocks the merge (nothing checks this commit)
 PAGE_PATHS = re.compile(r"^(docs/architecture/.*|docs/README\.md|AGENTS\.md)$")
 HEADER = r"^slug: ([a-z0-9-]+) \| automerge: (yes|no)"
@@ -47,42 +41,6 @@ def finish(result, out=None):
         out.write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
     sys.exit(0)
-
-
-def claude(prompt, rules, log, model, budget):
-    """One fresh headless session with `rules` in its system prompt. Save its JSON log; return (cost stats, its last reply)."""
-    r = subprocess.run(
-        ["claude", "-p", prompt, "--model", model, "--permission-mode", "auto", "--output-format", "json",
-         "--append-system-prompt-file", str(rules), "--max-budget-usd", str(budget), *LEAN],
-        check=False, capture_output=True, text=True, env={**os.environ, **LEAN_ENV},
-    )
-    log.write_text(r.stdout or r.stderr)
-    try:
-        reply = json.loads(r.stdout)
-    except json.JSONDecodeError:
-        return {"usd": 0, "error": (r.stderr or r.stdout)[-300:]}, ""
-    stats = {"usd": round(reply.get("total_cost_usd") or 0, 2), "minutes": round((reply.get("duration_ms") or 0) / 60000, 1),
-             "calls": reply.get("num_turns")}
-    if reply.get("subtype") == "error_max_budget_usd":
-        stats["stopped"] = f"budget cap ${budget} reached"
-    return stats, str(reply.get("result", ""))
-
-
-def read(path, reply, key):
-    """The session's output file; else the last JSON object with `key` in its reply (a session can fail to write the file)."""
-    try:
-        return json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        pass
-    for i in range(len(reply) - 1, -1, -1):
-        if reply[i] == "{":
-            try:
-                obj = json.JSONDecoder().raw_decode(reply[i:])[0]
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict) and key in obj:
-                return obj
-    return None
 
 
 def locked(text):
@@ -121,56 +79,58 @@ def main():
         run("git", "add", str(spec))
         run("git", "commit", "-q", "-m", f"quick: {slug}: spec")
     base = run("git", "merge-base", "main", "HEAD")
-    spec_abs = Path(top) / spec
-    approved = R / "spec.md"  # the owner's copy: the check reads the stop list from it, never from the branch
-    approved.write_text(text)
-    sessions = {}
-    # Each session gets shipit's subagent rules first, then the quick file that maps and overrides them.
-    rules = {}
-    for name, agent_file in (("build", "implementer.md"), ("check", "reviewer.md")):
-        rules[name] = R / f"rules-{name}.md"
-        rules[name].write_text((SHIPIT / agent_file).read_text() + "\n\n" + (HERE / f"{name}.md").read_text())
+    state = State(R / "state.json")
+    agents = Agents(Path(top), R, state, lambda: False, lambda text: print(text, file=sys.stderr, flush=True))
 
-    def build(mode, k, findings=None):
-        out = R / f"{mode}-{k}.json"
-        extra = f", findings file {findings}" if findings else ""
-        prompt = f"Follow the quick build rules in your system prompt. Inputs: spec {spec_abs}, mode {mode}{extra}, output {out}."
-        sessions[f"{mode}-{k}"], reply = claude(prompt, rules["build"], R / f"{mode}-{k}.log.json", BUILD_MODEL, BUDGET_USD[mode])
-        result = read(out, reply, "status") or {}  # no output file: the check looks at the commits
-        if result.get("status") == "andon":
-            finish({"state": "andon", "branch": branch, "andon": result.get("andon"), "sessions": sessions, "run_dir": str(R)}, result_file)
-        if result.get("status") == "failing":
-            finish({"state": "failed", "detail": f"the {mode} session could not finish: {result.get('test_output') or result.get('detail') or 'it gave no reason'}", "branch": branch, "sessions": sessions, "run_dir": str(R)}, result_file)
-        return out
+    def stop(state_name, detail, **more):
+        finish({"state": state_name, "detail": detail, "branch": branch, "sessions": state["sessions"], "run_dir": str(R), **more}, result_file)
 
-    def check(k, extra=""):
-        out = R / f"check-{k}.json"
-        prompt = f"Follow the quick check rules in your system prompt. Inputs: spec {spec_abs}, approved spec {approved}, base {base}, round {k}{extra}, output {out}."
-        for name in (f"check-{k}", f"check-{k}-again"):  # a check that gives no result runs one more time
-            sessions[name], reply = claude(prompt, rules["check"], R / f"{name}.log.json", CHECK_MODEL, BUDGET_USD["check"])
-            if result := read(out, reply, "verdict"):
-                out.write_text(json.dumps(result))  # the fix reads this file, and the result can come from the reply
-                return result
-        return {"verdict": "none"}
+    def agent(mode, label, *blocks, **values):
+        """One session. Its first message has the project rules and the spec whole."""
+        return agents.run(mode, label, lambda out: message(*project_rules(Path(top)), block("spec", spec.read_text()), *blocks, spec=spec, **values, out=out))
+
+    def build(mode, label, *blocks):
+        result = agent(mode, label, *blocks)
+        if result["status"] == "andon":
+            stop("andon", "", andon=result.get("andon"))
+        if result["status"] == "failing":
+            stop("failed", f"{label} could not finish: {result.get('test_output') or result.get('detail') or 'it gave no reason'}")
+        if left := run("git", "status", "--porcelain", "--untracked-files=no"):
+            stop("failed", f"{label} left changes that are not committed: {left}")
+        if locked(spec.read_text()) != locked(text):  # the check trusts this part of the spec, so look before it
+            stop("failed", f"{label} changed the spec's automerge line or Security and cost section")
+        return result
+
+    def check(mode, label, *blocks, **values):
+        try:
+            return agent(mode, label, *blocks, base=base, **values)
+        except End as e:
+            if e.state != FAILED:
+                raise
+            return {"verdict": "none"}  # no result after two requests
 
     start = run("git", "rev-parse", "HEAD")
-    build("build", 1)
-    c = check(1)
-    if c.get("verdict") == "findings":
-        fix_base = run("git", "rev-parse", "HEAD")
-        fix = build("fix", 1, R / "check-1.json")
-        c = check(2, f", prior findings file {R / 'check-1.json'}, implementer result {fix}, fix_base {fix_base}")
+    try:
+        done = [build("quick-build", "build-1")]
+        if run("git", "rev-parse", "HEAD") == start:
+            stop("failed", "the build made no commit")
+        c = check("quick-check", "check-1")
+        if c["verdict"] == "findings":
+            fix_base, findings = run("git", "rev-parse", "HEAD"), block("findings", json.dumps(c["findings"], indent=1))
+            fix = build("quick-fix", "fix-1", findings)
+            done.append(fix)
+            told = {key: fix[key] for key in ("fixed", "disputed", "notes") if fix.get(key)}
+            c = check("quick-check-2", "check-2", findings, block("fix result", json.dumps(told, indent=1)), fix_base=fix_base)
 
-    if run("git", "rev-parse", "HEAD") == start:
-        finish({"state": "failed", "detail": "the build made no commit", "sessions": sessions, "run_dir": str(R)}, result_file)
-
-    # The architecture page comes last, so it describes the final code. A failed page blocks the merge.
-    page_start = run("git", "rev-parse", "HEAD")
-    out = R / "page.json"
-    prompt = (f"Follow the quick page rules in your system prompt. Inputs: spec {spec_abs}, page instructions {PAGE_KIT / 'instructions.md'}, "
-              f"templates {PAGE_KIT / 'templates'}, output {out}.")
-    sessions["page"], reply = claude(prompt, HERE / "page.md", R / "page.log.json", PAGE_MODEL, BUDGET_USD["page"])
-    p = read(out, reply, "status") or {"status": "failing", "detail": "the page session wrote no output file"}
+        # The architecture page comes last, so it describes the final code. A failed page blocks the merge.
+        page_start = run("git", "rev-parse", "HEAD")
+        try:
+            p = agent("quick-page", "page", templates=TEMPLATES)
+        except End as e:
+            p = {"status": "failing", "detail": e.reason}
+    except End as e:
+        stop("failed", str(e.reason))
+    done += [c, p]
     page_files = run("git", "diff", "--name-only", page_start, "HEAD").splitlines()
     page_outside = [f for f in page_files if not PAGE_PATHS.match(f)]
     if not page_files:
@@ -179,6 +139,8 @@ def main():
         page_ok, page = False, f"docs/architecture/index.html (incomplete: {p.get('detail', 'no detail')})"
     else:
         page_ok, page = True, "docs/architecture/index.html"
+    decisions = [str(x) for d in done for x in d.get("decisions_added") or []]
+    notes = [(str(n.get("text")) if isinstance(n, dict) else str(n), isinstance(n, dict) and bool(n.get("security"))) for d in done for n in d.get("notes") or []]
 
     verdict = c.get("verdict")
     run("git", "push", "-q", "-u", "origin", branch)
@@ -190,7 +152,8 @@ def main():
         body = (
             f"{goal}\n\nSpec: `{spec}`\n\n## Check\n- verdict: {verdict}\n- end-to-end: {c.get('e2e', 'not run')}\n"
             f"- tests: {c.get('test_output', 'not run')}\n- architecture page: {page}\n\n## Open findings\n{findings}\n\n## Stop list hits\n{risk}\n\n"
-            f"automerge: {'yes' if automerge else 'no'}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+            + "".join(f"## {name}\n{chr(10).join(f'- {x}' for x in rows)}\n\n" for name, rows in (("Decisions of the build", decisions), ("Notes", [n for n, security in notes if not security])) if rows)
+            + f"automerge: {'yes' if automerge else 'no'}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
         )
         (R / "pr-body.md").write_text(body)
         pr = run("gh", "pr", "create", "--title", f"quick: {title}", "--body-file", str(R / "pr-body.md")).splitlines()[-1]
@@ -202,6 +165,8 @@ def main():
         reason = "the build changed the spec's automerge line or Security and cost section"
     elif page_outside:
         reason = f"the page session changed files outside the page files: {', '.join(page_outside)}"
+    elif kinds := critical(dict.fromkeys(run("git", "diff", "--name-only", base, "HEAD").splitlines(), 0), "", "").keys() & {"deploy or CI", "secret or login"}:
+        reason = f"it changes files of this kind: {', '.join(sorted(kinds))}"
     elif not automerge:
         reason = "the owner asked to read the PR (automerge: no)"
     elif verdict == "risk":
@@ -221,14 +186,15 @@ def main():
                 break
         else:
             reason = f"merge failed: {r.stderr.strip()[-200:]}"
-    state = "PR waits for you" if reason else "merged"
+    ended = "PR waits for you" if reason else "merged"
     if not reason:
         run("git", "checkout", "-q", "main", check=False)
         run("git", "pull", "-q", "--ff-only", check=False)
     finish({
-        "state": state, "reason": reason, "pr": pr, "checks": checks_line, "verdict": verdict,
+        "state": ended, "reason": reason, "pr": pr, "checks": checks_line, "verdict": verdict,
         "findings": c.get("findings", []), "risk": c.get("risk", []), "e2e": c.get("e2e"), "page": page,
-        "sessions": sessions, "total_usd": round(sum(s.get("usd", 0) for s in sessions.values()), 2), "run_dir": str(R),
+        "decisions_added": decisions, "notes": [n for n, _ in notes],
+        "sessions": state["sessions"], "total_usd": round(sum(s.get("usd", 0) for s in state["sessions"]), 2), "run_dir": str(R),
     }, result_file)
 
 
