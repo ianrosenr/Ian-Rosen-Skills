@@ -1,12 +1,9 @@
 """Reads the decisions in force of an app: the table of docs/decisions.md, or the table "In force" of plan.md in an app with the old layout.
 
-Command: python3 decisions_md.py [--plan <path of plan.md>] IMPLEMENTME.md
-It pastes the rule of each decision that IMPLEMENTME.md names under `## Decisions that apply`. --plan: the plan is in another repo.
+plan_check.py and wave.py paste the rule of each decision that IMPLEMENTME.md names under `## Decisions that apply`.
 """
 
-import argparse
 import re
-import sys
 from pathlib import Path
 
 FILE = "docs/decisions.md"
@@ -42,20 +39,10 @@ def paste(implementme, known):
     return head + mark + "\n".join(out) + end + tail
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--plan", type=Path, default=Path("plan.md"))
-    p.add_argument("implementme", type=Path)
-    a = p.parse_args()
+def paste_file(path, plan):
+    """Paste the rules of today into an IMPLEMENTME.md. plan: the path of plan.md. Return the decisions that it names and that are not in force."""
     read = lambda f: f.read_text() if f.exists() else ""  # noqa: E731
-    known = rows(table(read(a.plan.parent / FILE), read(a.plan)))
-    old = a.implementme.read_text()
-    a.implementme.write_text(paste(old, known))
-    named = NAMED.findall(old.partition("\n## Decisions that apply\n")[2].partition("\n## ")[0])
-    if missing := [d for d in named if d not in known]:
-        sys.exit(f"not in force: {', '.join(missing)}. Correct these lines of {a.implementme}")
-    print(f"{len(named)} rules pasted")
-
-
-if __name__ == "__main__":
-    main()
+    known, old = rows(table(read(plan.parent / FILE), read(plan))), path.read_text()
+    if (new := paste(old, known)) != old:
+        path.write_text(new)
+    return [d for d in NAMED.findall(old.partition("\n## Decisions that apply\n")[2].partition("\n## ")[0]) if d not in known]
