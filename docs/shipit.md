@@ -42,32 +42,43 @@ Why: shipit builds several items at the same time. Each PR passes its tests agai
 | `/irs:shipit` with IMPLEMENTME.md in the repo | After you wrote and read IMPLEMENTME.md with `/irs:implementme`. | Build mode: builds that one item. |
 | `/irs:shipit <PR#>` | After you left review comments on a shipit PR. | Comment mode: fixes or answers each comment. |
 
-Always start shipit in a new session: type `/clear` first. A plugin hook stops shipit in a session that has earlier messages. Each model call reads the whole conversation again, so an empty session costs less.
+### Start it in a terminal
+
+shipit is a script. No Claude session runs it. In your repo folder, run:
+
+```
+python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py shipit
+```
+
+Add the PR number or a setting at the end, for example `... shipit 42` or `... shipit learn on`. You can also type `/irs:shipit` in Claude Code: a hook then shows this command with your folder and your args. This guide writes `/irs:shipit` for this command.
+
+The script first installs the newest skills. It does each step itself: git, GitHub, the order of the steps, the PR text and the report. It starts a Claude session only for the work that needs judgment: write IMPLEMENTME.md, write code, review code, and write the `## Learn` section.
 
 ## Wave mode, step by step
 
 1. Run `/irs:ready`, and merge its plan PR.
-2. Type `/clear`, then `/irs:shipit`.
-3. shipit runs `wave.py` in the background. For each item that can start, the script:
+2. Run `/irs:shipit`.
+3. For each item that can start, shipit:
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
    2. starts a headless session that writes IMPLEMENTME.md (`/irs:implementme T-<n> wave`);
-   3. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
-   4. starts a second headless session that builds the item (`/irs:shipit`): issue, code and tests, review, at most two fixes with a review each, PR.
-4. The run ends when no session runs and only you can move the work: each PR waits for your review. Then shipit gives one line per item in the Claude Code session. The next section says what to do for each line.
+   3. compares IMPLEMENTME.md with its template, and prints a warning for each difference. A warning stops nothing. Only a list of files that shipit cannot read stops the item;
+   4. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
+   5. builds the item (`build.py`): issue, code and tests, review, at most two fixes with a review each, PR. Each agent is its own headless session.
+4. The run ends when no session runs and only you can move the work: each PR waits for your review. Then shipit prints the cost, one line per item, and what you do next. The next section says more about each line.
 5. Review each PR on GitHub and merge it (see "Merge the PRs of a wave").
-6. Type `/clear`, then `/irs:shipit` again. It updates the other open PRs and starts the items that can start now.
+6. Run `/irs:shipit` again. It updates the other open PRs and starts the items that can start now.
 
 - While a PR waits for you, the script plans the item that needs it, and the run waits for that plan. So the next run can build it at once.
 - A PR that shipit merges itself (see "Automatic merges") starts the next items in the same run.
 - The run waits for GitHub (checks, an update with main, its own merge) at most 20 minutes when no session runs (`WAIT_LIMIT` in `wave.py`). Then it ends with the line `wave: paused`.
 
 - shipit keeps the Mac awake while a session runs, and for 15 minutes after it. A closed lid still lets the Mac sleep, and the run then pauses. It continues when the Mac wakes up.
-- A session that runs for 2 hours is stopped, and its line says so (`SESSION_TIMEOUT` in `wave.py`).
+- A session that runs for 2 hours is stopped, and its line says so (`SESSION_TIMEOUT` in `sessions.py`).
 - Limit: at most 4 items run or wait for your merge at the same time (`LIMIT` in `wave.py`). Merge a PR, then run `/irs:shipit`, to free a place.
-- Progress: `tail -f .git/shipit/wave.log` in your repo folder. Each line has the time and its offset from UTC.
+- Progress: the terminal shows it. From another terminal: `tail -f .git/shipit/wave.log` in your repo folder. The text at the end of the run is also in `.git/shipit/wave-result.txt`.
 - One wave runs for one GitHub repo, also from a second clone. A second start stops and says what runs, where, and how to stop it. The lock file is `~/.claude/shipit/waves/<owner>--<repo>.lock`. The system frees it when the wave and each of its sessions end, also after a crash.
-- Stop: `touch .git/shipit/wave-stop` in your repo folder. No new session starts, and the sessions that run come to their end.
-- Keep the Claude Code session open while the run goes. The run ended early? Start `/irs:shipit` again: it finds the open PRs and the kept work.
+- Stop: press Ctrl+C one time. No new agent starts, and the agents that run come to their end. Press Ctrl+C a second time to stop them now. From another terminal: `touch .git/shipit/wave-stop` is the same as one Ctrl+C.
+- Keep the terminal open while the run goes. A closed window stops the agents. Run `/irs:shipit` again after a stop, a crash or an error: each build continues at its next step. An agent that is done does not run again. The half-done work of an agent that you stopped stays on a git branch `old/...`, and that agent starts again.
 - You can plan the next chunk in your repo folder at the same time. The script does not change your files there after its start. See [Answer questions while shipit builds](#answer-questions-while-shipit-builds).
 
 Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10 and plans T-11, then reports. You merge T-10 and run `/irs:shipit`. T-11, T-12 and T-13 then start at the same time.
@@ -84,22 +95,23 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10 and p
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
 | `no plan PR` | A local `plan-chunk-<N>` branch has no PR. | Run the command in the line, then merge the PR. |
 | `old plan branch` | The plan of the chunk is on `main`, but your local `plan-chunk-<N>` branch has commits that shipit cannot find in a merged PR. | Nothing. You need nothing from the branch -> run the command in the line. |
-| `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then start `/irs:shipit` in your repo folder, in a new session. A run that still goes builds it by itself. |
+| `needs you` | implementme found a question it cannot answer (a gap in the plan, an item that is too big, an owner step). Its draft IMPLEMENTME.md stays in the worktree. | Open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`. It asks you each question and updates the draft. Then run `/irs:shipit` in your repo folder. A run that still goes builds it by itself. |
 | `held` | The item changes a file that another item changes now, or that an open PR changes. | Merge the PR that the line names. Then run `/irs:shipit`. |
 | `waiting` | 4 items already run or wait for your merge. | Merge a PR. Then run `/irs:shipit`. |
-| `paused` (item `wave`) | shipit waited 20 minutes for GitHub and stopped. The line gives the reason. | Repair the reason (network, a Keychain window). Then `/irs:shipit` continues. |
-| `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/clear` and `/irs:shipit` builds it. A run still goes? Stop it first, or wait for its end. |
+| `paused` | You stopped the item. For the item `wave`: shipit waited 20 minutes for GitHub and stopped. The line gives the reason. | Repair the reason (network, a Keychain window). Then `/irs:shipit` continues. |
+| `approve plan` | `approve-plans on` is set. IMPLEMENTME.md is written and waits for you. | Read `<repo>-worktrees/T-<n>/IMPLEMENTME.md`. Then `/irs:shipit` builds it. A run still goes? Stop it first, or wait for its end. |
 | `PR closed` | You closed the PR and did not merge it. | `/irs:shipit` builds the item again. You do not want the item: remove it from plan.md. |
-| `no PR` | The build stopped. The review found problems after three rounds, an agent stopped to ask, or a command failed. | Read the item's `report.md` (path in the line). Then see [When a run is not clean](#when-a-run-is-not-clean). |
-| `not clean` | An earlier run of this item stopped. Its folder, branch and report are still there. | Do the step that the line gives. See [When a run is not clean](#when-a-run-is-not-clean). |
+| `not clean` | The review found problems after three rounds, or the reviewer changed the repo. There is no PR. | Do the step that the line gives. See [When a run is not clean](#when-a-run-is-not-clean). |
+| `andon` | An agent stopped to ask, because nobody made a decision that it needs. There is no PR. | Answer the question: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`. Then `/irs:shipit` there. |
+| `failing` | The implementer could not finish the item. There was no review, and there is no PR. | Read the reason. The plan is wrong -> correct it with `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`. Then `/irs:shipit` there. |
 | `owner task` | The item is work that only you can do (for example, create an account). | Do it. Then check it off in plan.md. |
 | `merged in <repo>` | The item was built in another repo, and its PR there is merged. It counts as done. | Nothing, when the line says this wave's PRs check it in plan.md. Else check it in plan.md in a small PR, or wait for a wave that builds an item in your repo. |
-| `no clone` | The item is built in another repo, and that repo has no folder next to yours. | Run the clone command in the line. Then `/clear` and `/irs:shipit`. |
+| `no clone` | The item is built in another repo, and that repo has no folder next to yours. | Run the clone command in the line. Then `/irs:shipit`. |
 | `blocked` | Its `after:` mark names an item that is not in plan.md, or items wait for each other in a circle. | Fix the mark with `/irs:architecture`. |
-| `failed` | The session ended with an error, or planning wrote no IMPLEMENTME.md. | Do the step that the line gives. It gives none -> `/irs:shipit` tries it again. |
+| `failed` | A command or a session ended with an error (for example a usage limit), or planning wrote no IMPLEMENTME.md. | Repair the cause that the line gives. Then `/irs:shipit` continues at the step that failed. |
 | `not checked` | The PR is merged, but plan.md does not show the item as done. | Check the item in plan.md with a small PR. |
 
-When the last item of a chunk is checked off on `main`, the next `/irs:shipit` run writes a chunk report in `.git/shipit/chunk-<N>.md`. The PR that checks the last item also sets the chunk to `status: done`. The next `/irs:ready` shortens the done chunk in plan.md.
+When the last item of a chunk is checked off on `main`, the next `/irs:shipit` run writes a chunk report in `.git/shipit/chunk-<N>.md` (`chunk_report.py`). The PR that checks the last item also sets the chunk to `status: done`. The next `/irs:ready` shortens the done chunk in plan.md.
 
 `/irs:ready` shortens a done chunk in plan.md only when that report exists.
 
@@ -161,7 +173,7 @@ A PR merges alone only when all of these are true. One "no", or one unknown answ
 3. Each result has a proof, and its test fails on the code without the change.
 4. The code is exactly the code that the reviewer read.
 5. The change is not critical (the list below).
-6. The change has a test, and at most 300 changed code lines. A change of text only needs no test.
+6. The change has a test, and at most 300 changed code lines. A change of text only needs no test. A PR of only text can also merge after a clean text fix (`clean after round 1 (text fix)`). An ADR, AGENTS.md or CLAUDE.md in it still waits for you.
 7. All checks on GitHub passed on the newest `main`. Make your test check required (see [Before you start](#before-you-start)): else GitHub can say "ready" before a late check starts.
 8. Nobody wrote a comment or a review on the PR.
 
@@ -212,7 +224,7 @@ To read each file before it is built:
 1. Type `/irs:shipit approve-plans on`. The setting stays on for this clone.
 2. Each new item stops after its IMPLEMENTME.md, with the result `approve plan`.
 3. Read the file. To change it, open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`.
-4. Type `/clear`, then `/irs:shipit`. It builds the items you read.
+4. Run `/irs:shipit`. It builds the items you read.
 
 Type `/irs:shipit approve-plans off` to go back to the default.
 
@@ -223,24 +235,24 @@ This setting does not turn off the reviewer agent. The reviewer agent checks the
 You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 1. Type `/irs:implementme` (or `/irs:implementme T-<n>`). It writes IMPLEMENTME.md and can ask you questions.
 2. Read the file. Ask for changes in the same session.
-3. Type `/irs:shipit`. A hook stops it in this session and shows the command that starts it in its own session. Run that command. Build mode builds this one item.
+3. Type `/irs:shipit`. A hook shows the command for a terminal. Run that command. Build mode builds this one item.
 
 ## Address your PR comments
 
 1. Leave comments on the PR on GitHub.
-2. Type `/clear`, then `/irs:shipit <PR#>`.
-3. The implementer fixes each comment or answers it. The reviewer checks the fixes. shipit pushes and replies on each thread.
+2. Run `/irs:shipit <PR#>`.
+3. The implementer fixes each comment, answers it, or replies with a proposal when you asked for one. The reviewer checks the fixes. shipit pushes and replies on each thread.
 4. You resolve the threads and merge.
 
 ## When a run is not clean
 
-shipit runs at most three reviews. It leaves out the second one when the first one found only text defects and the fix changed only text files. Three reviews do not settle it -> the item stops, and it gets no PR. A documentation defect alone does not stop the PR, unless a reader who follows it can do damage. The PR lists it under `## Open wording`.
+shipit runs at most three reviews. It leaves out the second one when the first one found only text defects and the fix changed only text files. Three reviews do not settle it -> the item stops, and it gets no PR. False text is a finding in round 1. In rounds 2 and 3 it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text at all.
 
 The branch, the folder and the report stay. shipit does not build the item again by itself: in the past, a build from zero made new code with new defects. You have two ways:
 - Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask Claude to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
 - Build it from zero: `git worktree remove --force <repo>-worktrees/T-<n>`, then `/irs:shipit`.
 
-An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there, in a new session.
+An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there. That build starts from zero. The commits of the earlier build stay on a branch `old/...`.
 
 The run saves its report in the private repo `shipit-reports`. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
 
@@ -274,20 +286,22 @@ Two settings say how many questions the planning sessions ask you. The default i
 | What | Where |
 |---|---|
 | Worktrees of a wave | `<repo>-worktrees/T-<n>/`, next to your repo folder. shipit removes a worktree when its PR is open. A stopped item keeps its worktree. |
-| Run record of an item | `.git/shipit/T-<n>/`: each agent's output, `report.md`, the headless sessions' output (`wave-implementme.json`, `wave-shipit.json`), and `wave-failure.md` when a session ended without its file. |
+| Run record of an item | `.git/shipit/T-<n>/`: the JSON of each agent, `state.json` (the steps that are done), `result.json` (how the build ended), `report.md`, the output of each session (`wave-implementme.json`, `session-*.json`, `build.log`), and `wave-failure.md` when a session ended without its file. The files of an earlier build are in `run-<k>/`. |
 | Chunk report | `.git/shipit/chunk-<N>.md`. |
 
 ## Safety
 
 - shipit never pushes to `main`. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges). Each critical or unclear PR waits for you. With automatic merges off, your merge is always the last gate.
-- The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
+- The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action can stop that item. The other items continue.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- Hooks hold three limits (`hooks/agent_guard.py`). The main session of a wave item starts the implementer and the reviewer in the foreground, and cannot wait with `sleep`. The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
+- A hook holds two limits (`hooks/agent_guard.py`). The implementer and the reviewer cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
+- shipit compares the repo before and after each review. A review that changed a tracked file or added a commit gives `not clean`: no push and no PR.
+- The PR has the summary, the proof and `Closes #<issue>`. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 
 ## Cost
 
-Each item uses two new sessions: one for IMPLEMENTME.md and one for the build. A new session does not read the messages of other items, so each model call stays small. Each `report.md` has a Cost section with the tokens of each agent. The wave summary gives each headless session's cost, number of model calls, minutes and cache lifetime, and the total cost of the wave.
+Each item uses a new session for IMPLEMENTME.md and one for each agent of the build. A new session does not read the messages of other agents or items, so each model call stays small. The steps between the agents cost no tokens. Each `report.md` has a Cost section with the tokens of each agent. The end of a run gives its total cost.
 
 Each role loads only the tools and instruction files that it needs. Waves do this by themselves. Start each typed skill with the launcher, in a terminal, in the app repo:
 
@@ -295,7 +309,7 @@ Each role loads only the tools and instruction files that it needs. Waves do thi
 python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
 ```
 
-It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. Each wave also installs and uses the newest skills, also in a session that is already open. It also works for `research`, `architecture`, `ready`, `implementme`, `shipit` and `retro`. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
+It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme` and `retro`. `shipit` starts the same way, but as a script. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 
@@ -303,11 +317,11 @@ The model of each step, the cache settings and the measurements behind them are 
 
 | Problem | Cause | Fix |
 |---|---|---|
-| "Run /clear, then type /irs:shipit again" | The session has earlier messages. | Type `/clear`, then the command again. |
+| "/irs:shipit is a script" | You typed it in Claude Code. | Run the command of the message in a terminal. |
 | The wave is empty | No ready chunk on `main`, or each next item waits for an open PR. | Merge the open PRs and the plan PR, or run `/irs:ready` for the next chunk. |
 | A PR cannot merge: "branch is out of date" | Another PR of the wave merged first. | Run `/irs:shipit`: it updates the branch. Then wait for the checks. Or click Update branch. |
 | A PR waits for a check that never runs | A required check has a different name when its job is skipped. | Make the check name the same in all cases, or remove it from the required checks. |
-| `no PR`, and `report.md` says the review was clean | The build finished, but the push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Open a session in `<repo>-worktrees/T-<n>`. Ask Claude to push the branch and open the PR with the title and body that `report.md` gives. The next run shows this item as `not clean` until the PR is open. |
+| `failed` after a clean review | The push or `gh pr create` failed. Items that push at the same time can collide on a git lock file (`.git/config.lock`). | Run `/irs:shipit` again. It pushes and opens the PR, and no agent runs again. |
 | "A wave already runs for <owner/repo>" | Another run of this GitHub repo, or a session of it, still goes. It can be in a second clone. | Wait until it ends. The message gives the folder, the start time, and the progress and stop commands. |
 | `wave: paused` in `wave.log` | The script could not read GitHub or `main`, or it found an error. After 10 errors of its own in sequence it stops. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
 | "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |

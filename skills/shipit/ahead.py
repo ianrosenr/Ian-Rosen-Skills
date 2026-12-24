@@ -26,7 +26,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_pr  # noqa: E402
-from wave import LIMIT, find_wave, lock_path, parse_plan, questions_none  # noqa: E402
+from implementme_md import questions_none  # noqa: E402
+from plan_md import find_wave, parse_plan  # noqa: E402
+from run_lock import lock_path  # noqa: E402
+from wave import LIMIT  # noqa: E402
 
 HEADER = re.compile(r"^### Chunk (\d+): (.*?) \| status: (\w+)")
 RESTS = re.compile(r"\(rests on ([TD]-\d+): ")  # not a mark that names another repo
@@ -214,7 +217,7 @@ def command_output(folder, *cmd):
 
 
 def wave_runs(repo):
-    """True when a wave of this GitHub repo, or one of its sessions, has the lock (wave.one_wave)."""
+    """True when a wave of this GitHub repo, or one of its sessions, has the lock (run_lock.one_wave)."""
     if not (path := lock_path(repo)).exists():
         return False
     with path.open("a+") as f:  # not "w": that deletes the record of the wave that runs
@@ -243,7 +246,7 @@ class Builds:
         return (wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
 
     def prs_elsewhere(self, tid, other, repo):
-        """The states of the PRs of an item that builds in another repo. The PR body names this plan (wave.py, `marker`)."""
+        """The states of the PRs of an item that builds in another repo. The PR body names this plan (build.py, `marker`)."""
         out = command_output(self.folder.parent / other, "gh", "pr", "list", "--state", "all", "--search", f"{tid} in:title", "--json", "state,title,body")
         return {p["state"] for p in json.loads(out) if p["title"].startswith(f"{tid}:") and f"plan.md is in {repo}." in (p["body"] or "")}
 
@@ -262,17 +265,17 @@ class Builds:
             self.name = repo.split("/")[-1]
             other = {i["id"]: name for i in left if i["repo"] and (name := i["repo"].split("/")[-1]) != self.name}
             states = {t: self.prs_elsewhere(t, name, repo) for t, name in other.items() if (self.folder.parent / name / ".git").exists()}
-            wave = find_wave(chunks, {t for t, s in states.items() if "MERGED" in s})[0]  # the rule of wave.py
+            wave = find_wave(chunks, {t for t, s in states.items() if "MERGED" in s})[0]  # the rule of the wave
             items = [t for t in wave if not self.needs_owner(t, other.get(t))]
             if not items or self.tried == (main, items):
                 return ""
             if wave_runs(repo):
                 if not chunk_ready:
                     return ""
-                return "A build still runs, but you stopped it, so it starts no new item. When it ends, type /irs:shipit in a new session." if stopped else "A build already runs. It also takes the new items."
+                return "A build still runs, but you stopped it, so it starts no new item. When it ends, start shipit again." if stopped else "A build already runs. It also takes the new items."
             heads = json.loads(command_output(self.folder, "gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "headRefName"))
         except (OSError, ValueError) as e:
-            return f"shipit cannot see if an item can build ({e}). To build: type /irs:shipit in a new session."
+            return f"shipit cannot see if an item can build ({e}). To build: start shipit yourself."
         with_pr = {f"T-{m[1]}" for h in heads if (m := re.match(r"t-(\d+)-", h["headRefName"]))} | {t for t, s in states.items() if "OPEN" in s}
         free = [t for t in items if t not in with_pr]
         if not free or len(with_pr) >= LIMIT:
@@ -290,7 +293,7 @@ class Builds:
         if problem:
             return f"{names}, but no window opened ({problem}). {by_hand}"
         self.tried, self.opened = (main, items), time.monotonic()
-        return f"{names}. /irs:shipit starts in a new {where}. You can continue here."
+        return f"{names}. shipit starts in a new {where}. You can continue here."
 
 
 def sessions(plan, roles):

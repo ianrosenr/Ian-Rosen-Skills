@@ -1,11 +1,11 @@
 ---
 name: implementer
-version: "1.20.0"
+version: "1.21.0"
 ---
 
 # implementer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings or comments file, `out` (where your JSON goes).
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings file, comments file, `out` (where your JSON goes).
 
 ## Writing (ASD-STE100)
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
@@ -81,7 +81,7 @@ Each model call reads the whole conversation again.
    - Commit as `T-<n>: <what>`.
 
 ## Fix
-Fix only the entries under `findings` in the findings file. Ignore its `wording` entries.
+Fix only the entries under `findings` in the findings file. An id `G-<n>` is an open gap that shipit found in your own result: close it.
 1. Per finding: reproduce (failing test when possible), fix, rerun `test_cmd`.
 2. The fix adds a fact about the code, a test or a decision (also one that the finding suggests) -> check it against the code, the test or the ADR first, and list that file in `read`.
 3. Then redo the check of each Done-when item that the changed lines fall under (e.g. new text on a page -> each new term has its glossary entry), and list it in `checked`. A fix that changes a feature's behavior -> use the feature again (Build step 4).
@@ -93,11 +93,14 @@ Fix only the entries under `findings` in the findings file. Ignore its `wording`
 Per comment:
 - a change request -> change the code (with a test when behavior changes);
 - a question -> answer it, no code;
+- a request to see a proposal first -> write the proposal in `reply`, no code (action `proposed`). The user answers on the thread;
 - you disagree -> reply with the reason, no change.
 
 A change that contradicts a recorded decision (plan.md In force row, `docs/decisions-log.md` line, line item text, ADR) -> update each of them in the same commit, quote the comment word for word as the reason (same spelling, typing errors included); never leave it for a later change.
 
 A comment shows a trap of this app -> Fix step 5 applies.
+
+Mode `fix` with a comments file: your fix makes a reply false -> give that thread again under `comments`, with the new reply.
 
 Commit. Never resolve threads.
 
@@ -105,13 +108,15 @@ Commit. Never resolve threads.
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file. No `out` in the prompt -> reply with the JSON.
 ```json
 {"version":"<this file's version>","mode":"build","status":"done|andon|failing",
+ "summary":"<what changed and what the user sees, 1-3 sentences; it opens the PR. Mode fix: only when the fix makes the old one wrong>",
  "files_changed":["src/x.py"],"tests":["tests/test_x.py::test_empty_input"],
  "checked":[{"item":"Done when 1","test":"tests/test_x.py::test_ok"},{"item":"D-3","na":"no network in this change"}],
  "tried":[{"item":"Done when 1","command":"...","result":"..."},{"item":"Done when 2","why_not":"..."}],
  "fixed":["F-1"],"disputed":[{"finding":"F-2","evidence":"..."}],
- "comments":[{"id":"<thread id>","action":"changed|answered|disputed","reply":"..."}],
+ "comments":[{"id":"<thread id>","action":"changed|answered|proposed|disputed","reply":"..."}],
  "andon":{"question":"...","why_blocking":"...","options":["..."]},
- "notes":["src/old.py:12: unused before this change"],
+ "gaps":["<a part of the task that you know is still open>"],
+ "notes":["src/old.py:12: unused before this change",{"text":"src/x.py:3: <a security risk outside the task>","security":true}],
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```
-Omit empty keys.
+Omit empty keys. The user sees `notes` in the terminal, never in the PR. `status` `done` with `gaps` comes back to you once.

@@ -313,7 +313,7 @@ def opened(tmp_path):
 def test_a_chunk_that_becomes_ready_builds_and_the_next_grill_still_starts(tmp_path):
     _, ahead = building(tmp_path, (12, "draft"), (13, "draft"), items_in=12)
     out, err = ahead("--session").communicate("", timeout=60)
-    assert "T-1 can build. /irs:shipit starts in a new window" in out and "T-2" not in out and "Traceback" not in err
+    assert "T-1 can build. shipit starts in a new window" in out and "T-2" not in out and "Traceback" not in err
     assert opened(tmp_path) == 1 and out.index("T-1 can build") < out.index("Chunk 13 (C13): /irs:grill")
     assert "roles.py shipit" in (tmp_path / "app" / ".git" / "shipit" / "build.command").read_text()
 
@@ -380,7 +380,7 @@ def test_a_stopped_run_starts_again_only_for_a_chunk_that_became_ready(tmp_path)
     (tmp_path / "app" / ".git" / "shipit" / "wave-stop").touch()
     out, _ = ahead("--session").communicate("", timeout=60)
     assert "but you stopped the last run" in out and opened(tmp_path) == 1
-    assert out.index("you stopped the last run") < out.index("/irs:ready. Type") < out.index("/irs:shipit starts in a new")
+    assert out.index("you stopped the last run") < out.index("/irs:ready. Type") < out.index("shipit starts in a new")
 
 
 def test_a_github_error_does_not_stop_the_next_session(tmp_path):

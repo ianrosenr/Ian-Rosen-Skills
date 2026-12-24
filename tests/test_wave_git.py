@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-import wave as wave_module  # noqa: E402
+import worktrees  # noqa: E402
 from test_wave import NO_QUESTIONS, ONE, QUESTION, git, sandbox, wave  # noqa: E402
 
 
@@ -75,7 +75,7 @@ def test_loss_changes_of_a_build_that_are_not_committed_stay_when_main_changes_a
     commit(app, "src/a.py", "1\n", push=True)
     commit(app, "src/b.py", "1\n", push=True)
     # The build session edits a tracked file, then ends before its first commit (closed laptop, usage limit).
-    assert wave(tmp_path, shipit="echo work > src/b.py")[0] == {"T-1": "no PR"}
+    assert wave(tmp_path, build="echo work > src/b.py")[0] == {"T-1": "failed"}
     edited = tmp_path / "app-worktrees" / "T-1" / "src" / "b.py"
     assert edited.read_text() == "work\n"
     commit(app, "src/a.py", "2\n", push=True)  # the owner merges another PR: main changes a file that the plan names
@@ -86,7 +86,7 @@ def test_loss_changes_of_a_build_that_are_not_committed_stay_when_main_changes_a
 def test_loss_new_files_of_a_build_that_are_not_in_git_stay(tmp_path):
     sandbox(tmp_path, ONE)
     # The session wrote a new file, removed IMPLEMENTME.md (build step 7) and ended before `git add`.
-    assert wave(tmp_path, shipit="echo work > new.py && rm IMPLEMENTME.md")[0] == {"T-1": "no PR"}
+    assert wave(tmp_path, build="echo work > new.py && rm IMPLEMENTME.md")[0] == {"T-1": "failed"}
     new = tmp_path / "app-worktrees" / "T-1" / "new.py"
     assert new.read_text() == "work\n"
     wave(tmp_path, implementme=QUESTION)
@@ -106,7 +106,7 @@ def test_defect_a_plan_is_stale_when_main_renames_a_file_that_it_names(tmp_path)
     git(app, "push", "-q")
     git(wt, "fetch", "-q", "origin")
     implementme = "## Files\n- touch: `src/a.py` (edit): x\n## Questions\n- none\n"
-    assert wave_module.plan_stale(wt, "origin/main", implementme, planned_on), "main renamed src/a.py, but the plan counts as valid"
+    assert worktrees.plan_stale(wt, "origin/main", implementme, planned_on), "main renamed src/a.py, but the plan counts as valid"
 
 
 def test_safe_a_plan_is_stale_when_main_deletes_a_file_that_it_names(tmp_path):
@@ -119,7 +119,7 @@ def test_safe_a_plan_is_stale_when_main_deletes_a_file_that_it_names(tmp_path):
     git(app, "commit", "-q", "-m", "delete")
     git(app, "push", "-q")
     git(wt, "fetch", "-q", "origin")
-    assert wave_module.plan_stale(wt, "origin/main", "## Files\n- touch: `src/a.py` (edit): x\n## Questions\n- none\n", planned_on)
+    assert worktrees.plan_stale(wt, "origin/main", "## Files\n- touch: `src/a.py` (edit): x\n## Questions\n- none\n", planned_on)
 
 
 # --- update_branch and the plan.md conflict solver ---
@@ -142,7 +142,7 @@ def two_prs(tmp_path, plan=PLAN):
 
 def test_safe_the_solver_keeps_both_checks_and_the_code_of_the_pr(tmp_path):
     app, remote = two_prs(tmp_path)
-    assert wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
+    assert worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
     assert git(remote, "show", "t-2-x:plan.md") == PLAN.replace("[ ]", "[x]").replace("ready", "done")
     assert git(remote, "show", "t-2-x:src/n2.py") == "2\n"
 
@@ -150,7 +150,7 @@ def test_safe_the_solver_keeps_both_checks_and_the_code_of_the_pr(tmp_path):
 def test_defect_the_solver_keeps_each_byte_of_the_plan_of_main_that_it_does_not_check(tmp_path):
     plan = "\n" + PLAN + "\n### Later\n- an idea\n\n\n"  # a blank line at the start and two at the end
     app, remote = two_prs(tmp_path, plan)
-    assert wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
+    assert worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
     assert git(remote, "show", "t-2-x:plan.md") == plan.replace("[ ]", "[x]").replace("ready", "done"), "the solver changed blank lines of plan.md"
 
 
@@ -163,7 +163,7 @@ def test_safe_a_pr_that_changes_more_in_the_plan_goes_to_the_owner(tmp_path):
     git(app, "checkout", "-q", "main")
     commit(app, "plan.md", PLAN.replace("[ ] T-1:", "[x] T-1:"), "T-1 (#1)", push=True)
     git(app, "fetch", "-q", "origin")
-    assert "plan.md" in wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
+    assert "plan.md" in worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
     assert git(tmp_path / "app.git", "rev-parse", "t-2-x").strip() == head
     assert not (tmp_path / "app-worktrees" / "update-T-2").exists()
 
@@ -175,12 +175,12 @@ def test_safe_a_commit_that_the_owner_pushed_to_the_branch_is_never_overwritten(
     git(owner, "checkout", "-q", "t-2-x")
     pushed = commit(owner, "src/owner.py", "owner\n", "the owner adds a fix", push=True)  # after the last fetch of the wave
     try:
-        wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
-    except wave_module.Stop:
+        worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
+    except worktrees.Stop:
         pass  # git refused the push: the next look fetches and tries again
     assert git(remote, "rev-parse", "t-2-x").strip() == pushed
     git(app, "fetch", "-q", "origin")
-    assert wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
+    assert worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
     assert git(remote, "show", "t-2-x:src/owner.py") == "owner\n"
 
 
@@ -195,7 +195,7 @@ def test_safe_a_file_that_main_renamed_and_the_pr_changed_goes_through_git(tmp_p
     git(app, "commit", "-q", "-m", "rename")
     git(app, "push", "-q")
     git(app, "fetch", "-q", "origin")
-    assert wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
+    assert worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x") is None
     assert git(tmp_path / "app.git", "show", "t-2-x:src/b.py").endswith("new line of the PR\n")
 
 
@@ -210,7 +210,7 @@ def test_safe_a_file_that_main_deleted_and_the_pr_changed_goes_to_the_owner(tmp_
     git(app, "commit", "-q", "-m", "delete")
     git(app, "push", "-q")
     git(app, "fetch", "-q", "origin")
-    assert "src/a.py" in wave_module.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
+    assert "src/a.py" in worktrees.update_branch(app, tmp_path / "app-worktrees" / "update-T-2", "t-2-x")
     assert git(tmp_path / "app.git", "rev-parse", "t-2-x").strip() == head
 
 
@@ -233,7 +233,7 @@ def planned(tmp_path):
 def test_safe_move_to_keeps_the_plan_and_changes_that_do_not_conflict(tmp_path):
     app, wt, _ = planned(tmp_path)
     (wt / "notes.txt").write_text("a note of the owner\n")
-    assert wave_module.move_to(wt, "origin/main")
+    assert worktrees.move_to(wt, "origin/main")
     assert (wt / "IMPLEMENTME.md").read_text() == "the plan\n" and (wt / "notes.txt").read_text() == "a note of the owner\n"
     assert (wt / "src" / "a.py").read_text() == "2\n"
 
@@ -241,7 +241,7 @@ def test_safe_move_to_keeps_the_plan_and_changes_that_do_not_conflict(tmp_path):
 def test_safe_move_to_refuses_when_a_change_that_is_not_committed_conflicts(tmp_path):
     app, wt, planned_on = planned(tmp_path)
     (wt / "src" / "a.py").write_text("a change of the owner\n")
-    assert not wave_module.move_to(wt, "origin/main")
+    assert not worktrees.move_to(wt, "origin/main")
     assert (wt / "src" / "a.py").read_text() == "a change of the owner\n" and git(wt, "rev-parse", "HEAD").strip() == planned_on
 
 
@@ -250,15 +250,15 @@ def test_safe_move_to_refuses_when_main_adds_a_file_that_is_in_the_folder_and_no
     (wt / "src" / "new.py").write_text("a file of the owner\n")
     commit(app, "src/new.py", "main\n", push=True)
     git(app, "fetch", "-q", "origin")
-    assert not wave_module.move_to(wt, "origin/main")
+    assert not worktrees.move_to(wt, "origin/main")
     assert (wt / "src" / "new.py").read_text() == "a file of the owner\n"
 
 
 def test_safe_a_commit_in_the_folder_counts_as_an_earlier_build_so_no_reset(tmp_path):
     app, wt, planned_on = planned(tmp_path)
     commit(wt, "src/c.py", "work\n")
-    assert wave_module.earlier_build(wt, "origin/main", planned_on)
-    assert not wave_module.earlier_build(tmp_path / "app-worktrees" / "T-1", "origin/main", git(wt, "rev-parse", "HEAD").strip())  # the head is the planned commit
+    assert worktrees.earlier_build(wt, "origin/main", planned_on)
+    assert not worktrees.earlier_build(tmp_path / "app-worktrees" / "T-1", "origin/main", git(wt, "rev-parse", "HEAD").strip())  # the head is the planned commit
 
 
 # --- the main folder of the owner ---
