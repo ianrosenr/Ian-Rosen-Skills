@@ -83,7 +83,8 @@ def test_an_agent_cannot_skip_the_git_hooks(command, code, who, tmp_path):
 
 
 def test_a_headless_agent_cannot_publish(tmp_path):
-    assert hook("agent_guard", "implementer", hook_event_name="PreToolUse", tool_input={"command": "git push"}, cwd=str(tmp_path), session_id="s").returncode == 2
+    for role in ("implementer", "reviewer", "learn", "wave-implementme"):
+        assert hook("agent_guard", role, hook_event_name="PreToolUse", tool_input={"command": "git push"}, cwd=str(tmp_path), session_id="s").returncode == 2
     assert hook("agent_guard", "grill", hook_event_name="PreToolUse", tool_input={"command": "git commit -n -m a"}, cwd=str(tmp_path), session_id="s").returncode == 0
 
 
