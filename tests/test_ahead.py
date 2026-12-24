@@ -117,6 +117,13 @@ def test_a_mark_on_a_decision_is_safe_while_it_is_in_force():
     assert problems(for_d("collector D-74")) == []  # another repo: the planning session checks it
 
 
+def test_a_mark_on_a_decision_reads_docs_decisions_md_when_the_app_has_it():
+    moved = PLAN.replace("(rests on T-12: it returns", "(rests on D-7: it returns")
+    row = "| Data | {} | SQLite | - |\n"
+    assert problems(moved, decisions=row.format("D-7")) == []
+    assert problems(moved, decisions=row.format("D-8")) == ["T-20 rests on D-7, which is not in force any more. Ask the question again."]
+
+
 def test_owner_tasks_that_can_be_done_now():
     plan = PLAN.replace("### Chunk 5", "- [ ] T-14: Make the account (owner task): do x | done: y (after: T-11)\n\n- [ ] T-15: Add the key (owner task): do x | done: y (after: T-12)\n\n### Chunk 5")
     assert owner_tasks(plan) == ["T-14: Make the account (owner task): do x"]

@@ -1,6 +1,6 @@
 """Builds one item, or answers the review comments of one PR. Code runs each step. Only the agents are Claude sessions.
 
-    python3 build.py [--tick T-a,T-b] [--wave] [--stop-file <path>]    build the IMPLEMENTME.md of this folder, on its branch t-<n>-...
+    python3 build.py [--tick T-a=repo#n,T-b=repo#n] [--wave] [--stop-file <path>]    build the IMPLEMENTME.md of this folder, on its branch t-<n>-...
     python3 build.py <PR#>                                              address the open review comments of a shipit PR
 
 Build: checks -> issue -> implementer -> reviewer -> at most two fixes, each with a review (rounds.py) -> PR -> CI checks -> report.
@@ -163,7 +163,7 @@ class ItemBuild(Build):
 
     def __init__(self, wt, stopping, say, ticks=(), wave=False):
         super().__init__(wt, stopping, say)
-        self.ticks, self.wave, self.file = ticks, wave, wt / "IMPLEMENTME.md"
+        self.ticks, self.wave, self.file = dict(ticks), wave, wt / "IMPLEMENTME.md"
 
     def prepare(self):
         """Check that the build can start. Then continue the run that stopped, or start from zero."""
@@ -247,7 +247,7 @@ class ItemBuild(Build):
         if not plan_repo and plan.exists() and "plan.md" in run("git", "ls-files", "plan.md", cwd=self.wt):  # macOS ignores case: PLAN.md of another project is not the plan
             with plan.open(newline="") as f:
                 before = f.read()
-            after = check_items(before, [self.item, *self.ticks])
+            after = check_items(before, [self.item, *self.ticks], prs=self.ticks)
             with plan.open("w", newline="") as f:
                 f.write(after)
             run("git", "add", "plan.md", cwd=self.wt)
@@ -423,7 +423,7 @@ def main():
         wt = Path(run("git", "rev-parse", "--show-toplevel"))
         if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode:
             raise End(STOPPED, "gh is not logged in. Run `gh auth login`")
-        build = CommentBuild(wt, stopping, say, a.pr.lstrip("#")) if a.pr else ItemBuild(wt, stopping, say, [t for t in a.tick.split(",") if t], a.wave)
+        build = CommentBuild(wt, stopping, say, a.pr.lstrip("#")) if a.pr else ItemBuild(wt, stopping, say, [t.split("=", 1) for t in a.tick.split(",") if t], a.wave)
         build.run()
     except End as e:
         end = e

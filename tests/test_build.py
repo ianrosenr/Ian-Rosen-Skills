@@ -30,7 +30,7 @@ def fix(n, **files):
 
 def test_a_clean_build_opens_one_pr(world):
     w = world({"impl-1": CODE, "review-1": CLEAN})
-    r = w.build("--tick", "T-2")
+    r = w.build("--tick", "T-2=homelab#12")
     assert (r["state"], r["result"], r["pr"], r["checks"]) == ("pr", "clean after round 1", "20", "checks: pass"), w.out
     assert w.labels() == ["impl-1", "review-1"] and r["usd"] == 2
     pr = w.pr()
@@ -39,7 +39,7 @@ def test_a_clean_build_opens_one_pr(world):
     remote = w.git("rev-parse", "t-1-x", cwd=w.tmp / "app.git")
     assert remote == w.git("rev-parse", "HEAD")
     plan = w.git("show", "HEAD:plan.md")
-    assert "- [x] T-1:" in plan and "- [x] T-2:" in plan and "status: done" in plan
+    assert "- [x] T-1:" in plan and "- [x] T-2:" in plan and plan.count(" (pr: homelab#12)") == 1 and "status: done" in plan
     assert not (w.app / "IMPLEMENTME.md").exists() and not w.git("status", "--porcelain")
     assert "issue: #7" in (w.R / "IMPLEMENTME.md").read_text()
 

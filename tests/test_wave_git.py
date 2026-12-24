@@ -322,3 +322,17 @@ def test_a_plan_branch_that_shipit_cannot_prove_merged_stays_with_a_true_line(tm
     git(app, "push", "-q", "origin", "--delete", "plan-chunk-1")
     states, _, _ = wave(tmp_path, implementme=QUESTION, head_pr="echo " + "1" * 40)
     assert states == {"chunk 1": "old plan branch", "T-1": "needs you"}
+
+
+def test_a_plan_is_stale_when_main_changes_a_decision_that_it_names(tmp_path):
+    app = sandbox(tmp_path, ONE)
+    row = "| Data | D-7 | {} | - |\n| Stack | D-1 | Python | - |\n"
+    commit(app, "docs/decisions.md", row.format("SQLite"), push=True)
+    wt = tmp_path / "wt"
+    git(app, "worktree", "add", "-q", "--detach", str(wt), "origin/main")
+    planned_on = git(wt, "rev-parse", "HEAD").strip()
+    commit(app, "docs/decisions.md", row.format("MySQL"), push=True)
+    git(wt, "fetch", "-q", "origin")
+    plan = "## Decisions that apply\n- {}: why\n\n## Files\n- touch: `src/a.py` (edit): x\n"
+    assert worktrees.plan_stale(wt, "origin/main", plan.format("D-7"), planned_on)
+    assert not worktrees.plan_stale(wt, "origin/main", plan.format("D-1"), planned_on), "its rule is the same"
