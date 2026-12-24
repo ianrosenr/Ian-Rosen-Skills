@@ -37,20 +37,15 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 - UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
 - Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
 - Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question. Give honest feedback: say when an idea is risky, big, or common.
-- Research: you have no web tools. The research agent has them, and its own rules.
-  - A question or an option needs a fact from the web -> ask the research agent before you ask the owner. Such facts: what exists, what is current or new, how a thing is usually done, a limit, a price, a login method. Do not answer from memory. Do not use `curl` for it.
-  - First look in `docs/research/`: an earlier file can have the answer.
-  - Say in one line what you look up. Then run it with Bash, timeout 600000. Not done in that time -> run it in the background. Put questions that depend on each other in one run:
-    ```
-    python3 <this skill's dir>/../research/ask.py --by grill --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
-    Question: <one exact question>
-    Context: <users; growth now, next year, maximum and how fast; hosting>
-    Decisions that limit the answer: <D-n and its rule, or none>
-    Q
-    ```
-  - It prints the options, the recommendation and the terms to explain. Build your question to the owner from them, with the links. Read the file only for a detail that you need.
-  - It fails -> tell the owner, and ask the question with "not checked" on each such fact.
-  - No fact from the web is needed (what the owner wants, a rule of this app) -> no research.
+- Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
+  ```
+  python3 <this skill's dir>/../research/ask.py --by grill --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+  Question: <one exact question>
+  Context: <users; growth now, next year, maximum and how fast; hosting>
+  Decisions that limit the answer: <D-n and its rule, or none>
+  Q
+  ```
+  Bash timeout 600000. It prints a short answer: use its options and links in your question. It fails -> say so, and write "not checked" at each such fact.
 - Technical design (libraries, data models, folders) the user raises: don't discuss it. Note it as a question on the chunk whose /irs:architecture session will settle it (first time: in the reply, for the first /irs:architecture).
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask.

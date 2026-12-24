@@ -55,20 +55,15 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - Everything after shapes around it: research targets what the dump left open, options include what they named, questions skip what it answered.
 
 ## Research (before each question that needs it)
-- Research: you have no web tools. The research agent has them, and its own rules.
-  - A question or an option needs a fact from the web -> ask the research agent before you ask the owner. Such facts: what exists, what is current or new, how a thing is usually done, a limit, a price, a login method. Do not answer from memory. Do not use `curl` for it.
-  - First look in `docs/research/`: an earlier file can have the answer.
-  - Say in one line what you look up. Then run it with Bash, timeout 600000. Not done in that time -> run it in the background. Put questions that depend on each other in one run:
-    ```
-    python3 <this skill's dir>/../research/ask.py --by architecture --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
-    Question: <one exact question>
-    Context: <users; growth now, next year, maximum and how fast; hosting>
-    Decisions that limit the answer: <D-n and its rule, or none>
-    Q
-    ```
-  - It prints the options, the recommendation and the terms to explain. Build your question to the owner from them, with the links. Read the file only for a detail that you need.
-  - It fails -> tell the owner, and ask the question with "not checked" on each such fact.
-  - No fact from the web is needed (what the owner wants, a rule of this app) -> no research.
+- Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
+  ```
+  python3 <this skill's dir>/../research/ask.py --by architecture --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+  Question: <one exact question>
+  Context: <users; growth now, next year, maximum and how fast; hosting>
+  Decisions that limit the answer: <D-n and its rule, or none>
+  Q
+  ```
+  Bash timeout 600000. It prints a short answer: use its options and links in your question. It fails -> say so, and write "not checked" at each such fact.
 - Link the findings from the ADRs.
 
 ## Which session
