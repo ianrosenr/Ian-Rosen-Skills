@@ -1,0 +1,86 @@
+"""The worktree and the branch of an item: what is in them, and how to move, update or remove them."""
+
+import re
+import subprocess
+
+import automerge
+from implementme_md import compared
+from plan_md import check_items, plan_checks
+from shell import Stop, run
+
+
+def earlier_build(wt, base, planned_on):
+    """True when the branch has commits of an earlier build. planned_on: the commit that the planning session read.
+    It can be the head of the PR of another item, and a squash merge never puts that commit on main."""
+    head = run("git", "rev-parse", "HEAD", cwd=wt)
+    return head != planned_on and bool(subprocess.run(["git", "merge-base", "--is-ancestor", head, base], cwd=wt).returncode)
+
+
+def plan_stale(wt, base, implementme, planned_on=""):
+    """True when `base` differs from what the planning session read, in a file that this IMPLEMENTME.md names."""
+    if earlier_build(wt, base, planned_on):
+        return False  # shipit build step 2 handles that
+    changed = compared(run("git", "diff", "--no-renames", "--name-only", "HEAD", base, cwd=wt).splitlines())
+    files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
+    return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
+
+
+def move_to(wt, base):
+    """Put the branch of a planned item on `base`. Its IMPLEMENTME.md is not in git, so it stays. Return False when git refuses."""
+    branch = run("git", "branch", "--show-current", cwd=wt)
+    run("git", "checkout", "-q", "--no-track", *(["-B", branch] if branch else ["--detach"]), base, cwd=wt, check=False)
+    return run("git", "rev-parse", "HEAD", cwd=wt) == run("git", "rev-parse", base, cwd=wt)
+
+
+def update_branch(top, folder, branch):
+    """Put the newest main into the branch of a PR and push it, never with force. Return None, or what the owner must correct.
+    Two PRs that check items on lines near each other always conflict in plan.md, so that conflict is solved here."""
+    run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)  # of a run that was killed. Never `prune`: it also drops worktrees of the owner
+    run("git", "worktree", "add", "-q", "--detach", str(folder), f"origin/{branch}", cwd=top)
+    try:
+        try:
+            run("git", "merge", "-q", "--no-edit", "-m", f"Merge main into {branch}", "origin/main", cwd=folder)
+        except Stop as e:
+            files = run("git", "diff", "--name-only", "--diff-filter=U", cwd=folder).splitlines()
+            if files != ["plan.md"]:
+                return f"conflict with main in {', '.join(files)}" if files else str(e)
+            before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "origin/main", cwd=folder), "HEAD"))
+            ids = plan_checks(before, ours)
+            if ids is None:
+                return "conflict with main in plan.md, and the PR changes more there than the check of its item"
+            run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
+            with (folder / "plan.md").open(newline="") as f:  # keep each line end
+                main = f.read()
+            with (folder / "plan.md").open("w", newline="") as f:
+                f.write(check_items(main, ids))
+            run("git", "add", "plan.md", cwd=folder)
+            run("git", "commit", "-q", "--no-edit", cwd=folder)
+        run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
+    finally:
+        run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
+
+
+def lost_build(wt, base, planned_on=""):
+    """True when the worktree has commits, changes or new files of a build, or git cannot tell. A new start would delete them."""
+    try:
+        commits = run("git", "log", "--format=%s", f"{base}..HEAD", *([f"^{planned_on}"] if planned_on else []), cwd=wt)
+        changes = run("git", "status", "--porcelain", cwd=wt).splitlines()
+    except Stop:
+        return True
+    return bool(commits or [c for c in changes if c != "?? IMPLEMENTME.md"])
+
+
+def drop_merged(branch, top):
+    """Delete a local branch when a merged PR or main has all its commits. Return False when it stays: its commits can be the only copy."""
+    heads = run("gh", "pr", "list", "--state", "merged", "--head", branch, "--json", "headRefOid", "-q", ".[].headRefOid", cwd=top, check=False).split()
+    if not any(automerge.git(top, "merge-base", "--is-ancestor", f"refs/heads/{branch}", ref) is not None for ref in ["origin/main", *heads]):
+        return False
+    run("git", "branch", "-D", branch, cwd=top, check=False)  # fails for a branch in a worktree: kept
+    return True
+
+
+def remove(wt, top):
+    branch = run("git", "branch", "--show-current", cwd=wt, check=False)
+    run("git", "worktree", "remove", "--force", str(wt), cwd=top, check=False)
+    if branch:
+        run("git", "branch", "-D", branch, cwd=top, check=False)

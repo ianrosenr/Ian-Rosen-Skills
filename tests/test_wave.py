@@ -11,8 +11,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-import wave as wave_module  # noqa: E402
-from wave import bad_touch, compared, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, stopped_next, touch_files  # noqa: E402
+import wave_lock  # noqa: E402
+from failure_report import failure_report, has_report, save_failure_report, stopped_next  # noqa: E402
+from implementme_md import bad_touch, compared, questions_none, touch_files  # noqa: E402
+from plan_md import find_wave, parse_plan, plan_landed  # noqa: E402
+from sessions import session_stats  # noqa: E402
+from shell import Stop  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -452,16 +456,16 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
 
 def test_the_lock_file_of_an_ended_wave_does_not_stop_a_wave(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(wave_module, "LOCK", None)
-    path = wave_module.lock_path("me/app")
+    monkeypatch.setattr(wave_lock, "LOCK", None)
+    path = wave_lock.lock_path("me/app")
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"pid": os.getpid(), "folder": "/old"}))  # a wave that crashed: its process id is in use again
-    wave_module.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    wave_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     try:
         assert json.loads(path.read_text())["folder"] == str(tmp_path)
     finally:
-        wave_module.LOCK.close()
-        monkeypatch.setattr(wave_module, "LOCK", None)
+        wave_lock.LOCK.close()
+        monkeypatch.setattr(wave_lock, "LOCK", None)
 
 
 def test_a_wave_in_a_second_clone_of_the_same_repo_stops(tmp_path):
@@ -488,21 +492,22 @@ def test_two_waves_that_start_at_the_same_moment_do_not_both_run(tmp_path):
 
 def test_waves_of_two_repos_run_at_the_same_time(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(wave_module, "LOCK", None)
-    wave_module.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
-    first = wave_module.LOCK
+    monkeypatch.setattr(wave_lock, "LOCK", None)
+    wave_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    first = wave_lock.LOCK
     try:
-        monkeypatch.setattr(wave_module, "LOCK", None)
-        wave_module.one_wave("me/other", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
-        wave_module.LOCK.close()
-        monkeypatch.setattr(wave_module, "LOCK", None)
-        with pytest.raises(wave_module.Stop, match="already runs for Me/App"):
-            wave_module.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+        monkeypatch.setattr(wave_lock, "LOCK", None)
+        wave_lock.one_wave("me/other", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+        wave_lock.LOCK.close()
+        monkeypatch.setattr(wave_lock, "LOCK", None)
+        with pytest.raises(Stop, match="already runs for Me/App"):
+            wave_lock.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     finally:
         first.close()
 
 
 def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monkeypatch, capsys):
+    import failure_report as reports
     import wave as wave_py
     app = sandbox(tmp_path, TWO)
     plan = 'printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md'
@@ -510,7 +515,7 @@ def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monk
     for name in ("PATH", "HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
         monkeypatch.setenv(name, env[name])
     monkeypatch.chdir(app)
-    monkeypatch.setattr(wave_py, "ADD_REPORT", add_report(tmp_path, f'echo "$2" >> "{tmp_path}/saved.txt"'))  # never the real script of the owner
+    monkeypatch.setattr(reports, "ADD_REPORT", add_report(tmp_path, f'echo "$2" >> "{tmp_path}/saved.txt"'))  # never the real script of the owner
     both = threading.Barrier(2)  # it opens only when the two waits run together
 
     def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait

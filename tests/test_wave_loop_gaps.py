@@ -17,7 +17,7 @@ import pytest
 from test_wave_loop import SHIPIT, World, code, critical_list, git, states, world  # noqa: F401  (world is a fixture)
 
 sys.path.insert(0, str(SHIPIT))
-from wave import find_wave, parse_plan  # noqa: E402
+from plan_md import find_wave, parse_plan  # noqa: E402
 
 LAST_LINE = 'print(json.dumps({"result": "done", "total_cost_usd": 1}))'
 
@@ -36,7 +36,7 @@ def session_output(w):
 
 def start(w, more=""):
     """As World.start, with more settings of wave.py. A setting that wave.py does not have changes nothing."""
-    text = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import wave; wave.POLL = 0.2; wave.RUN_TIMEOUT = 3; {more}\n"
+    text = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import sessions, shell, wave; wave.POLL = 0.2; shell.RUN_TIMEOUT = 3; {more}\n"
             "try:\n    wave.main()\nexcept wave.Stop as e:\n    print(json.dumps({'stop': str(e)})); sys.exit(1)\n")
     env = {**os.environ, "PATH": f"{w.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(w.tmp), "FAKE": str(w.tmp),
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -76,7 +76,7 @@ def test_a_session_that_prints_json_that_is_not_an_object_does_not_end_the_run(w
 def test_a_session_that_never_ends_is_stopped_and_the_owner_is_told(world):
     """F-2. claude() waits for the session with no time limit. The log shows only `started`. The run cannot end."""
     w = world(["T-1: a (after: none)"], {"T-1": {"build": 60}})
-    start(w, "wave.SESSION_TIMEOUT = 2")
+    start(w, "sessions.SESSION_TIMEOUT = 2")
     try:
         w.until(lambda: w.count("build", "T-1"))
         time.sleep(6)

@@ -11,11 +11,15 @@ It prints one line: `plan PR: merged #<n>` or `plan PR: not merged: <why>`. wave
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 from checks import line, wait_checks
+from plan_md import plan_landed
+from shell import run
+from worktrees import drop_merged
 
 BRANCH = "plan-chunk-"
 OFF = "irs-owner-merges"
@@ -69,6 +73,47 @@ def merge_chunk(n, cwd=None, timeout=570):
     """Find and merge the plan PR of chunk n. Return (merged, "#<n>" or why)."""
     pr, why = find(n, cwd)
     return merge(pr, cwd, timeout) if pr else (False, why)
+
+
+def merge_open(open_prs, main_plan, top):
+    """Merge each open PR of only plan text that can merge. Return (a summary line for each one, True while shipit can still move one)."""
+    waits = False
+    notes = []
+    local = run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{BRANCH}*", cwd=top).splitlines()
+    on_github = [p["headRefName"] for p in open_prs if p["headRefName"].startswith(BRANCH)]
+    for branch in sorted({*local, *on_github}):
+        n = branch[len(BRANCH):]
+        if not n.isdigit():
+            continue  # not a branch of /irs:ready (for example plan-chunk-3-backup)
+        pr = next((p for p in open_prs if p["headRefName"] == branch), None)
+        if plan_landed(main_plan, int(n)) and (branch not in local or drop_merged(branch, top)):
+            continue
+        if pr:
+            ok, why = merge(pr, top, timeout=0)
+            waits = waits or ok or "checks: not done" in why  # after a merge here, the next look reads the new main
+            if ok:
+                notes.append({"item": f"chunk {n}", "state": "plan merged", "detail": f"{why}: merged by shipit; the items of the chunk start at the next look"})
+            elif "checks: not done" in why:
+                notes.append({"item": f"chunk {n}", "state": "plan PR, checks run", "detail": f"#{pr['number']}: shipit merges it when its checks pass"})
+            else:
+                notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"{why}. shipit did not merge it: review and merge it; then the items of the chunk start"})
+        elif plan_landed(main_plan, int(n)):
+            notes.append({"item": f"chunk {n}", "state": "old plan branch", "detail": f"the plan of chunk {n} is on main, but {branch} has commits that shipit cannot find in a merged PR, so it keeps the branch. You need nothing from it: git branch -D {branch}"})
+        else:
+            notes.append({"item": f"chunk {n}", "state": "no plan PR", "detail": f"git push -u origin {branch} && gh pr create --head {branch} --fill; shipit merges it at the next look"})
+    for pr in open_prs:  # another PR of only plan text, for example "Plan: T-57 done" (owner: docs-only PRs merge automatically)
+        branch = pr["headRefName"]
+        if branch.startswith(BRANCH) or re.match(r"t-\d+-", branch) or pr.get("isDraft") or not pr.get("files"):
+            continue  # an item PR goes through automerge.py
+        if not all(plan_file(f["path"]) for f in pr["files"]):
+            continue
+        ok, why = merge(pr, top, timeout=0)
+        waits = waits or ok or "checks: not done" in why
+        if ok:
+            notes.append({"item": f"PR {why}", "state": "docs merged", "detail": f"{branch}: only plan text, merged by shipit"})
+        elif "checks: not done" not in why:
+            notes.append({"item": f"PR #{pr['number']}", "state": "docs PR", "detail": f"{why}. shipit did not merge it: review and merge it"})
+    return notes, waits
 
 
 if __name__ == "__main__":

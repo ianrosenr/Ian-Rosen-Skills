@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wave import AFTER, ITEM, parse_plan  # noqa: E402
+from plan_md import AFTER, ITEM, parse_plan  # noqa: E402
 
 CHUNK_NAME = re.compile(r"^### Chunk (\d+): (.*?) \| status:")
 FOLDERS = re.compile(r"\(folders: ([^)]*)\)")

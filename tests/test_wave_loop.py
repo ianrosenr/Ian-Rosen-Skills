@@ -147,7 +147,7 @@ class World:
         self.proc = None
 
     def start(self):
-        code = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import wave; wave.POLL = 0.2; wave.RUN_TIMEOUT = 3\n"
+        code = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import shell, wave; wave.POLL = 0.2; shell.RUN_TIMEOUT = 3\n"
                 "try:\n    wave.main()\nexcept wave.Stop as e:\n    print(json.dumps({'stop': str(e)})); sys.exit(1)\n")
         env = {**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(self.tmp), "FAKE": str(self.tmp),
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}

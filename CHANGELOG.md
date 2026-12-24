@@ -4,6 +4,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in
 
 ## 2026-12-24: scripts run shipit
 - shipit 1.47.2, `wave.py`: a plan with no readable `touch` line stops as `needs you`. Before, such a plan counted as "changes no files", so two items could change the same file at the same time. The parser now also reads `- Touch:`, bold text and `*` lists. `None` and `None.` under Questions now mean the same as `none`.
+- `wave.py` is now split by job: `plan_md.py`, `implementme_md.py`, `shell.py`, `sessions.py`, `worktrees.py`, `wave_lock.py`, `item_prs.py` and `failure_report.py`. The behavior is the same. CLAUDE.md has the rule: each Python file has one job. Why: owner: "if the wave file is getting long, just break the file up into smaller ones and import".
 - quick 1.5.1, `quick.py`: the check session gets the base commit. Before, a loop used the name `base` again, so the prompt said `base reviewer.md`. New test: `tests/test_quick.py`.
 
 ## 2026-12-23: an interactive shipit session can start its subagents
