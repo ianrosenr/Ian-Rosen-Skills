@@ -1,0 +1,2 @@
+### A trap of this app
+The finding or comment shows a trap of this app that a later change can hit again -> add one line under `## Gotchas` in the README.md of that folder: `- <what happens>: <why>. Do <what> instead. (<file>)`. Most findings and comments are not a trap: add nothing. Add only a fact that you checked in the code. A test or lint rule already catches it -> add nothing. No README.md there -> put the line in `notes`.
