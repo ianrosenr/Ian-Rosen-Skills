@@ -275,7 +275,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action stops that item with `no PR`. The other items continue.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- Hooks hold three limits (`hooks/agent_guard.py`). The main session of a wave item starts the implementer and the reviewer in the foreground, and cannot wait with `sleep`. The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
+- Hooks hold three limits (`hooks/agent_guard.py`). The main session of shipit cannot wait with `sleep`. In a wave item, it also starts the implementer and the reviewer in the foreground. In an interactive session they run in the background, because its Agent tool has no foreground option. The implementer and the reviewer cannot run `git push` or open a PR. A review that changes a tracked file or adds a commit blocks the push and the PR of that run. The hooks read the text of a command, so they stop mistakes, not every possible command.
 
 ## Cost
 

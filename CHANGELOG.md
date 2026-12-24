@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-23: an interactive shipit session can start its subagents
+- shipit 1.47.1, `hooks/agent_guard.py`: the foreground rule applies only to a headless session (`wave-shipit`). Why: the Agent tool of an interactive session has no `run_in_background` option, so the hook blocked each implementer and reviewer start. In the comment run of content-studio PR #70, the main session then made the edits itself. The `sleep` block stays in both types of session. Tests: new cases in `tests/test_hooks.py`. In a real interactive session, the old hook blocked the implementer; with the new hook both subagents started and reported back.
+
 ## 2026-12-22: the advisor is off in each session
 - shipit 1.47.0, `roles.py`: `BUILD_ENV` is gone. The headless shipit session no longer sets `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` itself. The owner's user settings now set it for each session, planning too. Each repo drops `advisorModel` from `.claude/settings.json`. Why: owner: "turn off the advisor on every project". Risk: the advisor corrected the plan in 11 of 11 checked planning cases. See `docs/token-management.md`.
 

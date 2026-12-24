@@ -4,7 +4,7 @@ description: "`/irs:shipit` with no IMPLEMENTME.md builds the ready items: each 
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.47.0"
+  version: "1.47.1"
 ---
 
 # shipit
@@ -32,7 +32,7 @@ You orchestrate. Two fresh subagents do the work: one writes the code, one revie
 - Type not found -> use general-purpose with `model: sonnet` or `model: opus`, and say so in the report.
 - Prompt each: "Read `<this skill's dir>/implementer.md` (or `reviewer.md`) and follow it exactly. Inputs: <paths, mode, round>, out=<R>/<label>.json." The labels are `impl-<k>` and `review-<k>`, with k = 1, 2 or 3. Pass file paths, never pasted content. Add no other instruction: the subagent files hold the rules.
 - Each subagent saves its JSON in `out` and replies with one line: its status or verdict, and the file. Never write that JSON yourself. You need its content (PR body, report, an andon) -> `cat` the files once, in the call that needs them.
-- Start each one with `run_in_background: false`: the call returns its report. Never wait with `sleep`. A subagent that runs in the background (SendMessage) -> end your turn. Its notification starts you again.
+- Start each one with `run_in_background: false`: the call returns its report. The Agent tool has no such option (interactive session) -> leave it out: the subagent runs in the background. Never wait with `sleep`. A subagent that runs in the background (also after SendMessage) -> end your turn. Its notification starts you again.
 - A reply with no status or verdict, or with no file -> ask the same subagent once to save its JSON (SendMessage). Start the next step only when you have it. Still none -> not clean.
 - Never merge. Never push to main. Only scripts merge: wave.py merges an item PR after the checks in `automerge.py`. `plan_pr.py` merges a plan PR (from /irs:ready, wave.py or ahead.py) and each other PR of only plan text (from wave.py).
 - Never bypass a push-protection block. Remove the secret and redo the commit.
