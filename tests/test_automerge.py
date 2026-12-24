@@ -20,6 +20,7 @@ def patch(path, *lines):
     ("web/package.json", "library change"), ("uv.lock", "library change"), ("AGENTS.md", "agent permissions"), (".claude/settings.json", "agent permissions"),
     ("src/.claude/skills/x/SKILL.md", "agent permissions"), ("docs/adr/0001.md", "changed decision"), (".env", "secret or login"), ("src/app/x.py", "paid X API"),
     ("Makefile", "deploy or CI"), ("scripts/release.sh", "deploy or CI"), ("yarn.lock", "library change"), ("skills/a/SKILL.md", "agent permissions"), ("agents/a.md", "agent permissions"),
+    ("docs/decisions.md", "changed decision"), ("docs/hosting.md", "deploy or CI"), ("docs/outside-systems.md", "agent permissions"),
 ])
 def test_critical_paths(path, rule):
     assert rule in automerge.critical({path: 1}, "", "src/app/x.py  paid X API\n")

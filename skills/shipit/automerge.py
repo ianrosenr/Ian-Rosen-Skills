@@ -21,13 +21,14 @@ NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the la
 
 # A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
 PATHS = {
-    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "*justfile", "bin/*", "*/bin/*", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
+    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "*justfile", "bin/*", "*/bin/*", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes", "docs/hosting.md"],
     "test settings": ["*conftest.py", "*pytest.ini", "*tox.ini", "*setup.cfg", "*noxfile.py"],  # they can skip a test, so "CI passed" proves nothing
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
-    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
+    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json",
+                          "docs/outside-systems.md"],  # it holds commands that agents run
     "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*.npmrc", "*go.mod", "*go.sum", "*cargo.toml"],
-    "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
+    "changed decision": ["docs/adr/*", "docs/decisions-log.md", "docs/decisions.md"],
 }
 # An added or removed line of a code file that matches makes the PR critical.
 LINES = {
@@ -41,7 +42,7 @@ COMMENT = re.compile(r"\s*(#([\s!]|$)|//)")  # `#run = ...` is code in JavaScrip
 PY_COMMENT = re.compile(r"\s*#")  # `//` is a division in Python
 TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
-PLAIN = re.compile(r"^(?!docs/adr/)((.*/)?README\.md|CHANGELOG\.md|docs/.*\.(md|html|svg|d2))$")  # text whose fix needs no second review. A decision (ADR) is not plain text
+PLAIN = re.compile(r"^(?!docs/(adr/|(decisions|hosting|outside-systems)\.md$))((.*/)?README\.md|CHANGELOG\.md|docs/.*\.(md|html|svg|d2))$")  # text whose fix needs no second review. A decision, a hosting fact and a command that agents run are not plain text
 TEXT_FIX = "clean after round 1 (text fix)"  # the result of a build whose fix needed no second review
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 

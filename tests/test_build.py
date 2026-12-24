@@ -79,6 +79,9 @@ def test_a_text_fix_needs_no_second_review(world):
     ({**DOCS, "where": "docs/adr/0001-x.md:3"}, {"README.md": "right\n"}),
     (DOCS, {"README.md": "right\n", "src/a.py": "y\n"}),
     (DOCS, {"docs/adr/0001-x.md": "y\n"}),
+    (DOCS, {"docs/decisions.md": "y\n"}),
+    (DOCS, {"docs/hosting.md": "y\n"}),
+    (DOCS, {"docs/outside-systems.md": "y\n"}),
 ])
 def test_each_doubt_about_a_text_fix_gives_a_second_review(world, review, change):
     w = world({"impl-1": CODE, "review-1": found(review, proof=[PROOF]), "impl-2": fix(2, **change), "review-2": CLEAN})
