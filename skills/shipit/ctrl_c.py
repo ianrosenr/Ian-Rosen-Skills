@@ -4,17 +4,21 @@ import signal
 
 
 def catch(first):
-    """Call first() at the first Ctrl+C. The second one, or a request to end (SIGTERM), raises KeyboardInterrupt."""
+    """Call first() at the first Ctrl+C. The second one, a request to end (SIGTERM) or a closed window (SIGHUP) raises KeyboardInterrupt.
+    It raises one time only: a third Ctrl+C must not break the end of the run."""
     pressed = []
+
+    def end(*_):
+        for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sign, signal.SIG_IGN)
+        raise KeyboardInterrupt
 
     def interrupt(*_):
         if pressed:
-            raise KeyboardInterrupt
+            end()
         pressed.append(True)
         first()
 
-    def end(*_):
-        raise KeyboardInterrupt
-
     signal.signal(signal.SIGINT, interrupt)
     signal.signal(signal.SIGTERM, end)
+    signal.signal(signal.SIGHUP, end)

@@ -16,6 +16,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 # Seconds that one session can take. The longest real one took about 25 minutes. Without a limit, one that hangs keeps the run open forever.
 SESSION_TIMEOUT = 2 * 60 * 60
 RUNNING = set()  # the sessions of this process that run now
+CLOSED = []  # not empty: stop_all() ran, so no session starts any more
 
 
 def session_stats(reply):
@@ -40,9 +41,13 @@ def keep_awake(*how):
 def session(command, cwd, env, timeout):
     """Run one session to its end. Return (its output, its errors, True when it ended well).
     It has its own process group, so Ctrl+C in the terminal does not reach it: stop_all() stops it."""
+    if CLOSED:
+        return "", "you stopped shipit", False
     p = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
                          start_new_session=True, pass_fds=(run_lock.LOCK.fileno(),) if run_lock.LOCK else ())
     RUNNING.add(p)
+    if CLOSED:  # stop_all() ran at this moment
+        kill(p)
     if run_lock.LOCK:
         with run_lock.RECORD_LOCK:
             run_lock.RECORD.setdefault("sessions", []).append(p.pid)
@@ -60,16 +65,17 @@ def session(command, cwd, env, timeout):
 
 def kill(p):
     """Stop a session and its child processes: first a request, then by force."""
-    for sign in (signal.SIGTERM, signal.SIGKILL):
+    for sign, patience in ((signal.SIGTERM, 30), (signal.SIGKILL, 10)):  # 30: a build first stops its own agent
         with suppress(OSError):  # it ended at this moment
             os.killpg(p.pid, sign)
         with suppress(subprocess.TimeoutExpired, ValueError):  # ValueError: another thread reads its output
-            p.wait(timeout=10)
+            p.wait(timeout=patience)
             return
 
 
 def stop_all():
-    """Stop each session that runs now."""
+    """Stop each session that runs now, and start no other one."""
+    CLOSED.append(True)
     for p in list(RUNNING):
         with suppress(OSError):
             os.killpg(p.pid, signal.SIGTERM)

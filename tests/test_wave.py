@@ -4,7 +4,6 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -12,11 +11,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import run_lock  # noqa: E402
-from failure_report import failure_report, has_report, save_failure_report, stopped_next  # noqa: E402
+from failure_report import failure_report, save_failure_report, stopped_next  # noqa: E402
 from implementme_md import bad_touch, compared, questions_none, touch_files  # noqa: E402
 from plan_md import find_wave, parse_plan, plan_landed  # noqa: E402
 from sessions import session_stats  # noqa: E402
 from shell import Stop  # noqa: E402
+from wave_program import wave_program  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -224,10 +224,9 @@ def wave_run(tmp_path, plan, other_prs="[]"):
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
         (bin_dir / name).chmod(0o755)
-    script = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "wave.py"
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path),
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-    r = subprocess.run([sys.executable, str(script)], cwd=app, env=env, capture_output=True, text=True)
+    r = subprocess.run(wave_program([bin_dir / "claude", "build"]), cwd=app, env=env, capture_output=True, text=True)
     assert not r.stderr, r.stderr
     log = tmp_path / "claude.log"
     return json.loads(r.stdout), log.read_text().splitlines() if log.exists() else []
@@ -280,13 +279,6 @@ def test_failure_report_tells_when_it_is_not_pushed(tmp_path):
     assert "not pushed" in save_failure_report("text", tmp_path, "n", script)
 
 
-def test_report_of_an_earlier_run_does_not_count(tmp_path):
-    assert not has_report(tmp_path, 100)
-    (tmp_path / "report.md").write_text("x")
-    os.utime(tmp_path / "report.md", (50, 50))
-    assert not has_report(tmp_path, 100) and has_report(tmp_path, 40)
-
-
 def test_refused_failure_report_is_sent_a_second_time(tmp_path):
     script = add_report(tmp_path, f'[ -f "{tmp_path}/seen" ] || {{ touch "{tmp_path}/seen"; echo refused >&2; exit 1; }}; echo /saved')
     assert save_failure_report("text", tmp_path, "n", script) == "failure report: /saved"
@@ -303,6 +295,7 @@ def test_next_step_of_a_stopped_item_fits_its_result():
 ONE = "### Chunk 1: A | status: ready\n- [ ] T-1: One (after: none)\n"
 TWO = ONE + "\n- [ ] T-2: Two (after: none)\n"
 NO_QUESTIONS = "printf '## Files\\n- touch: `src/a.py`\\n## Questions\\n- none\\n' > IMPLEMENTME.md"
+PR_OPEN = """echo '{"state": "pr", "url": "https://x/pull/1", "checks": "checks: none (repo has no CI)"}' > "$r\""""
 QUESTION = "printf '## Questions\\n- one\\n' > IMPLEMENTME.md"
 
 
@@ -319,24 +312,23 @@ def sandbox(tmp_path, plan):
     return tmp_path / "app"
 
 
-def wave_env(tmp_path, implementme=NO_QUESTIONS, shipit=":", head_pr="", script=None):
-    """The command and environment of one wave. The fake claude runs `implementme` or `shipit` (shell text) in the worktree.
-    In them, $n is the number of the item. `head_pr`: shell text that prints the PR of a branch (`gh pr list --head`)."""
+def wave_env(tmp_path, implementme=NO_QUESTIONS, build=":", head_pr=""):
+    """The command and environment of one wave. The fake claude runs `implementme`, and the fake build.py runs `build` (shell text) in the worktree.
+    In them, $n is the number of the item, and $r is its result.json. `head_pr`: shell text that prints the PR of a branch (`gh pr list --head`)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     log = tmp_path / "claude.log"
     fakes = {
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--head "*) {head_pr or ":"};; *) echo "[]";; esac',
-        "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) {shipit};;\nesac\necho "{{}}"',
+        "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) r=$(git rev-parse --path-format=absolute --git-common-dir)/shipit/T-$n/result.json\n{build};;\nesac\necho "{{}}"',
         "osascript": ":",
         "caffeinate": ":",
     }
     for name, body in fakes.items():
         (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
         (bin_dir / name).chmod(0o755)
-    script = script or Path(__file__).resolve().parents[1] / "skills" / "shipit" / "wave.py"
     names = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER") for what, value in (("NAME", "t"), ("EMAIL", "t@t"))}
-    return [sys.executable, str(script)], {**os.environ, **names, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+    return wave_program([bin_dir / "claude", "build"]), {**os.environ, **names, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
 
 
 def wave(tmp_path, **fakes):
@@ -352,16 +344,16 @@ def wave(tmp_path, **fakes):
 
 def test_a_wave_builds_each_item_and_reports_its_pr(tmp_path):
     sandbox(tmp_path, TWO)
-    states, _, calls = wave(tmp_path, implementme='printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md', head_pr="echo https://x/pull/1")
+    states, _, calls = wave(tmp_path, implementme='printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md', build=PR_OPEN)
     assert states == {"T-1": "PR, no CI", "T-2": "PR, no CI"} and len(calls) == 4
     assert not (tmp_path / "app-worktrees" / "T-1").exists()
 
 
-def test_a_build_that_ended_with_commits_and_no_report_is_kept(tmp_path):
+def test_a_build_that_ended_with_commits_and_no_result_is_kept(tmp_path):
     app = sandbox(tmp_path, ONE)
-    # Build step 7 removes IMPLEMENTME.md and commits. Then the session ends before the push (closed laptop, usage limit).
+    # A build of shipit 1 removed IMPLEMENTME.md and committed. Then it ended before the push. It has no state.json.
     ended = "echo x > a.py && git add a.py && git commit -q -m 'T-1: work' && rm IMPLEMENTME.md"
-    assert wave(tmp_path, shipit=ended)[0] == {"T-1": "no PR"}
+    assert wave(tmp_path, build=ended)[0] == {"T-1": "failed"}
     built = git(app, "rev-parse", "t-1-x")
     states, out, calls = wave(tmp_path)
     assert git(app, "rev-parse", "t-1-x") == built  # the next wave does not delete the commits
@@ -382,26 +374,16 @@ def test_an_item_with_the_answers_of_the_owner_builds_at_once_from_its_draft(tmp
     # T-1 fails (usage limit). T-2 has a question.
     assert wave(tmp_path, implementme='[ "$n" = 1 ] || ' + QUESTION)[0] == {"T-1": "failed", "T-2": "needs you"}
     draft.write_text("## Files\n- touch: `src/a.py`\n## Decisions\n- the owner chose B\n## Questions\n- none\n")  # the owner answers
-    states, out, _ = wave(tmp_path, head_pr='case "$*" in *t-1-x*) echo https://x/pull/1;; esac')
+    states, out, _ = wave(tmp_path, build=f'[ "$n" = 2 ] || {PR_OPEN}')
     # T-2 does not wait for the planning of T-1. Its fake build opens no PR, so T-1 is free. test_wave_loop.py has the held items.
-    assert states == {"T-1": "PR, no CI", "T-2": "no PR"}
+    assert states == {"T-1": "PR, no CI", "T-2": "failed"}
     assert "the owner chose B" in draft.read_text()
-
-
-def test_a_folder_with_no_branch_does_not_get_the_pr_of_another_item(tmp_path):
-    sandbox(tmp_path, ONE)
-    # A rebase that stopped, or `git checkout <sha>`: the folder has no current branch. `gh pr list --head ""` lists every open PR.
-    no_branch = "echo x > a.py && git add a.py && git commit -q -m work && git checkout -q --detach"
-    other_pr = 'case "$*" in *"--head  --json"*) echo https://x/pull/99;; esac'
-    states, out, _ = wave(tmp_path, shipit=no_branch, head_pr=other_pr)
-    assert states == {"T-1": "no PR"}, out
-    assert (tmp_path / "app-worktrees" / "T-1" / "a.py").exists()
 
 
 def test_a_folder_that_is_gone_after_the_build_does_not_stop_the_summary(tmp_path):
     sandbox(tmp_path, ONE)
-    states, _, _ = wave(tmp_path, shipit='git worktree remove --force "$PWD"')
-    assert states == {"T-1": "no PR"}
+    states, _, _ = wave(tmp_path, build='git worktree remove --force "$PWD"')
+    assert states == {"T-1": "failed"}
 
 
 def test_a_second_wave_in_the_same_repo_stops(tmp_path):
@@ -425,7 +407,7 @@ def test_a_killed_wave_blocks_the_next_one_while_its_session_runs(tmp_path):
     first = subprocess.Popen(command, cwd=tmp_path / "app", env=env, stdout=subprocess.PIPE, text=True)
     while not (log.exists() and log.read_text()):
         time.sleep(0.1)
-    first.send_signal(signal.SIGTERM)  # the owner closed the session that started the wave
+    first.kill()  # it cannot stop its session
     first.wait()
     second = subprocess.run(command, cwd=tmp_path / "app", env=env, capture_output=True, text=True)
     assert "already runs" in json.loads(second.stdout).get("stop", ""), second.stdout
@@ -450,7 +432,7 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
     (tmp_path / "other-worktrees" / "app-T-1" / "IMPLEMENTME.md").write_text("## Files\n- touch: `src/a.py`\n## Questions\n- none\n")  # the owner answers
     states, out, calls = wave(tmp_path)
-    assert states == {"T-1": "no PR"} and "/irs:shipit wave-item" in calls[0], out
+    assert states == {"T-1": "failed"} and "build --wave" in calls[0], out
     assert list(record.parent.glob("T-1.old-*/report.md"))  # the old record is kept
 
 
@@ -504,28 +486,6 @@ def test_waves_of_two_repos_run_at_the_same_time(tmp_path, monkeypatch):
             run_lock.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     finally:
         first.close()
-
-
-def test_the_prs_of_a_wave_wait_for_their_checks_at_the_same_time(tmp_path, monkeypatch, capsys):
-    import failure_report as reports
-    import wave as wave_py
-    app = sandbox(tmp_path, TWO)
-    plan = 'printf "## Files\\n- touch: \\`src/$n.py\\`\\n## Questions\\n- none\\n" > IMPLEMENTME.md'
-    _, env = wave_env(tmp_path, implementme=plan, head_pr="echo https://x/pull/1")
-    for name in ("PATH", "HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
-        monkeypatch.setenv(name, env[name])
-    monkeypatch.chdir(app)
-    monkeypatch.setattr(reports, "ADD_REPORT", add_report(tmp_path, f'echo "$2" >> "{tmp_path}/saved.txt"'))  # never the real script of the owner
-    both = threading.Barrier(2)  # it opens only when the two waits run together
-
-    def never_reports(pr, cwd=None, timeout=0):  # the PR has no check at the end of its wait
-        both.wait(timeout=20)
-        return "pending", []
-
-    monkeypatch.setattr(wave_py, "wait_checks", never_reports)
-    wave_py.main()
-    assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["PR, CI not done"] * 2
-    assert len((tmp_path / "saved.txt").read_text().splitlines()) == 2  # both failure reports went to the fake script
 
 
 def test_a_branch_with_a_name_like_a_plan_branch_does_not_stop_the_wave(tmp_path):

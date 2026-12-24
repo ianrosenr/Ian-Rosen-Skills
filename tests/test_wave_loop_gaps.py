@@ -34,16 +34,6 @@ def session_output(w):
     patch(w, "claude", LAST_LINE, 'print(cfg.get("stdout") or json.dumps({"result": "done", "total_cost_usd": 1}))\nsys.exit(cfg.get("exit", 0))')
 
 
-def start(w, more=""):
-    """As World.start, with more settings of wave.py. A setting that wave.py does not have changes nothing."""
-    text = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import sessions, shell, wave; wave.POLL = 0.2; shell.RUN_TIMEOUT = 3; {more}\n"
-            "try:\n    wave.main()\nexcept wave.Stop as e:\n    print(json.dumps({'stop': str(e)})); sys.exit(1)\n")
-    env = {**os.environ, "PATH": f"{w.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(w.tmp), "FAKE": str(w.tmp),
-           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-    w.proc = subprocess.Popen([sys.executable, "-c", text], cwd=w.app, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    return w.proc
-
-
 def stop_all(w):
     """Stop the wave and each session that it started. The test started them all."""
     pids = w.sessions()
@@ -75,10 +65,10 @@ def test_a_session_that_prints_json_that_is_not_an_object_does_not_end_the_run(w
 
 def test_a_session_that_never_ends_is_stopped_and_the_owner_is_told(world):
     """F-2. claude() waits for the session with no time limit. The log shows only `started`. The run cannot end."""
-    w = world(["T-1: a (after: none)"], {"T-1": {"build": 60}})
-    start(w, "sessions.SESSION_TIMEOUT = 2")
+    w = world(["T-1: a (after: none)"], {"T-1": {"plan": 60}})
+    w.start("sessions.SESSION_TIMEOUT = 2")
     try:
-        w.until(lambda: w.count("build", "T-1"))
+        w.until(lambda: w.count("plan", "T-1"))
         time.sleep(6)
         lines = [x for x in w.log().splitlines() if " T-1: " in x and " T-1: started: " not in x]
         assert lines, f"6 s after the limit, the log says nothing about the session that hangs: {w.log()}"
@@ -169,13 +159,12 @@ def test_an_open_pr_of_an_earlier_run_is_in_the_summary_after_its_merge(world):
 
 
 def test_an_error_in_each_look_ends_the_run_and_tells_the_owner(world):
-    w = world(["T-1: a (after: none)"], {"T-1": {"questions": "which colour?", "plan": 0.5}, "T-2": {}})
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"questions": "which colour?"}, "T-2": {"build": 6}})
     w.start()
-    w.until(lambda: w.count("plan", "T-1"))
+    w.until(lambda: "T-1: needs you" in w.log())
     path = w.tmp / "app-worktrees" / "T-1" / "IMPLEMENTME.md"
-    w.until(lambda: path.exists())
     path.write_bytes(b"\xff")  # not UTF-8: each look fails
-    w.proc.wait(timeout=20)
+    w.proc.wait(timeout=30)
     assert w.proc.returncode and "wave: paused" in w.log() and "wave: failed: shipit stopped: UnicodeDecodeError" in w.log()
 
 
@@ -249,7 +238,7 @@ def test_a_pause_that_does_not_end_stops_the_run_with_a_report(world):
     w = world(["T-1: a (after: none)"], {"T-1": {}})
     patch(w, "gh", "a, prs = sys.argv[1:]", 'if (tmp / "no-network").exists() and sys.argv[1:3] == ["pr", "list"] and "--head" not in sys.argv:\n    sys.exit("API rate limit exceeded")\na, prs = sys.argv[1:]')
     patch(w, "claude", LAST_LINE, 'if not plan:\n    (tmp / "no-network").touch()  # GitHub fails from the end of the build\n' + LAST_LINE)
-    start(w, "wave.WAIT_LIMIT = 1")
+    w.start("wave.WAIT_LIMIT = 1")
     last = w.end()["items"][-1]
     assert last["item"] == "wave" and last["state"] == "paused" and "rate limit" in last["detail"], last
 
@@ -268,6 +257,6 @@ def test_a_plan_pr_whose_checks_never_end_does_not_keep_the_run_open(world):
         (w.tmp / "prs.new").write_text(json.dumps([{"number": 9, "url": "https://x/pull/9", "headRefName": "plan-chunk-1", "files": [{"path": "plan.md"}]}]))
         (w.tmp / "prs.new").replace(w.tmp / "prs.json")
     patch(w, "gh", 'if a[:2] == ["pr", "checks"]:\n    print(json.dumps([{"name": "ci", "bucket": "pass", "link": ""}]))', 'if a[:2] == ["pr", "checks"]:\n    print(json.dumps([{"name": "ci", "bucket": "pending", "link": ""}]))')
-    start(w, "wave.WAIT_LIMIT = 1")
+    w.start("wave.WAIT_LIMIT = 1")
     out = w.end()
     assert {"chunk 1", "wave"} <= set(states(out)) and states(out)["wave"] == "paused"

@@ -113,9 +113,3 @@ def save_report(path, name, add_report=None):
         return f"{path} (not saved in {add_report.parent}: {r.stderr.strip()[-200:]})"
     warning = f" ({r.stderr.strip()[-200:]})" if "not pushed" in r.stderr else ""
     return f"{r.stdout.strip().splitlines()[-1] if r.stdout.strip() else path}{warning}"
-
-
-def has_report(run_dir, start):
-    """True when this run wrote report.md. An older file is from an earlier run."""
-    path = run_dir / "report.md"
-    return path.exists() and path.stat().st_mtime >= start

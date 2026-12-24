@@ -23,6 +23,12 @@ def test_skill_is_blocked_outside_its_own_session(role):
     assert r.stderr.strip().endswith("roles.py grill 'chunk 3'")
 
 
+@pytest.mark.parametrize("role", [None, "shipit", "wave-implementme"])
+def test_shipit_never_runs_in_a_claude_session(role):
+    r = hook("role_session", role, prompt="/irs:shipit 12", cwd="/tmp")
+    assert r.returncode == 2 and "is a script" in r.stderr and r.stderr.strip().endswith("roles.py shipit 12")
+
+
 @pytest.mark.parametrize("prompt, role", [
     ("/irs:grill chunk 3", "grill"),
     ("/irs:implementme T-1 wave", "wave-implementme"),
@@ -80,73 +86,7 @@ def test_a_headless_agent_cannot_publish(tmp_path):
     assert hook("agent_guard", "grill", hook_event_name="PreToolUse", tool_input={"command": "git commit -n -m a"}, cwd=str(tmp_path), session_id="s").returncode == 0
 
 
-@pytest.mark.parametrize("role, agent, tool, args, code", [
-    ("wave-shipit", "", "Agent", {"subagent_type": "irs:implementer"}, 2),
-    ("wave-shipit", "", "Agent", {"subagent_type": "irs:reviewer", "run_in_background": True}, 2),
-    ("wave-shipit", "", "Agent", {"subagent_type": "irs:reviewer", "run_in_background": "false"}, 2),
-    ("shipit", "", "Agent", {"subagent_type": "irs:implementer"}, 0),
-    ("shipit", "", "Agent", {"subagent_type": "irs:reviewer", "run_in_background": "false"}, 0),
-    ("shipit", "", "Bash", {"command": "sleep 540"}, 2),
-    ("shipit", "", "Agent", {}, 0),
-    ("shipit", "", "Agent", {"subagent_type": "general-purpose", "run_in_background": True}, 0),
-    ("wave-shipit", "", "Agent", {"subagent_type": "irs:implementer", "run_in_background": False}, 0),
-    ("wave-shipit", "", "Bash", {"command": "sleep 540; echo waiting"}, 2),
-    ("wave-shipit", "", "Bash", {"command": "python3 checks.py 1"}, 0),
-    ("wave-shipit", "irs:implementer", "Bash", {"command": "sleep 2; curl localhost"}, 0),
-    ("grill", "", "Agent", {"subagent_type": "irs:implementer"}, 0),
-    (None, "", "Agent", {"subagent_type": "irs:implementer"}, 0),
-    (None, "", "Bash", {"command": "sleep 5"}, 0),
-])
-def test_shipit_never_waits_with_sleep(role, agent, tool, args, code, tmp_path):
-    r = hook("agent_guard", role, hook_event_name="PreToolUse", agent_type=agent, tool_name=tool, tool_input=args, cwd=str(tmp_path), session_id="s")
-    assert r.returncode == code
-
-
-@pytest.fixture
-def repo(tmp_path):
-    for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"], ["config", "core.hooksPath", "/dev/null"]):
-        subprocess.run(["git", *args], cwd=tmp_path, check=True)
-    (tmp_path / "a.py").write_text("a = 1\n")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, check=True)
-    return tmp_path
-
-
-def review(repo, work):
-    common = {"agent_type": "irs:reviewer", "agent_id": "a1", "session_id": "s1", "cwd": str(repo)}
-    hook("agent_guard", hook_event_name="SubagentStart", **common)
-    work()
-    hook("agent_guard", hook_event_name="SubagentStop", **common)
-
-
-def push(repo, session="s1"):
-    return hook("agent_guard", hook_event_name="PreToolUse", tool_input={"command": "git push"}, cwd=str(repo), session_id=session)
-
-
-def test_push_is_blocked_after_the_reviewer_changed_a_file(repo):
-    review(repo, lambda: (repo / "a.py").write_text("a = 2\n"))
-    assert push(repo).returncode == 2
-    assert "a.py" in push(repo).stderr
-    assert push(repo, "new-run").returncode == 0
-
-
-def test_push_is_blocked_after_the_reviewer_committed(repo):
-    review(repo, lambda: subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, check=True))
-    assert "HEAD" in push(repo).stderr
-
-
-def test_push_is_allowed_after_a_review_with_only_a_test_cache(repo):
-    review(repo, lambda: (repo / "cache").mkdir())
-    assert push(repo).returncode == 0
-
-
-def test_work_that_was_there_before_the_review_does_not_count(repo):
-    (repo / "a.py").write_text("a = 2\n")
-    review(repo, lambda: None)
-    assert push(repo).returncode == 0
-
-
-def test_the_review_record_does_not_turn_on_approve_plans(repo):
-    """`.git/irs-review` is the old name of the approve-plans flag: wave.py and the Start call of shipit read it."""
-    review(repo, lambda: None)  # a review in the main folder: build mode by hand, or comment mode
-    assert not (repo / ".git" / "irs-review").exists()
+def test_each_hook_file_exists_and_each_one_is_used():
+    text = (HOOKS / "hooks.json").read_text()
+    json.loads(text)
+    assert all(p.name in text for p in HOOKS.glob("*.py")) and text.count("/hooks/") == len(list(HOOKS.glob("*.py")))

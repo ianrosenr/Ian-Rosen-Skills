@@ -75,7 +75,7 @@ def test_loss_changes_of_a_build_that_are_not_committed_stay_when_main_changes_a
     commit(app, "src/a.py", "1\n", push=True)
     commit(app, "src/b.py", "1\n", push=True)
     # The build session edits a tracked file, then ends before its first commit (closed laptop, usage limit).
-    assert wave(tmp_path, shipit="echo work > src/b.py")[0] == {"T-1": "no PR"}
+    assert wave(tmp_path, build="echo work > src/b.py")[0] == {"T-1": "failed"}
     edited = tmp_path / "app-worktrees" / "T-1" / "src" / "b.py"
     assert edited.read_text() == "work\n"
     commit(app, "src/a.py", "2\n", push=True)  # the owner merges another PR: main changes a file that the plan names
@@ -86,7 +86,7 @@ def test_loss_changes_of_a_build_that_are_not_committed_stay_when_main_changes_a
 def test_loss_new_files_of_a_build_that_are_not_in_git_stay(tmp_path):
     sandbox(tmp_path, ONE)
     # The session wrote a new file, removed IMPLEMENTME.md (build step 7) and ended before `git add`.
-    assert wave(tmp_path, shipit="echo work > new.py && rm IMPLEMENTME.md")[0] == {"T-1": "no PR"}
+    assert wave(tmp_path, build="echo work > new.py && rm IMPLEMENTME.md")[0] == {"T-1": "failed"}
     new = tmp_path / "app-worktrees" / "T-1" / "new.py"
     assert new.read_text() == "work\n"
     wave(tmp_path, implementme=QUESTION)

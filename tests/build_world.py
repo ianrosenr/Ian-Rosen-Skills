@@ -3,6 +3,7 @@
 The fake agent finds its label in the prompt (`out=<R>/impl-1.json.`) and does what cfg.json says for that label:
   files: {path: text or null (delete)} to commit, dirty: files to change with no commit, answer: its JSON (null: it writes none), sleep: seconds,
   resumed: its JSON when shipit asks again, fail: the session ends with an error.
+A planning session (`/irs:implementme T-1 wave`) writes IMPLEMENTME.md on a new branch.
 """
 import json
 import os
@@ -18,6 +19,11 @@ from pathlib import Path
 tmp, prompt = Path(os.environ["FAKE"]), sys.argv[2]
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
 resumed = "--resume" in sys.argv
+if prompt.startswith("/irs:implementme"):
+    git("checkout", "-q", "-b", "t-1-x")
+    Path("IMPLEMENTME.md").write_text((tmp / "plan-of-the-item.md").read_text())
+    print(json.dumps({"result": "ok", "total_cost_usd": 0.5}))
+    sys.exit()
 if resumed:
     label = sys.argv[sys.argv.index("--resume") + 1].removeprefix("id-")
 elif "learn.md`" in prompt:
@@ -74,14 +80,15 @@ elif a[:2] == ["issue", "create"]:
 elif a[:2] == ["issue", "view"]:
     print("# T-1: Add x\n\n## Done when\n- it works\n")
 elif a[:2] == ["pr", "list"]:
-    print(json.dumps([p for p in db["prs"] if p["headRefName"] == opt("--head")]))
+    print(json.dumps([p for p in db["prs"] if opt("--head") in (None, p["headRefName"])]))
 elif a[:2] == ["pr", "create"]:
-    db["prs"].append({"number": 20, "url": "https://github.com/me/app/pull/20", "headRefName": opt("--head"), "title": opt("--title"), "body": Path(opt("--body-file")).read_text(), "state": "OPEN"})
+    db["prs"].append({"number": 20, "url": "https://github.com/me/app/pull/20", "headRefName": opt("--head"), "title": opt("--title"), "body": Path(opt("--body-file")).read_text(), "state": "OPEN", "files": [{"path": "src/a.py"}],
+                      "headRefOid": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()})
     print(db["prs"][-1]["url"])
 elif a[:2] == ["pr", "edit"]:
     db["prs"][0]["body"] = Path(opt("--body-file")).read_text()
 elif a[:2] == ["pr", "view"]:
-    print(json.dumps({**db["prs"][0], "reviews": db.get("reviews", [])}))
+    print(json.dumps({**db["prs"][0], "reviews": db.get("reviews", []), "baseRefName": "main", "isDraft": False, "mergeStateStatus": "CLEAN", "labels": [], "comments": [], "statusCheckRollup": [{"conclusion": "SUCCESS"}]}))
 elif a[:2] == ["pr", "checkout"]:
     subprocess.run(["git", "checkout", "-q", db["prs"][0]["headRefName"]], check=True)
 elif a[:2] == ["pr", "comment"]:

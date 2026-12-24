@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-SHIPIT = Path(__file__).resolve().parents[1] / "skills" / "shipit"
+from wave_program import SHIPIT, wave_program  # noqa: F401  (SHIPIT: for test_wave_loop_gaps.py)
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import fcntl, json, os, subprocess, sys, time
@@ -36,8 +36,6 @@ if plan and not cfg.get("plan_fails"):
 if not plan:
     run_dir = (Path(git("rev-parse", "--git-common-dir")) / "shipit" / tid).resolve()
     result = cfg.get("result", "pr")
-    if result != "no report":
-        (run_dir / "report.md").write_text(f"| result | {'clean after round 1' if result == 'pr' else 'not clean (round 2 findings)'} |\n")
     if result == "pr":
         if cfg.get("write"):  # a real commit, a review, then build step 7
             for name, text in cfg["write"].items():
@@ -59,6 +57,9 @@ if not plan:
                         "files": [{"path": f} for f in cfg.get("touch", [])]})
             (tmp / "prs.new").write_text(json.dumps(prs))
             (tmp / "prs.new").replace(tmp / "prs.json")  # a reader never sees half a file
+    ends = {"pr": {"result": "clean after round 1", "url": f"https://x/pull/{tid[2:]}", "checks": "checks: pass" if Path(".github/workflows").exists() else "checks: none (repo has no CI)"}}
+    if result != "no result":
+        (run_dir / "result.json").write_text(json.dumps({"state": result, "reason": "round 3 findings", "next": "Ask Claude", "usd": 1, "minutes": 2, **ends.get(result, {})}))
 event("end")
 print(json.dumps({"result": "done", "total_cost_usd": 1}))
 '''
@@ -146,12 +147,10 @@ class World:
         (tmp / "events.log").write_text("")
         self.proc = None
 
-    def start(self):
-        code = (f"import json, sys; sys.path.insert(0, {str(SHIPIT)!r}); import shell, wave; wave.POLL = 0.2; shell.RUN_TIMEOUT = 3\n"
-                "try:\n    wave.main()\nexcept wave.Stop as e:\n    print(json.dumps({'stop': str(e)})); sys.exit(1)\n")
+    def start(self, more=""):
         env = {**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(self.tmp), "FAKE": str(self.tmp),
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-        self.proc = subprocess.Popen([sys.executable, "-c", code], cwd=self.app, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen(wave_program([sys.executable, self.tmp / "bin" / "claude", "build"], f"wave.POLL = 0.2; shell.RUN_TIMEOUT = 3; {more}"), cwd=self.app, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         return self.proc
 
     def end(self, proc=None):
@@ -273,7 +272,7 @@ def test_held_item_keeps_a_valid_plan_and_the_stop_file_ends_the_run(world):
     out = w.end()
     assert states(out) == {"T-2": "PR, no CI"}  # the build that ran came to its end
     assert w.count("plan", "T-2") == 1  # the plan was not paid for twice
-    assert out["items"][0]["sessions"] == {"shipit": {"usd": 1, "calls": None, "minutes": 0.0, "cache": "none"}}
+    assert out["items"][0]["sessions"] == {"shipit": {"usd": 1, "minutes": 2}}
     w.merge("T-2")
     w.start()  # the stop file does not stop the next start
     w.until(lambda: w.pr_open("T-3"))
@@ -283,7 +282,7 @@ def test_held_item_keeps_a_valid_plan_and_the_stop_file_ends_the_run(world):
 def test_failed_and_not_clean_items_stop_once_and_the_other_items_continue(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)", "T-3: c (after: none)", "T-4: d (after: none)", "T-5: e (after: T-4)", "T-6: f (after: none)"], {
         "T-1": {"plan_fails": True},
-        "T-2": {"result": "no report"},
+        "T-2": {"result": "no result"},
         "T-3": {"result": "not clean"},
         "T-4": {"build": 0.5},
         "T-5": {},
@@ -291,7 +290,7 @@ def test_failed_and_not_clean_items_stop_once_and_the_other_items_continue(world
     })
     w.start()
     out = w.end()
-    assert states(out) == {"T-1": "failed", "T-2": "no PR", "T-3": "no PR", "T-4": "PR, no CI", "T-6": "needs you"}
+    assert states(out) == {"T-1": "failed", "T-2": "failed", "T-3": "not clean", "T-4": "PR, no CI", "T-6": "needs you"}
     assert w.count("plan", "T-1") == w.count("build", "T-2") == w.count("build", "T-3") == w.count("plan", "T-6") == 1  # no second try in the same run
     assert (w.app / ".git" / "shipit" / "T-2" / "wave-failure.md").exists()
     w.merge("T-4")
@@ -403,7 +402,7 @@ def close_prs(w):
 def test_work_that_is_not_committed_stays_when_the_owner_opens_the_pr(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"result": "not clean"}, "T-2": {}})
     w.start()
-    assert states(w.end()) == {"T-1": "no PR", "T-2": "PR, no CI"}
+    assert states(w.end()) == {"T-1": "not clean", "T-2": "PR, no CI"}
     new = w.tmp / "app-worktrees" / "T-1" / "src" / "new.py"
     new.write_text("not committed")
     add_pr(w, "T-1")
