@@ -93,7 +93,7 @@ def plan_checks(before, after):
 
 
 def check_items(text, ids, close=True):
-    """plan.md with these items checked. A ready chunk with each item checked gets `status: done` (shipit build step 7)."""
+    """plan.md with these items checked. A ready chunk with each item checked gets `status: done`."""
     for tid in ids:
         text = re.sub(rf"(?m)^- \[ \] {tid}:", f"- [x] {tid}:", text)
     for c in parse_plan(text) if close else []:

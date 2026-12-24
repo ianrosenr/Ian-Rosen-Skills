@@ -75,7 +75,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
     started(stop_file)
     worktrees = top.parent / f"{top.name}-worktrees"
     this_repo = this_full.split("/")[-1]
-    # An item built in another repo: its PR body says this line (shipit build step 7). Several apps can share
+    # An item built in another repo: its PR body says this line (build.py). Several apps can share
     # that repo and reuse T-numbers, so the line, not the branch name, tells that the PR is for this plan.
     marker = f"plan.md is in {this_full}."
 
@@ -279,7 +279,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
                 summary.append({"item": tid, "state": "not clean", "detail": f"{stopped_next(tid, result, wt[tid])} (report: {report})"})
             elif (wt[tid] / "IMPLEMENTME.md").exists():
                 planned.append(tid)
-            elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md (build step 7)
+            elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md
                 summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
                                 f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
             else:

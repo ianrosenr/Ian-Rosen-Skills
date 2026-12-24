@@ -4,7 +4,7 @@ description: 'Write IMPLEMENTME.md for the next unchecked line item of a ready c
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.30.0"
+  version: "1.30.1"
 ---
 
 # implementme
@@ -103,4 +103,4 @@ Branch `t-<n>-<slug>` from HEAD (main; in a wave worktree, the commit the worktr
 - Item adds a new runtime to a live system (operator, database, controller) and test_cmd cannot start it -> Tests gets a pre-merge live test: install by hand in a scratch namespace, prove it starts, then remove all it made, cluster-wide objects (CRDs, webhooks) included. Not possible -> name the risk under Questions.
 
 ## Done
-Reply: the learn mode line, then path, item, approach rung, number of files to touch. Then one or two lines: what you skipped or did not check, and any risk the user must know. "Review it and ask for edits here. To approve: type `/irs:shipit`. A hook stops it here and shows the command that starts it in its own session."
+Reply: the learn mode line, then path, item, approach rung, number of files to touch. Then one or two lines: what you skipped or did not check, and any risk the user must know. "Review it and ask for edits here. To approve: type `/irs:shipit`. A hook shows the command for a terminal."

@@ -20,7 +20,7 @@ def earlier_build(wt, base, planned_on):
 def plan_stale(wt, base, implementme, planned_on=""):
     """True when `base` differs from what the planning session read, in a file that this IMPLEMENTME.md names."""
     if earlier_build(wt, base, planned_on):
-        return False  # shipit build step 2 handles that
+        return False  # build.py handles that
     changed = compared(run("git", "diff", "--no-renames", "--name-only", "HEAD", base, cwd=wt).splitlines())
     files = implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0]
     return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`

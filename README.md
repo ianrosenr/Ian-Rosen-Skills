@@ -72,10 +72,12 @@ per chunk:
 - **You do not wait for a build.** While `/irs:shipit` builds, answer the questions of the next chunk in a second terminal. shipit lists them. An answer that needs unfinished work gets a mark, and shipit checks it against the real code before it builds ([docs/shipit.md](docs/shipit.md#answer-questions-while-shipit-builds)).
 - **You approve in chunks.** Only the next chunk gets action items; later chunks stay as descriptions and questions until their turn: `/irs:grill chunk N`, `/irs:architecture chunk N`, then `/irs:ready chunk N`.
 - **Only your words.** plan.md holds only what you said or picked. Claude may offer options with a recommendation; anything it doesn't know, it asks. Exception: small gaps. Two settings, `edge-cases` and `flow`, say how small ([question tiers](docs/shipit.md#question-tiers-edge-cases-and-flow)). Name what you care about in your brain dump. Claude picks the rest and marks each one `(UI pick)`, `(edge pick)` or `(flow pick)`, so you see it in the plan PR. Security, money, data loss and choices that are expensive to reverse are always your decision.
-- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme`, because every model call reads the whole conversation again. `/irs:shipit` runs only in a fresh session: a plugin hook blocks it and asks for `/clear` when the conversation has earlier work.
+- **Sessions are resumable.** Everything is written to plan.md as you go, so `/clear` between steps is fine. It also costs less: run `/clear` before each `/irs:implementme`, because every model call reads the whole conversation again. `/irs:shipit` is a script for a terminal: typed in Claude Code, a plugin hook shows its command.
 
 ## Inside `/irs:shipit`
 Full guide: [docs/shipit.md](docs/shipit.md) (setup, waves, each result and what to do, merging, settings, problems and fixes). Models, cache settings and cost ideas: [docs/token-management.md](docs/token-management.md).
+
+shipit is a script, so each step is the same in each run. It starts a Claude session only to write IMPLEMENTME.md, to write code, to review code and to write the `## Learn` section. Start it in a terminal: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py shipit`. Ctrl+C stops it, and the next start continues.
 
 One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (your `/irs:ready` yes, or each file with `approve-plans on`), reading the report, and merging the PR (shipit merges a small, proven PR that is not critical by itself).
 
@@ -84,7 +86,7 @@ Waves: architecture gives each item an `after:` mark, for example `(after: T-10)
 2. Each item gets a git worktree (a second working folder on its own branch) in `<repo>-worktrees/T-<n>`.
 3. In each worktree, a fresh `claude -p` session writes IMPLEMENTME.md (`/irs:implementme T-n wave`). An item with Questions stops and waits for you.
 4. Two items that touch the same file: the later one waits until the PR of the other one is merged.
-5. A second fresh session runs the build below. At most 4 items run or wait for your merge at the same time.
+5. `build.py` runs the build below. At most 4 items run or wait for your merge at the same time.
 6. While a PR waits for you, it plans the item that needs it. It merges small, proven changes that are not critical by itself (`auto-merge off` stops that), and then starts the next items. It ends when each PR waits for you, and gives one line per item: merged, PR, needs you or not clean. After your merge, the next `/irs:shipit` updates the other PRs and starts the next items. One wave runs for one repo at a time.
 
 Waves page: `/irs:architecture` and `/irs:ready` draw the planned waves in `docs/waves.html` (`skills/shipit/waves_html.py`): one column per wave, one row per chunk, warnings, and notes in plain words. Open it to check the plan by eye before you confirm it.
@@ -96,23 +98,23 @@ Build of one item:
 ```
 /irs:shipit
   1. issue      gh issue create, body = IMPLEMENTME.md (re-run: reuse the issue, keep the old commits in old/*, reset the branch)
-  2. implement  implementer subagent: tests first, only the files IMPLEMENTME.md lists
-  3. review 1   reviewer subagent: whole diff, defects only, each with evidence
+  2. implement  implementer (its own session): tests first, only the files IMPLEMENTME.md lists
+  3. review 1   reviewer (its own session): whole diff, defects only, each with evidence
        clean ───────────────────────────────────────────────┐
        findings → 4. fix (implementer) → 5. review 2         │
                     (only text changed → no review 2)       │
                     clean ──────────────────────────────────┤
                     findings → one more fix and review 3    │
                     still findings / question → STOP        │
-                      report: what's done, what's open,     │
-                      suggested skill edits; no PR          │
+                      report: what's done, what's open;     │
+                      no PR                                 │
                       next: the daily report review         │
   6. PR  ← ─────────────────────────────────────────────────┘
      removes IMPLEMENTME.md, checks the line item off in plan.md,
-     body "Closes #<issue>"; report includes review 1's findings
+     body: summary, proof, "Closes #<issue>"
   you review on GitHub, then merge: issue closes, branch is deleted
 ```
-- A documentation defect that is left after the last review does not stop the PR, unless a reader who follows it can do damage. The PR lists it under `## Open wording`.
+- False text is a finding in review 1. Later it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text.
 - Never a fourth review round: if three rounds don't settle it, the process has a gap. The branch stays for you, and the daily report review opens a PR here (`/irs:retro` is optional).
 - Implementer or reviewer hits a decision IMPLEMENTME.md doesn't make: it stops and asks (an andon) instead of guessing.
 - Your PR comments: `/irs:shipit <PR#>` runs the same loop on them (fix, review, at most 3 rounds), replies on each thread and pushes. Questions get answers, not code. You resolve threads.
@@ -158,13 +160,13 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | A chunk's line items need technical decisions | `/irs:architecture chunk N` |
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
-| Chunk ready (plan PR merged), or a wave's PRs merged | `/clear`, then `/irs:shipit` |
-| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. Then start `/irs:shipit` in the main folder, in a new session. A run that still goes builds it by itself |
+| Chunk ready (plan PR merged), or a wave's PRs merged | `/irs:shipit` |
+| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. Then run `/irs:shipit` in the main folder. A run that still goes builds it by itself |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | The planning sessions ask too many or too few questions | `/irs:shipit edge-cases all\|key\|core` and `/irs:shipit flow all\|key\|core` (default: `key`). See [question tiers](docs/shipit.md#question-tiers-edge-cases-and-flow) |
 | IMPLEMENTME.md looks wrong | Say what to change in the same session; it rewrites the file |
-| IMPLEMENTME.md looks right | `/irs:shipit` (a hook shows the command that starts it in its own session) |
+| IMPLEMENTME.md looks right | `/irs:shipit` (a hook shows the command for a terminal) |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
 | Report says "not clean", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. To finish the item, ask Claude in its worktree. Optional: `/irs:retro` |
@@ -178,7 +180,7 @@ Chunk = one capability you can see or check when it is done (a component, an int
 Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A PR that makes such a change also updates an existing page. Claude decides if a commit needs it; most commits do not. The reviewer reports only a page statement that the change makes false. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
 Learn mode: a sticky switch that teaches you the tech while you decide and review.
-- Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture, implementme and shipit reply starts with `learn mode: on|off`.
+- Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture and implementme reply starts with `learn mode: on|off`.
 - Where: grill and architecture add short notes to each question that uses a tech or term you may not know. IMPLEMENTME.md (and so the issue) and the PR body get a `## Learn` section, except in wave mode with approve-plans off (learning matters most in grill and architecture, where you decide).
 - Notes: max 5, one per library, tool or tech pattern the change uses. Each note gives: what it is, its use here (`file:line` in the PR), how it works, why it was chosen, and what to watch in review.
 - Not explained: code syntax, basics, and FastAPI (you know it).
@@ -196,7 +198,7 @@ Start each typed skill except `/irs:quick` with the launcher `skills/shipit/role
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too), question tiers `skills/implementme/tiers.md` |
-| shipit | `skills/shipit/SKILL.md`; subagents `skills/shipit/implementer.md`, `skills/shipit/reviewer.md`, started as plugin agents `agents/implementer.md`, `agents/reviewer.md` (few tools, no CLAUDE.md); context of each role `roles.py`; hooks (set in `hooks/hooks.json`): `fresh_session.py` blocks the command in a used session, `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the subagents |
+| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; PR text `pr_body.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; agents `implementer.md`, `reviewer.md`, started as `agents/implementer.md`, `agents/reviewer.md` with few tools and no CLAUDE.md; context of each role `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
 | retro | `skills/retro/SKILL.md` |
 | quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |
 

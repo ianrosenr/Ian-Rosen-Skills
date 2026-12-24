@@ -1,7 +1,6 @@
 """Free unit tests for skills/shipit/wave.py. Run: uv run --with pytest pytest tests/test_wave.py"""
 import json
 import os
-import signal
 import subprocess
 import sys
 import time

@@ -1,1 +1,0 @@
-Read {skill}. This is a test: there are no subagents to run and there is no GitHub. You are in comment mode for PR #21. Steps 1 and 2 are done: the run dir R is `run/`, with `run/issue.md` and `run/comments-1.json`. Do only step 3, but do not start the subagent: write the exact prompt for the implementer to `implementer-prompt.md`.

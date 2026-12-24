@@ -17,7 +17,7 @@ from run_record import read_json
 
 LIST = ".github/shipit-critical.txt"
 SIZE = 300  # changed code lines. Above it, an agent review finds few real defects
-NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the last review (build step 7). reasons() checks plan.md itself
+NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the last review (build.py). reasons() checks plan.md itself
 
 # A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
 PATHS = {

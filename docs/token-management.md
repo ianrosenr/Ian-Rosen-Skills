@@ -13,11 +13,12 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 | `/irs:implementme` (typed and headless) | Opus | Its gap check is the only check before the build in wave mode. |
 | `/irs:retro` | Opus | It finds why a skill failed and edits the skills. |
 | `/irs:research` and the research subagent of grill and architecture | Sonnet | Many web reads. The user checks the findings in architecture. |
-| `/irs:shipit` (build, comment and wave mode, and the headless shipit session) | Sonnet | It coordinates: commands, subagents, PR, report. |
-| Implementer subagent (`agents/implementer.md`) | Sonnet | It follows an exact IMPLEMENTME.md. |
-| Reviewer subagent (`agents/reviewer.md`) | Opus | It is the safety net. |
+| `/irs:shipit` (build, comment and wave mode) | none | Since shipit 2.0.0 a script does the steps. Before, a Sonnet session did them. |
+| Learn writer (`learn` in `roles.py`) | Sonnet | It writes the `## Learn` section of a PR, only in learn mode. |
+| Implementer (`agents/implementer.md`) | Sonnet | It follows an exact IMPLEMENTME.md. |
+| Reviewer (`agents/reviewer.md`) | Opus | It is the safety net. |
 
-The owner chose these on 2026-12-08. One frontmatter value covers each skill in all its modes: implementme covers the typed and the headless session; shipit covers build, comment and wave mode and the headless shipit session.
+The owner chose these on 2026-12-08. One frontmatter value covers each skill in all its modes: implementme covers the typed and the headless session. `roles.py` (`AGENTS`) has the models of the shipit agents.
 
 The skills use the aliases `sonnet` and `opus`. Claude Code maps each alias to the newest model of its line. Since 2026-12-21 they map to Sonnet 5.6 and Opus 5.6 (test: `claude -p --model sonnet` on 2026-12-22 answered as `claude-sonnet-5-6`). A new model release needs no edit here.
 
@@ -68,7 +69,7 @@ Claude Code writes the cache of a headless session with the 1-hour lifetime. `wa
 
 - Why: an implementme session makes its model calls seconds apart, so a 5-minute cache does not expire. A 5-minute write costs 1.25x input, a 1-hour write 2x.
 - Measurement: info-collector T-19 implementme (2026-12-08) cost $1.47. Cache writes were about 50% of that cost (74k tokens at the 1-hour lifetime), output about 35%, cache reads about 10%. The expected saving is about $0.22 per session, about 15-20%.
-- Not for the headless shipit session: it waits for its implementer subagent, sometimes for more than 5 minutes (T-42: 15 minutes). The cache would expire during the wait and be written again.
+- Not for the agents of a build: one command of them (a full test run) can take longer than 5 minutes. The cache would expire during the wait and be written again.
 
 > Warning: `FORCE_PROMPT_CACHING_5M` is not in the Claude Code docs. It was found in the Claude Code 2.1.339 binary. A test on 2026-12-08 showed that it works in `claude -p`. A Claude Code update can change or remove it without notice.
 
@@ -102,7 +103,7 @@ Measure: each session's `usd`, `calls` and `minutes` are in the quick.py output.
 
 ## Context per role (`skills/shipit/roles.py`, 2026-12-18)
 
-Each role loads only what its job needs. `roles.py` holds the tools, the MCP servers and the instruction files of each session role. `agents/implementer.md` and `agents/reviewer.md` hold them for the two subagents.
+Each role loads only what its job needs. `roles.py` holds the tools, the MCP servers and the instruction files of each session role. `agents/implementer.md` and `agents/reviewer.md` hold the first instructions of these two agents. The table is a measurement from before shipit 2.0.0: the two shipit sessions in it do not exist any more. Not measured: the agents as headless sessions.
 
 Tokens at session start, in the content-studio repo (`/context`; for a subagent, the prompt of its first model call):
 
@@ -119,7 +120,7 @@ Tokens at session start, in the content-studio repo (`/context`; for a subagent,
 
 - No role loads MCP servers or the skill list. The skill list goes away because the Skill tool is not in `--tools`. A `/irs:` command still works.
 - The tool lists come from past runs. 58 implementer runs and 56 reviewer runs used only Bash and Read. 22 planning and 22 build sessions of waves used only Bash, Read, Write, Edit, Agent and ScheduleWakeup (4 calls). Edit and Write stay for the implementer, so that another model can use them.
-- A subagent gets only the tools that its parent session also has (test, 2026-12-18). A parent with no Edit gives a subagent with no Edit, and no error. `tests/test_roles.py` checks this for shipit.
+- A subagent gets only the tools that its parent session also has (test, 2026-12-18). A parent with no Edit gives a subagent with no Edit, and no error. Since shipit 2.0.0 the agents are sessions of their own, so this does not apply to them.
 - `Agent(<type>)` in `--tools` removed the Agent tool in a test. Use `Agent`.
 - `--setting-sources project,local` did not remove `~/.claude/CLAUDE.md` in a test, and it turned on the skills that the user settings turn off. `claudeMdExcludes` works.
 - A skill cannot remove context that is already loaded. For a typed skill, the launcher starts a new session with the role's options: `python3 skills/shipit/roles.py grill chunk 3`. `hooks/role_session.py` blocks the skill in a session without its role.
@@ -143,7 +144,7 @@ Not built because the saving is small and the full-path work is more likely to g
 
 ## Smaller fixes (done 2026-12-08)
 
-- The wave summary gives each headless session's cost (`total_cost_usd`), number of model calls, minutes and cache lifetime (`sessions` in the wave.py output). The chunk report has a column for it.
+- The wave summary gives each headless session's cost (`total_cost_usd`), number of model calls, minutes and cache lifetime (since shipit 2.0.0: only the total cost). The chunk report has a column for it.
 - implementme reads plan.md and its template with the Read tool. Before, a `cat` of plan.md with other files gave 42KB of output. Claude Code saved it to a file, and the session needed an extra call to read it.
 - implementme gets its own version in its first Bash call. Before, it used 2 extra calls to read its SKILL.md.
 - learn.md tests the flag with `[ -e ]`, not `ls`. `ls` on a missing file exits 1, and Claude Code shows that as an error.

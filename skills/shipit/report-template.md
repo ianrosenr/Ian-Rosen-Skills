@@ -1,5 +1,7 @@
 # Shipit report: <repo> T-<n> <title>
 
+<!-- run_report.py writes this report. -->
+
 <!-- Fixed headings, in this order, in every report. A section with nothing to say gets "none". Agents compare many reports by heading. -->
 
 ## Facts
@@ -46,16 +48,15 @@
 <Each place where the run did not follow shipit, implementer.md or reviewer.md: what, and why. Or none.>
 
 ## Cost
-<`R/cost.txt` up to the line "All context items", unchanged.>
+<One row per session with its usd, calls and minutes. Then `R/cost.txt` up to the line "All context items", unchanged.>
 
-Fluff judgement (from the "Fluff candidates" table only; each candidate above 5% of its agent's cache read, max 3):
-- <agent, step>: keep: <why the agent needed it> | cut: <skill file, section, one-line change>
+Fluff judgement: not judged by the run. The daily report review reads the "Fluff candidates" table.
 
 ## Time
 - Run: <start> to <end>, <minutes> min.
 
 ## Skill changes suggested
-<For each finding, deviation and cut: cause, then the skill file, section and one-line change that would prevent it. Or none.>
+<none. The daily report review looks for the causes and suggests the changes.>
 
 ## Next
 <The next command for the owner.>
