@@ -55,9 +55,9 @@ def test_comments_are_changed_answered_pushed_and_never_resolved(world):
     assert "I ran a." in body and "### old" not in body and body.startswith("## Summary\nThe app has x.") and body.endswith("Closes #7\n\n## Learn\nkeep me\n")
     given = json.loads((w.R / "comments-1" / "comments.json").read_text())
     assert [t["id"] for t in given["threads"]] == ["t1", "t2"] and "resolve" not in (w.tmp / "gh.jsonl").read_text().replace("isResolved", "")
-    prompt = w.calls()[0]["args"][1]  # only files: never a hint how to solve a comment
-    assert prompt.split("Inputs: ")[1] == f"{w.R}/comments-1/issue.md, comments file {w.R}/comments-1/comments.json, mode comments, out={w.R}/comments-1/impl-1.json."
-    assert f"implementer result {w.R}/comments-1/impl-1.json" in w.calls()[1]["args"][1]  # the reviewer must judge the replies
+    prompt = w.calls()[0]["prompt"]  # only what the PR says: never a hint how to solve a comment
+    assert f"out: {w.R}/comments-1/impl-1.json" in prompt and "why" not in prompt.split("<comments>")[0]
+    assert "- thread t1 (changed): Renamed." in w.calls()[1]["prompt"]  # the reviewer must judge the replies
 
 
 def test_a_proposal_and_an_answer_need_no_commit(world):

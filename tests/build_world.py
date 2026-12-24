@@ -1,9 +1,9 @@
 """A temporary app repo with a fake `claude` and a fake `gh`, for the free tests of skills/shipit/build.py. It is not a test file.
 
-The fake agent finds its label in the prompt (`out=<R>/impl-1.json.`) and does what cfg.json says for that label:
+The fake agent finds its label in the prompt (`out: <R>/impl-1.json`) and does what cfg.json says for that label:
   files: {path: text or null (delete)} to commit, dirty: files to change with no commit, answer: its JSON (null: it writes none), sleep: seconds,
   resumed: its JSON when shipit asks again, fail: the session ends with an error.
-A planning session (`/irs:implementme T-1 wave`) writes IMPLEMENTME.md on a new branch.
+A planning session writes IMPLEMENTME.md.
 """
 import json
 import os
@@ -16,27 +16,27 @@ SHIPIT = Path(__file__).resolve().parents[1] / "skills" / "shipit"
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, re, subprocess, sys, time
 from pathlib import Path
-tmp, prompt = Path(os.environ["FAKE"]), sys.argv[2]
+tmp, prompt = Path(os.environ["FAKE"]), sys.stdin.read()
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
 resumed = "--resume" in sys.argv
-if prompt.startswith("/irs:implementme"):
+if os.environ.get("IRS_ROLE") == "planner":
     git("checkout", "-q", "-b", "t-1-x")
     Path("IMPLEMENTME.md").write_text((tmp / "plan-of-the-item.md").read_text())
     print(json.dumps({"result": "ok", "total_cost_usd": 0.5}))
     sys.exit()
 if resumed:
     label = sys.argv[sys.argv.index("--resume") + 1].removeprefix("id-")
-elif "learn.md`" in prompt:
+elif os.environ.get("IRS_ROLE") == "learn":
     label = "learn"
 else:
-    label = re.search(r"out=\S*/([\w-]+)\.json\.$", prompt).group(1)
+    label = re.search(r"(?m)^out: \S*/([\w-]+)\.json$", prompt).group(1)
 common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
 state = sorted(common.glob("shipit/**/state.json"), key=lambda p: p.stat().st_mtime)[-1]
 with (tmp / "calls.jsonl").open("a") as f:
-    f.write(json.dumps({"label": label, "resumed": resumed, "role": os.environ.get("IRS_ROLE"), "args": sys.argv[1:]}) + "\n")
+    f.write(json.dumps({"label": label, "resumed": resumed, "role": os.environ.get("IRS_ROLE"), "args": sys.argv[1:], "prompt": prompt}) + "\n")
 cfg = json.loads((tmp / "cfg.json").read_text()).get(label, {})
 if label == "learn":
-    Path(re.search(r"in (\S+)\.$", prompt).group(1)).write_text("## Learn\n### pytest\nA tool.\n")
+    Path(re.search(r"(?m)^out: (\S+)$", prompt).group(1)).write_text("## Learn\n### pytest\nA tool.\n")
 for key in ("files", "dirty"):
     for name, text in (cfg.get(key) or {}).items() if not resumed else []:
         if text is None:
@@ -104,10 +104,12 @@ file.write_text(json.dumps(db))
 
 PLAN = "### Chunk 1: A | status: ready\n- [ ] T-1: Add x | done: it works (after: none)\n\n- [ ] T-2: Add y (after: T-1)\n"
 IMPLEMENTME = """# T-1: Add x
-chunk: 1 | test_cmd: `pytest` | implementme: 1.30.0
+chunk: 1 | test_cmd: `true` | implementme: 1.30.0
 issue: none
 
 > - [ ] T-1: Add x | done: it works (after: none)
+
+purpose: The user gets x.
 
 ## Change
 It adds x.

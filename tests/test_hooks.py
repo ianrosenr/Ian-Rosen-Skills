@@ -24,7 +24,7 @@ def test_skill_is_blocked_outside_its_own_session(role):
     assert r.stderr.strip().endswith("roles.py grill 'chunk 3'")
 
 
-@pytest.mark.parametrize("role", [None, "shipit", "wave-implementme"])
+@pytest.mark.parametrize("role", [None, "shipit", "planner"])
 def test_shipit_never_runs_in_a_claude_session(role):
     r = hook("role_session", role, prompt="/irs:shipit 12", cwd="/tmp")
     assert r.returncode == 2 and "is a script" in r.stderr and r.stderr.strip().endswith("roles.py shipit 12")
@@ -32,8 +32,7 @@ def test_shipit_never_runs_in_a_claude_session(role):
 
 @pytest.mark.parametrize("prompt, role", [
     ("/irs:grill chunk 3", "grill"),
-    ("/irs:implementme T-1 wave", "wave-implementme"),
-    ("/irs:quick a tool", None),
+    ("/irs:quick a tool", "quick"),
     ("what does /irs:grill do?", None),
     ("/irs:grilled", None),
 ])
@@ -52,8 +51,8 @@ def test_prompt_is_allowed(prompt, role):
     ("python3 - <<'E'\nt = '''\ngit push\n'''\nE", 0),
     ("cat <<'E' > a.md\ngit push\nE\ngit push", 2),
 ])
-def test_subagent_cannot_publish(command, code, tmp_path):
-    r = hook("agent_guard", hook_event_name="PreToolUse", agent_type="irs:implementer", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
+def test_an_agent_that_nobody_answers_cannot_publish(command, code, tmp_path):
+    r = hook("agent_guard", "implementer", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
     assert r.returncode == code
 
 
@@ -76,14 +75,15 @@ def test_subagent_cannot_publish(command, code, tmp_path):
     ("grep -rn -- --no-verify docs", 0),
     ("cat <<'E' > a.md\ngit commit -n\nE", 0),
 ])
-@pytest.mark.parametrize("who", [{"agent_type": "irs:implementer"}, {"role": "implementer"}, {"role": "reviewer"}])
+@pytest.mark.parametrize("who", ["implementer", "reviewer"])
 def test_an_agent_cannot_skip_the_git_hooks(command, code, who, tmp_path):
-    r = hook("agent_guard", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s", **who)
+    r = hook("agent_guard", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s", role=who)
     assert r.returncode == code
 
 
-def test_a_headless_agent_cannot_publish(tmp_path):
-    for role in ("implementer", "reviewer", "learn", "wave-implementme"):
+def test_each_headless_role_of_the_contracts_cannot_publish(tmp_path):
+    modes = json.loads((HOOKS.parent / "rules" / "contracts.json").read_text())["modes"].values()
+    for role in {c["role"] for c in modes if c["start"] == "headless"}:
         assert hook("agent_guard", role, hook_event_name="PreToolUse", tool_input={"command": "git push"}, cwd=str(tmp_path), session_id="s").returncode == 2
     assert hook("agent_guard", "grill", hook_event_name="PreToolUse", tool_input={"command": "git commit -n -m a"}, cwd=str(tmp_path), session_id="s").returncode == 0
 
@@ -92,3 +92,8 @@ def test_each_hook_file_exists_and_each_one_is_used():
     text = (HOOKS / "hooks.json").read_text()
     json.loads(text)
     assert all(p.name in text for p in HOOKS.glob("*.py")) and text.count("/hooks/") == len(list(HOOKS.glob("*.py")))
+
+
+@pytest.mark.parametrize("skill", ["grill", "architecture", "research", "ready", "implementme", "retro", "quick"])
+def test_each_typed_skill_needs_its_own_session(skill):
+    assert hook("role_session", None, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 2 and hook("role_session", skill, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 0

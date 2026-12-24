@@ -7,12 +7,14 @@ import re
 import signal
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
 from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHIPIT, World, found
 
 sys.path.insert(0, str(SHIPIT))
+from contracts import MODES, rules_text  # noqa: E402
 from implementme_md import warnings  # noqa: E402
 
 
@@ -47,17 +49,18 @@ def test_a_clean_build_opens_one_pr(world):
 def test_each_agent_gets_only_its_tools_and_its_inputs(world):
     w = world({"impl-1": CODE, "review-1": found(BUG), "impl-2": fix(2), "review-2": CLEAN})
     assert w.build()["result"] == "clean after round 2"
-    for call in w.calls():
-        a = call["args"]
-        assert call["role"] == ("implementer" if call["label"].startswith("impl") else "reviewer")
-        assert a[a.index("--tools") + 1] == ("Read,Edit,Write,Bash" if call["role"] == "implementer" else "Read,Bash")
-        assert a[a.index("--model") + 1] == ("sonnet" if call["role"] == "implementer" else "opus") and a[a.index("--agent") + 1] == f"irs:{call['role']}"
-        assert "**/CLAUDE.md" in a[a.index("--settings") + 1] and f"{call['role']}.md` and follow it exactly" in a[1]
-    prompts = [c["args"][1] for c in w.calls()]
+    calls = w.calls()
+    for call, mode in zip(calls, ("implementer-build", "reviewer-round1", "implementer-fix", "reviewer-later"), strict=True):
+        a, c = call["args"], MODES[mode]
+        option = lambda name: a[a.index(name) + 1]  # noqa: E731
+        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == c["model"] and option("--max-budget-usd") == str(c["budget_usd"])
+        assert Path(option("--system-prompt-file")).read_text() == rules_text(mode) and "**/CLAUDE.md" in option("--settings") and "--agent" not in a
+    build, review, fixing, second = (c["prompt"] for c in calls)
     fix_base = json.loads((w.R / "state.json").read_text())["agents"]["impl-2"]["before"]
-    assert f"base {w.start}, round 1, R={w.R}" in prompts[1]
-    assert f"mode fix, findings file {w.R}/review-1.json" in prompts[2]
-    assert f"prior findings {w.R}/review-1.json, implementer result {w.R}/impl-2.json, fix_base {fix_base}" in prompts[3]
+    assert "It adds x." in build and "<findings>" not in build
+    assert f"base: {w.start}\n" in review and "- src/a.py" in review and "- `true`: pass" in review and "It adds x." in review
+    assert "x is | wrong" in fixing and "I ran a." not in fixing  # the findings, and nothing else of the review
+    assert "<prior findings>" in second and "<implementer result>" in second and f"fix base: {fix_base}\n" in second
 
 
 def test_round_3_can_end_clean(world):
@@ -186,6 +189,12 @@ def test_a_reviewer_that_changes_the_repo_gives_no_pr(world, change):
     w = world({"impl-1": CODE, "review-1": {**CLEAN, change: {"README.md": "changed by the reviewer\n"}}})
     r = w.build()
     assert r["state"] == "not clean" and "the reviewer (review-1) changed the repo" in r["reason"] and nothing_published(w)
+
+
+def test_a_file_that_a_reviewer_left_is_named_in_the_report_and_is_not_in_the_pr(world):
+    w = world({"impl-1": CODE, "review-1": {**CLEAN, "dirty": {"notes.txt": "x"}}})
+    assert w.build()["state"] == "pr" and "review-1 made or changed files that are not in git: notes.txt" in (w.R / "report.md").read_text()
+    assert "notes.txt" not in w.git("show", "--stat", "HEAD~1", "HEAD")
 
 
 @pytest.mark.parametrize("label", ["impl-1", "review-1", "impl-2"])
@@ -352,7 +361,7 @@ def test_a_build_that_cannot_start_changes_nothing(world, change, why):
 
 def test_a_plan_as_the_template_gives_it_has_no_warning(tmp_path):
     (tmp_path / "old.py").touch()
-    text = (SHIPIT.parent / "implementme" / "implementme-template.md").read_text()
+    text = (SHIPIT.parents[1] / "rules" / "parts" / "planner-form-of-implementme.md").read_text().split("```markdown\n")[1].split("```")[0]
     text = text.replace("# T-<n>: <title>", "# T-1: x").replace("- touch: `<path>` (new|edit)", "- touch: `new.py` (new)").replace("- read: `<path>`", "- read: `old.py`")
     assert warnings(text, tmp_path) == []
     assert warnings(text.replace("`new.py`", "`old.py`"), tmp_path) == ["`old.py` is marked (new), but it is in the repo"]

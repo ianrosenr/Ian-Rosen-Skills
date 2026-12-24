@@ -1,15 +1,22 @@
 """The loop of one item build: implement, review, and at most two fixes, each with a review. The decisions are fixed here."""
 
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import automerge
+import pr_threads
+import review_input
+from agent_input import block, message, page_paths, project_rules
 from automerge import TEXT_FIX, only_docs_findings, text_fix
+from contracts import RULES
 from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
 from shell import run
 
 LAST = 3  # never a fourth review
+HERE = Path(__file__).resolve().parent
 
 
 def changed_files(wt, start, end="HEAD"):
@@ -33,26 +40,40 @@ def question(data):
     return f"{andon.get('question') or 'no question given'}{' Why: ' + str(andon['why_blocking']) if andon.get('why_blocking') else ''}{' Options: ' + options if options else ''}"
 
 
+def open_findings(path):
+    """The findings of a file, with nothing else of that review."""
+    return json.dumps({"findings": (read_json(path) or {}).get("findings") or []}, indent=1)
+
+
 class Rounds:
-    """spec: the inputs that each agent gets (IMPLEMENTME.md, or the issue and the comments). items: the number of Done-when items, or 0: not known."""
+    """spec: the file of the task (IMPLEMENTME.md, or the text of the issue). comments: the file of the review comments, only in a comment run.
+    items: the number of Done-when items, or 0: not known."""
 
-    def __init__(self, agents, wt, run_dir, base, spec, items=0):
-        self.agents, self.wt, self.run_dir, self.base, self.spec, self.items = agents, wt, run_dir, base, spec, items
+    def __init__(self, agents, wt, run_dir, base, spec, items=0, comments=None):
+        self.agents, self.wt, self.run_dir, self.base, self.items = agents, wt, run_dir, base, items
+        self.spec = spec.read_text().split("\n## Learn\n", 1)[0]  # those notes are for the owner
+        self.comments = comments and comments.read_text()
 
-    def implement(self, label, mode, extra=""):
+    def implement(self, label, findings=None):
         """Run the implementer. It says `done` and names open gaps, or it left changes that are not committed -> it goes back one time."""
-        data = self.checked(self.agents.run("implementer", label, f"{self.spec}, mode {mode}{extra}"))
+        data = self.implementer(label, findings)
         if gaps := self.gaps(label, data):
             path = self.run_dir / f"findings-{label}.json"
             write_json(path, {"findings": [{"id": f"G-{k}", "problem": g} for k, g in enumerate(gaps, 1)]})
             self.agents.note(f"{label} said `done` with {len(gaps)} open gaps, so shipit sent it back one time")
             label += "b"
-            data = self.checked(self.agents.run("implementer", label, f"{self.spec}, mode fix, findings file {path}"))
+            data = self.implementer(label, path)
             if gaps := self.gaps(label, data):
                 raise End(FAILING, f"the implementer said `done` two times with open gaps: {'; '.join(gaps)}")
         return label, data
 
-    def checked(self, data):
+    def implementer(self, label, findings):
+        mode = "implementer-" + ("fix-comments" if findings and self.comments else "fix" if findings else "comments" if self.comments else "build")
+        data = self.agents.run(mode, label, lambda out: message(
+            *project_rules(self.wt), block("task file", self.spec),
+            *([block("comments", self.comments)] if self.comments else []),
+            *([block("findings", open_findings(findings))] if findings else []),
+            out=out, **page_paths(self.spec), **({"truth.py": HERE / "truth.py"} if self.comments else {})))
         if data["status"] == "andon":
             raise End(ANDON, question(data), who="implementer")
         if data["status"] == "failing":
@@ -70,16 +91,44 @@ class Rounds:
         self.agents.state.save()
         return seen["gaps"]
 
-    def review(self, k, extra=""):
+    def reviewer(self, k, prior=None):
+        """Run the reviewer of round k. prior: the findings file and the result of the fix, and the commit before that fix."""
+        files = changed_files(self.wt, self.base)
+        mode = "reviewer-later" if prior else "reviewer-comments" if self.comments else "reviewer-round1" if changes_code(files) else "reviewer-round1-docs"
+        findings, fix, fix_base = prior or (None, None, None)
+
+        def prompt(out):
+            self.agents.say(f"review-{k}: first the checks of the repo run")
+            replies = list(pr_threads.newest(d for p in sorted(self.run_dir.glob("impl-*.json")) if (d := read_json(p))).values()) if self.comments else None
+            notes = None if prior else (read_json(self.run_dir / f"{self.last_implementer()}.json") or {}).get("notes") or []
+            look_at = changed_files(self.wt, fix_base) if prior else files
+            return message(
+                *project_rules(self.wt), block("spec", self.spec),
+                *([block("comments file", self.comments)] if self.comments else []),
+                *([block("prior findings", open_findings(findings)), block("implementer result", json.dumps({key: fix[key] for key in ("fixed", "disputed", "notes") if fix.get(key)}, indent=1))] if prior else []),
+                block("input", review_input.text(self.wt, self.base, self.spec, look_at, notes, replies)),
+                base=self.base, **({"fix_base": fix_base} if prior else {}), R=self.run_dir, out=out, tools=RULES, **{"browser.py": HERE / "browser.py"})
+
+        return self.agents.run(mode, f"review-{k}", prompt, ["reviewer-ui"] if mode != "reviewer-round1-docs" and review_input.changes_page(files) else [])
+
+    def last_implementer(self):
+        """The label of the implementer that ran last before this review."""
+        return max((x for x in self.agents.state["agents"] if x.startswith("impl-")), key=lambda x: (int(re.search(r"\d+", x)[0]), x))
+
+    def review(self, k, prior=None):
         label = f"review-{k}"
-        data = self.agents.run("reviewer", label, f"{self.spec}, base {self.base}, round {k}, R={self.run_dir}{extra}")
+        data = self.reviewer(k, prior)
         if data["verdict"] == "andon":
             raise End(ANDON, question(data), who="reviewer")
         ends = data["verdict"] == "clean" or (k == 1 and only_docs_findings(data))  # the PR can show the proof of this review
         if ends and self.proof_missing(data) and label not in self.agents.state.setdefault("asked", []):
             self.agents.state["asked"].append(label)
             self.agents.note(f"{label} had not one proof entry for each Done-when item, so shipit asked for them one time")
-            again = self.agents.ask("reviewer", label, f"Your JSON in {self.run_dir / f'{label}.json'} does not have one `proof` entry for each Done-when item. Add the missing entries and save the full JSON there again. Change nothing else.")
+            out = self.run_dir / f"{label}.json"
+            again = self.agents.ask(label, f"Your JSON in {out} does not have one `proof` entry for each Done-when item. They are under `## Done when` of the spec.\n"
+                                           "Add one entry for each item with no proof. Run each one now at HEAD, by your Proof rules. Keep the other entries as they are.\n"
+                                           "The run shows that an item does not work -> change `verdict` to `findings` and add the finding. Else change no other key.\n"
+                                           f"Save the full JSON in {out} again and check it with `python3 -m json.tool`.")
             if again and again["verdict"] == "andon":
                 raise End(ANDON, question(again), who="reviewer")
             if again and again["verdict"] == "clean" and data["verdict"] == "findings":  # it was only asked for the proof, so its findings stay open
@@ -103,22 +152,22 @@ class Rounds:
         write_json(path, {"findings": (review.get("findings") or []) + [{"id": f"C-{i}", "problem": f"The comment {c.get('id')} is not addressed: {c.get('why')}"} for i, c in enumerate(missed, 1)]})
         return path
 
-    def run(self, mode):
+    def run(self):
         """Return (the result text, the number of the review whose proof counts). Each other end raises End."""
         steps = self.agents.state["agents"]  # label -> the commits before and after that agent
-        label, data = self.implement("impl-1", mode)
-        if steps["impl-1"]["before"] == steps[label]["after"] and (mode == "build" or any(c.get("action") == "changed" for c in data.get("comments") or [])):
+        label, data = self.implement("impl-1")
+        if steps["impl-1"]["before"] == steps[label]["after"] and (not self.comments or any(c.get("action") == "changed" for c in data.get("comments") or [])):
             raise End(FAILING, "the implementer said `done`, but it made no commit")
-        extra = f", implementer result {self.run_dir / f'{label}.json'}" if mode == "comments" else ""  # the reviewer judges the replies
+        prior = None
         for k in range(1, LAST + 1):
-            review = self.review(k, extra)
+            review = self.review(k, prior)
             if review["verdict"] == "clean" and not review.get("comments_unaddressed"):
                 return f"clean after round {k}", k
             findings = self.findings(k, review)
             if k == LAST:
                 raise End(NOT_CLEAN, f"round {k} findings", findings=[f"{f.get('id')}: {f.get('where', '')}: {f.get('problem')}" for f in read_json(findings)["findings"]])
-            label, fix = self.implement(f"impl-{k + 1}", "fix", f", findings file {findings}")
+            label, fix = self.implement(f"impl-{k + 1}", findings)
             fix_base = steps[f"impl-{k + 1}"]["before"]
             if k == 1 and not review.get("comments_unaddressed") and text_fix(review, fix, changed_files(self.wt, fix_base, steps[label]["after"])):
                 return TEXT_FIX, k
-            extra = f", prior findings {findings}, implementer result {self.run_dir / f'{label}.json'}, fix_base {fix_base}"
+            prior = (findings, fix, fix_base)

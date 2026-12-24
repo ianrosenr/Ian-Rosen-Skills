@@ -25,7 +25,8 @@ import pr_body
 import pr_threads
 import run_report
 import sessions
-from agents import HERE, Agents
+from agent_input import block, message
+from agents import Agents
 from checks import line as checks_line
 from checks import wait_checks
 from failure_report import save_report
@@ -37,6 +38,7 @@ from run_record import FAILED, PAUSED, PR, STOPPED, End, State, archive, can_con
 from shell import Stop, common_dir, run
 from worktrees import save_partial
 
+HERE = Path(__file__).resolve().parent
 CI_TIMEOUT = 1200  # seconds to wait for the CI checks of the PR
 NOW = lambda: datetime.datetime.now(datetime.timezone.utc)  # noqa: E731
 
@@ -123,12 +125,12 @@ class Build:
     def finish(self, end):
         """Write result.json first, then the report. A report that fails never hides the result."""
         state, ended = self.state, NOW()
-        answers = [(x, d) for x in sorted(state["agents"], key=lambda x: (x.split("-", 1)[1][:1], x)) if self.done(x) and (d := read_json(self.run_dir / f"{x}.json"))]
+        answers = [(x, d) for x in sorted(state["agents"], key=lambda x: (x.partition("-")[2][:1], x)) if self.done(x) and (d := read_json(self.run_dir / f"{x}.json"))]
         facts = {
             "state": end.state, "reason": str(end.reason or ""), "result": state.get("result", "") if end.state == PR else "", "repo": self.repo, "item": self.item, "title": self.title,
             "line": self.line, "goal": self.goal, "mode": state["mode"], "folder": str(self.wt), "pr": state.get("pr"), "url": state.get("url"), "checks": state.get("checks", ""),
             "started": state["started"], "ended": ended.strftime("%Y-%m-%dT%H:%M:%SZ"), "sessions": state["sessions"], "steps": state["agents"], "events": state["events"],
-            "old_branches": state["old_branches"], "answers": answers, "implementations": self.implementations(), "reviews": self.reviews(),
+            "old_branches": state["old_branches"], "answers": answers, "plan_notes": read_json(self.run_dir / "plan-notes.json") or {}, "implementations": self.implementations(), "reviews": self.reviews(),
             "comments": list(pr_threads.newest([d for _, d in self.implementations()]).values()), "plugin": sessions.plugin_commit(), "learn": (self.common / "irs-learn").exists(),
         }
         started = datetime.datetime.strptime(state["started"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
@@ -208,14 +210,18 @@ class ItemBuild(Build):
     def make_issue(self):
         text = self.file.read_text()
         title = f"{self.item}: {self.title}"
+        learn, body = self.run_dir / "LEARN-PLAN.md", self.file
+        if learn.exists():  # only the owner needs it, so it is in the issue and not in the task of the agents
+            body = self.run_dir / "issue-body.md"
+            body.write_text(f"{text.strip()}\n\n{learn.read_text().strip()}\n")
         m = re.search(r"(?m)^issue: #(\d+)", text)
         if m and self.state.get("issue") != m.group(1):
-            run("gh", "issue", "edit", m.group(1), "--body-file", "IMPLEMENTME.md", cwd=self.wt)
+            run("gh", "issue", "edit", m.group(1), "--body-file", str(body), cwd=self.wt)
         if not m:
             found = json.loads(run("gh", "issue", "list", "--state", "open", "--search", f'"{title}" in:title', "--json", "number,title", cwd=self.wt) or "[]")
             number = next((str(i["number"]) for i in found if i["title"] == title), None)  # made by a run that stopped before it wrote the number
             if not number:
-                number = run("gh", "issue", "create", "--title", title, "--body-file", "IMPLEMENTME.md", cwd=self.wt).splitlines()[-1].rstrip("/").split("/")[-1]
+                number = run("gh", "issue", "create", "--title", title, "--body-file", str(body), cwd=self.wt).splitlines()[-1].rstrip("/").split("/")[-1]
             if not number.isdigit():
                 raise Stop(f"gh gave no issue number: {number}")
             text = re.sub(r"(?m)^issue: .*$", f"issue: #{number}", text, count=1)
@@ -230,8 +236,8 @@ class ItemBuild(Build):
         if not self.state.get("result"):
             self.make_issue()
             items = len(re.findall(r"(?m)^\s*- ", self.spec_file.read_text().split("## Done when", 1)[-1].split("\n## ", 1)[0]))
-            rounds = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], str(self.file), items)
-            text, k = rounds.run("build")
+            rounds = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.file, items)
+            text, k = rounds.run()
             self.state.save(result=text, proof_of=k, built=self.head())
         self.publish()
         raise End(PR, "")
@@ -303,8 +309,8 @@ class ItemBuild(Build):
         if not out.exists() and "learn" not in self.state.setdefault("asked", []):
             self.state["asked"].append("learn")
             self.say("learn: started")
-            self.agents.start("learn", "learn", f"Read `{HERE.parent / 'implementme' / 'learn.md'}`. Write the `## Learn` section of a PR from `git diff {self.state['base']}...HEAD`, with `file:line` in each note. "
-                              f"Describe the code as it is. Change no file of the repo. Save only that section, with its heading, in {out}.")
+            self.state["agents"]["learn"] = {"mode": "learn-writer", "added": []}
+            self.agents.start("learn", message(block("IMPLEMENTME.md", self.spec_file.read_text()), base=self.state["base"], out=out))
         text = out.read_text() if out.exists() else ""
         if "## Learn" not in text:
             self.agents.note("the Learn writer gave no section, so the PR has none")
@@ -365,8 +371,7 @@ class CommentBuild(Build):
     def run(self):
         pr = self.prepare()
         if not self.state.get("result"):
-            spec = f"{self.spec_file}, comments file {self.run_dir / 'comments.json'}"
-            text, k = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], spec).run("comments")
+            text, k = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.spec_file, comments=self.run_dir / "comments.json").run()
             self.state.save(result=text, proof_of=k, built=self.head())
         self.push()
         replied = self.state.setdefault("replied", [])

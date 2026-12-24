@@ -2,7 +2,7 @@
 
 A running session cannot drop the tools and files that it loaded, so a skill starts in its own session.
 `/irs:shipit` never runs in a session: roles.py starts a script for it.
-roles.py and wave.py set IRS_ROLE. Exit code 2 blocks the prompt and shows stderr to the user.
+roles.py sets IRS_ROLE. Exit code 2 blocks the prompt and shows stderr to the user.
 """
 
 import json
@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 from roles import start_command  # noqa: E402
 
-SKILLS = "grill|research|architecture|ready|implementme|shipit|retro"
+SKILLS = "grill|research|architecture|ready|implementme|shipit|retro|quick"
 
 
 def main() -> int:
@@ -23,7 +23,7 @@ def main() -> int:
     if not command:
         return 0
     skill, args = command.group(1), command.group(2) or ""
-    if skill != "shipit" and os.environ.get("IRS_ROLE", "").removeprefix("wave-") == skill:
+    if skill != "shipit" and os.environ.get("IRS_ROLE") == skill:
         return 0
     start = start_command(data.get("cwd", "."), skill, *([args] if args else []))
     why = "is a script, so no Claude session runs it" if skill == "shipit" else "runs only in its own session, so that it loads only the tools and files it needs"

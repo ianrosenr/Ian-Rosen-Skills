@@ -1,7 +1,7 @@
 """The wave of shipit: builds each item that can start, and keeps the open PRs up to date. ship.py starts it in the main folder of the app repo.
 
 A wave is the unchecked items of ready chunks whose `after:` items are all checked on main.
-Each item gets its own git worktree, one fresh `claude -p` session that plans it (/irs:implementme), and then build.py, which builds it.
+Each item gets its own git worktree, one fresh `claude -p` session that plans it (rules/modes/planner-wave.md), and then build.py, which builds it.
 An item builds when its own IMPLEMENTME.md is ready. It does not wait for the other items.
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
 The script looks at GitHub every POLL seconds. After each merge by shipit, it starts each item that can now start.
@@ -31,21 +31,20 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 import automerge
+import decisions_md
 import plan_pr
 from failure_report import fact, failure_report, save_failure_report, stopped_next
 from implementme_md import bad_touch, compared, questions, questions_none, touch_files, warnings
 from item_prs import ItemPrs
+from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
-from run_record import PR, SETTLED, archive, can_continue, read_json
+from run_record import PR, SETTLED, archive, can_continue, read_json, write_json
 from run_record import result as build_result
 from sessions import claude, session, stop_all
 from shell import Stop, common_dir, run, stop
 from run_lock import one_wave
-from worktrees import drop_merged, earlier_build, lost_build, move_to, plan_stale, remove
+from worktrees import drop_merged, earlier_build, lost_build, make_branch, move_to, plan_changes, plan_stale, remove
 
-# 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
-# 1.25x input against 2x for the 1-hour default. Not for the agents of a build: one command of them can take longer than 5 minutes.
-# The setting is not in the Claude Code docs. See docs/token-management.md.
 BUILD = [sys.executable, str(Path(__file__).resolve().with_name("build.py"))]  # the program that builds one item
 CHECKS = {"checks: pass": "PR", "checks: none": "PR, no CI", "checks: failed": "PR, CI failed"}  # the checks line of a build -> the state of the item
 # Seconds between two looks at GitHub.
@@ -58,6 +57,16 @@ LIMIT = 4  # items at the same time: each one that runs, and each PR that waits 
 def build_line(tid, result):
     """The summary line of a build that opened no PR."""
     return {"item": tid, "state": result["state"], "detail": f"{result.get('reason', '')}. {result.get('next', '')}"}
+
+
+def plan_notes(path):
+    """The notes in the reply of a planning session, or []. A reply of another form is one note, so nothing is lost."""
+    said = str((read_json(path) or {}).get("result") or "").strip()
+    try:
+        notes = json.loads(said[said.index("{"):said.rindex("}") + 1])["notes"]
+        return [str(n) for n in notes]
+    except (ValueError, KeyError, TypeError):
+        return [said] if said else []
 
 
 def run_wave(show=lambda text: None, started=lambda stop_file: None):
@@ -117,9 +126,17 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
                 ended[tid] = {"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {result[1]} ({saved})"}
                 remove(wt, root)
             elif not result[0]:
+                make_branch(wt, tid, job["line"])
                 ended[tid] = {"item": tid, "state": "failed", "detail": f"the planning session ended with an error: {result[1]}. Its plan can be incomplete: read {wt / 'IMPLEMENTME.md'}. "
                               f"The next /irs:shipit builds it. To plan it again first: git worktree remove --force {wt}"}
+            elif others := [x for x in run("git", "status", "--porcelain", cwd=wt).splitlines() if not x.endswith("IMPLEMENTME.md")]:
+                ended[tid] = {"item": tid, "state": "failed", "detail": f"the planning session changed other files than IMPLEMENTME.md: {', '.join(x.strip() for x in others[:5])}. Look at {wt}. "
+                              f"To plan the item again: git worktree remove --force {wt}"}
             else:
+                make_branch(wt, tid, job["line"])
+                write_json(run_dir / "plan-notes.json", {"notes": plan_notes(run_dir / "wave-implementme.json")})
+                for d in decisions_md.paste_file(wt / "IMPLEMENTME.md", job["plan"]):
+                    say(tid, "warning, its plan names a decision that is not in force", d)
                 for problem in warnings((wt / "IMPLEMENTME.md").read_text(), wt):
                     say(tid, "warning, its plan is not in the fixed form", problem)
             return
@@ -230,7 +247,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
         def start(tid, kind, function, *args, **more):
             job = {"kind": kind, "wt": wt[tid], "root": root[tid], "run_dir": shipit(tid), "repo": elsewhere.get(tid, this_repo), "line": items[tid]["line"], **more}
             jobs[tid] = {**job, "future": pool.submit(function, *args)}
-            say(tid, "started", "planning (/irs:implementme)" if kind == "plan" else "build")
+            say(tid, "started", "planning" if kind == "plan" else "build")
 
         for tid, e in ended.items():
             if e["state"].startswith("PR") and (tid in merged or items.get(tid, {}).get("done")):
@@ -357,11 +374,16 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
                 archive(shipit(tid))  # a build that stopped, and its folder is gone: the new plan starts from zero
             run("git", "worktree", "add", "-q", "--detach", str(wt[tid]), base[tid], cwd=root[tid])
             shipit(tid).mkdir(parents=True, exist_ok=True)
+            changed = ""
             if before:
                 (shipit(tid) / "IMPLEMENTME.before.md").write_text(before)
+                changed = plan_changes(wt[tid], before, planned_on(tid), (shipit(tid) / "planned-line"), items[tid]["line"])
             (shipit(tid) / "planned-on").write_text(run("git", "rev-parse", "HEAD", cwd=wt[tid]))
             (shipit(tid) / "planned-line").write_text(items[tid]["line"])
             planned_here.add(tid)
+            needed = json.loads(run("gh", "pr", "view", str(pr_here(ahead[tid])["number"]), "--json", "number,title,body,files", cwd=top)) if tid in ahead else None
+            other = {"plan_dir": plan_top, "plan_repo": this_full} if tid in elsewhere else {}
+            return plan_input("planner-wave", wt[tid], tid, shipit(tid), needed=needed, earlier=before, changed=changed, **other)
 
         for tid in new if not stopping else []:
             if tid in ahead and len(jobs) >= LIMIT:
@@ -370,12 +392,12 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
                 summary.append({"item": tid, "state": "waiting", "detail": no_place})
                 continue
             try:
-                prepare(tid)
+                text, added = prepare(tid)
             except Stop as e:  # git cannot use this folder. The other items continue
-                summary.append({"item": tid, "state": "needs you", "detail": f"git cannot make {wt[tid]}: {e}"})
+                summary.append({"item": tid, "state": "needs you", "detail": f"shipit cannot prepare {wt[tid]}: {e}"})
                 continue
             add_dir = plan_top if tid in elsewhere else None  # the headless session can then read plan.md and the ADRs there
-            start(tid, "plan", claude, wt[tid], "wave-implementme", f"/irs:implementme {tid} wave{plan_arg(tid)}", shipit(tid) / "wave-implementme.json", None, add_dir)
+            start(tid, "plan", claude, wt[tid], "planner-wave", text, shipit(tid) / "wave-implementme.json", added, add_dir, plan=(plan_top if tid in elsewhere else wt[tid]) / "plan.md")
 
         summary += ended.values()
         merged_one = False

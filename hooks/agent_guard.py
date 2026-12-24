@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-AGENTS = {"irs:implementer", "irs:reviewer", "irs:learn", "irs:wave-implementme"}  # each headless role of roles.py
+AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent"}  # each headless role in rules/contracts.json
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
@@ -34,7 +34,7 @@ def skips_hooks(command):
 
 def main() -> int:
     data = json.load(sys.stdin)
-    agent = data.get("agent_type") or f"irs:{os.environ.get('IRS_ROLE', '')}"
+    agent = os.environ.get("IRS_ROLE", "")
     if agent not in AGENTS:
         return 0
     command = data.get("tool_input", {}).get("command", "")

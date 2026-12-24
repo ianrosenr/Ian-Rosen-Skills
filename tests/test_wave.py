@@ -216,7 +216,7 @@ def wave_run(tmp_path, plan, other_prs="[]"):
     (tmp_path / "prs.json").write_text(other_prs)
     fakes = {
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--state all"*) cat "{tmp_path}/prs.json";; *) echo "[]";; esac',
-        "claude": f'echo "$PWD $*" >> "{tmp_path}/claude.log"\nprintf "## Questions\\n- one\\n" > IMPLEMENTME.md\necho "{{}}"',
+        "claude": f'{{ echo "$PWD $*"; grep "^plan repo: "; }} >> "{tmp_path}/claude.log"\ngit checkout -q -b "t-${{PWD##*T-}}-x"\nprintf "## Questions\\n- one\\n" > IMPLEMENTME.md\necho "{{}}"',
         "osascript": ":",
         "caffeinate": ":",
     }
@@ -236,7 +236,7 @@ def test_item_of_another_repo_reads_the_plan_of_main(tmp_path):
     out, log = wave_run(tmp_path, OTHER_FIRST)
     assert [(i["item"], i["state"]) for i in out["items"]] == [("T-1", "needs you")]
     assert "Found under Questions: " in out["items"][0]["detail"]
-    assert f"plan={plan_folder}/plan.md" in log[0] and f"--add-dir {plan_folder}" in log[0]
+    assert f"--add-dir {plan_folder}" in log[0] and f"plan repo: me/app, folder {plan_folder}" in log
     assert (plan_folder / "plan.md").read_text() == OTHER_FIRST
 
     pr = {"state": "MERGED", "title": "T-1: Shared", "body": "plan.md is in me/app.", "url": "u"}
@@ -319,7 +319,7 @@ def wave_env(tmp_path, implementme=NO_QUESTIONS, build=":", head_pr=""):
     log = tmp_path / "claude.log"
     fakes = {
         "gh": f'case "$*" in "repo view"*) echo me/app;; *"--head "*) {head_pr or ":"};; *) echo "[]";; esac',
-        "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$*" in\n*/irs:implementme*) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) r=$(git rev-parse --path-format=absolute --git-common-dir)/shipit/T-$n/result.json\n{build};;\nesac\necho "{{}}"',
+        "claude": f'echo "$PWD $*" >> "{log}"\nn=${{PWD##*T-}}\ncase "$IRS_ROLE" in\nplanner) git checkout -q -b "t-$n-x" 2>/dev/null\n{implementme};;\n*) r=$(git rev-parse --path-format=absolute --git-common-dir)/shipit/T-$n/result.json\n{build};;\nesac\necho "{{}}"',
         "osascript": ":",
         "caffeinate": ":",
     }
