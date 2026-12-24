@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: truth.py checks the project files
+- shipit 2.6.0, new `truth.py`: it checks that the project files of an app agree (decisions, ADRs, links, D-n in open items, removed files, the diagram). A new error stops the PR. A warning is for the reviewer. `truth.py refs D-n` prints the lines to read when a decision changes. docs/project-files.md has the layout. Why: owner decision, 2026-12-24: each fact has one place.
+- `rounds.py`: shipit runs it after each implementer. A new error goes back to the implementer one time.
+- `run_report.py`: the notes of the reviewer are in the report too.
+- Tested on past data: the first form of these checks gave no false alarm on 134 past commits of 2 apps. Tests: `tests/test_truth.py`, and a new case in `tests/test_build.py`.
+
 ## 2026-12-24: one form for each question
 - grill 2.13.0, architecture 2.28.0, new `implementme/asking.md` 1.0.0: a question gives the subject with an example, 2-4 options with what the owner gets and what it costs, a recommendation, and the question in one line. The owner does not understand -> the skill explains with one example and never sends the same text again. Why: in past sessions the owner often had to ask what a question was about.
 - Not tested: the skill tests are paused. The owner judges it in the next 5 sessions.

@@ -16,10 +16,10 @@ def bullets(items):
     return "".join(f"\n  - {' '.join(str(i).split())}" for i in items)
 
 
-def notes(implementations):
-    """(the notes of the implementer that the owner can see anywhere, the security notes). A security note never goes in the PR."""
+def notes(answers):
+    """(the notes of the implementer and the reviewer that the owner can see anywhere, the security notes). A security note never goes in the PR."""
     normal, security = [], []
-    for data in implementations:
+    for data in answers:
         for n in data.get("notes") or []:
             (security if isinstance(n, dict) and n.get("security") else normal).append(str(n.get("text") if isinstance(n, dict) else n))
     return list(dict.fromkeys(normal)), list(dict.fromkeys(security))
@@ -43,7 +43,7 @@ def finding_rows(reviews, implementations, steps):
 def report(r):
     """The text of report.md. r: the facts, see Build.facts() in build.py."""
     result = r["result"] or f"{RESULTS[r['state']]} ({cell(r['reason'])})"
-    normal, security = notes([d for _, d in r["implementations"]])
+    normal, security = notes([d for _, d in r["answers"]])
     rows = finding_rows(r["reviews"], r["implementations"], r["steps"])
     andon = 1 if r["state"] == ANDON else 0
     steps = [f"{label}: {data.get('status') or data.get('verdict')}. Commit {r['steps'][label].get('after', '')[:7]}, file `{label}.json`." for label, data in r["answers"]]
@@ -77,7 +77,7 @@ def report(r):
 - Review rounds: {len(r['reviews'])}.
 - Andons (the implementer or reviewer stopped to ask): {andon}{bullets([r['reason']] if andon else [])}
 - Owner steps (the owner had to act during the run): 0
-- Found outside this task (the implementer's `notes`): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
+- Found outside this task (`notes` of the implementer and the reviewer): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
 
 ## Steps
 {chr(10).join(f'{k}. {s}' for k, s in enumerate(steps, 1))}
@@ -135,7 +135,7 @@ def next_step(r):
 def terminal(r):
     """The result for the owner, in the terminal."""
     out = [f"{r['item']}: {r['result'] or r['state']}{': ' + r['reason'] if r['reason'] else ''}"]
-    normal, security = notes([d for _, d in r["implementations"]])
+    normal, security = notes([d for _, d in r["answers"]])
     out += [f"- built: {' '.join(str(d['summary']).split())}" for _, d in reversed(r["implementations"]) if d.get("summary")][:1]
     for k, review in enumerate(r["reviews"], 1):
         out += [f"- review {k}: {review['verdict']}"] + [f"    {f.get('id')} {f.get('where', '')}: {' '.join(str(f.get('problem')).split())}" for f in review.get("findings") or []]

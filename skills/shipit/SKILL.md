@@ -4,7 +4,7 @@ description: "Builds the ready items of plan.md, builds one IMPLEMENTME.md, or a
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "2.5.0"
+  version: "2.6.0"
 ---
 
 # shipit

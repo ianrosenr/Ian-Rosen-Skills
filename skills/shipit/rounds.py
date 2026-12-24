@@ -1,5 +1,9 @@
 """The loop of one item build: implement, review, and at most two fixes, each with a review. The decisions are fixed here."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import automerge
 from automerge import TEXT_FIX, only_docs_findings, text_fix
 from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
@@ -14,6 +18,12 @@ def changed_files(wt, start, end="HEAD"):
 
 def changes_code(files):
     return any(not automerge.TEXT.search(f) for f in files)
+
+
+def file_errors(wt, base):
+    """What truth.py found wrong in the project files, and `base` did not have."""
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("truth.py")), "--base", base], cwd=wt, capture_output=True, text=True)
+    return [line.removeprefix("block: ") for line in r.stdout.splitlines() if line.startswith("block: ")]
 
 
 def question(data):
@@ -56,7 +66,7 @@ class Rounds:
             return seen["gaps"]
         left = [x[3:] if x[2:3] == " " else x[2:] for x in run("git", "status", "--porcelain", "--untracked-files=no", cwd=self.wt).splitlines()]
         left = [f for f in left if f != "IMPLEMENTME.md"]
-        seen["gaps"] = [str(g) for g in data.get("gaps") or []] + ([f"These changes are not committed: {', '.join(left)}"] if left else [])
+        seen["gaps"] = [str(g) for g in data.get("gaps") or []] + ([f"These changes are not committed: {', '.join(left)}"] if left else []) + file_errors(self.wt, self.base)
         self.agents.state.save()
         return seen["gaps"]
 
