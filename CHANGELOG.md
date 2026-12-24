@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: three project files are critical
+- shipit 2.3.0, `automerge.py`: an item PR that changes `docs/decisions.md`, `docs/hosting.md` or `docs/outside-systems.md` waits for the owner. A fix in one of these files gets a second review. No app has these files yet. Why: the apps will move their decisions out of plan.md and their hosting facts out of AGENTS.md. A change there waits for the owner today, and the new places must keep that. A PR of only documents still merges alone (`plan_pr.py`), as the owner asked.
+- Tests: new cases in `tests/test_automerge.py` and `tests/test_build.py`.
+
 ## 2026-12-24: a short command starts shipit
 - shipit 2.2.0, `roles.py` `start_command`: the messages of shipit, `ahead.py` and the hook show `shipit` or `irs <skill>` when the Mac has these commands, and the long path when it does not. docs/shipit.md says how to make the two commands. Why: owner: "that is way too long of a command to just run shipit".
 
