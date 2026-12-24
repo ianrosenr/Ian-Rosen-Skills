@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: the planning window also starts the builds
+- shipit 2.1.0: when a planning session ends, `ahead.py --session` starts shipit in a second terminal, if an item can build and no wave runs. It uses the rule of the wave (`find_wave`) on `origin/main`. Before, it started only the next grill, architecture or ready session, so a chunk that became ready did not build when no wave ran. It starts nothing with `approve-plans` on, because a start approves the plans that wait. After `wave-stop`, it starts only when a chunk becomes ready. Why: owner: "you should be able to do both, build if theres any non architecture or grill steps that need to be completed anywhere in the plan that the chunk is marked ready, and then ask me grill questions after for the next chunk".
+- ready 2.22.0: the question says that the yes also starts the build.
+- A window that is already open keeps the old code. Close it, then run `/irs:shipit`.
+- Tests: new cases in `tests/test_ahead.py`. Not tested: the skill tests are paused.
+
 ## 2026-12-24: scripts run shipit
 - shipit 1.47.2, `wave.py`: a plan with no readable `touch` line stops as `needs you`. Before, such a plan counted as "changes no files", so two items could change the same file at the same time. The parser now also reads `- Touch:`, bold text and `*` lists. `None` and `None.` under Questions now mean the same as `none`.
 - `wave.py` is now split by job: `plan_md.py`, `implementme_md.py`, `shell.py`, `sessions.py`, `worktrees.py`, `run_lock.py`, `item_prs.py` and `failure_report.py`. The behavior is the same. CLAUDE.md has the rule: each Python file has one job. Why: owner: "if the wave file is getting long, just break the file up into smaller ones and import".

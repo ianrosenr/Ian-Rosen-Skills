@@ -9,6 +9,7 @@ checks the fact. A mark can name another repo: `(rests on <repo> D-x: <fact>)`. 
 
 --open also opens a terminal that runs --session: in VS Code beside the terminal of shipit when its extension is installed, else in the Terminal app. One window for each repo: an open one stays.
 --session starts the next session (grill, architecture or ready) of the first draft chunk. The session ends -> it starts the one after it.
+When a session ends, it also opens a second terminal with /irs:shipit, if an item can build and no wave runs (Builds).
 """
 
 import argparse
@@ -25,7 +26,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_pr  # noqa: E402
-from plan_md import parse_plan  # noqa: E402
+from implementme_md import questions_none  # noqa: E402
+from plan_md import find_wave, parse_plan  # noqa: E402
+from run_lock import lock_path  # noqa: E402
+from wave import LIMIT  # noqa: E402
 
 HEADER = re.compile(r"^### Chunk (\d+): (.*?) \| status: (\w+)")
 RESTS = re.compile(r"\(rests on ([TD]-\d+): ")  # not a mark that names another repo
@@ -33,6 +37,7 @@ ANY_MARK = re.compile(r"(?i)\(\s*rests\s+on\b[^)]{0,40}")
 GOOD_MARK = re.compile(r"\(rests on ((?![TD]-\d)[\w./-]+ )?[TD]-\d+: ")  # the optional word is another repo
 IN_FORCE = re.compile(r"^\|[^|]*\|([^|]*)\|", re.M)  # the Decision column of the In force table
 SESSIONS = ("grill", "architecture")
+START_TIME = 300  # seconds that a new /irs:shipit can need before its wave has the lock: it updates the skills first
 # The marketplace clone has a fixed path. The plugin's own folder has the version in its name (hooks/role_session.py).
 CLONE = Path.home() / ".claude" / "plugins" / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"
 
@@ -157,6 +162,19 @@ def open_in_vscode(script, name):
     return False
 
 
+def open_terminal(script, command, folder, name):
+    """Run the command in a new terminal. Return (where it opened, the problem or an empty string)."""
+    script.write_text(f"#!/bin/zsh\nexport PATH={shlex.quote(os.environ['PATH'])}\ncd {shlex.quote(str(folder))} && exec {shlex.join(command)}\n")
+    script.chmod(0o755)
+    try:
+        if open_in_vscode(script, name):
+            return "terminal beside this one", ""
+    except (OSError, ValueError):
+        pass
+    r = subprocess.run(["open", str(script)], capture_output=True, text=True)
+    return "window of the Terminal app", r.stderr.strip() or "open failed" if r.returncode else ""
+
+
 def open_window(plan):
     """Open a terminal window with the next session. Return one line for the owner."""
     drafts = draft_chunks(plan.read_text())
@@ -169,20 +187,10 @@ def open_window(plan):
         return "A window with the next session is already open. Continue there."
     script = Path(held.name).with_name("next-session.command")
     held.close()
-    command = [sys.executable, str(Path(__file__).resolve()), "--plan", str(plan), "--session"]
-    script.write_text(f"#!/bin/zsh\nexport PATH={shlex.quote(os.environ['PATH'])}\ncd {shlex.quote(str(plan.parent))} && exec {shlex.join(command)}\n")
-    script.chmod(0o755)
-    where = "terminal beside this one"
-    try:
-        split = open_in_vscode(script, f"shipit: chunk {drafts[0]['n']}")
-    except (OSError, ValueError):
-        split = False
-    if not split:
-        where = "window of the Terminal app"
-        r = subprocess.run(["open", str(script)], capture_output=True, text=True)
-        if r.returncode:
-            return f"No window opened ({r.stderr.strip()}). Start the first session above yourself."
     n = drafts[0]["n"]
+    where, problem = open_terminal(script, [sys.executable, str(Path(__file__).resolve()), "--plan", str(plan), "--session"], plan.parent, f"shipit: chunk {n}")
+    if problem:
+        return f"No window opened ({problem}). Start the first session above yourself."
     first = f"/irs:{drafts[0]['next']}" if f"plan-chunk-{n}" not in plan_branches(plan.parent) else "it waits there if the plan PR is not merged yet"
     return f"A new {where} opened for chunk {n} ({drafts[0]['name']}): {first}. Type /exit there when a session is finished, and the next one starts in the same place."
 
@@ -197,12 +205,109 @@ def update_main(folder):
     return f"These files conflict: {', '.join(files)}. The edits are also in `git stash list`." if files else ""
 
 
+def command_output(folder, *cmd):
+    """The output of a short command. An error or no answer in 60 seconds raises OSError."""
+    try:
+        r = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired as e:
+        raise OSError(f"{' '.join(cmd[:3])}: no answer") from e
+    if r.returncode:
+        raise OSError(f"{' '.join(cmd[:3])}: {r.stderr.strip()[-200:]}")
+    return r.stdout.strip()
+
+
+def wave_runs(repo):
+    """True when a wave of this GitHub repo, or one of its sessions, has the lock (run_lock.one_wave)."""
+    if not (path := lock_path(repo)).exists():
+        return False
+    with path.open("a+") as f:  # not "w": that deletes the record of the wave that runs
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+    return False
+
+
+class Builds:
+    """Starts /irs:shipit in its own terminal when an item can build. The planning window asks it when a session ends."""
+
+    def __init__(self, folder, roles):
+        self.folder, self.roles = folder, roles
+        self.common = (folder / command_output(folder, "git", "rev-parse", "--git-common-dir")).resolve()
+        self.name, self.tried, self.opened = folder.name, None, None  # (main, items) of the last start, and its time
+
+    def needs_owner(self, tid, other):
+        """True when a wave left this item for the owner: a build that is not clean, a plan with questions, or no clone of its repo (other)."""
+        root = self.folder.parent / other if other else self.folder
+        if not (root / ".git").exists():
+            return True
+        wt = root.parent / f"{root.name}-worktrees" / (f"{self.name}-{tid}" if other else tid)
+        plan, common = wt / "IMPLEMENTME.md", root / ".git" if other else self.common
+        return (wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
+
+    def prs_elsewhere(self, tid, other, repo):
+        """The states of the PRs of an item that builds in another repo. The PR body names this plan (build.py, `marker`)."""
+        out = command_output(self.folder.parent / other, "gh", "pr", "list", "--state", "all", "--search", f"{tid} in:title", "--json", "state,title,body")
+        return {p["state"] for p in json.loads(out) if p["title"].startswith(f"{tid}:") and f"plan.md is in {repo}." in (p["body"] or "")}
+
+    def start(self, chunk_ready):
+        """Open the terminal if there is work for it. Return one line for the owner, or an empty string.
+        chunk_ready: a chunk became ready in this window. Then an old `wave-stop` file does not count."""
+        stopped = (self.common / "shipit" / "wave-stop").exists()
+        try:
+            command_output(self.folder, "git", "fetch", "-q", "origin")
+            main = command_output(self.folder, "git", "rev-parse", "origin/main")
+            chunks = parse_plan(command_output(self.folder, "git", "show", "origin/main:plan.md"))
+            left = [i for c in chunks if c["status"] == "ready" for i in c["items"] if not i["done"]]
+            if not left or (self.opened and time.monotonic() - self.opened < START_TIME):
+                return ""
+            repo = command_output(self.folder, "gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
+            self.name = repo.split("/")[-1]
+            other = {i["id"]: name for i in left if i["repo"] and (name := i["repo"].split("/")[-1]) != self.name}
+            states = {t: self.prs_elsewhere(t, name, repo) for t, name in other.items() if (self.folder.parent / name / ".git").exists()}
+            wave = find_wave(chunks, {t for t, s in states.items() if "MERGED" in s})[0]  # the rule of the wave
+            items = [t for t in wave if not self.needs_owner(t, other.get(t))]
+            if not items or self.tried == (main, items):
+                return ""
+            if wave_runs(repo):
+                if not chunk_ready:
+                    return ""
+                return "A build still runs, but you stopped it, so it starts no new item. When it ends, start shipit again." if stopped else "A build already runs. It also takes the new items."
+            heads = json.loads(command_output(self.folder, "gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "headRefName"))
+        except (OSError, ValueError) as e:
+            return f"shipit cannot see if an item can build ({e}). To build: start shipit yourself."
+        with_pr = {f"T-{m[1]}" for h in heads if (m := re.match(r"t-(\d+)-", h["headRefName"]))} | {t for t, s in states.items() if "OPEN" in s}
+        free = [t for t in items if t not in with_pr]
+        if not free or len(with_pr) >= LIMIT:
+            return ""
+        names = f"{', '.join(free)} can build"
+        command = [sys.executable, str(self.roles), "shipit"]
+        by_hand = f"Start it yourself: cd {shlex.quote(str(self.folder))} && {shlex.join(command)}"
+        if (self.common / "irs-approve-plans").exists() or (self.common / "irs-review").is_file():
+            return f"{names}. approve-plans is on, and a start approves each plan that waits. So shipit does not start by itself. {by_hand}"
+        if stopped and not chunk_ready:
+            return f"{names}, but you stopped the last run. {by_hand}"
+        if sys.platform != "darwin":
+            return f"{names}. {by_hand}"
+        where, problem = open_terminal(self.common / "shipit" / "build.command", command, self.folder, "shipit: build")
+        if problem:
+            return f"{names}, but no window opened ({problem}). {by_hand}"
+        self.tried, self.opened = (main, items), time.monotonic()
+        return f"{names}. shipit starts in a new {where}. You can continue here."
+
+
 def sessions(plan, roles):
     """Start one session after the other, until no draft chunk is left or the owner closes the window."""
     held = lock(plan.parent)  # keep the name: the lock is free when the file closes
     if not held:
         sys.exit("A window with the next session is already open for this repo.")
-    before = None
+    before, builds, planned = None, Builds(plan.parent, roles), None  # planned: the chunk of the session that ended
+
+    def start_builds():
+        """Only after a session: at the start of this window, the shipit that opened it can start its own wave."""
+        if planned is not None and (said := builds.start(planned not in [d["n"] for d in draft_chunks(plan.read_text())])):
+            print(f"\n{said}", flush=True)
+
     while drafts := draft_chunks(plan.read_text()):
         c = drafts[0]
         n, step = c["n"], (c["n"], c["next"])
@@ -218,9 +323,11 @@ def sessions(plan, roles):
                 if problem := update_main(plan.parent):  # else the old plan.md shows the chunk as a draft, and ready starts again
                     sys.exit(f"Cannot get the newest main: {problem}")
                 continue
+            start_builds()  # the items of the other chunks do not wait for this PR
             input(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. shipit did not merge it: {why}. Then press Enter here. "
                   f"(You closed that PR, and you do not want its answers: git branch -D plan-chunk-{n})\n")
             continue
+        start_builds()
         if step == before:
             input(f"\n/irs:{c['next']} for chunk {n} is not finished. Press Enter to open it again, or close this window.\n")
         before = step
@@ -228,6 +335,8 @@ def sessions(plan, roles):
         old = signal.signal(signal.SIGINT, lambda *_: None)  # Ctrl+C belongs to the session, not to this loop
         subprocess.run([sys.executable, str(roles), c["next"], f"chunk {n}"], cwd=plan.parent)
         signal.signal(signal.SIGINT, old)
+        planned = n
+    start_builds()
     print("\nNo draft chunk is left. You can close this window.")
 
 
