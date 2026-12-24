@@ -45,7 +45,9 @@ CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ xX])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
 REPO = re.compile(r"\(repo: ([^)]*)\)")
-TOUCH = re.compile(r"^- touch: ((?:`[^`]+`(?:, | and )?)+)", re.M)
+# A touch line, also one that a planning session wrote in another form (`- **Touch:** ...`). Group 1: the text after it.
+TOUCH = re.compile(r"(?im)^\s*[-*]\s+\**touch\b\**\s*:?\**(.*)$")
+PATHS = re.compile(r"\s*((?:\**`[^`]+`\**(?:, | and )?)+)")  # the file names at the start of that text
 PLAN_BRANCH = "plan-chunk-"
 NOT_COMPARED = {"plan.md", "IMPLEMENTME.md"}
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs
@@ -178,7 +180,21 @@ def compared(files):
 
 def touch_files(implementme):
     """The files that two items must not both change at the same time."""
-    return compared(f for line in TOUCH.findall(implementme) for f in re.findall(r"`([^`]+)`", line))  # a line can name several files
+    named = (PATHS.match(rest) for rest in TOUCH.findall(implementme))
+    return compared(f for m in named if m for f in re.findall(r"`([^`]+)`", m.group(1)))  # a line can name several files
+
+
+def bad_touch(implementme):
+    """What is wrong with the touch lines, or None. A plan with no readable file is never "no files": two items could then change the same file."""
+    lines = [m for m in TOUCH.finditer(implementme)]
+    if not lines:
+        return "it has no line `- touch: `<path>``"
+    for m in lines:
+        named = PATHS.match(m.group(1))
+        # `src/a.py`, src/b.py -> the second name has no backticks, so it would be lost
+        if not named or re.match(r"(\S*/\S|\S+\.\w)", m.group(1)[named.end():].lstrip(", ")):
+            return f"this line does not have each path in backticks: {m.group(0).strip()[:150]}"
+    return None
 
 
 def questions(implementme):
@@ -188,7 +204,7 @@ def questions(implementme):
 
 
 def questions_none(implementme):
-    return questions(implementme) in ("- none", "none")
+    return re.fullmatch(r"(- )?none\.?", questions(implementme), re.I) is not None
 
 
 def earlier_build(wt, base, planned_on):
@@ -851,6 +867,8 @@ def main():
             """The summary line of a plan that waits for the owner, or None."""
             if not questions_none(text):  # keep the draft: the owner answers its questions in the worktree, and the next look builds it
                 return {"item": tid, "state": "needs you", "detail": f"answer the questions: run /irs:implementme {tid}{plan_arg(tid)} in {wt[tid]}; then /irs:shipit in {top}. Found under Questions: {' '.join(questions(text).split())[:300]}"}
+            if problem := bad_touch(text):
+                return {"item": tid, "state": "needs you", "detail": f"the plan does not say which files it changes: {problem}. Correct it in {wt[tid] / 'IMPLEMENTME.md'}; then /irs:shipit in {top}"}
             if approve_plans and tid in planned_here:
                 return {"item": tid, "state": "approve plan", "detail": f"read {wt[tid] / 'IMPLEMENTME.md'} (edits: /irs:implementme {tid}{plan_arg(tid)} in that folder), then run /irs:shipit again"}
 

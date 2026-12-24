@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import wave as wave_module  # noqa: E402
-from wave import compared, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, stopped_next, touch_files  # noqa: E402
+from wave import bad_touch, compared, failure_report, find_wave, has_report, parse_plan, plan_landed, questions_none, save_failure_report, session_stats, stopped_next, touch_files  # noqa: E402
 
 PLAN = """
 ### Chunk 1: Done one | status: done
@@ -116,6 +116,22 @@ def test_done_chunk_is_never_in_the_wave():
 def test_touch_files_skip_plan_implementme_and_readme():
     text = "## Files\n- touch: `src/a.py` (edit): x\n- touch: `plan.md` (edit): tick\n- touch: `src/README.md` (edit): z\n- read: `src/b.py`: y\n"
     assert touch_files(text) == {"src/a.py"}
+
+
+@pytest.mark.parametrize("line", ["- Touch: `src/a.py` (edit): x", "- **touch:** `src/a.py`", "- **touch**: `src/a.py`", "* touch: **`src/a.py`** (new)", "  - touch: `src/a.py`, see `run()`"])
+def test_touch_line_in_another_form_is_read(line):
+    assert touch_files(line) == {"src/a.py"} and bad_touch(line) is None
+
+
+@pytest.mark.parametrize("text", ["", "## Files\n- read: `src/b.py`: y\n", "- touch: src/a.py (edit): x\n", "- touch:\n  - `src/a.py`\n",
+                                  "- touch: `src/a.py`, src/b.py (edit)\n", "- touch: `src/a.py` (edit): x\n- touch: src/b.py (edit): `run()`\n"])
+def test_a_plan_with_a_touch_line_that_cannot_be_read_is_never_no_files(text):
+    assert bad_touch(text)
+
+
+@pytest.mark.parametrize("text, none", [("- none", True), ("- None", True), ("None.", True), ("- none\n- which colour?", False), ("- none of the two?", False), ("", False)])
+def test_questions_none_in_each_form(text, none):
+    assert questions_none(f"## Questions\n{text}\n\n## Learn\n") is none
 
 
 def test_touch_line_with_several_files_gives_each_file():
@@ -428,7 +444,7 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
     record.mkdir(parents=True)
     (record / "report.md").write_text("| result | clean after round 1 |\n| PR | #5 |\n")
     assert wave(tmp_path, implementme=QUESTION)[0] == {"T-1": "needs you"}
-    (tmp_path / "other-worktrees" / "app-T-1" / "IMPLEMENTME.md").write_text("## Questions\n- none\n")  # the owner answers
+    (tmp_path / "other-worktrees" / "app-T-1" / "IMPLEMENTME.md").write_text("## Files\n- touch: `src/a.py`\n## Questions\n- none\n")  # the owner answers
     states, out, calls = wave(tmp_path)
     assert states == {"T-1": "no PR"} and "/irs:shipit wave-item" in calls[0], out
     assert list(record.parent.glob("T-1.old-*/report.md"))  # the old record is kept

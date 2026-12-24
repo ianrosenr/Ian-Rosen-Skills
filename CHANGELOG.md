@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: scripts run shipit
+- shipit 1.47.2, `wave.py`: a plan with no readable `touch` line stops as `needs you`. Before, such a plan counted as "changes no files", so two items could change the same file at the same time. The parser now also reads `- Touch:`, bold text and `*` lists. `None` and `None.` under Questions now mean the same as `none`.
+- quick 1.5.1, `quick.py`: the check session gets the base commit. Before, a loop used the name `base` again, so the prompt said `base reviewer.md`. New test: `tests/test_quick.py`.
+
 ## 2026-12-23: an interactive shipit session can start its subagents
 - shipit 1.47.1, `hooks/agent_guard.py`: the foreground rule applies only to a headless session (`wave-shipit`). Why: the Agent tool of an interactive session has no `run_in_background` option, so the hook blocked each implementer and reviewer start. In the comment run of content-studio PR #70, the main session then made the edits itself. The `sleep` block stays in both types of session. Tests: new cases in `tests/test_hooks.py`. In a real interactive session, the old hook blocked the implementer; with the new hook both subagents started and reported back.
 

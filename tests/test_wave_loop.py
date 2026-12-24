@@ -31,7 +31,7 @@ event("start")
 time.sleep(cfg.get("plan" if plan else "build", 0.2))
 if plan and not cfg.get("plan_fails"):
     git("checkout", "-q", "-b", f"t-{tid[2:]}-x")
-    files = "".join(f"- touch: `{f}` (edit): x\n" for f in cfg.get("touch", []))
+    files = "".join(f"- touch: `{f}` (edit): x\n" for f in cfg.get("touch", [f"src/{tid}.py"]))
     Path("IMPLEMENTME.md").write_text(f"# {tid}\nissue: none\n\n## Files\n{files}\n## Questions\n- {cfg.get('questions', 'none')}\n")
 if not plan:
     run_dir = (Path(git("rev-parse", "--git-common-dir")) / "shipit" / tid).resolve()
