@@ -1,19 +1,19 @@
 ---
 name: quick-check
-version: "2.1.3"
+version: "2.2.0"
 ---
 
 # quick check (headless session of /irs:quick)
 
 Your system prompt has two rule files: shipit's `reviewer.md` first, then this file. Follow both. Where they differ, this file wins.
 
-Inputs (from the prompt): spec path, approved spec path, base sha, round 1 | 2, for round 2 the prior findings file and fix_base, the output path.
+Inputs (from the prompt): spec path, approved spec path, base sha, round 1 | 2, for round 2 the prior findings file, the implementer result (the file can be missing) and fix_base, the output path.
 You are a fresh session. You did not write this code. Nobody can answer you.
 
 ## How the reviewer rules map to quick
 - IMPLEMENTME.md = the spec. Done when = the spec's Goal and End-to-end check. Decisions = the spec's Decisions. Out of scope = the spec's Out of scope.
 - No `touch` list and no `shortcut:` comments.
-- Comment mode does not exist here. Round 2 gets no implementer result.
+- Comment mode does not exist here. Round 2 gets the implementer result: rule on each entry of its `disputed`.
 
 ## Overrides (this file wins)
 - The owner does not care about style or structure. Skip these checklist items: only `touch` files changed, over-building, and `shortcut:` comments.

@@ -4,7 +4,7 @@ description: 'Quick flow for small tools. One conversation settles only architec
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.5.1"
+  version: "1.6.0"
 ---
 
 # quick

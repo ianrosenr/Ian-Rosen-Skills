@@ -386,3 +386,22 @@ def test_the_report_goes_to_the_script_of_the_owner(world):
     (folder / "add-report.sh").chmod(0o755)
     w.build()
     assert re.search(r"Report: /reports/\d{4}-\d\d-\d\d-app-T-1\.md", w.out) and (w.tmp / "saved.md").exists()
+
+
+def test_the_second_answer_of_a_reviewer_counts(world):
+    """shipit asks for a missing proof. Before, a new verdict was dropped, but its file stayed."""
+    bare = {"verdict": "clean"}
+    w = world({"impl-1": CODE, "review-1": {"answer": bare, "resumed": found(BUG)["answer"]}, "impl-2": fix(2), "review-2": CLEAN})
+    assert w.build()["result"] == "clean after round 2" and w.labels() == ["impl-1", "review-1", "review-1+", "impl-2", "review-2"]
+
+
+def test_a_second_answer_that_asks_the_owner_stops_the_build(world):
+    w = world({"impl-1": CODE, "review-1": {"answer": {"verdict": "clean"}, "resumed": {"verdict": "andon", "andon": {"question": "Which?"}}}})
+    assert w.build()["state"] == "andon"
+
+
+def test_a_second_answer_never_drops_a_docs_finding(world):
+    docs = {"verdict": "findings", "findings": [DOCS]}
+    w = world({"impl-1": CODE, "review-1": {"answer": docs, "resumed": CLEAN["answer"]}, "impl-2": fix(2, **{"README.md": "right\n"}), "review-2": CLEAN})
+    w.build()
+    assert "impl-2" in w.labels() and "a wrong command" in (w.R / "review-1.json").read_text()

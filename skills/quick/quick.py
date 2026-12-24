@@ -136,29 +136,30 @@ def main():
         extra = f", findings file {findings}" if findings else ""
         prompt = f"Follow the quick build rules in your system prompt. Inputs: spec {spec_abs}, mode {mode}{extra}, output {out}."
         sessions[f"{mode}-{k}"], reply = claude(prompt, rules["build"], R / f"{mode}-{k}.log.json", BUILD_MODEL, BUDGET_USD[mode])
-        return read(out, reply, "status") or {"status": "failing", "detail": "the session wrote no output file"}
+        result = read(out, reply, "status") or {}  # no output file: the check looks at the commits
+        if result.get("status") == "andon":
+            finish({"state": "andon", "branch": branch, "andon": result.get("andon"), "sessions": sessions, "run_dir": str(R)}, result_file)
+        if result.get("status") == "failing":
+            finish({"state": "failed", "detail": f"the {mode} session could not finish: {result.get('test_output') or result.get('detail') or 'it gave no reason'}", "branch": branch, "sessions": sessions, "run_dir": str(R)}, result_file)
+        return out
 
     def check(k, extra=""):
         out = R / f"check-{k}.json"
         prompt = f"Follow the quick check rules in your system prompt. Inputs: spec {spec_abs}, approved spec {approved}, base {base}, round {k}{extra}, output {out}."
-        sessions[f"check-{k}"], reply = claude(prompt, rules["check"], R / f"check-{k}.log.json", CHECK_MODEL, BUDGET_USD["check"])
-        return read(out, reply, "verdict") or {"verdict": "findings", "findings": [{"id": "F-0", "problem": "the check session wrote no output file"}]}
-
-    def andon(b):
-        result = {"state": "andon", "branch": branch, "andon": b.get("andon"), "sessions": sessions, "run_dir": str(R)}
-        finish(result, result_file)
+        for name in (f"check-{k}", f"check-{k}-again"):  # a check that gives no result runs one more time
+            sessions[name], reply = claude(prompt, rules["check"], R / f"{name}.log.json", CHECK_MODEL, BUDGET_USD["check"])
+            if result := read(out, reply, "verdict"):
+                out.write_text(json.dumps(result))  # the fix reads this file, and the result can come from the reply
+                return result
+        return {"verdict": "none"}
 
     start = run("git", "rev-parse", "HEAD")
-    b = build("build", 1)
-    if b.get("status") == "andon":
-        andon(b)
+    build("build", 1)
     c = check(1)
     if c.get("verdict") == "findings":
         fix_base = run("git", "rev-parse", "HEAD")
-        b = build("fix", 1, R / "check-1.json")
-        if b.get("status") == "andon":
-            andon(b)
-        c = check(2, f", prior findings file {R / 'check-1.json'}, fix_base {fix_base}")
+        fix = build("fix", 1, R / "check-1.json")
+        c = check(2, f", prior findings file {R / 'check-1.json'}, implementer result {fix}, fix_base {fix_base}")
 
     if run("git", "rev-parse", "HEAD") == start:
         finish({"state": "failed", "detail": "the build made no commit", "sessions": sessions, "run_dir": str(R)}, result_file)
@@ -205,6 +206,8 @@ def main():
         reason = "the owner asked to read the PR (automerge: no)"
     elif verdict == "risk":
         reason = "the check found a security or cost item the spec does not approve"
+    elif verdict == "none":
+        reason = "the check session gave no result two times, so nobody checked the last change"
     elif verdict != "clean":
         reason = "the check is not clean after round 2"
     elif ci_state not in ("pass", "none"):
