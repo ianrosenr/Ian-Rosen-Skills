@@ -35,15 +35,23 @@ TOOLS = {
 }
 AGENTS = {"implementer": "sonnet", "reviewer": "opus", "learn": "sonnet"}  # the agents of build.py and their models
 USER_FILE = str(Path.home() / ".claude" / "CLAUDE.md")
+USER_RULES = str(Path.home() / ".claude" / "rules" / "**")
 # Instruction files that a headless session does not load. Its skill holds the rules it needs.
 EXCLUDED_FILES = {
-    "wave-implementme": [USER_FILE],  # it keeps the project files: it copies their rules into IMPLEMENTME.md
-    **{agent: [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"] for agent in AGENTS},  # their instructions name the files that they read
+    "wave-implementme": [USER_FILE, USER_RULES],  # it keeps the project files: it copies their rules into IMPLEMENTME.md
+    **{agent: [USER_FILE, USER_RULES, "**/CLAUDE.md", "**/AGENTS.md"] for agent in AGENTS},  # their instructions name the files that they read
 }
 # Nobody talks to a headless session, so it does not load the notes about the user.
 # `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
 # sessions.SESSION_TIMEOUT still ends a session that hangs.
-WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000"}
+WAVE_ENV = {
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000",
+    "FORCE_PROMPT_CACHING_5M": "1",  # docs/token-management.md
+    # git gets a push address that does not exist, so `git push` fails, also from a script that hooks/agent_guard.py cannot read.
+    # shipit itself pushes with its own environment.
+    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "remote.origin.pushurl", "GIT_CONFIG_VALUE_0": "/an-agent-never-pushes-shipit-does",
+}
 
 
 PLUGINS = Path.home() / ".claude" / "plugins"
@@ -78,12 +86,13 @@ def update_plugin(cwd=None):
 
 def session_env(role):
     """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
-    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") or role in AGENTS else {})}
+    headless = role.startswith("wave-") or role in AGENTS
+    return {**os.environ, "IRS_ROLE": role, "CLAUDE_CODE_AUTO_CONNECT_IDE": "false", **(WAVE_ENV if headless else {})}
 
 
 def claude_args(role):
     """The claude options for a role. Without the Skill tool, Claude Code also leaves out the skill list."""
-    args = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
+    args = ["--no-chrome", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
     if role in AGENTS:
         args += ["--model", AGENTS[role]]
     if role in ("implementer", "reviewer"):  # the system prompt of agents/<role>.md, as when a session started them as subagents

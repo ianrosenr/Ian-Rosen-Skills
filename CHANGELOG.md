@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: a smaller and safer start for each session
+- shipit 2.5.0, `roles.py`: each session starts with `--no-chrome` and with no connection to the editor. Why: the browser tools were used 0 times in past grill and research sessions, and each call pays for their text. You need the browser in one talk -> start Claude Code by hand with `--chrome`.
+- `roles.py`: the headless agents do not load `~/.claude/rules/`. Their own instructions hold the rules.
+- `roles.py`: the agents of a build use the 5-minute cache too. docs/token-management.md has the measurement.
+- `roles.py`: `git push` fails in a headless session, because git gets an address that does not exist. `hooks/agent_guard.py` now also stops the planner and the Learn writer. Before, a script that pushes was not found. A push to a full address is still possible.
+- Tests: new cases in `tests/test_roles.py` and `tests/test_hooks.py`.
+
 ## 2026-12-24: repairs in the review loop and in quick
 - shipit 2.4.1, `rounds.py`: shipit asks a reviewer for a missing proof one time. A new verdict in that second answer now counts. Before, shipit dropped it, but the file of the review had it. A finding of the first answer stays open.
 - `rounds.py`, reviewer 1.24.1: the first review of a comment run gets the replies of the implementer. The reviewer must judge them, and nothing gave them before.

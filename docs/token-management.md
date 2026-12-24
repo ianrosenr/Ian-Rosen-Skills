@@ -63,17 +63,17 @@ Before: `"advisorModel": "opus"` gave each session and subagent an Opus advisor.
 - Price on Claude Opus 5.5, per million tokens: cache write $5 (5-minute lifetime) or $8 (1-hour lifetime), cache read $0.20, input $4, output $20.
 - The tool definitions and the start of the system prompt are already shared between sessions. Measurement: a second test session read 14,748 tokens that an earlier session had written.
 
-## The 5-minute cache for headless implementme
+## The 5-minute cache for headless sessions
 
-Claude Code writes the cache of a headless session with the 1-hour lifetime. `wave.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless implementme session (`IMPLEMENTME_ENV` in `skills/shipit/wave.py`).
+Claude Code writes the cache of a headless session with the 1-hour lifetime. `roles.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless session (`WAVE_ENV`): the planner, the implementer, the reviewer and the Learn writer.
 
 - Why: an implementme session makes its model calls seconds apart, so a 5-minute cache does not expire. A 5-minute write costs 1.25x input, a 1-hour write 2x.
 - Measurement: info-collector T-19 implementme (2026-12-08) cost $1.47. Cache writes were about 50% of that cost (74k tokens at the 1-hour lifetime), output about 35%, cache reads about 10%. The expected saving is about $0.22 per session, about 15-20%.
-- Not for the agents of a build: one command of them (a full test run) can take longer than 5 minutes. The cache would expire during the wait and be written again.
+- The agents of a build have it since 2026-12-24. Before, we feared that one long command ends the cache. Measurement on past sessions: 2 of 164 implementer sessions and 6 of 182 reviewer sessions had a pause of more than 5 minutes. The expected saving is 21% to 26% of their cost (calculated, not measured). Compare the cost of the next 10 items.
 
 > Warning: `FORCE_PROMPT_CACHING_5M` is not in the Claude Code docs. It was found in the Claude Code 2.1.339 binary. A test on 2026-12-08 showed that it works in `claude -p`. A Claude Code update can change or remove it without notice.
 
-How to check that it still works: open `.git/shipit/T-<n>/wave-implementme.json` in the app repo. `usage.cache_creation.ephemeral_5m_input_tokens` must be above 0 and `ephemeral_1h_input_tokens` must be 0. If not, the setting stopped working: remove it from `wave.py`, or find the new setting.
+How to check that it still works: open `.git/shipit/T-<n>/wave-implementme.json` in the app repo. `usage.cache_creation.ephemeral_5m_input_tokens` must be above 0 and `ephemeral_1h_input_tokens` must be 0. If not, the setting stopped working: remove it from `roles.py`, or find the new setting.
 
 Related settings in the same binary, not tested: `CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, `ENABLE_PROMPT_CACHING_1H`.
 
