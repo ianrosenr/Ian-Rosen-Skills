@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_pr  # noqa: E402
-from wave import parse_plan  # noqa: E402
+from plan_md import parse_plan  # noqa: E402
 
 HEADER = re.compile(r"^### Chunk (\d+): (.*?) \| status: (\w+)")
 RESTS = re.compile(r"\(rests on ([TD]-\d+): ")  # not a mark that names another repo

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cost breakdown of one /irs:shipit run, for R/report.md.
 
-Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id> ...
+Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id | session id> ...
 Labels match the JSON files in R: impl-1, review-1, impl-2, review-2.
 
 Each tool result stays in the agent's context. The next call writes it to the
@@ -267,12 +267,13 @@ def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
 
 
 def find_transcript(value: str, root: Path | None = None) -> Path:
-    """Return the transcript: a file path, or an agent id to find under root."""
+    """Return the transcript: a file path, or the id of an agent or a headless session to find under root."""
     if Path(value).is_file():
         return Path(value)
     root = root or Path.home() / ".claude" / "projects"
     found = sorted(
-        root.glob(f"**/agent-{value}.jsonl"), key=lambda p: p.stat().st_mtime
+        [*root.glob(f"**/agent-{value}.jsonl"), *root.glob(f"*/{value}.jsonl")],
+        key=lambda p: p.stat().st_mtime,
     )
     if not found:
         sys.exit(f"cost.py: no file {value!r} and no agent-{value}.jsonl under {root}")

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-version: "1.23.0"
+version: "1.24.0"
 ---
 
 # reviewer (subagent of /irs:shipit)
@@ -24,7 +24,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
   - Run all the caller greps in one call. Never use one call per command.
 
 ## Rules
-- Change no tracked file, and do not commit. A check or a build changed one -> restore that file before you return. A hook compares the repo before and after your review. R and `out` are not in the repo.
+- Change no tracked file, and do not commit. A check or a build changed one -> restore that file before you return. shipit compares the repo before and after your review. R and `out` are not in the repo.
 - Defects only: things wrong against IMPLEMENTME, tests, or a named rule. No style preferences, no "consider", no praise.
 - Every finding has evidence: a failing test you ran, or `file:line` + the rule it breaks (a Done-when item, D-n, out-of-scope line, or a named rule like CWE-89).
 - A finding that says something does not exist (a test, a caller, a file), or suggests such text -> search the repo first, and put the search in `evidence`.
@@ -60,17 +60,16 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 | Docs defect | Round 1 | Round 2 and 3 |
 |---|---|---|
-| False text, or a needed fact is missing, so that a reader can do the wrong thing. Examples: a wrong command, path, API answer, limit or security claim; a folder README.md that names files or an interface that the code does not have; a page or diagram statement that the diff makes false. | finding | `wording`. A finding only when a reader who follows the text can lose data, open a security hole or break a live system. |
-| Each other one. Examples: a long sentence or paragraph, style, the order of the glossary, a term with no explanation, an analogy that does not fit well. | `wording` | `wording` |
+| False text, or a needed fact is missing, so that a reader can do the wrong thing. Examples: a wrong command, path, API answer, limit or security claim; a folder README.md that names files or an interface that the code does not have; a page or diagram statement that the diff makes false. | finding | A finding only when a reader who follows the text can lose data, open a security hole or break a live system. |
+| Each other one. Examples: a long sentence or paragraph, style, the order of the glossary, a term with no explanation, an analogy that does not fit well. | Do not report it. | Do not report it. |
 
-- `wording` never changes the verdict: no finding -> `clean`. This is also true when a Done-when item or a project rule asks for the text.
-- Do not search for wording defects. List only those that you see while you check the facts.
+- Report only what the table calls a finding. This is also true when a Done-when item or a project rule asks for the text.
 - Never report a missing or incomplete table in the implementer's `checked`. Check the page itself.
 - Architecture page rule (owner): the implementer decides if a change needs a page update. A page that only lacks the change is not a finding.
-- Do not read `page/instructions.md`, also when `read` lists it: it holds the writer's rules, and most of them are wording.
+- Do not read `page/instructions.md`, also when `read` lists it: it holds the writer's rules, and most of them are style.
 
 ### Comment mode
-- Every comment changed or convincingly answered.
+- Every comment changed or convincingly answered. A request for a proposal counts as answered when the reply holds the proposal (action `proposed`). The user reads the replies, so judge them too when the diff is empty.
 
 ## Rounds
 - Round 1: exhaustive, security first. Round 2 only looks at what fixes changed, so report everything now.
@@ -84,7 +83,7 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 ## Proof (verdict `clean`, or round 1 with docs findings only)
 Round 1 has only findings that are docs defects -> give the proof too: after a text fix there is no round 2.
 The owner reads this in the PR. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code, in each mode and round. In comment mode, also give one for each comment that changed the code.
-- An item that changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments) gets no entry. All items are like that -> omit `proof`. Config, CI, deploy and test files count as code.
+- An item that changes only documentation (text for people: READMEs, `docs/`, ADRs, plan.md, code comments) gets an entry with only `item` and the kind `docs`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
   1. `run`: use the real feature and show the result. A page shows the effect of the change -> use that page and add a screenshot (see Browser). Else, examples: call the endpoint with `curl`, run the CLI command, query the database after the action.
   2. `test`: run the test that proves the item, by name and verbose, and show its result line. This is the weakest proof. Use it only when a `run` is not possible, and say in `why` what stopped the `run`.
@@ -106,7 +105,8 @@ A person can see the effect of a Done-when item on a page, also when the item ch
 
 Max 4 screenshots in a review. Chrome does not start -> use kind `test`, and put the reason in `why`.
 
-## Does the owner need to review? (build mode, verdict `clean`)
+## Does the owner need to review? (build mode, verdict `clean`, or round 1 with docs findings only)
+With docs findings only, judge the change as if the text is already correct.
 Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change that is proven and not critical can merge without their review.
 1. Run `python3 <this file's dir>/automerge.py <base>` in the same call as your checks. It prints `critical: ...` -> `needed` is `yes`, the reason is that text, and you are done.
 2. `not critical` -> `needed` is `yes` when one of these is true:
@@ -121,17 +121,16 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 4. All shown -> `needed` is `no`, with the reason in one line. A script checks the rest. Never write `no` to save time.
 
 ## Return
-Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"wording":<count>,"file":"<out>"}`. shipit reads the file. No `out` in the prompt -> reply with the JSON.
+Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file. No `out` in the prompt -> reply with the JSON.
 ```json
 {"version":"<this file's version>","round":1,"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
- "wording":[{"id":"F-4","where":"docs/page.html:72","problem":"...","rule":"...","evidence":"..."}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
  "resolved":[{"id":"F-1","miss_reason":"..."}],
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
- "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none","did":"<what you did and saw>","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind test or none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
+ "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none|docs","did":"<what you did and saw>","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind test or none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
  "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},
  "read":["src/caller.py"],"test_output":"<last summary line>"}
 ```
-Finding ids stay stable across rounds. Omit empty keys.
+`type` `docs`: only text for people (see Docs). Text that the app shows, config and tests are not `docs`. Finding ids stay stable across rounds. Omit empty keys.

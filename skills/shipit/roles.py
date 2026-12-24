@@ -1,8 +1,10 @@
 """What each role of the flow loads at session start: tools, MCP servers and instruction files.
 
-wave.py uses the `wave-` roles for its headless sessions. The user starts a typed skill with its role's context:
+The user starts a typed skill with its role's context:
     python3 roles.py <skill> [args]      (for example: python3 roles.py grill chunk 3)
-The implementer and reviewer set theirs in agents/implementer.md and agents/reviewer.md.
+`shipit` is not a role: `python3 roles.py shipit [args]` starts the script ship.py, with no Claude session.
+wave.py uses the role `wave-implementme` for its headless planning sessions.
+build.py uses the roles `implementer`, `reviewer` and `learn`. Their first instructions are in agents/implementer.md and agents/reviewer.md.
 The measurements are in docs/token-management.md, "Context per role".
 """
 
@@ -16,27 +18,29 @@ FILES = ["Read", "Edit", "Write", "Bash"]
 WEB = ["WebSearch", "WebFetch"]
 ASK = ["AskUserQuestion"]
 # A subagent gets only the tools that its parent session also has. So a role that starts a subagent
-# lists the subagent's tools too: shipit needs FILES for the implementer, grill needs WEB for research.
+# lists the subagent's tools too: grill needs WEB for research.
 TOOLS = {
     "grill": FILES + WEB + ASK + ["Agent"],
     "research": FILES + WEB + ASK,
     "architecture": FILES + WEB + ASK + ["Agent"],
     "ready": FILES + ASK,
     "implementme": FILES + ASK,
-    "shipit": FILES + ["Agent", "SendMessage"],
     "retro": FILES + ASK,
     "wave-implementme": FILES,
-    "wave-shipit": FILES + ["Agent", "SendMessage"],
+    "implementer": FILES,
+    "reviewer": ["Read", "Bash"],  # no Edit and no Write: it changes no file of the repo
+    "learn": ["Read", "Bash"],
 }
+AGENTS = {"implementer": "sonnet", "reviewer": "opus", "learn": "sonnet"}  # the agents of build.py and their models
 USER_FILE = str(Path.home() / ".claude" / "CLAUDE.md")
 # Instruction files that a headless session does not load. Its skill holds the rules it needs.
 EXCLUDED_FILES = {
     "wave-implementme": [USER_FILE],  # it keeps the project files: it copies their rules into IMPLEMENTME.md
-    "wave-shipit": [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"],
+    **{agent: [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"] for agent in AGENTS},  # their instructions name the files that they read
 }
 # Nobody talks to a headless session, so it does not load the notes about the user.
 # `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
-# wave.SESSION_TIMEOUT still ends a session that hangs.
+# sessions.SESSION_TIMEOUT still ends a session that hangs.
 WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000"}
 
 
@@ -55,29 +59,36 @@ def update_plugin(cwd=None):
             return None
     r = subprocess.run(["git", "-C", str(PLUGINS / "marketplaces" / "irskills"), "rev-parse", "HEAD"], capture_output=True, text=True)
     folder = PLUGINS / "cache" / "irskills" / "irs" / r.stdout.strip()[:12]
-    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "wave.py").exists() else None
+    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "ship.py").exists() else None
 
 
 def session_env(role):
     """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
-    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {})}
+    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") or role in AGENTS else {})}
 
 
 def claude_args(role):
     """The claude options for a role. Without the Skill tool, Claude Code also leaves out the skill list."""
     args = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
+    if role in AGENTS:
+        args += ["--model", AGENTS[role]]
+    if role in ("implementer", "reviewer"):  # the system prompt of agents/<role>.md, as when a session started them as subagents
+        args += ["--agent", f"irs:{role}"]
     if role in EXCLUDED_FILES:
         args += ["--settings", json.dumps({"claudeMdExcludes": EXCLUDED_FILES[role]})]
     return args
 
 
 def main():
-    typed = [r for r in TOOLS if not r.startswith("wave-")]
+    typed = [*(r for r in TOOLS if not r.startswith("wave-") and r not in AGENTS), "shipit"]
     if len(sys.argv) < 2 or sys.argv[1] not in typed:
         sys.exit(f"usage: roles.py <{'|'.join(typed)}> [args]")
     role = sys.argv[1]
     print("Updating the irs skills...", flush=True)
-    update_plugin()
+    newest = update_plugin()
+    if role == "shipit":
+        script = (newest / "skills" / "shipit" if newest else Path(__file__).resolve().parent) / "ship.py"
+        os.execv(sys.executable, [sys.executable, str(script), *sys.argv[2:]])
     # The prompt comes first: --mcp-config and --tools take all the words that follow them.
     os.execvpe("claude", ["claude", " ".join([f"/irs:{role}", *sys.argv[2:]]), *claude_args(role)], session_env(role))
 

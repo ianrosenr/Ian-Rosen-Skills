@@ -1,0 +1,150 @@
+"""Writes the report of an item build, and what the owner sees in the terminal. Pure text: build.py gives the facts.
+
+report-template.md has the format of the report. check_report.py in the private repo shipit-reports checks it.
+"""
+
+from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, PAUSED, PR, STOPPED
+
+RESULTS = {NOT_CLEAN: "not clean", ANDON: "andon", FAILING: "not clean", FAILED: "not clean"}
+
+
+def cell(text):
+    return " ".join(str(text if text not in (None, "") else "none").split()).replace("|", "\\|")
+
+
+def bullets(items):
+    return "".join(f"\n  - {' '.join(str(i).split())}" for i in items)
+
+
+def notes(implementations):
+    """(the notes of the implementer that the owner can see anywhere, the security notes). A security note never goes in the PR."""
+    normal, security = [], []
+    for data in implementations:
+        for n in data.get("notes") or []:
+            (security if isinstance(n, dict) and n.get("security") else normal).append(str(n.get("text") if isinstance(n, dict) else n))
+    return list(dict.fromkeys(normal)), list(dict.fromkeys(security))
+
+
+def finding_rows(reviews, implementations, steps):
+    """One row for each finding: where it came up, what fixed it, and why it was missed."""
+    rows, fixed, missed, rulings = {}, {}, {}, {}
+    for k, review in enumerate(reviews, 1):
+        for f in review.get("findings") or []:
+            rows.setdefault(f.get("id"), (k, f))
+        missed |= {r.get("id"): r.get("miss_reason") for r in review.get("resolved") or [] if isinstance(r, dict)}
+        rulings |= {d.get("id"): d.get("ruling") for d in review.get("disputes") or [] if isinstance(d, dict)}
+    for label, data in implementations:
+        fixed |= {i: steps.get(label, {}).get("after", "")[:7] for i in data.get("fixed") or [] if isinstance(i, str)}
+    types = ("bug", "missing test", "security", "naming", "docs", "out of scope")
+    return [f"| {cell(i)} | {k} | {f.get('type') if f.get('type') in types else 'bug (the reviewer gave no type)'} | {cell(f.get('problem'))} | "
+            f"{fixed.get(i) or ('dispute ' + str(rulings[i]) if i in rulings else 'open')} | {cell(missed.get(i))} |" for i, (k, f) in rows.items()]
+
+
+def report(r):
+    """The text of report.md. r: the facts, see Build.facts() in build.py."""
+    result = r["result"] or f"{RESULTS[r['state']]} ({cell(r['reason'])})"
+    normal, security = notes([d for _, d in r["implementations"]])
+    rows = finding_rows(r["reviews"], r["implementations"], r["steps"])
+    andon = 1 if r["state"] == ANDON else 0
+    steps = [f"{label}: {data.get('status') or data.get('verdict')}. Commit {r['steps'][label].get('after', '')[:7]}, file `{label}.json`." for label, data in r["answers"]]
+    steps += [f"Result: {r['state']}{': ' + r['reason'] if r['reason'] else ''}."]
+    sizes = "\n".join(f"| {part} | {files} | {added} | {removed} |" for part, (files, added, removed) in r["sizes"].items())
+    versions = {role: next((d["version"] for _, d in r["answers"] if d.get("version") and (("verdict" in d) == (role == "reviewer"))), "not known") for role in ("implementer", "reviewer")}
+    sessions = "\n".join(f"| {s['label']} | {s.get('usd', 'not known')} | {s.get('calls', 'not known')} | {s.get('minutes', 'not known')} |" for s in r["sessions"])
+    return f"""# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}
+
+## Facts
+| fact | value |
+|---|---|
+| repo | {r['repo']} |
+| item | {r['item']}: {cell(r['title'])} |
+| item type | {r['type']} |
+| mode | {r['mode']} |
+| date | {r['ended'][:10]} |
+| result | {result} |
+| PR | {f"#{r['pr']}" if r['pr'] and r['state'] == PR else 'no PR'} |
+| CI checks | {r['checks'].removeprefix('checks: ') if r['state'] == PR else 'no PR'} |
+| plugin commit | {r['plugin'] or 'none'} |
+| skill versions | implementer {versions['implementer']}, reviewer {versions['reviewer']}, implementme {r['implementme']} |
+| agent types | irs:implementer, irs:reviewer (headless, started by build.py) |
+| learn mode | {'on' if r['learn'] else 'off'} |
+
+## Task
+{r['line']}
+{r['goal']}
+
+## Outcome
+- Review rounds: {len(r['reviews'])}.
+- Andons (the implementer or reviewer stopped to ask): {andon}{bullets([r['reason']] if andon else [])}
+- Owner steps (the owner had to act during the run): 0
+- Found outside this task (the implementer's `notes`): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
+
+## Steps
+{chr(10).join(f'{k}. {s}' for k, s in enumerate(steps, 1))}
+
+## Change size
+| part | files | lines added | lines removed |
+|---|---|---|---|
+{sizes}
+
+## Review findings
+{chr(10).join(['| id | round | type | finding (one line) | fix (commit) | miss_reason |', '|---|---|---|---|---|---|', *rows]) if rows else 'none'}
+
+## Deviations from the skill
+{chr(10).join(f'- {e}' for e in r['events']) or 'none'}
+
+## Cost
+| agent | usd | calls | minutes |
+|---|---|---|---|
+{sessions or '| none | 0 | 0 | 0 |'}
+
+{r['cost']}
+
+Fluff judgement: not judged by the run. The daily report review reads the "Fluff candidates" table.
+
+## Time
+- Run: {r['started']} to {r['ended']}, {r['minutes']} min.
+
+## Skill changes suggested
+{'none: a script wrote this report. The daily report review looks for the cause of each finding and of each line under Deviations.' if rows or r['events'] else 'none'}
+
+## Next
+{next_step(r)}
+"""
+
+
+def next_step(r):
+    """What the owner does after this end."""
+    folder, item = r["folder"], r["item"]
+    if r["state"] == PR:
+        if r["checks"].startswith("checks: failed"):
+            return (f"Open the link of the failed check. Run it again (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. "
+                    f"It fails again -> name the failure in a review comment on the PR, then `/irs:shipit {r['pr']}`.")
+        first = "No test checks this change: read the diff yourself before you merge. " if r["checks"].startswith("checks: none") else ""
+        return f"{first}Review PR #{r['pr']} on GitHub. You have comments -> `/irs:shipit {r['pr']}`. You merged it -> `/irs:shipit` for the next items."
+    return {
+        NOT_CLEAN: f"The branch and the folder stay. Ask Claude in {folder} to fix the open findings and to open the PR. Then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro {item}`.",
+        ANDON: f"Answer the question: `/irs:implementme {item}` in {folder}. Then `/irs:shipit` there." if r["mode"].startswith("build") else f"Answer the question in a comment on the PR. Then `/irs:shipit {r['pr']}` again.",
+        FAILING: f"Read the reason. The plan is wrong -> correct it with `/irs:implementme {item}` in {folder}, then `/irs:shipit` there: it builds the item again.",
+        FAILED: "Repair the cause that the reason names. Then `/irs:shipit` again: it continues at the step that failed.",
+        PAUSED: "`/irs:shipit` again: it continues at the next step.",
+        STOPPED: "Do what the reason says. Then `/irs:shipit` again.",
+    }[r["state"]]
+
+
+def terminal(r):
+    """The result for the owner, in the terminal."""
+    out = [f"{r['item']}: {r['result'] or r['state']}{': ' + r['reason'] if r['reason'] else ''}"]
+    normal, security = notes([d for _, d in r["implementations"]])
+    out += [f"- built: {' '.join(str(d['summary']).split())}" for _, d in reversed(r["implementations"]) if d.get("summary")][:1]
+    for k, review in enumerate(r["reviews"], 1):
+        out += [f"- review {k}: {review['verdict']}"] + [f"    {f.get('id')} {f.get('where', '')}: {' '.join(str(f.get('problem')).split())}" for f in review.get("findings") or []]
+    out += [f"- comment {c.get('id')}: {c.get('action')}" for c in r["comments"]]
+    out += [f"- found outside this task: {n}" for n in normal]
+    out += [f"- SECURITY, found outside this task (it is not in the PR): {n}" for n in security]
+    out += [f"- note: {e}" for e in r["events"]]
+    if r["state"] == PR:
+        out.append(f"- PR: {r['url']} ({r['checks']})")
+    out += [f"- old work: git branch {b}" for b in r["old_branches"]]
+    out.append(f"- cost: ${sum(s.get('usd') or 0 for s in r['sessions']):.2f}. Report: {r['report']}")
+    return "\n".join([*out, f"Next: {next_step(r)}"])

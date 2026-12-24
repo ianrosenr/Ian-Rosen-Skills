@@ -1,5 +1,5 @@
 {
-  "description": "Run each /irs: skill in its own fresh session, and hold the limits of the shipit subagents",
+  "description": "Run each /irs: skill in its own fresh session, and hold the limits of the shipit agents",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -8,42 +8,13 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/role_session.py\"",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_session.py\"",
-            "timeout": 10
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/agent_guard.py\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "matcher": "^irs:reviewer$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/agent_guard.py\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "matcher": "^irs:reviewer$",
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",

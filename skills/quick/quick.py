@@ -127,9 +127,9 @@ def main():
     sessions = {}
     # Each session gets shipit's subagent rules first, then the quick file that maps and overrides them.
     rules = {}
-    for name, base in (("build", "implementer.md"), ("check", "reviewer.md")):
+    for name, agent_file in (("build", "implementer.md"), ("check", "reviewer.md")):
         rules[name] = R / f"rules-{name}.md"
-        rules[name].write_text((SHIPIT / base).read_text() + "\n\n" + (HERE / f"{name}.md").read_text())
+        rules[name].write_text((SHIPIT / agent_file).read_text() + "\n\n" + (HERE / f"{name}.md").read_text())
 
     def build(mode, k, findings=None):
         out = R / f"{mode}-{k}.json"
