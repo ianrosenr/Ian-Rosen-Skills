@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.12.0"
+  version: "2.13.0"
 ---
 
 # grill
@@ -35,7 +35,7 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 - The user decides. plan.md holds only what the user said or picked: no outside sources, no choices of your own (except marked picks, next two rules), no guesses. Anything else you don't know is a question: ask it.
 - UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
 - Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
-- One question at a time: 1-2 lines of context, 2-4 options, your recommendation. Record only the user's pick. Give honest feedback: say when an idea is risky, big, or common.
+- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question. Give honest feedback: say when an idea is risky, big, or common.
 - Research: whenever the user says "research it", and offered once when the questions are done, before writing the result: "Research anything before I write this up? yes / no / something else: ___" (skip the offer if the user already said to write it). Spawn a subagent (`model: sonnet`) with `../research/SKILL.md` from this skill's directory (absolute path) and the question, called by /irs:grill. Append its findings block to `docs/research.md` (create it with `# Research` if missing). Findings become options to ask about, never decisions.
 - Technical design (libraries, data models, folders) the user raises: don't discuss it. Note it as a question on the chunk whose /irs:architecture session will settle it (first time: in the reply, for the first /irs:architecture).
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
