@@ -10,6 +10,8 @@ The measurements are in docs/token-management.md, "Context per role".
 
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -45,6 +47,18 @@ WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_C
 
 
 PLUGINS = Path.home() / ".claude" / "plugins"
+CLONE = PLUGINS / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"  # a fixed path: the folder of the plugin has the version in its name
+
+
+def start_command(folder, skill, *args):
+    """What the owner types to start a skill in a folder. The short commands `shipit` and `irs` (docs/shipit.md) are used when this Mac has them."""
+    name = "shipit" if skill == "shipit" else "irs"
+    path = shutil.which(name)
+    if path and b"irskills" in Path(path).read_bytes():  # not another program with this name
+        words = [name] if skill == "shipit" else [name, skill]
+    else:
+        words = ["python3", str(CLONE if CLONE.exists() else Path(__file__).resolve()), skill]
+    return f"cd {shlex.quote(str(folder))} && {shlex.join([*words, *args])}"
 
 
 def update_plugin(cwd=None):

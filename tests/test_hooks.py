@@ -12,6 +12,7 @@ HOOKS = Path(__file__).resolve().parents[1] / "hooks"
 
 def hook(name, role=None, **data):
     env = {k: v for k, v in os.environ.items() if k != "IRS_ROLE"} | ({"IRS_ROLE": role} if role else {})
+    env["PATH"] = "/usr/bin:/bin"  # without the short commands of this Mac
     return subprocess.run([sys.executable, str(HOOKS / f"{name}.py")], input=json.dumps(data), capture_output=True, text=True, env=env)
 
 

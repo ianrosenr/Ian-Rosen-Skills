@@ -77,7 +77,7 @@ per chunk:
 ## Inside `/irs:shipit`
 Full guide: [docs/shipit.md](docs/shipit.md) (setup, waves, each result and what to do, merging, settings, problems and fixes). Models, cache settings and cost ideas: [docs/token-management.md](docs/token-management.md).
 
-shipit is a script, so each step is the same in each run. It starts a Claude session only to write IMPLEMENTME.md, to write code, to review code and to write the `## Learn` section. Start it in a terminal: `python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py shipit`. Ctrl+C stops it, and the next start continues.
+shipit is a script, so each step is the same in each run. It starts a Claude session only to write IMPLEMENTME.md, to write code, to review code and to write the `## Learn` section. Start it in a terminal: `shipit` ([make this short command one time](docs/shipit.md#start-it-in-a-terminal)). Ctrl+C stops it, and the next start continues.
 
 One line item, one run, one PR. You stay in control at three points: approving IMPLEMENTME.md (your `/irs:ready` yes, or each file with `approve-plans on`), reading the report, and merging the PR (shipit merges a small, proven PR that is not critical by itself).
 
