@@ -133,8 +133,8 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
                                  paid service, paid dependency; each one that applies -> asked and approved; automerge: yes unless you ask to read the PR
   4. spec                        docs/quick/<slug>.md; you say "build it"
   5. quick.py (background)       branch quick-<slug>, then fresh claude -p sessions:
-                                 build (sonnet: shipit's implementer rules + quick build.md)
-                                 check (opus: shipit's reviewer rules + quick check.md: bugs, security, stop list)
+                                 build (sonnet)
+                                 check (opus: bugs, security, stop list)
                                  findings -> fix -> check round 2 (never a third)
                                  page (sonnet: architecture page + diagram of the final code, no video)
   6. one PR                      merges by itself when: automerge: yes, check clean, no stop list item beyond the approved list, CI passes or no CI,
@@ -143,8 +143,8 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 ```
 - A build session never asks you anything. A gap in the spec: it picks the simplest option and writes it in the spec's Decisions as "(Claude)". A stop list item the spec does not approve: it stops. Run `/irs:quick` again to answer, and the build continues on the same branch.
 - Tests never call a paid or real outside service.
-- quick reuses shipit's rules. A fix to shipit's implementer or reviewer also applies to quick. quick changes only what differs: no touch list, the build picks gaps itself, no style or structure findings, the stop list, and the architecture page comes from its own last session.
-- Files: `skills/quick/SKILL.md` (conversation), `spec-template.md`, `build.md` and `check.md` (headless sessions: each adds to shipit's `implementer.md` or `reviewer.md` and overrides it where they differ), `page.md` (the page session, used alone), `quick.py` (runner, reuses `shipit/checks.py`). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
+- quick has its own complete rules. Rules that shipit and quick share are one file in `rules/parts/`.
+- Files: `rules/complete/quick-*.md` (the talk and each session), `skills/quick/spec-template.md`, `skills/quick/quick.py` (the steps between the sessions). Run files: `.git/quick/<slug>/run-<n>/` (never committed).
 - Each session starts lean (no MCP servers, no skills, rules in the system prompt, a budget cap). See `docs/token-management.md`, "Quick sessions".
 - The page session writes `docs/architecture/` once, at the end, with the full flow's page kit (`skills/architecture/page/`). The Decisions section lists the spec's Decisions. It may change only `docs/architecture/`, `docs/README.md` and `AGENTS.md`; a change elsewhere blocks the merge. A page that fails or is incomplete also blocks the merge. Needs `brew install d2`.
 - No plan.md, chunks, ADRs, IMPLEMENTME.md or issue. No report for `~/Projects/shipit-reports/`.
@@ -156,7 +156,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | New app idea, no repo yet | `/new-repo <name>`, then `/irs:grill` in it |
 | Repo exists but has no plan.md | `/irs:grill` |
 | Idea talked through, not sure it's worth building | `/irs:research` |
-| "How do apps like mine usually do X?" | `/irs:research <question>`, say yes to architecture's opening research question, or say "research it" mid-conversation |
+| "How do apps like mine usually do X?" | `/irs:research <question>`, or ask it in a grill or architecture session: that session asks the research agent |
 | A chunk's line items need technical decisions | `/irs:architecture chunk N` |
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
@@ -177,7 +177,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 
 Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-10 feature-sized action items, so you can review its plan commit in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
 
-Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A PR that makes such a change also updates an existing page. Claude decides if a commit needs it; most commits do not. The reviewer reports only a page statement that the change makes false. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `skills/architecture/page/instructions.md`. Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
+Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A PR that makes such a change also updates an existing page. Claude decides if a commit needs it; most commits do not. The reviewer reports only a page statement that the change makes false. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `rules/files/page-instructions.md` (a full pass) and `page-update.md` (a small update). Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 
 Learn mode: a sticky switch that teaches you the tech while you decide and review.
 - Flag: `learn on` creates `.git/irs-learn` (never committed). `learn off` deletes it. Every grill, architecture and implementme reply starts with `learn mode: on|off`.
@@ -190,21 +190,26 @@ Which file holds which fact: [docs/project-files.md](docs/project-files.md). `sk
 
 Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder has a README.md (purpose, public interface, conventions). IMPLEMENTME.md points the implementer at only the folders it needs.
 
-Start each typed skill except `/irs:quick` with the launcher `skills/shipit/roles.py` ([how](docs/shipit.md#cost)).
+Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/shipit.md#cost)).
 
 ## Skills
 | Skill | File |
 |---|---|
 | grill | `skills/grill/SKILL.md`, plan.md template `skills/grill/plan-template.md` |
-| research | `skills/research/SKILL.md` |
-| architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page kit `page/` (instructions + templates) |
+| research | `skills/research/SKILL.md` (you ask), `ask.py` (grill and architecture ask the research agent) |
+| architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page templates `page/templates/` |
 | ready | `skills/ready/SKILL.md` |
-| implementme | `skills/implementme/SKILL.md`, template `skills/implementme/implementme-template.md`, learn mode rules `skills/implementme/learn.md` (shipit reads them too), question tiers `skills/implementme/tiers.md` |
-| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; PR text `pr_body.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; agents `implementer.md`, `reviewer.md`, started as `agents/implementer.md`, `agents/reviewer.md` with few tools and no CLAUDE.md; context of each role `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
-| retro | `skills/retro/SKILL.md` |
-| quick | `skills/quick/SKILL.md`, spec template `spec-template.md`, headless sessions `build.md`, `check.md` and `page.md`, runner `quick.py` |
+| implementme | `rules/complete/planner-*.md`; before the session `skills/shipit/plan_hand.py`, `plan_input.py`; check of the plan `plan_check.py`; learn mode, question tiers, form of a question: `learn.md`, `tiers.md`, `asking.md` in `skills/implementme/` |
+| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; PR text `pr_body.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
+| retro | `rules/complete/retro.md` |
+| quick | `rules/complete/quick-*.md`, spec template `skills/quick/spec-template.md`, runner `skills/quick/quick.py` |
 
-Each file carries its own version. CHANGELOG.md records every bump.
+## Agents: rules, tools and limits
+`rules/contracts.json` has one contract for each kind of session: its model, its tools and why it needs each one, its cost and time limits, what it gets and what it returns. The scripts start each session from it. A free test compares the start command with the contract.
+
+`rules/modes/` has the text of each kind of session. A rule that more than one uses is one file in `rules/parts/`. `python3 rules/join.py` writes the complete texts to `rules/complete/`: never change those by hand. See [rules/README.md](rules/README.md).
+
+Each file carries its own version. An agent has its version in `rules/contracts.json`. CHANGELOG.md records every bump.
 
 ## Tests
 Skill tests are paused (owner). `tests/run.py` exits at start, and CI `skill-tests` runs no cases and passes. Writing new cases is still fine; nothing runs them. To run tests again, remove the `sys.exit` line in `tests/run.py` and the early `exit 0` in the workflow.
@@ -221,8 +226,9 @@ Each run builds a fresh temp workspace from the case's fixture, runs the skill i
 CI (when on): `.github/workflows/skill-tests.yml` runs on PRs that are not drafts. Open a PR as a draft to commit freely: the check fails with "draft: tests not run", so a draft never counts as tested. "Ready for review" runs the tests, and each later push runs them again. It is a required check on main. It runs only the cases that the changed files need (`tests/pick_cases.py`): a changed skill file runs the cases that name it in `case.toml` (a template or page file runs its folder's `SKILL.md` cases), and a changed case runs that case. A change to `tests/run.py` runs all cases. No matching case -> the job passes. Results are a run artifact. Manual run: `gh workflow run skill-tests -f skill=<x>` (empty = all). Auth: repo secret `CLAUDE_CODE_OAUTH_TOKEN` (make it with `claude setup-token`).
 
 A case is a folder `tests/cases/<skill folder>/<case>/`:
-- `case.toml`: `skill = "shipit/reviewer.md"` (the file under test, relative to `skills/`); optional `offline = true` turns off the agent's web tools
+- `case.toml`: `skill = "../rules/complete/reviewer-round1.md"` (the file under test, relative to `skills/`); optional `offline = true` turns off the agent's web tools
 - `files/search-results.md` (offline cases): fixed search results with links; the prompt tells the agent to use them as its only sources. The research cases use this, so they make no live searches.
+- The cases of the implementer, the reviewer, the planner and the page are older than their new rules. Before you run one, give its prompt the input that the script gives now (`agent_input.py`).
 - `prompt.md`: what the agent is told; `{skill}` becomes that file's absolute path
 - `files/`: the fixture, copied into the workspace
 - `setup.sh` (optional): runs in the workspace after copying (e.g. builds git history)
