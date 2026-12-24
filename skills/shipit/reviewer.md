@@ -1,11 +1,11 @@
 ---
 name: reviewer
-version: "1.24.0"
+version: "1.24.1"
 ---
 
 # reviewer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2 | 3, the run dir R, for round 2 and 3 the prior findings + implementer result + fix_base, in comment mode the comments file, `out` (where your JSON goes).
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), base sha, round 1 | 2 | 3, the run dir R, for round 2 and 3 the prior findings + implementer result + fix_base, in comment mode the comments file + implementer result (its `comments` are the replies), `out` (where your JSON goes).
 
 ## Writing (ASD-STE100)
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.

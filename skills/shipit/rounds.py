@@ -70,7 +70,12 @@ class Rounds:
             self.agents.state["asked"].append(label)
             self.agents.note(f"{label} had not one proof entry for each Done-when item, so shipit asked for them one time")
             again = self.agents.ask("reviewer", label, f"Your JSON in {self.run_dir / f'{label}.json'} does not have one `proof` entry for each Done-when item. Add the missing entries and save the full JSON there again. Change nothing else.")
-            data = again if again and again["verdict"] == data["verdict"] else data
+            if again and again["verdict"] == "andon":
+                raise End(ANDON, question(again), who="reviewer")
+            if again and again["verdict"] == "clean" and data["verdict"] == "findings":  # it was only asked for the proof, so its findings stay open
+                again |= {"verdict": "findings", "findings": data["findings"]}
+                write_json(self.run_dir / f"{label}.json", again)
+            data = again or data
         return data
 
     def proof_missing(self, review):
@@ -94,7 +99,7 @@ class Rounds:
         label, data = self.implement("impl-1", mode)
         if steps["impl-1"]["before"] == steps[label]["after"] and (mode == "build" or any(c.get("action") == "changed" for c in data.get("comments") or [])):
             raise End(FAILING, "the implementer said `done`, but it made no commit")
-        extra = ""
+        extra = f", implementer result {self.run_dir / f'{label}.json'}" if mode == "comments" else ""  # the reviewer judges the replies
         for k in range(1, LAST + 1):
             review = self.review(k, extra)
             if review["verdict"] == "clean" and not review.get("comments_unaddressed"):
