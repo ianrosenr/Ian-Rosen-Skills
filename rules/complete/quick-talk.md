@@ -18,7 +18,7 @@ These items always go to the owner, even when the owner says "don't care":
 7. Paid dependency: a library or tool with a license fee or a usage fee.
 
 ## Start (first tool call)
-The start message has the line `skills: <folder>`. `<skills>` in this text means that folder.
+The last lines of these instructions have `skills: <folder>`. `<skills>` in this text means that folder.
 Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls plan.md docs/hosting.md docs/outside-systems.md 2>/dev/null; for f in docs/quick/*.md; do [ -f "$f" ] && { echo "== $f"; sed -n '/^## Decisions/,/^## /p' "$f"; }; done; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
 - Not a git repo, or no GitHub repo -> stop. Reply: "Make the repo first: run `nr new` in your terminal. Then open the new repo and run `irs quick` there."
 - `plan.md` exists -> stop. Reply: "This repo uses the full flow, because it has a `plan.md`. Run `irs grill <feature>` in your terminal." Start no build. quick.py also refuses a repo that has a `plan.md`.
@@ -41,7 +41,7 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 4. Stop list. For each item that the tool touches, ask one direct question: what, where it comes from, and the limit (for example a spend cap).
    - Secrets or auth for an outside service or tool: recommend a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) first, whatever the setup work (owner rule). Offer a static API key or personal access token only when the service has no other login. Write the login method on the spec's `secrets` line. Then show the full list in one message: each item `no` or `yes: <what>`. Ask the owner to confirm it.
    - Each `yes` that the owner confirms is approved. An approved item does not stop the merge.
-   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes, the architecture page is complete and the code has no stop list item beyond this list. Else it waits for you."
+   - Set `automerge: yes`. Tell the owner: "The PR merges by itself when the check is clean, CI passes, the architecture page is complete and the code has no stop list item beyond this list. A PR that changes deploy, CI or secret files always waits for you."
    - Set `automerge: no` only when the owner asks to read the PR before it merges.
 5. A fact about another repo or a live system (a deploy step, a secret store, an API of another app) -> read its source in this session before you write it in the spec. `docs/outside-systems.md` names the source, when it exists. You cannot read it -> ask the owner, and write the answer as the owner's words.
 6. Spec. Pick a short slug (`[a-z0-9-]`). Write `docs/quick/<slug>.md` from `<skills>/quick/spec-template.md`. Write only what the owner said or picked, plus your Decisions. Leave it uncommitted.

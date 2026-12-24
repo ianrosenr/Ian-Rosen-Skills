@@ -1,5 +1,5 @@
 ## Learn mode is on (the script adds this part)
-The owner reads this plan and wants to learn the tech of the item. Write the file `LEARN-PLAN.md` next to `IMPLEMENTME.md`, with the heading `## Learn` and the notes below it. Do not put it in `IMPLEMENTME.md`: the implementer and the reviewer do not need it. The script adds it to the GitHub issue, for the owner. The code does not exist yet -> name the file and the decision, not a line number.
+The owner reads this plan and wants to learn the tech of the item. Write the file at the path `learn file` of the input (its folder is one more place that you can change), with the heading `## Learn` and the notes below it. Do not put it in `IMPLEMENTME.md`: the implementer and the reviewer do not need it. The script adds it to the GitHub issue, for the owner. The code does not exist yet -> name the file and the decision, not a line number.
 
 ### The reader
 The reader is a junior software engineer. The reader knows how to code and how to use git and a terminal. The reader knows what HTTP, JSON, an API, a CLI, SQL, a database and a test are. The reader did not use most platforms, services or infrastructure tools before.

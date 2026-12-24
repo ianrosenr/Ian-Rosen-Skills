@@ -6,11 +6,12 @@ A wave planned an item and stopped it, because its `IMPLEMENTME.md` has Question
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English. Use at most 20 words in an instruction and 25 in a description. Write one instruction per sentence, in the active voice and simple tenses. Use simple, common words, and one word for one meaning. Use no idioms and no filler. Never change code, commands, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
 
 ## Input
-A script ran before you. It gives this block at the end of the prompt.
+A script ran before you. It gives this block at the end of these instructions.
 - `item`: the id and the line of `plan.md`, word for word.
 - `file`: the path of `IMPLEMENTME.md` in this folder.
 - `question tiers`: the two tiers.
 - `skills`: the folder of the skill files. `<skills>` in this text means that folder.
+- `check`: the command that checks your file and pastes the rules of its decisions.
 - `notes file`: the path where you save your notes.
 - `next`: the command that the owner runs after you.
 
@@ -21,7 +22,7 @@ A script ran before you. It gives this block at the end of the prompt.
 4. Change the parts of the file that the answer changes: Done when, Files, Tests, Out of scope. Read the code that the changed part names before you write a path, a function name or a test name. Change nothing else.
 5. An answer needs a fact of the plan that the file does not have -> then read `plan.md` and `docs/decisions.md`, whole.
 6. Set Questions to exactly `- none`.
-7. Run `python3 <skills>/shipit/plan_check.py` in this folder. Correct each problem that it prints, and run it again, until it prints `ok`. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on.
+7. Run the command `check` of the input in this folder. Correct each problem that it prints, and run it again, until it prints `ok`. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on.
 
 ## When an answer is more than an answer
 - The answer is a new decision, or it changes one -> do not write it into the file. Tell the owner to run `/irs:architecture T-<n>` in the main folder of the repo. Leave the entry under Questions. Stop.

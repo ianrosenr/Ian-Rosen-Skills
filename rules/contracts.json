@@ -1,5 +1,5 @@
 {
- "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`), subagent (a session starts it with the Agent tool). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. A change of a text or of a contract raises the version of its mode.",
+ "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
    "version": "1.0.0",
@@ -266,13 +266,15 @@
   },
   "research-agent": {
    "version": "1.0.0",
-   "role": "research",
-   "start": "subagent",
+   "role": "research-agent",
+   "start": "headless",
    "job": "Answer one question for grill or architecture",
    "model": "sonnet",
    "tools": ["Read", "Write", "Bash", "WebSearch", "WebFetch"],
    "why_tools": "WebSearch and WebFetch: the sources. Bash: raw files and public repos. Read: a file that the question names. Write: the one findings file.",
    "rules": "replace",
+   "budget_usd": 3,
+   "minutes": 30,
    "prompt": ["Question, Context, Decisions that limit the answer, Called by, File"],
    "returns": ["findings file", "block of 25 lines"]
   },
@@ -280,16 +282,16 @@
    "role": "grill",
    "start": "typed",
    "job": "Settle with the owner what the app does",
-   "tools": ["Read", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "AskUserQuestion", "Agent"],
-   "why_tools": "AskUserQuestion: the talk. Edit and Write: plan.md and docs/. Agent: the research agent. A subagent gets only the tools that its parent has, so WebSearch and WebFetch are here too.",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "AskUserQuestion: the talk. Read, Edit and Write: plan.md and docs/. Bash: git, the checks, and ask.py of the research agent. No web tools: the research agent has them.",
    "rules": "skill"
   },
   "architecture": {
    "role": "architecture",
    "start": "typed",
    "job": "Settle with the owner how the app works",
-   "tools": ["Read", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "AskUserQuestion", "Agent"],
-   "why_tools": "AskUserQuestion: the talk. Edit and Write: plan.md and docs/. Agent: the research agent. A subagent gets only the tools that its parent has, so WebSearch and WebFetch are here too.",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "AskUserQuestion: the talk. Read, Edit and Write: plan.md and docs/. Bash: git, the checks, and ask.py of the research agent. No web tools: the research agent has them.",
    "rules": "skill"
   },
   "research": {

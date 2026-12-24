@@ -9,7 +9,7 @@ Plan like a lazy senior developer: the best code is code that nobody writes. Fin
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English. Use at most 20 words in an instruction and 25 in a description. Write one instruction per sentence, in the active voice and simple tenses. Use simple, common words, and one word for one meaning. Use no idioms and no filler. Never change code, commands, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.
 
 ## Input
-A script ran before you. It brought main up to date, chose the item and made the branch `t-<n>-<slug>`. It gives this block at the end of the prompt. It is complete: do not make these facts again with commands.
+A script ran before you. It brought main up to date, chose the item and made the branch `t-<n>-<slug>`. It gives this block at the end of these instructions. It is complete: do not make these facts again with commands.
 - `item`: the id and the line of `plan.md`, word for word.
 - `head`: the first lines of IMPLEMENTME.md, filled in (chunk, `test_cmd`, version, issue, the quote of the line).
 - `question tiers`: the two tiers.
@@ -18,6 +18,7 @@ A script ran before you. It brought main up to date, chose the item and made the
 - `open PRs`: number, branch, title and changed files of each open PR. Do not run `gh pr list`.
 - `recent commits`: the last 20 commit titles of the start commit.
 - `skills`: the folder of the skill files. `<skills>` in this text means that folder.
+- `check`: the command that checks your file and pastes the rules of its decisions.
 - `scratch`: a folder for your temporary files.
 - `notes file`: the path where you save your notes.
 
@@ -125,7 +126,7 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool,
 - Out of scope: what not to do. A later item does it -> add `(T-n does it)`.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
-- After the write, run `python3 <skills>/shipit/plan_check.py` in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
+- After the write, run the command `check` of the input in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
 
 ## Special items
 Use a line only when the item is of that kind.

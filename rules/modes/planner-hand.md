@@ -8,7 +8,7 @@ Plan like a lazy senior developer: the best code is code that nobody writes. Fin
 {{writing}}
 
 ## Input
-A script ran before you. It brought main up to date, chose the item and made the branch `t-<n>-<slug>`. It gives this block at the end of the prompt. It is complete: do not make these facts again with commands.
+A script ran before you. It brought main up to date, chose the item and made the branch `t-<n>-<slug>`. It gives this block at the end of these instructions. It is complete: do not make these facts again with commands.
 - `item`: the id and the line of `plan.md`, word for word.
 - `head`: the first lines of IMPLEMENTME.md, filled in (chunk, `test_cmd`, version, issue, the quote of the line).
 - `question tiers`: the two tiers.
@@ -17,6 +17,7 @@ A script ran before you. It brought main up to date, chose the item and made the
 - `open PRs`: number, branch, title and changed files of each open PR. Do not run `gh pr list`.
 - `recent commits`: the last 20 commit titles of the start commit.
 - `skills`: the folder of the skill files. `<skills>` in this text means that folder.
+- `check`: the command that checks your file and pastes the rules of its decisions.
 - `scratch`: a folder for your temporary files.
 - `notes file`: the path where you save your notes.
 

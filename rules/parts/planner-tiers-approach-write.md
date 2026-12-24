@@ -66,7 +66,7 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool,
 - Out of scope: what not to do. A later item does it -> add `(T-n does it)`.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
-- After the write, run `python3 <skills>/shipit/plan_check.py` in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
+- After the write, run the command `check` of the input in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
 
 ## Special items
 Use a line only when the item is of that kind.

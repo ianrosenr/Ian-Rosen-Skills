@@ -18,6 +18,7 @@ The script gives this block at the end of the prompt. It is complete: do not mak
 - `open PRs`: number, branch, title and changed files of each open PR. Do not run `gh pr list`.
 - `recent commits`: the last 20 commit titles of the start commit.
 - `skills`: the folder of the skill files. `<skills>` in this text means that folder.
+- `check`: the command that checks your file and pastes the rules of its decisions.
 - `scratch`: a folder for your temporary files.
 
 {{planner-read}}
