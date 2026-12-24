@@ -1,6 +1,7 @@
 """Hooks that hold the limits of the shipit subagents. Exit code 2 blocks the tool call.
 
-- PreToolUse (Agent, Bash): the main session of shipit starts the implementer and the reviewer in the foreground, and never waits with `sleep`.
+- PreToolUse (Agent, Bash): the main session of shipit never waits with `sleep`. A headless one starts the implementer and the reviewer in the foreground.
+  The Agent tool of an interactive session has no foreground option, so there the subagent runs in the background.
 - PreToolUse (Bash): the implementer and the reviewer never push and never open or merge a PR.
 - SubagentStart and SubagentStop (reviewer): compare HEAD and the tracked files before and after the review.
   A change blocks the push and the PR of that session. Untracked files (test caches) do not count.
@@ -33,7 +34,8 @@ def slow_wait(data):
     if os.environ.get("IRS_ROLE") not in SHIPIT_ROLES or data.get("agent_type"):
         return None
     args = data.get("tool_input", {})
-    if data.get("tool_name") == "Agent" and args.get("subagent_type") in AGENTS and args.get("run_in_background") is not False:
+    headless = os.environ["IRS_ROLE"] == "wave-shipit"
+    if headless and data.get("tool_name") == "Agent" and args.get("subagent_type") in AGENTS and args.get("run_in_background") is not False:
         return "Start this subagent again with `run_in_background: false`. The call then returns its report at once when it ends."
     if data.get("tool_name") == "Bash" and SLEEP.match(args.get("command", "")):
         return "Never wait with `sleep`: it hides the notification of a subagent that is done. End your turn. The notification starts you again."
