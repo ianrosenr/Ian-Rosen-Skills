@@ -50,6 +50,36 @@ def test_subagent_cannot_publish(command, code, tmp_path):
     assert r.returncode == code
 
 
+@pytest.mark.parametrize("command, code", [
+    ("git commit --no-verify -m a", 2),
+    ("git commit -m a --no-verify", 2),
+    ("git commit --no-verif -m a", 2),
+    ("git commit -n -m a", 2),
+    ("git commit -anm a", 2),
+    ("git add a && git -C x commit -qnm 'text'", 2),
+    ("git commit -q -m a \\\n  -n", 2),
+    ("git commit -m \"$(cat <<'E'\ntext\nE\n)\" -n", 2),
+    ("git merge --no-verify main", 2),
+    ("git commit -m 'never use -n or --no-verify'", 0),
+    ("git commit -mnew", 0),
+    ("git commit -uno -m a", 0),
+    ("git commit -m a; git log -n 3", 0),
+    ("git commit -m a | tail -n 1", 0),
+    ("git log -n 3", 0),
+    ("grep -rn -- --no-verify docs", 0),
+    ("cat <<'E' > a.md\ngit commit -n\nE", 0),
+])
+@pytest.mark.parametrize("who", [{"agent_type": "irs:implementer"}, {"role": "implementer"}, {"role": "reviewer"}])
+def test_an_agent_cannot_skip_the_git_hooks(command, code, who, tmp_path):
+    r = hook("agent_guard", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s", **who)
+    assert r.returncode == code
+
+
+def test_a_headless_agent_cannot_publish(tmp_path):
+    assert hook("agent_guard", "implementer", hook_event_name="PreToolUse", tool_input={"command": "git push"}, cwd=str(tmp_path), session_id="s").returncode == 2
+    assert hook("agent_guard", "grill", hook_event_name="PreToolUse", tool_input={"command": "git commit -n -m a"}, cwd=str(tmp_path), session_id="s").returncode == 0
+
+
 @pytest.mark.parametrize("role, agent, tool, args, code", [
     ("wave-shipit", "", "Agent", {"subagent_type": "irs:implementer"}, 2),
     ("wave-shipit", "", "Agent", {"subagent_type": "irs:reviewer", "run_in_background": True}, 2),

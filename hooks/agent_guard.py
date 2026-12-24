@@ -3,6 +3,8 @@
 - PreToolUse (Agent, Bash): the main session of shipit never waits with `sleep`. A headless one starts the implementer and the reviewer in the foreground.
   The Agent tool of an interactive session has no foreground option, so there the subagent runs in the background.
 - PreToolUse (Bash): the implementer and the reviewer never push and never open or merge a PR.
+  They also never skip a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
+  A headless agent (build.py) has no `agent_type`. Its IRS_ROLE says who it is.
 - SubagentStart and SubagentStop (reviewer): compare HEAD and the tracked files before and after the review.
   A change blocks the push and the PR of that session. Untracked files (test caches) do not count.
 shortcut: it reads the text of the command, so a script that pushes is not found. Use a container for a full limit.
@@ -21,12 +23,21 @@ SHIPIT_ROLES = {"shipit", "wave-shipit"}
 SLEEP = re.compile(r"\s*sleep\s+\d")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+GIT = r"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*git" + OPTIONS
+# git takes each unique start of a long option. In a group of short ones, `n` counts only after options that take no value: `-mnew` is a message.
+SKIP_HOOKS = re.compile(rf"{GIT}\s+(?:[a-z-]+\b[^;&|\n]*\s--no-veri\w*|commit\b[^;&|\n]*\s-[aeiopqsvz]*n\w*(?=[\s;&|)]|$))", re.M)
 PUBLISH = re.compile(rf"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*(?:git{OPTIONS}\s+push|gh\s+pr\s+(?:create|merge))\b", re.M)
 
 
 def publishes(command):
     """True when the command pushes, or opens or merges a PR. The text of a heredoc is file content, so it does not count."""
     return bool(PUBLISH.search(HEREDOC.sub("", command)))
+
+
+def skips_hooks(command):
+    """True when a git command skips the hooks of the repo. A quoted text (a commit message) does not count."""
+    return bool(SKIP_HOOKS.search(QUOTED.sub("''", HEREDOC.sub("", command)).replace("\\\n", " ")))
 
 
 def slow_wait(data):
@@ -58,11 +69,16 @@ def state(cwd):
 def main() -> int:
     data = json.load(sys.stdin)
     event, agent, cwd, session = (data.get(k, "") for k in ("hook_event_name", "agent_type", "cwd", "session_id"))
+    agent = agent or f"irs:{os.environ.get('IRS_ROLE', '')}"
     if event == "PreToolUse":
         if reason := slow_wait(data):
             print(reason, file=sys.stderr)
             return 2
-        if not publishes(data.get("tool_input", {}).get("command", "")):
+        command = data.get("tool_input", {}).get("command", "")
+        if agent in AGENTS and skips_hooks(command):
+            print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
+            return 2
+        if not publishes(command):
             return 0
         if agent in AGENTS:
             print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)
