@@ -43,3 +43,36 @@ def questions(implementme):
 
 def questions_none(implementme):
     return re.fullmatch(r"(- )?none\.?", questions(implementme), re.I) is not None
+
+
+HEADINGS = ["Change", "Approach", "Done when", "Decisions that apply", "Project rules that apply", "Files", "Tests", "Out of scope", "Questions", "Learn"]  # implementme-template.md
+APPROACH = ("rung", "shortcuts", "question tiers", "picks")
+
+
+def warnings(implementme, folder):
+    """What differs from implementme-template.md, or from the files in the repo. A warning stops nothing: the plan can still be good."""
+    out = []
+    head, *parts = re.split(r"(?m)^## ", implementme)
+    sections = {p.split("\n", 1)[0].strip(): p.split("\n", 1)[-1] for p in parts}
+    if not re.match(r"# T-\d+: \S", head):
+        out.append("line 1 is not `# T-<n>: <title>`")
+    out += [f"the head has no `{name}`" for name, pattern in (("chunk:", r"(?m)^chunk:"), ("test_cmd:", r"test_cmd: *`"), ("issue:", r"(?m)^issue:"), ("> <the plan.md line>", r"(?m)^> ")) if not re.search(pattern, head)]
+    out += [f"no section `## {h}`" for h in HEADINGS if h not in sections and h != "Learn"]
+    known = [h for h in sections if h in HEADINGS]
+    if known != sorted(known, key=HEADINGS.index):
+        out.append("the sections are not in the order of the template")
+    if "Approach" in sections:
+        out += [f"Approach has no `{key}:`" for key in APPROACH if not re.search(rf"(?m)^\s*- \**{key}\b", sections["Approach"])]
+    if "Done when" in sections and not re.search(r"(?m)^\s*- ", sections["Done when"]):
+        out.append("Done when has no item")
+    for kind, names, rest in re.findall(r"(?im)^\s*[-*] \**(touch|read)\b\**\s*:?\**\s*((?:`[^`]+`(?:, | and )?)+)(.*)$", sections.get("Files", "")):
+        for name in re.findall(r"`([^`]+)`", names):
+            path = re.sub(r":\d+(-\d+)?$", "", name)
+            new = kind.lower() == "touch" and re.match(r"\s*\(new", rest)
+            if not re.fullmatch(r"[\w./@+-]+", path) or path.startswith("/"):
+                continue  # a pattern, a command or a file outside the repo
+            if new and (Path(folder) / path).exists():
+                out.append(f"`{path}` is marked (new), but it is in the repo")
+            elif not new and not (Path(folder) / path).exists():
+                out.append(f"`{path}` is not in the repo")
+    return out

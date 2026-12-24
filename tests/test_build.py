@@ -5,11 +5,15 @@ There is at least one test for each end of a build: pr, not clean, andon, failin
 import json
 import re
 import signal
+import sys
 import time
 
 import pytest
 
 from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHIPIT, World, found
+
+sys.path.insert(0, str(SHIPIT))
+from implementme_md import warnings  # noqa: E402
 
 
 @pytest.fixture
@@ -338,6 +342,24 @@ def test_a_build_that_cannot_start_changes_nothing(world, change, why):
     w = world({"impl-1": CODE, "review-1": CLEAN})
     change(w)
     assert w.build() == {} and why in w.out and not w.calls() and not w.gh()["issues"]
+
+
+# ---------------------------------------------------------------- the form of IMPLEMENTME.md
+
+
+def test_a_plan_as_the_template_gives_it_has_no_warning(tmp_path):
+    (tmp_path / "old.py").touch()
+    text = (SHIPIT.parent / "implementme" / "implementme-template.md").read_text()
+    text = text.replace("# T-<n>: <title>", "# T-1: x").replace("- touch: `<path>` (new|edit)", "- touch: `new.py` (new)").replace("- read: `<path>`", "- read: `old.py`")
+    assert warnings(text, tmp_path) == []
+    assert warnings(text.replace("`new.py`", "`old.py`"), tmp_path) == ["`old.py` is marked (new), but it is in the repo"]
+    assert warnings(text.replace("- read: `old.py`", "- read: `gone.py:3-9`"), tmp_path) == ["`gone.py` is not in the repo"]
+
+
+def test_a_plan_that_is_not_in_the_fixed_form_is_told_and_still_builds(world):
+    w = world({"impl-1": CODE, "review-1": CLEAN})
+    assert w.build()["state"] == "pr" and "warning, IMPLEMENTME.md is not in the fixed form: no section `## Approach`" in w.out
+    assert "no section `## Approach`" in (w.R / "report.md").read_text().split("## Deviations")[1]
 
 
 # ---------------------------------------------------------------- the report

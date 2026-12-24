@@ -29,7 +29,7 @@ from agents import HERE, Agents
 from checks import line as checks_line
 from checks import wait_checks
 from failure_report import save_report
-from implementme_md import bad_touch, questions, questions_none
+from implementme_md import bad_touch, questions, questions_none, warnings
 from plan_md import check_items
 from rounds import Rounds, changed_files, changes_code
 from run_lock import one_build
@@ -201,6 +201,9 @@ class ItemBuild(Build):
             if kept := save_partial(self.wt, start, "earlier-build"):
                 self.state["old_branches"].append(kept)
         self.state.save(plan=plan, base=start)
+        for problem in warnings(text, self.wt):
+            self.say(f"warning, IMPLEMENTME.md is not in the fixed form: {problem}")
+            self.agents.note(f"IMPLEMENTME.md is not in the fixed form: {problem}")
 
     def make_issue(self):
         text = self.file.read_text()
