@@ -10,13 +10,13 @@ Why: owner decision, 2026-12-24 (the review of what each agent loads). An agent 
 - implementer: 4 texts (build, fix, comments, fix of a comment run). It has only Read and Bash: past implementers wrote files with Bash.
 - reviewer: 4 texts (round 1, round 1 of documents only, later rounds, comments). The parts for a page and for the question tiers come only when they count.
 - planner: 3 texts (in a wave, with the owner, only the open questions). New `plan_input.py`: the session gets the project files and the facts at its start. New `plan_check.py`: it pastes the decisions and checks the form before the session ends. The script makes the branch.
-- `repo_state.py`: after a review, shipit also compares the branch. A new file that is not in git is named in the report. It does not compare other branches and the stash: items that build at the same time share them.
+- `repo_state.py`: after a review, shipit also compares the branch. A new file that is not in git is named in the report. It does not compare other branches and the stash: items that build at the same time share them. The Learn writer gets the same check: a change by it stops the build.
 - grill 2.15.0, architecture 2.30.0, new `research/ask.py`: a question that needs a fact from the web goes to the research agent, each time. These two skills have no web tools and no research rules. They do not ask "Research before we start?" any more. Why: owner, 2026-12-24.
 - research 1.10.1: only the owner starts this skill.
 - quick 2.0.0: each session has its own complete text. It stops on open gaps and on changes that are not committed. A changed deploy, CI or secret file always waits for the owner. It needs the launcher now: `irs quick`.
 - implementme 2.0.0, retro 2.0.0: they start from the launcher only. Typed in Claude Code, they give the command.
 - ready 2.24.0: it also reads the notes of the planner.
-- Removed: `agents/`, `shipit/implementer.md`, `shipit/reviewer.md`, `quick/build.md`, `check.md`, `page.md`, `implementme-template.md`, `architecture/page/instructions.md`. Their rules are in `rules/`.
+- Removed: `agents/`, `shipit/implementer.md`, `shipit/reviewer.md`, `quick/build.md`, `check.md`, `page.md`, `implementme-template.md`. Their rules are in `rules/`. `architecture/page/instructions.md` only names the new files, because the `AGENTS.md` of older repos has its path.
 - Not tested with a real model: the new texts. Look at the first 10 items: rounds, stops and cost.
 
 ## 2026-12-24: the skills use the new project files

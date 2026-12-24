@@ -163,6 +163,13 @@ def test_the_learn_section_is_only_for_an_owner_who_reads_it(world, args, flags,
     assert ("## Learn" in w.pr()["body"]) is there and ("learn" in w.labels()) is there
 
 
+def test_a_learn_writer_that_changes_the_repo_gives_no_pr(world):
+    w = world({"impl-1": CODE, "review-1": CLEAN, "learn": {"files": {"src/z.py": "nobody reviewed it\n"}}})
+    (w.app / ".git" / "irs-learn").touch()
+    r = w.build()
+    assert r["state"] == "not clean" and "the Learn writer changed the repo" in r["reason"] and nothing_published(w)
+
+
 def test_a_failed_check_is_in_the_result(world):
     w = world({"impl-1": CODE, "review-1": CLEAN})
     w.gh(ci="fail")

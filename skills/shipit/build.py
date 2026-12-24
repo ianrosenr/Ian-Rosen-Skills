@@ -32,9 +32,10 @@ from checks import wait_checks
 from failure_report import save_report
 from implementme_md import bad_touch, questions, questions_none, warnings
 from plan_md import check_items
+from repo_state import differences, repo_state
 from rounds import Rounds, changed_files, changes_code
 from run_lock import one_build
-from run_record import FAILED, PAUSED, PR, STOPPED, End, State, archive, can_continue, read_json, write_json
+from run_record import FAILED, NOT_CLEAN, PAUSED, PR, STOPPED, End, State, archive, can_continue, read_json, write_json
 from shell import Stop, common_dir, run
 from worktrees import save_partial
 
@@ -310,7 +311,10 @@ class ItemBuild(Build):
             self.state["asked"].append("learn")
             self.say("learn: started")
             self.state["agents"]["learn"] = {"mode": "learn-writer", "added": []}
+            before = repo_state(self.wt)
             self.agents.start("learn", message(block("IMPLEMENTME.md", self.spec_file.read_text()), base=self.state["base"], out=out))
+            if changed := differences(before, repo_state(self.wt)):  # nobody reviewed it
+                raise End(NOT_CLEAN, f"the Learn writer changed the repo: {', '.join(changed)}")
         text = out.read_text() if out.exists() else ""
         if "## Learn" not in text:
             self.agents.note("the Learn writer gave no section, so the PR has none")
