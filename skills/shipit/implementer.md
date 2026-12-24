@@ -5,7 +5,7 @@ version: "1.21.0"
 
 # implementer (subagent of /irs:shipit)
 
-Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings or comments file, `out` (where your JSON goes).
+Inputs (from the prompt): IMPLEMENTME path (or issue.md), mode `build` | `fix` | `comments`, findings file, comments file, `out` (where your JSON goes).
 
 ## Writing (ASD-STE100)
 Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English: short sentences of about 20 words, one instruction per sentence, active voice, simple tenses, common words, one word for one meaning. Never change code, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.

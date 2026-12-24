@@ -91,23 +91,28 @@ Run dir: {run_dir}
 
 def save_failure_report(text, run_dir, name, add_report=None):
     """Write the report and give it to add-report.sh. Return where it is. A failed save never stops the wave.
-    The name is not report.md: the next wave skips an item that has a report.md."""
-    add_report = add_report or ADD_REPORT  # read here, not in the signature: a test can then replace it
+    The name is not report.md: that is the report of a build."""
     path = run_dir / "wave-failure.md"
     path.write_text(text)
+    return f"failure report: {save_report(path, name, add_report)}"
+
+
+def save_report(path, name, add_report=None):
+    """Give a report to add-report.sh. Return where it is now, with the reason when it is not saved."""
+    add_report = add_report or ADD_REPORT  # read here, not in the signature: a test can then replace it
     if not add_report.exists():
-        return f"failure report: {path}"
+        return str(path)
     try:
         for _ in range(2):  # add-report.sh refuses a bad format once, then saves it with a note. Some facts are not known here.
             r = subprocess.run([str(add_report), str(path), name], capture_output=True, text=True, timeout=120)
             if r.returncode == 0:
                 break
     except (OSError, subprocess.TimeoutExpired) as e:
-        return f"failure report: {path} (not saved in {add_report.parent}: {e})"
+        return f"{path} (not saved in {add_report.parent}: {e})"
     if r.returncode:
-        return f"failure report: {path} (not saved in {add_report.parent}: {r.stderr.strip()[-200:]})"
+        return f"{path} (not saved in {add_report.parent}: {r.stderr.strip()[-200:]})"
     warning = f" ({r.stderr.strip()[-200:]})" if "not pushed" in r.stderr else ""
-    return f"failure report: {r.stdout.strip().splitlines()[-1] if r.stdout.strip() else path}{warning}"
+    return f"{r.stdout.strip().splitlines()[-1] if r.stdout.strip() else path}{warning}"
 
 
 def has_report(run_dir, start):

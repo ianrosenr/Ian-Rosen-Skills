@@ -39,6 +39,7 @@ COMMENT = re.compile(r"\s*(#([\s!]|$)|//)")  # `#run = ...` is code in JavaScrip
 PY_COMMENT = re.compile(r"\s*#")  # `//` is a division in Python
 TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
+PLAIN = re.compile(r"^(?!docs/adr/)((.*/)?README\.md|CHANGELOG\.md|docs/.*\.(md|html|svg|d2))$")  # text whose fix needs no second review. A decision (ADR) is not plain text
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 
 

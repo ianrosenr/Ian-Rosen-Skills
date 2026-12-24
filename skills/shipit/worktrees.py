@@ -2,11 +2,12 @@
 
 import re
 import subprocess
+import time
 
 import automerge
 from implementme_md import compared
 from plan_md import check_items, plan_checks
-from shell import Stop, run
+from shell import Stop, run, stop
 
 
 def earlier_build(wt, base, planned_on):
@@ -84,3 +85,32 @@ def remove(wt, top):
     run("git", "worktree", "remove", "--force", str(wt), cwd=top, check=False)
     if branch:
         run("git", "branch", "-D", branch, cwd=top, check=False)
+
+
+def save_partial(wt, before, name):
+    """Put the work after the commit `before` on a branch `old/<branch>-<name>-<sha>`, and put the branch back on `before`. Return that branch, or None: no work.
+    IMPLEMENTME.md stays as it is. The commit runs the hooks of the repo: a hook that refuses it stops the run, and nothing is lost."""
+    branch = run("git", "branch", "--show-current", cwd=wt)
+    if not branch:
+        stop(f"{wt} has no current branch. Look at `git status` there")
+    head = run("git", "rev-parse", "HEAD", cwd=wt)
+    dirty = [x for x in run("git", "status", "--porcelain", "--untracked-files=all", cwd=wt).splitlines() if not x.endswith("IMPLEMENTME.md")]
+    if head == before and not dirty:
+        return None
+    file = wt / "IMPLEMENTME.md"
+    text = file.read_text() if file.exists() else None
+    old = f"old/{branch}-{name}-{head[:7]}-{time.strftime('%H%M%S')}"
+    run("git", "checkout", "-q", "-b", old, cwd=wt)
+    if dirty:
+        try:
+            run("git", "add", "-A", "--", ":/", ":(top,exclude)IMPLEMENTME.md", cwd=wt)
+            run("git", "commit", "-q", "-m", f"Half-done work of {name}", cwd=wt)
+        except Stop as e:
+            run("git", "checkout", "-q", branch, cwd=wt)
+            run("git", "branch", "-D", old, cwd=wt)
+            stop(f"shipit cannot save the half-done work in {wt}: {e}. Commit it or remove it there, then start again")
+    run("git", "checkout", "-q", "-f", branch, cwd=wt)
+    run("git", "reset", "-q", "--hard", before, cwd=wt)
+    if text is not None:
+        file.write_text(text)
+    return old
