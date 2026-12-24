@@ -1,4 +1,4 @@
-"""Only one wave runs for one GitHub repo: the lock file, and what it says about the wave."""
+"""Only one wave runs for one GitHub repo, and only one build for one item: the lock file, and what it says about the run."""
 
 import fcntl
 import json
@@ -9,8 +9,8 @@ from pathlib import Path
 
 from shell import stop
 
-LOCK = None  # the open lock file of this wave (one_wave). Each session gets it too, so a session that outlives this script holds the lock
-RECORD = {}  # what the lock file says: the wave, its folder, its start and its sessions
+LOCK = None  # the open lock file of this run. Each session gets it too, so a session that outlives this script holds the lock
+RECORD = {}  # what the lock file says: the process, its folder, its start and its sessions
 RECORD_LOCK = threading.Lock()
 
 
@@ -29,8 +29,17 @@ def write_record():
 def one_wave(repo, top, log, stop_file):
     """Stop when another wave of this GitHub repo, or one of its sessions, still runs: a second wave removes its worktrees
     and starts each session a second time. The system frees the lock when the wave and each of its sessions ended."""
+    take(lock_path(repo), lambda other: refusal(repo, other), folder=str(top), log=str(log), stop=str(stop_file))
+
+
+def one_build(run_dir, folder, item):
+    """Stop when another process, or one of its agents, still works on this item."""
+    take(run_dir / "build.lock", lambda other: f"A build of {item} already runs in {other.get('folder', '(folder not known)')} (process {other.get('pid', 'not known')}). Wait until it ends.", folder=str(folder))
+
+
+def take(path, message, **facts):
+    """Take the lock of `path`, or stop with message(what the other run wrote in the file)."""
     global LOCK
-    path = lock_path(repo)
     path.parent.mkdir(parents=True, exist_ok=True)
     f = path.open("a+")
     try:
@@ -42,10 +51,10 @@ def one_wave(repo, top, log, stop_file):
         except ValueError:
             other = {}
         f.close()
-        stop(refusal(repo, other))
+        stop(message(other))
     LOCK = f
     RECORD.clear()
-    RECORD.update({"pid": os.getpid(), "folder": str(top), "started": time.strftime("%Y-%m-%d %H:%M %z"), "log": str(log), "stop": str(stop_file)})
+    RECORD.update({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), **facts})
     write_record()
 
 

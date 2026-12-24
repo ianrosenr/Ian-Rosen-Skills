@@ -39,7 +39,7 @@ from plan_md import find_ahead, find_wave, parse_plan
 from roles import PLUGINS, update_plugin
 from sessions import PLUGIN_ROOT, claude
 from shell import Stop, common_dir, run, stop
-from wave_lock import one_wave
+from run_lock import one_wave
 from worktrees import drop_merged, earlier_build, lost_build, move_to, plan_stale, remove
 
 # 5-minute prompt cache for implementme: its calls are seconds apart, and a 5-minute cache write costs

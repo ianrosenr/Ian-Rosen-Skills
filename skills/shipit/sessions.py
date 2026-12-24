@@ -1,18 +1,21 @@
-"""Starts one headless Claude session and reads its result."""
+"""Starts one headless session (Claude, or the build of an item), waits for it, and stops it."""
 
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
 from contextlib import suppress
 from pathlib import Path
 
-import wave_lock
+import run_lock
 from roles import claude_args, session_env
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 # Seconds that one session can take. The longest real one took about 25 minutes. Without a limit, one that hangs keeps the run open forever.
 SESSION_TIMEOUT = 2 * 60 * 60
+RUNNING = set()  # the sessions of this process that run now
 
 
 def session_stats(reply):
@@ -31,37 +34,61 @@ def keep_awake(*how):
     """Stop the idle sleep of the Mac: it pauses each session, so a build of 2 minutes took 22. A closed lid still lets it sleep."""
     if sys.platform == "darwin":
         with suppress(OSError):
-            subprocess.Popen(["caffeinate", "-i", "-s", *how], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(["caffeinate", "-i", "-s", *how], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def claude(wt, role, prompt, out, env=None, add_dir=None):
-    """One fresh headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats)."""
-    r = subprocess.Popen(
-        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
-        + (["--add-dir", str(add_dir)] if add_dir else []),
-        cwd=wt, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**session_env(role), **(env or {})},
-        pass_fds=(wave_lock.LOCK.fileno(),) if wave_lock.LOCK else (),
-    )
-    if wave_lock.LOCK:
-        with wave_lock.RECORD_LOCK:
-            wave_lock.RECORD.setdefault("sessions", []).append(r.pid)
-            wave_lock.write_record()
-    keep_awake("-w", str(r.pid))  # until the session ends
+def session(command, cwd, env, timeout):
+    """Run one session to its end. Return (its output, its errors, True when it ended well).
+    It has its own process group, so Ctrl+C in the terminal does not reach it: stop_all() stops it."""
+    p = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                         start_new_session=True, pass_fds=(run_lock.LOCK.fileno(),) if run_lock.LOCK else ())
+    RUNNING.add(p)
+    if run_lock.LOCK:
+        with run_lock.RECORD_LOCK:
+            run_lock.RECORD.setdefault("sessions", []).append(p.pid)
+            run_lock.write_record()
+    keep_awake("-w", str(p.pid))  # until the session ends
     try:
-        stdout, stderr = r.communicate(timeout=SESSION_TIMEOUT)
+        stdout, stderr = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        r.terminate()  # claude then stops its own child processes
-        try:
-            r.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            r.kill()
-        stdout, stderr = "", f"the session did not end after {SESSION_TIMEOUT // 60} minutes, so shipit stopped it"
+        kill(p)
+        stdout, stderr = "", f"the session did not end after {timeout // 60} minutes, so shipit stopped it"
+    RUNNING.discard(p)
     keep_awake("-t", "900")  # for the checks, the merge and the next start. Not longer: then only the owner can continue
+    return stdout, stderr, p.returncode == 0
+
+
+def kill(p):
+    """Stop a session and its child processes: first a request, then by force."""
+    for sign in (signal.SIGTERM, signal.SIGKILL):
+        with suppress(OSError):  # it ended at this moment
+            os.killpg(p.pid, sign)
+        with suppress(subprocess.TimeoutExpired, ValueError):  # ValueError: another thread reads its output
+            p.wait(timeout=10)
+            return
+
+
+def stop_all():
+    """Stop each session that runs now."""
+    for p in list(RUNNING):
+        with suppress(OSError):
+            os.killpg(p.pid, signal.SIGTERM)
+    for p in list(RUNNING):
+        kill(p)
+
+
+def claude(wt, role, prompt, out, env=None, add_dir=None, resume=None):
+    """One headless session with the context of its role (roles.py). Save its JSON; return (ok, last part of its reply, session stats).
+    resume: the id of an earlier session that gets this prompt. Else the session is fresh."""
+    stdout, stderr, ended_well = session(
+        ["claude", "-p", prompt, "--plugin-dir", str(PLUGIN_ROOT), "--permission-mode", "auto", "--output-format", "json", *claude_args(role)]
+        + (["--add-dir", str(add_dir)] if add_dir else []) + (["--resume", resume] if resume else []),
+        wt, {**session_env(role), **(env or {})}, SESSION_TIMEOUT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(stdout or stderr)
     try:
         reply = json.loads(stdout)
-        return r.returncode == 0 and not reply.get("is_error"), str(reply.get("result", ""))[-400:], session_stats(reply)
+        return ended_well and not reply.get("is_error"), str(reply.get("result", ""))[-400:], session_stats(reply)
     except (ValueError, TypeError, AttributeError):  # no JSON, or JSON of another form
         return False, (stderr or stdout)[-400:], {}
 

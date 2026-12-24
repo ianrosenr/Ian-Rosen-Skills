@@ -2,7 +2,7 @@
 
 wave.py uses the `wave-` roles for its headless sessions. The user starts a typed skill with its role's context:
     python3 roles.py <skill> [args]      (for example: python3 roles.py grill chunk 3)
-The implementer and reviewer set theirs in agents/implementer.md and agents/reviewer.md.
+build.py uses the roles `implementer`, `reviewer` and `learn`. Their first instructions are in agents/implementer.md and agents/reviewer.md.
 The measurements are in docs/token-management.md, "Context per role".
 """
 
@@ -27,12 +27,17 @@ TOOLS = {
     "retro": FILES + ASK,
     "wave-implementme": FILES,
     "wave-shipit": FILES + ["Agent", "SendMessage"],
+    "implementer": FILES,
+    "reviewer": ["Read", "Bash"],  # no Edit and no Write: it changes no file of the repo
+    "learn": ["Read", "Bash"],
 }
+AGENTS = {"implementer": "sonnet", "reviewer": "opus", "learn": "sonnet"}  # the agents of build.py and their models
 USER_FILE = str(Path.home() / ".claude" / "CLAUDE.md")
 # Instruction files that a headless session does not load. Its skill holds the rules it needs.
 EXCLUDED_FILES = {
     "wave-implementme": [USER_FILE],  # it keeps the project files: it copies their rules into IMPLEMENTME.md
     "wave-shipit": [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"],
+    **{agent: [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"] for agent in AGENTS},  # their instructions name the files that they read
 }
 # Nobody talks to a headless session, so it does not load the notes about the user.
 # `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
@@ -60,19 +65,23 @@ def update_plugin(cwd=None):
 
 def session_env(role):
     """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
-    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {})}
+    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") or role in AGENTS else {})}
 
 
 def claude_args(role):
     """The claude options for a role. Without the Skill tool, Claude Code also leaves out the skill list."""
     args = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
+    if role in AGENTS:
+        args += ["--model", AGENTS[role]]
+    if role in ("implementer", "reviewer"):  # the system prompt of agents/<role>.md, as when a session started them as subagents
+        args += ["--agent", f"irs:{role}"]
     if role in EXCLUDED_FILES:
         args += ["--settings", json.dumps({"claudeMdExcludes": EXCLUDED_FILES[role]})]
     return args
 
 
 def main():
-    typed = [r for r in TOOLS if not r.startswith("wave-")]
+    typed = [r for r in TOOLS if not r.startswith("wave-") and r not in AGENTS]
     if len(sys.argv) < 2 or sys.argv[1] not in typed:
         sys.exit(f"usage: roles.py <{'|'.join(typed)}> [args]")
     role = sys.argv[1]

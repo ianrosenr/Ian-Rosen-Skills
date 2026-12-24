@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-import wave_lock  # noqa: E402
+import run_lock  # noqa: E402
 from failure_report import failure_report, has_report, save_failure_report, stopped_next  # noqa: E402
 from implementme_md import bad_touch, compared, questions_none, touch_files  # noqa: E402
 from plan_md import find_wave, parse_plan, plan_landed  # noqa: E402
@@ -456,16 +456,16 @@ def test_the_report_of_another_plan_with_the_same_item_number_does_not_stop_an_i
 
 def test_the_lock_file_of_an_ended_wave_does_not_stop_a_wave(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(wave_lock, "LOCK", None)
-    path = wave_lock.lock_path("me/app")
+    monkeypatch.setattr(run_lock, "LOCK", None)
+    path = run_lock.lock_path("me/app")
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({"pid": os.getpid(), "folder": "/old"}))  # a wave that crashed: its process id is in use again
-    wave_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    run_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     try:
         assert json.loads(path.read_text())["folder"] == str(tmp_path)
     finally:
-        wave_lock.LOCK.close()
-        monkeypatch.setattr(wave_lock, "LOCK", None)
+        run_lock.LOCK.close()
+        monkeypatch.setattr(run_lock, "LOCK", None)
 
 
 def test_a_wave_in_a_second_clone_of_the_same_repo_stops(tmp_path):
@@ -492,16 +492,16 @@ def test_two_waves_that_start_at_the_same_moment_do_not_both_run(tmp_path):
 
 def test_waves_of_two_repos_run_at_the_same_time(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(wave_lock, "LOCK", None)
-    wave_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
-    first = wave_lock.LOCK
+    monkeypatch.setattr(run_lock, "LOCK", None)
+    run_lock.one_wave("me/app", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+    first = run_lock.LOCK
     try:
-        monkeypatch.setattr(wave_lock, "LOCK", None)
-        wave_lock.one_wave("me/other", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
-        wave_lock.LOCK.close()
-        monkeypatch.setattr(wave_lock, "LOCK", None)
+        monkeypatch.setattr(run_lock, "LOCK", None)
+        run_lock.one_wave("me/other", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+        run_lock.LOCK.close()
+        monkeypatch.setattr(run_lock, "LOCK", None)
         with pytest.raises(Stop, match="already runs for Me/App"):
-            wave_lock.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
+            run_lock.one_wave("Me/App", tmp_path, tmp_path / "wave.log", tmp_path / "wave-stop")
     finally:
         first.close()
 
