@@ -22,9 +22,9 @@ Two files drive everything in the app repo:
 | You type | What happens |
 |---|---|
 | `/new-repo <name>` | Creates the repo (separate tool). |
-| `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, UI preferences, done so far); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
-| `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research.md`. |
-| `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, updates the decision map/table/log in plan.md, completes the action items, ending with an architecture page item. |
+| `/irs:grill [chunk N \| <feature>]` | The "what". First session (no plan.md): you brain-dump, then questions until plan.md's headers are answered (vision, users, hosting, growth, non-goals, UI preferences); your dump is saved cleaned up (grammar only) in `docs/brain-dump.md`. No chunks yet. `chunk N`: brain dump about that chunk, then questions until its action items are known step by step. |
+| `/irs:research [question]` | No question, after the first grill: does this exist already, what can we use instead of building, pursue verdict. With a question: the tried-and-tested ways to do it at this app's size and growth, with a recommendation and sources. Findings go in `docs/research/`. |
+| `/irs:architecture [chunk N]` | The "how". First session (plan.md has no chunks): settles with you how many chunks the project takes and what each one at its core will figure out and build (header + description); the chunk's own grill and architecture sessions add the step-by-step action items. `chunk N` (after its grill): decides what it needs, one ADR per decision in `docs/adr/`, one row per decision in `docs/decisions.md`, completes the action items, ending with an architecture page item. |
 | `/irs:ready` | Checks the chunk for obvious gaps. On your yes, marks it ready, opens a plan PR (plan.md + ADRs) and merges it when its checks pass. You never merge a plan PR. |
 | `/irs:shipit` (no IMPLEMENTME.md) | Builds the ready items of all ready chunks: each item whose `after:` items are merged, at most 4 at the same time, in its own worktree with fresh sessions, one PR each. It reports when each PR waits for you; after your merge, the next `/irs:shipit` starts the next items. A merge by shipit starts them in the same run. Your `/irs:ready` yes approves the items. `approve-plans on` makes you approve each IMPLEMENTME.md first. The reviewer agent runs in all cases. |
 | `/irs:implementme` | Writes IMPLEMENTME.md for one line item, in this session. You review it and ask for edits. Use it to answer a wave item's questions. |
@@ -43,11 +43,11 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   │
 /irs:grill                       first session: you brain-dump everything first (no questions until you're done)
   │   then a light, non-technical conversation about only what the dump left out, one question at a time:
-  │   vision, users, hosting, growth (now, next year, maximum potential, how fast), non-goals, UI preferences, done so far
+  │   vision, users, hosting, growth (now, next year, maximum potential, how fast), non-goals, UI preferences
   └─► plan.md (every header but Chunks), docs/brain-dump.md (your words, grammar fixed)
   │
 /irs:research                    optional idea check: competitors, services to use instead of building, pursue verdict
-  └─► docs/research.md
+  └─► docs/research/<date>-<slug>.md
   │
 /irs:architecture                first session: you brain-dump the tech you want / don't want; research offered;
   │   then every chunk to completion, agreed with you (one capability each, 2-10 items; the first release is a chunk)
@@ -59,7 +59,7 @@ per chunk:
   └─► the chunk's action items (one PR each), only from what you said; Grill session ticked
 /irs:architecture chunk N        brain dump about the build, research offered; layout, data, interfaces, dependencies,
   │   security, tests; simplest option first; security and data-loss questions always asked
-  └─► plan.md ## Decisions (map + in-force table), docs/decisions-log.md, docs/adr/NNNN-*.md per decision, AGENTS.md ## Layout,
+  └─► docs/decisions.md (one row per decision), docs/adr/NNNN-*.md per decision, docs/hosting.md, AGENTS.md ## Layout,
       action items refined to one feature each, Architecture page line (rework | skip);
       rework -> last item = architecture page + diagram; session ticked
   │
@@ -185,6 +185,8 @@ Learn mode: a sticky switch that teaches you the tech while you decide and revie
 - Notes: max 5, one per library, tool or tech pattern the change uses. Each note gives: what it is, its use here (`file:line` in the PR), how it works, why it was chosen, and what to watch in review.
 - Not explained: code syntax, basics, and FastAPI (you know it).
 - Rules: `skills/implementme/learn.md`.
+
+Which file holds which fact: [docs/project-files.md](docs/project-files.md). `skills/shipit/truth.py` checks that these files agree.
 
 Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder has a README.md (purpose, public interface, conventions). IMPLEMENTME.md points the implementer at only the folders it needs.
 

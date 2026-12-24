@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-24: the skills use the new project files
+- grill 2.14.0, architecture 2.29.0, ready 2.23.0, implementme 1.31.0, research 1.10.0: decisions are in `docs/decisions.md`, hosting is in `docs/hosting.md`, facts about other repos are in `docs/outside-systems.md`, a research has its own file. plan.md keeps the purpose, the chunks and the items. The decision map, the decision log, "Done so far" and the rules above the chunks are gone. New `grill/plan-rules.md` has the rules for chunks and items. Why: owner decision, 2026-12-24: each fact has one place.
+- implementme 1.31.0: `decisions_md.py` pastes the rule of each decision. The part "Project rules that apply" is gone: the implementer reads AGENTS.md itself. New: `purpose:`, `notes:` and "Rules of the plan repo".
+- implementer 1.22.0: it corrects each sentence that its change makes false, in any file. A decision changes -> it changes the row first, then reads the list of `truth.py refs`.
+- reviewer 1.25.0: it runs `truth.py`, compares a changed row with the owner's words, and names an old false text in `notes`.
+- ready 2.23.0: it runs `truth.py` and shows the notes of past builds that are still open.
+- quick 1.7.0: it stops in a repo with a plan.md and names `/irs:grill <feature>`. Why: owner decision, 2026-12-24.
+- Old apps still work: with no `docs/decisions.md`, the skills read the "In force" table of plan.md.
+- Not tested: the skill tests are paused. Look at the first 5 plans of each app.
+
 ## 2026-12-24: truth.py checks the project files
 - shipit 2.6.0, new `truth.py`: it checks that the project files of an app agree (decisions, ADRs, links, D-n in open items, removed files, the diagram). A new error stops the PR. A warning is for the reviewer. `truth.py refs D-n` prints the lines to read when a decision changes. docs/project-files.md has the layout. Why: owner decision, 2026-12-24: each fact has one place.
 - `rounds.py`: shipit runs it after each implementer. A new error goes back to the implementer one time.

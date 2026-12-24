@@ -4,7 +4,7 @@ description: 'Quick flow for small tools. One conversation settles only architec
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # quick
@@ -27,8 +27,9 @@ These items always go to the owner, even when the owner says "don't care":
 7. Paid dependency: a library or tool with a license fee or a usage fee.
 
 ## Start (first tool call)
-Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls docs/quick 2>/dev/null; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
+Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls plan.md docs/quick 2>/dev/null; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
 - Not a git repo, or no GitHub repo -> stop. Reply: "Make the repo first: run `nr new` in your terminal. Then open the new repo and run `/irs:quick` there."
+- The repo has a `plan.md` -> stop. Reply: "This app has a plan. Run `/irs:grill <feature>` here, so the feature gets its decisions and its place in the plan."
 - A run dir `.git/quick/<slug>/result.json` has `"state": "andon"` -> go to **Resume**.
 - `d2: missing` -> tell the owner: "Run `brew install d2` before the build. The architecture page needs it to draw the diagram." D2 is a tool that turns a text file into a diagram.
 
