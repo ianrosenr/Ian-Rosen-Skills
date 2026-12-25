@@ -88,6 +88,6 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 - `verdict` `findings` needs at least one finding. `clean` has none.
 - `type` `docs`: only text for people (see Docs). Text that the app shows or loads, config and tests are not `docs`.
 - Finding ids (`F-1`, `F-2`) stay the same in later rounds.
-- `notes`: only what `Decisions and old text` and `Inputs` ask for.
+- `notes`: only what `Findings`, `Decisions and old text` and `Inputs` ask for.
 - `read`: each file that you opened outside the diff.
 - Omit empty keys.

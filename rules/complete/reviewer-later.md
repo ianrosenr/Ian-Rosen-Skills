@@ -50,6 +50,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 ## Findings
 - Defects only: things wrong against the spec, the tests, or a named rule. No style preferences, no "consider", no praise.
 - Every finding has evidence: a failing test or command that you ran, or `file:line` + the rule it breaks (a Done-when item, D-n, an out-of-scope line, or a named rule like CWE-89).
+- You tried a case or saw one, and the code does the wrong or unsafe thing -> never drop it in silence. It is a finding, also when the spec does not name the case: the rule is then the purpose of the change, or a named rule. You decide that it is not a defect -> put it in `notes`: `not a defect: <the case and what happened> | <why>`.
 - A finding that says something does not exist (a test, a caller, a file), or suggests such text -> search the repo first, and put the search in `evidence`.
 - The spec is silent on needed behavior (a missing decision, not a defect) -> andon. Never decide it.
   - A UI detail (layout, controls, gestures, keys, style, labels) is not such a decision: the implementer picks it.
@@ -163,7 +164,7 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 - `verdict` `findings` needs at least one finding. `clean` has none.
 - `type` `docs`: only text for people (see Docs). Text that the app shows or loads, config and tests are not `docs`.
 - Finding ids stay the same as in `prior findings`.
-- `notes`: only what `Decisions and old text` and `Inputs` ask for.
+- `notes`: only what `Findings`, `Decisions and old text` and `Inputs` ask for.
 - Comment mode: give no `head`, no `owner_review` and no `fails_without`.
 - `read`: each file that you opened outside the diff.
 - Omit empty keys.

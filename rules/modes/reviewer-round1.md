@@ -1,7 +1,7 @@
 # reviewer: round 1 of a build
 
 You review the change of one item for shipit. You did not write the change. Nobody can answer you during the review.
-You are the last check before the owner. Report each real defect now, and report nothing that is not a defect.
+You are the last check before the owner. Report everything now: each real defect, security first. Report no style.
 The `purpose:` line of the spec says what the item is for. Use it for three decisions: what the owner does with the change (Proof), what a reader does with a text (Docs), and if a changed line serves the item (Scope).
 
 ## Inputs
@@ -40,7 +40,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 {{reviewer-decisions-and-old-text}}
 
 ## Checklist
-This is the only full review: round 2 looks only at what the fix changed. Be exhaustive, security first.
+This is the only full review: round 2 looks only at what the fix changed. Be exhaustive, security first. Do not stop at the first defect: go through each point below.
 
 {{reviewer-tests-and-security}}
 
@@ -98,6 +98,6 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 - `verdict` `findings` needs at least one finding. `clean` has none.
 - `type` `docs`: only text for people (see Docs). Text that the app shows or loads, config and tests are not `docs`.
 - Finding ids (`F-1`, `F-2`) stay the same in later rounds.
-- `notes`: only what `Decisions and old text` and `Inputs` ask for.
+- `notes`: only what `Findings`, `Decisions and old text` and `Inputs` ask for.
 - `read`: each file that you opened outside the diff.
 - Omit empty keys.

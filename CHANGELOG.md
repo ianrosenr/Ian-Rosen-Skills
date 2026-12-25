@@ -17,7 +17,8 @@ Why: owner decision, 2026-12-24 (the review of what each agent loads). An agent 
 - implementme 2.0.0, retro 2.0.0: they start from the launcher only. Typed in Claude Code, they give the command.
 - ready 2.24.0: it also reads the notes of the planner.
 - Removed: `agents/`, `shipit/implementer.md`, `shipit/reviewer.md`, `quick/build.md`, `check.md`, `page.md`, `implementme-template.md`. Their rules are in `rules/`. `architecture/page/instructions.md` only names the new files, because the `AGENTS.md` of older repos has its path.
-- Not tested with a real model: the new texts. Look at the first 10 items: rounds, stops and cost.
+- reviewer 1.1.0 (4 texts): report everything in round 1. A case that does the wrong thing is a finding, or a note with the reason. Why: in a replay of 10 old items, 1.0.0 found 11 of 17 known bugs and the old reviewer found 13. It saw two security holes and did not report them.
+- Not tested with a real model: the other new texts. Look at the first 10 items: rounds, stops and cost.
 
 ## 2026-12-24: the skills use the new project files
 - grill 2.14.0, architecture 2.29.0, ready 2.23.0, implementme 1.31.0, research 1.10.0: decisions are in `docs/decisions.md`, hosting is in `docs/hosting.md`, facts about other repos are in `docs/outside-systems.md`, a research has its own file. plan.md keeps the purpose, the chunks and the items. The decision map, the decision log, "Done so far" and the rules above the chunks are gone. New `grill/plan-rules.md` has the rules for chunks and items. Why: owner decision, 2026-12-24: each fact has one place.
