@@ -4,7 +4,7 @@
 |---|---|
 | `contracts.json` | For each mode of each agent: its model, its tools and why, its limits, what it gets and what it gives back. `contracts.py` makes the start command from it. |
 | `modes/` | One text for each mode: the rules that only this mode has. |
-| `parts/` | The rules that two or more modes share. A line `{{name}}` in a mode puts `parts/name.md` there. |
+| `parts/` | The rules that two or more modes share. A line `{{name}}` in a mode puts `parts/name.md` there. A line `{{skill:name}}` puts the section `## Rules` of that skill there. |
 | `added/` | Texts that a script adds at the end of a mode, when a fact is true (`added` in the contract). |
 | `files/` | Files that an agent opens only when its text says so. |
 | `complete/` | What the agents get. `join.py` makes it from the other folders. Never edit it by hand. |

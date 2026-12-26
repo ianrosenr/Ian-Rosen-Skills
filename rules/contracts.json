@@ -2,7 +2,7 @@
  "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -12,11 +12,12 @@
    "rules": "replace",
    "budget_usd": 6,
    "minutes": 60,
+   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "paths: out, page text"],
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -26,11 +27,12 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 60,
+   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "paths: out, page text"],
    "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-comments": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
@@ -40,11 +42,12 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 60,
+   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole, without a Learn part", "comments whole", "paths: out, page text, truth.py"],
    "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix-comments": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
@@ -54,11 +57,12 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 60,
+   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole", "comments whole", "findings whole (F-n, C-n)", "paths"],
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -68,7 +72,7 @@
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
-   "added": {"reviewer-ui": "a changed file outside docs/ is in a folder `web`, or ends with .tsx, .jsx, .vue, .svelte, .html or .css"},
+   "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer", "base, R, out, tools folder"],
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read"]
   },
@@ -87,7 +91,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
   },
   "reviewer-later": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -97,12 +101,12 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 45,
-   "added": {"reviewer-ui": "a changed file outside docs/ is in a folder `web`, or ends with .tsx, .jsx, .vue, .svelte, .html or .css"},
+   "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "spec whole", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer, replies in a comment run", "prior findings", "fixed, disputed and notes of the fix", "comments in a comment run", "base, fix_base, R, out, tools folder"],
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-comments": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -112,7 +116,7 @@
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
-   "added": {"reviewer-ui": "a changed file outside docs/ is in a folder `web`, or ends with .tsx, .jsx, .vue, .svelte, .html or .css"},
+   "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer, replies", "comments", "base, R, out, tools folder"],
    "returns": ["verdict", "findings", "andon", "comments_unaddressed", "proof", "notes", "read"]
   },

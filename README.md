@@ -31,6 +31,7 @@ Two files drive everything in the app repo:
 | `/irs:shipit` (with IMPLEMENTME.md) | Your approval. Creates the issue, then implement, review, at most two fixes, each with a review, then stops and reports. Clean -> PR (checks off the line item, deletes IMPLEMENTME.md). |
 | `/irs:shipit <PR#>` | After you comment on the PR: the implementer addresses each comment, the reviewer checks the fixes, replies go on each thread. You resolve threads and merge. |
 | `/irs:quick [what the tool does]` | Slim flow for small tools ([below](#quick-flow-for-small-tools)). One conversation: architecture and logistics questions only, plus a fixed security and cost check. Then fresh sessions build, test end to end and check the whole tool, and open one PR. It merges by itself when the check is clean, the architecture page is complete and no security or cost item applies. |
+| `/irs:ui [page, file or fault]` | Finds and fixes weird interactions, spacing and formatting faults of a web page, on phone and desktop. It loads only when you type it. |
 | `/irs:retro` | Optional: a daily review job reads each shipit report and opens a PR here. Use this when you want to look at one miss yourself: we find which step let the problem through, fix that skill here, add test cases with your expected output (not run), open a PR in this repo. Then `/irs:shipit` re-runs the same item. |
 
 The `/irs:shipit` run reports when each PR waits for you. After your merge, the next `/irs:shipit` starts the next items. When a chunk is done, the next chunk gets `/irs:grill chunk N`, then `/irs:architecture chunk N`, then `/irs:ready chunk N`. Every grill and architecture session opens with your brain dump and offers research. Each command ends by naming the next one, and every step works from a fresh session because state lives in files and GitHub.
@@ -188,6 +189,14 @@ Learn mode: a sticky switch that teaches you the tech while you decide and revie
 - Rules: `skills/implementme/learn.md`.
 
 Which file holds which fact: [docs/project-files.md](docs/project-files.md). `skills/shipit/truth.py` checks that these files agree.
+
+UI rules: shipit gives them to the implementer when a planned or changed file is a page file, and the reviewer then tests in a browser. Page files: `.html`, `.css`, `.tsx`, `.jsx`, `.vue`, `.svelte`, and each file in a folder `web`. A repo that draws its page in other files names them in its `AGENTS.md`, for example:
+```
+## UI files
+- `app.js`
+- `ui/*`
+```
+A repo with a page and no such list: each `.js`, `.mjs` and `.ts` file counts. `- none` turns that off.
 
 Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder has a README.md (purpose, public interface, conventions). IMPLEMENTME.md points the implementer at only the folders it needs.
 
