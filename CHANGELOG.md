@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-26: a setting never starts a build
+- shipit 2.8.0: `shipit auto-merge on|off`, `approve-plans on|off` and `learn on|off` change only the setting, as `edge-cases` and `flow` did. Before, they also started a wave. A setting with a PR number still starts the work on that PR. Why: owner, 2026-12-26, after a change of a setting started a wave by mistake.
+
 ## 2026-12-26: a reviewer never uses a login of the owner
 - reviewer 1.2.0 (4 texts): it never uses a login of the owner to run or test the app, also when the spec gives the command. It uses a false login, or it writes `not run` in `notes`. Why: in a replay, one reviewer ran a live check with the owner's real token file.
 - quick 2.0.1: `quick.py` stops in a repo that has a `plan.md`, as its rules said. The talk and the script look for the exact name in git. Before, a Mac took a file `PLAN.md` for it.

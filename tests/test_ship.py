@@ -119,10 +119,10 @@ def test_a_pr_number_starts_comment_mode(tmp_path):
     assert "PR #20 is not an open PR" in ship(w, "#20").stdout
 
 
-@pytest.mark.parametrize("args", [["edge-cases", "core"], ["edge-cases core flow all"]])
-def test_only_a_tier_builds_nothing(one, args):
+@pytest.mark.parametrize("args", [["edge-cases", "core"], ["edge-cases core flow all"], ["auto-merge", "off"], ["auto-merge", "on"], ["approve-plans", "on"], ["learn", "on"]])
+def test_only_a_setting_builds_nothing(one, args):
     p = ship(one, *args)
-    assert p.returncode == 0 and "edge-cases core" in p.stdout and not one.calls() and "shipit builds" not in p.stdout
+    assert p.returncode == 0 and " ".join(args[:2])[:15] in p.stdout and "Nothing starts" in p.stdout and not one.calls() and "shipit builds" not in p.stdout
 
 
 def test_a_plan_that_is_not_in_the_fixed_form_gives_warnings_and_builds(one):

@@ -50,7 +50,7 @@ shipit is a script. No Claude session runs it. In your repo folder, run:
 shipit
 ```
 
-Add the PR number or a setting at the end, for example `shipit 42` or `shipit learn on`.
+Add a PR number to answer its comments, for example `shipit 42`. Add a setting to change only that setting, for example `shipit learn on`: this builds nothing.
 
 `shipit` and `irs` are two small files that you make one time. `irs` starts each other skill, for example `irs grill chunk 3`:
 
@@ -232,8 +232,8 @@ One other mark tells shipit to skip an item:
 By default, your yes in `/irs:ready` approves all items of the chunk. shipit builds each IMPLEMENTME.md that has no open questions, and you do not read it.
 
 To read each file before it is built:
-1. Type `/irs:shipit approve-plans on`. The setting stays on for this clone.
-2. Each new item stops after its IMPLEMENTME.md, with the result `approve plan`.
+1. Type `/irs:shipit approve-plans on`. The setting stays on for this clone. This builds nothing.
+2. Run `/irs:shipit`. Each new item stops after its IMPLEMENTME.md, with the result `approve plan`.
 3. Read the file. To change it, open a session in `<repo>-worktrees/T-<n>` and run `/irs:implementme T-<n>`.
 4. Run `/irs:shipit`. It builds the items you read.
 
@@ -269,6 +269,8 @@ The run saves its report in the private repo `shipit-reports`. A daily review jo
 
 ## Settings
 
+A command with only settings changes them and builds nothing. To build, run `/irs:shipit` with no setting.
+
 | Setting | Turn on | Turn off | Stored in |
 |---|---|---|---|
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
@@ -287,7 +289,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 | `key` (default) | Only likely cases where the answer clearly changes the app | The main path, and each choice that changes what a person can do |
 | `core` | Only the always-ask list | Only the main path, start to end |
 
-- Change a tier: `/irs:shipit edge-cases core` or `/irs:shipit flow all`. With no other arg, this builds nothing. You can also add it to a planning session: `/irs:grill chunk 3 flow all`.
+- Change a tier: `/irs:shipit edge-cases core` or `/irs:shipit flow all`. This builds nothing. You can also add it to a planning session: `/irs:grill chunk 3 flow all`.
 - Each tier still asks about security, money (payments in the app, and anything that can give you a bill), data loss, and choices that are expensive to reverse.
 - Claude decides each gap below your tier, and still builds and tests it. plan.md marks it `(edge pick)`, `(flow pick)` or `(UI pick)`. The session lists the picks at its end. You can change each one, but you do not have to answer.
 - The files are `.git/irs-edge-cases` and `.git/irs-flow`. No file means `key`. Rules: `skills/implementme/tiers.md`.
