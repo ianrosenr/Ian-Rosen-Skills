@@ -63,7 +63,7 @@ def test_a_wave_plans_builds_and_reports_with_no_other_claude_session(one):
     p = ship(one)
     assert p.returncode == 0 and one.labels() == ["impl-1", "review-1"], p.stdout
     assert one.pr()["title"] == "T-1: Add x" and "Closes #7" in one.pr()["body"]
-    assert "T-1: PR: https://github.com/me/app/pull/20 | you review it: " in p.stdout and "cost of this run: $2.50" in p.stdout
+    assert "T-1: PR: https://github.com/me/app/pull/20 | you review it: " in p.stdout and "cost of this run: $2.75" in p.stdout
     assert "- T-1: Review and merge it." in p.stdout and "Run shipit again: cd " in p.stdout and "nothing to answer now" in p.stdout
     assert p.stdout.count("The run ended") == 1
     assert "T-1: PR" in (one.app / ".git" / "shipit" / "wave-result.txt").read_text()

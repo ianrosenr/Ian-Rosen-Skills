@@ -2,7 +2,7 @@
 """Cost breakdown of one /irs:shipit run, for R/report.md.
 
 Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id | session id> ...
-Labels match the JSON files in R: impl-1, review-1, impl-2, review-2.
+Labels match the JSON files in R: impl-1, review-1, security-1, impl-2, review-2.
 
 Each tool result stays in the agent's context. The next call writes it to the
 cache, and every call after that reads it again. "carried" = its tokens x those reads.

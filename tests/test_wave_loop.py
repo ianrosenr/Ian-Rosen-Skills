@@ -44,6 +44,7 @@ if not plan:
             git("commit", "-q", "-m", "work")
             proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
             review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
+            (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
             (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
             Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
             git("commit", "-q", "-am", f"{tid}: done")

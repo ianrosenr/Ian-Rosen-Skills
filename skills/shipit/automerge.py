@@ -196,6 +196,8 @@ def reasons(cwd, pr, run_dir, result, plan_ok):
     if only_text and result == TEXT_FIX and (fixed := text_fix_head(cwd, run_dir, review)):
         review, result, seen = {**review, "verdict": "clean", "findings": []}, "clean after round 1", fixed
     out += review_reasons(review, result, not only_text)
+    if not only_text and "verdict" not in (read_json(Path(run_dir) / "security-1.json") or {}):
+        out.append("the security review did not run")
     if not re.fullmatch(r"[0-9a-f]{40}", seen) or not same_code(cwd, seen, head):
         out.append("the code is not the code that the reviewer read")
     if pr.get("isDraft") or pr.get("baseRefName") != "main":

@@ -13,7 +13,8 @@ from agent_input import block, message, page_paths, project_rules
 from automerge import TEXT_FIX, only_docs_findings, text_fix
 from contracts import RULES
 from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
-from shell import run
+from security_review import SecurityReview
+from shell import Stop, run
 
 LAST = 3  # never a fourth review
 HERE = Path(__file__).resolve().parent
@@ -115,9 +116,21 @@ class Rounds:
         """The label of the implementer that ran last before this review."""
         return max((x for x in self.agents.state["agents"] if x.startswith("impl-")), key=lambda x: (int(re.search(r"\d+", x)[0]), x))
 
+    def first_review(self):
+        """The review of round 1 and the security review, at the same time. Return one answer with the findings of both."""
+        security = SecurityReview(self.agents, self.wt, self.run_dir, self.base)
+        security.start()
+        try:
+            data = self.reviewer(1)
+        except (End, Stop):
+            security.end()  # its answer counts when the build continues
+            raise
+        security.end()
+        return security.add_to(data, self.run_dir / "review-1.json")
+
     def review(self, k, prior=None):
         label = f"review-{k}"
-        data = self.reviewer(k, prior)
+        data = self.reviewer(k, prior) if prior else self.first_review()
         if data["verdict"] == "andon":
             raise End(ANDON, question(data), who="reviewer")
         ends = data["verdict"] == "clean" or (k == 1 and only_docs_findings(data))  # the PR can show the proof of this review
