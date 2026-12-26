@@ -23,6 +23,7 @@ This guide tells you how to set up a repo for shipit, how to run it, and what to
 You need:
 - Claude Code with the `irs` plugin (see the README, section Install).
 - `git`, and `gh` logged in (`gh auth status`).
+- Node.js 18 or later (`node --version`). The security review needs it.
 - A plan.md with a ready chunk, with its plan PR from `/irs:ready` merged. Run `/irs:grill`, `/irs:architecture` and `/irs:ready` first.
 
 Set these rules on the `main` branch of your repo (GitHub: Settings -> Rules -> Rulesets):
@@ -74,7 +75,7 @@ The script first installs the newest skills. It does each step itself: git, GitH
    2. starts a headless session that writes IMPLEMENTME.md (the rules: `rules/complete/planner-wave.md`);
    3. compares IMPLEMENTME.md with its template, and prints a warning for each difference. A warning stops nothing. Only a list of files that shipit cannot read stops the item;
    4. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
-   5. builds the item (`build.py`): issue, code and tests, review, at most two fixes with a review each, PR. Each agent is its own headless session.
+   5. builds the item (`build.py`): issue, code and tests, review and security review at the same time, at most two fixes with a review each, PR. Each agent is its own headless session.
 4. The run ends when no session runs and only you can move the work: each PR waits for your review. Then shipit prints the cost, one line per item, and what you do next. The next section says more about each line.
 5. Review each PR on GitHub and merge it (see "Merge the PRs of a wave").
 6. Run `/irs:shipit` again. It updates the other open PRs and starts the items that can start now.
@@ -180,7 +181,7 @@ Turn it off with `/irs:shipit auto-merge off`, and on again with `/irs:shipit au
 
 A PR merges alone only when all of these are true. One "no", or one unknown answer, and you review it:
 1. The last review is clean, after two reviews at most.
-2. The reviewer says that you do not need to look, and why.
+2. The reviewer says that you do not need to look, and why. The security review ran, or only text changed.
 3. Each result has a proof, and its test fails on the code without the change.
 4. The code is exactly the code that the reviewer read.
 5. The change is not critical (the list below).
@@ -254,6 +255,16 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 2. Run `/irs:shipit <PR#>`.
 3. The implementer fixes each comment, answers it, or replies with a proposal when you asked for one. The reviewer checks the fixes. shipit pushes and replies on each thread.
 4. You resolve the threads and merge.
+
+## Security review
+
+A second agent looks only for security holes in the change. It works at the same time as the first review. It can read files and search in them, and nothing else. Its rules and its list of attacks are from Cloudflare (`vendor/security-audit/`).
+- The implementer fixes each finding, also a small one, together with the findings of the first review. The next review checks the fix. The findings are not in the PR. They are in the report, with the ids `S-1`, `S-2`.
+- The implementer can dispute a finding that is wrong or that a decision accepts. The next review decides.
+- The implementer picks a missing value, for example a limit, and does not ask you. The terminal and the report show it with `(security pick)`.
+- A change of only documents, tests or lock files gets no security review.
+- It could not run (for example, no Node.js) -> the build continues, the terminal says so, and shipit does not merge the PR alone.
+- A run on your PR comments gets one too, for the new changes.
 
 ## When a run is not clean
 

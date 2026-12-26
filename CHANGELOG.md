@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-26: a security agent for each item
+Why: owner decision, 2026-12-26. In a test on 10 old items it found holes that the reviews missed (docs/token-management.md, "Security agent").
+- shipit 2.9.0, new `security_review.py`: an agent that only reads looks for security holes at the same time as review 1. Its findings go into review 1 with the ids `S-<n>`, so the implementer fixes each one, also a `low` one. It needs Node.js 18 or later. It could not run -> shipit does not merge the PR alone.
+- New `vendor/security-audit/`: the files of Cloudflare's security-audit skill (MIT) that a review of one change needs, at a fixed commit. It has no `SKILL.md`, so no other session loads it. Only shipit starts the review.
+- New mode security-reviewer 1.0.0.
+- implementer-fix 1.1.0, implementer-fix-comments 1.1.0: how to fix or dispute an `S-<n>` finding. It picks a missing limit itself and does not ask the owner.
+- reviewer-later 1.3.0: when to withdraw an `S-<n>` finding. A line that fixes a finding is in scope.
+- Not tested with a real model: the new rules of the implementer and of the reviewer. Look at the first 10 items: rounds, disputes and cost.
+
 ## 2026-12-26: a setting never starts a build
 - shipit 2.8.0: `shipit auto-merge on|off`, `approve-plans on|off` and `learn on|off` change only the setting, as `edge-cases` and `flow` did. Before, they also started a wave. A setting with a PR number still starts the work on that PR. Why: owner, 2026-12-26, after a change of a setting started a wave by mistake.
 

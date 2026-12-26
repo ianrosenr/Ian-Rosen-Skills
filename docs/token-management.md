@@ -17,6 +17,7 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 | Learn writer | Sonnet | It writes the `## Learn` section of a PR, only in learn mode. |
 | Implementer | Sonnet | It follows an exact IMPLEMENTME.md. |
 | Reviewer | Opus | It is the safety net. |
+| Security agent | Opus | It looks for holes that the reviewer missed. |
 
 The owner chose these on 2026-12-08. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
 
@@ -50,6 +51,24 @@ Method:
 - Each Sonnet review called the Opus advisor about two times (see below). So 11 of 17 is Sonnet with Opus help.
 - Limits: one run for each model and item. Opus ran only on the hard items, so 9 vs 4 makes the gap look larger. The answer key is from Opus 5.5. Sonnet also reported new problems that nobody checked (for example, bytes after the gzip stream escape the 5 MiB cap in info-collector T-54).
 - Cost of the test: $10.78.
+
+### Security agent: test on old items (2026-12-26)
+
+Question: does the diff review of Cloudflare's security-audit skill find holes that the reviewer missed, and what does it cost? Answer: yes, for about $0.26 per item.
+
+Method: the 10 items of the reviewer replay above, at the commit of round 1, with no git history. One session per item: Opus 5.6, tools Read, Grep and Glob. Also one merged chunk as a whole (info-collector chunk 9).
+
+| | 10 items | 1 chunk |
+|---|---|---|
+| Cost | $0.15 to $0.46 each, $2.65 in total | $0.46 |
+| Minutes | 0.4 to 1.4 each | 1.3 |
+| Findings | 21 | 1 |
+
+- It found 4 of the 5 known security holes. It missed the `.` / `..` subtopic path (content-studio T-5).
+- 16 findings were new: 3 proven by a test, 2 confirmed in the code, 1 real but small, 1 wrong, 1 already accepted in a comment, 8 not checked.
+- Why each item and not each chunk: the chunk session did not report the gzip hole of T-54, which was still in the chunk. A finding before the merge also needs no new PR.
+- Why each severity goes to the implementer: only 1 of the 21 findings was `high`. The owner wants no open findings in the PR (2026-12-26).
+- Limits: one run for each item. The newest reviewer did not run on the same items.
 
 ### Advisor
 
