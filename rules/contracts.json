@@ -58,7 +58,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -73,7 +73,7 @@
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-round1-docs": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
@@ -87,7 +87,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
   },
   "reviewer-later": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -102,7 +102,7 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-comments": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -183,7 +183,7 @@
    "returns": ["PR in the Skills repo", "reply to the owner"]
   },
   "quick-talk": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "quick",
    "start": "typed",
    "job": "Settle architecture, logistics, security and cost of a small tool",

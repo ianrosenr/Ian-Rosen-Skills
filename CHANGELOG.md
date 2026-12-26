@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-26: a reviewer never uses a login of the owner
+- reviewer 1.2.0 (4 texts): it never uses a login of the owner to run or test the app, also when the spec gives the command. It uses a false login, or it writes `not run` in `notes`. Why: in a replay, one reviewer ran a live check with the owner's real token file.
+- quick 2.0.1: `quick.py` stops in a repo that has a `plan.md`, as its rules said. The talk and the script look for the exact name in git. Before, a Mac took a file `PLAN.md` for it.
+- The Stop hook of this repo skips the shipit sessions.
+
 ## 2026-12-24: each agent has its own text, its own tools and a contract
 Why: owner decision, 2026-12-24 (the review of what each agent loads). An agent gets what its job needs, and nothing more.
 - New `rules/`: one text for each mode of each agent, made from shared parts by `join.py`. `contracts.json` has the model, the tools with the reason for each, the limits, the input and the output. Each contract starts at version 1.0.0.
