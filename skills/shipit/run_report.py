@@ -3,6 +3,7 @@
 report-template.md has the format of the report. check_report.py in the private repo shipit-reports checks it.
 """
 
+from contracts import MODES
 from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, PAUSED, PR, STOPPED
 
 RESULTS = {NOT_CLEAN: "not clean", ANDON: "andon", FAILING: "not clean", FAILED: "not clean"}
@@ -43,13 +44,13 @@ def finding_rows(reviews, implementations, steps):
 def report(r):
     """The text of report.md. r: the facts, see Build.facts() in build.py."""
     result = r["result"] or f"{RESULTS[r['state']]} ({cell(r['reason'])})"
-    normal, security = notes([d for _, d in r["answers"]])
+    normal, security = notes([r["plan_notes"], *(d for _, d in r["answers"])])
     rows = finding_rows(r["reviews"], r["implementations"], r["steps"])
     andon = 1 if r["state"] == ANDON else 0
     steps = [f"{label}: {data.get('status') or data.get('verdict')}. Commit {r['steps'][label].get('after', '')[:7]}, file `{label}.json`." for label, data in r["answers"]]
     steps += [f"Result: {r['state']}{': ' + r['reason'] if r['reason'] else ''}."]
     sizes = "\n".join(f"| {part} | {files} | {added} | {removed} |" for part, (files, added, removed) in r["sizes"].items())
-    versions = {role: next((d["version"] for _, d in r["answers"] if d.get("version") and (("verdict" in d) == (role == "reviewer"))), "not known") for role in ("implementer", "reviewer")}
+    versions = ", ".join(f"{mode} {MODES[mode]['version']}" for mode in dict.fromkeys(s.get("mode") for s in r["steps"].values()) if mode in MODES)
     sessions = "\n".join(f"| {s['label']} | {s.get('usd', 'not known')} | {s.get('calls', 'not known')} | {s.get('minutes', 'not known')} |" for s in r["sessions"])
     return f"""# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}
 
@@ -65,8 +66,8 @@ def report(r):
 | PR | {f"#{r['pr']}" if r['pr'] and r['state'] == PR else 'no PR'} |
 | CI checks | {r['checks'].removeprefix('checks: ') if r['state'] == PR else 'no PR'} |
 | plugin commit | {r['plugin'] or 'none'} |
-| skill versions | implementer {versions['implementer']}, reviewer {versions['reviewer']}, implementme {r['implementme']} |
-| agent types | irs:implementer, irs:reviewer (headless, started by build.py) |
+| skill versions | {versions or 'not known'}, plan {r['implementme']} |
+| agent types | headless sessions, each with the contract of its mode in rules/contracts.json |
 | learn mode | {'on' if r['learn'] else 'off'} |
 
 ## Task
@@ -77,7 +78,7 @@ def report(r):
 - Review rounds: {len(r['reviews'])}.
 - Andons (the implementer or reviewer stopped to ask): {andon}{bullets([r['reason']] if andon else [])}
 - Owner steps (the owner had to act during the run): 0
-- Found outside this task (`notes` of the implementer and the reviewer): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
+- Found outside this task (`notes` of the planner, the implementer and the reviewer): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
 
 ## Steps
 {chr(10).join(f'{k}. {s}' for k, s in enumerate(steps, 1))}

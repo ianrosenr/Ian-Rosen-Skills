@@ -65,7 +65,7 @@ def test_a_session_that_prints_json_that_is_not_an_object_does_not_end_the_run(w
 def test_a_session_that_never_ends_is_stopped_and_the_owner_is_told(world):
     """F-2. claude() waits for the session with no time limit. The log shows only `started`. The run cannot end."""
     w = world(["T-1: a (after: none)"], {"T-1": {"plan": 60}})
-    w.start("sessions.SESSION_TIMEOUT = 2")
+    w.start("sessions.MODES[\"planner-wave\"][\"minutes\"] = 2 / 60")
     try:
         w.until(lambda: w.count("plan", "T-1"))
         time.sleep(6)

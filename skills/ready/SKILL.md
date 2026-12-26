@@ -4,7 +4,7 @@ description: 'Check one chunk of plan.md for obvious gaps (sessions not done, qu
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.23.0"
+  version: "2.24.0"
 ---
 
 # ready
@@ -40,7 +40,7 @@ Read `../grill/plan-rules.md` (the form of chunks and items) and `docs/decisions
 11. Owner decisions that would stop a planning session later. Read each open action item and look for two kinds only. (a) Its new behavior meets an existing rule (pause, block, retry, restart, limit), and no decision or pick says what happens. Below the tier -> pick it. (b) It names an outside thing (a repo, an account, a field of an API), and nobody checked that it exists: check it now if you can. Each one that is left is a blocker. Why: all 6 questions that stopped an item in 40 planning sessions were gaps in the plan, not in code that did not exist yet. Asked here, they stop no build.
 12. Early answers: run `python3 <this skill's dir>/../shipit/ahead.py --chunk N` from the repo root. Each line under `Problems` is a blocker. A line says that an item is merged -> read the code now. The fact is true -> remove the mark `(rests on T-x: ...)` and continue. The fact is not true -> ask the question again, with what the code does.
 
-13. Old notes of the builds: run `grep -hE "false text:|outside fact:" "$(git rev-parse --git-common-dir)"/shipit/T-*/report.md "$(git rev-parse --git-common-dir)"/shipit/T-*/IMPLEMENTME.md | sort -u`. A false text whose exact words are still in the file -> check it, and correct it in this plan commit (a code comment: propose an item). An outside fact that no file holds -> add it to `docs/outside-systems.md`. Not a blocker.
+13. Old notes of the builds: run `grep -hE "false text:|outside fact:" "$(git rev-parse --git-common-dir)"/shipit/T-*/report.md "$(git rev-parse --git-common-dir)"/shipit/T-*/IMPLEMENTME.md "$(git rev-parse --git-common-dir)"/shipit/T-*/plan-notes.json | sort -u`. A false text whose exact words are still in the file -> check it, and correct it in this plan commit (a code comment: propose an item). An outside fact that no file holds -> add it to `docs/outside-systems.md`. Not a blocker.
 
 Not blockers: naming, UI details (layout, controls, gestures, style, labels: Claude picks them), details the implementme step can settle from the code, edge cases and flow below the tier (pick them).
 

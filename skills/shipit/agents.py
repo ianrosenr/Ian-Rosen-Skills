@@ -4,32 +4,29 @@ An agent that is done never runs a second time: state.json has its label, and it
 An agent that was stopped in the middle runs again. Its half-done work goes to a branch `old/...` first.
 """
 
-import hashlib
-from pathlib import Path
-
+from contracts import MODES
+from repo_state import differences, new_files, repo_state
 from run_record import FAILED, NOT_CLEAN, PAUSED, End, read_json
 from sessions import claude
 from shell import run
 from worktrees import save_partial
 
-HERE = Path(__file__).resolve().parent
-ANSWERS = {"implementer": ("status", ("done", "andon", "failing")), "reviewer": ("verdict", ("clean", "findings", "andon"))}
+ANSWERS = {"implementer": ("done", "andon", "failing"), "reviewer": ("clean", "findings", "andon"), "quick-agent": ("done", "andon", "failing", "clean", "findings", "risk")}
 
 
-def repo_state(wt):
-    """HEAD, and one hash for each tracked file that differs from HEAD. Untracked files (test caches) do not count."""
-    files = [f for f in run("git", "diff", "HEAD", "--name-only", "-z", cwd=wt).split("\0") if f]
-    return {"HEAD": run("git", "rev-parse", "HEAD", cwd=wt), **{f: hashlib.sha256(run("git", "diff", "HEAD", "--", f":(top){f}", cwd=wt).encode()).hexdigest() for f in files}}
+def checks_only(mode):
+    """True for an agent that gives a verdict about the work of another one. It must not change the repo."""
+    return "verdict" in MODES[mode]["returns"]
 
 
-def answer(role, path):
+def answer(mode, path):
     """The JSON of an agent, or None when it does not have the form that its instructions give."""
-    key, allowed = ANSWERS[role]
+    key = "verdict" if checks_only(mode) else "status"
     data = read_json(path)
-    if not data or data.get(key) not in allowed:
+    if not data or data.get(key) not in ANSWERS[MODES[mode]["role"]]:
         return None
     findings = data.get("findings") or []
-    if role == "reviewer" and (not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings) or (data["verdict"] == "findings") != bool(findings) and data["verdict"] != "andon"):
+    if checks_only(mode) and (not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings) or (data["verdict"] == "findings") != bool(findings) and data["verdict"] in ("clean", "findings")):
         return None  # `clean` with findings, or `findings` with none
     return data
 
@@ -46,10 +43,11 @@ class Agents:
         self.state["events"].append(text)
         self.state.save()
 
-    def run(self, role, label, inputs):
-        """Run one agent, or give back the answer that it gave before. `label` names its files, for example impl-1."""
+    def run(self, mode, label, prompt, added=()):
+        """Run one agent, or give back the answer that it gave before. `label` names its files, for example impl-1.
+        mode: its contract in rules/contracts.json. prompt(out): makes its first message, only when it starts. added: the texts that its rules also get."""
         out, seen = self.run_dir / f"{label}.json", self.state["agents"].get(label, {})
-        if seen.get("done") and (data := answer(role, out)):
+        if seen.get("done") and (data := answer(mode, out)):
             return data
         if seen:
             if branch := save_partial(self.wt, seen["before"], f"{label}"):
@@ -57,50 +55,56 @@ class Agents:
                 self.note(f"{label} was stopped in the middle. Its half-done work is in the branch {branch}")
         if self.stopping():
             raise End(PAUSED, f"you stopped the run before {label}")
-        before = repo_state(self.wt)
-        self.state["agents"][label] = {"before": before["HEAD"]}
+        self.state["agents"][label] = {"before": run("git", "rev-parse", "HEAD", cwd=self.wt), "mode": mode, "added": list(added)}
         self.state.save()
         out.unlink(missing_ok=True)
+        text = prompt(out)
+        before = repo_state(self.wt), new_files(self.wt)
         self.say(f"{label}: started")
-        said = self.start(role, label, f"Read `{HERE / role}.md` and follow it exactly. Inputs: {inputs}, out={out}.")
-        data = answer(role, out)
-        if not data:
+        said, stopped = self.start(label, text)
+        data = answer(mode, out)
+        if not data and not stopped:
             self.note(f"{label} gave no valid JSON, so shipit asked for it one more time")
-            data = self.ask(role, label, f"Your work is done, but {out} has no valid JSON. Save your JSON there now, in the form that `{HERE / role}.md` gives under Return. Do no other work.")
-        self.check_repo(role, label, before)
+            data = self.ask(label, f"Your work is done, but {out} has no valid JSON: {'the file does not have the form of your Return part' if out.exists() else 'there is no file'}.\n"
+                                   f"Save your JSON there now, in the form of your Return part. Check it with `python3 -m json.tool {out} >/dev/null && echo saved`.\nDo no other work: run no test and read no file.")
+        self.check_repo(mode, label, before)
         if not data:
             raise End(FAILED, f"{label} gave no result: {' '.join(said.split())[-300:] or 'no output'}")
         self.state["agents"][label] |= {"done": True, "after": run("git", "rev-parse", "HEAD", cwd=self.wt)}
         self.state.save()
-        self.say(f"{label}: {data[ANSWERS[role][0]]}")
+        self.say(f"{label}: {data['verdict' if checks_only(mode) else 'status']}")
         return data
 
-    def ask(self, role, label, prompt):
+    def ask(self, label, prompt):
         """Give the session of an agent that ended one more prompt. Return its JSON after that. A bad new file never replaces a good old one."""
+        if not (mode := self.state["agents"][label].get("mode")):  # it ran in an older version of shipit
+            return None
         session = next((s["id"] for s in reversed(self.state["sessions"]) if s["label"] == label and s.get("id")), None)
         if not session or self.stopping():
             return None
         out = self.run_dir / f"{label}.json"
         old = out.read_text() if out.exists() else None
-        before = repo_state(self.wt)
-        self.start(role, label, prompt, session)
-        data = answer(role, out)
+        before = repo_state(self.wt), new_files(self.wt)
+        self.start(label, prompt, session)
+        data = answer(mode, out)
         if not data and old is not None:
             out.write_text(old)
-        self.check_repo(role, label, before)
+        self.check_repo(mode, label, before)
         return data
 
-    def start(self, role, label, prompt, resume=None):
-        """One session. Its cost goes to state.json. Return the last part of its reply."""
+    def start(self, label, prompt, resume=None):
+        """One session. Its cost goes to state.json. Return (the last part of its reply, True when it reached its cost limit)."""
+        seen = self.state["agents"][label]
         out = self.run_dir / f"session-{label}{'-again' if resume else ''}.json"
-        _, said, stats = claude(self.wt, role, prompt, out, resume=resume)
+        _, said, stats = claude(self.wt, seen["mode"], prompt, out, seen["added"], resume=resume)
         self.state["sessions"].append({"label": label, "id": (read_json(out) or {}).get("session_id"), **stats})
         self.state.save()
-        return said
+        return said, "stopped" in stats
 
-    def check_repo(self, role, label, before):
-        if role != "reviewer":
+    def check_repo(self, mode, label, before):
+        if not checks_only(mode):
             return
-        after = repo_state(self.wt)
-        if changed := sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k)):
+        if changed := differences(before[0], repo_state(self.wt)):
             raise End(NOT_CLEAN, f"the reviewer ({label}) changed the repo: {', '.join(changed)}")
+        if left := differences(before[1], new_files(self.wt)):  # they are in no commit, so the PR never has them
+            self.note(f"{label} made or changed files that are not in git: {', '.join(left)}")

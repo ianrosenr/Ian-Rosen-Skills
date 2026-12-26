@@ -1,10 +1,10 @@
 ---
 name: research
-description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), at the start of an /irs:architecture session if the user says yes, or when the user says "research it". args: "[question | idea | chunk N]"'
+description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), or for one question. /irs:grill and /irs:architecture do not use this skill: they ask the research agent (`ask.py`). args: "[question | idea | chunk N]"'
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.10.0"
+  version: "1.10.1"
 ---
 
 # research
@@ -23,8 +23,8 @@ Knows how to code, use git and a terminal, and what HTTP, JSON, an API, a CLI an
 - A con or a cost says what it means for this app in plain words ("the free plan undoes mistakes only from the last 6 hours"), not only the vendor's term.
 
 ## Input
-- The question, from the args or the calling skill. No args + no `docs/research/` and no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
-- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. A question about hosting, deployment, databases or backups: also read `ianrosenr/pipeline-templates` README.md (decisions already made). Treat each one as a Decision; research only what it leaves open. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> run directly: ask for them in one question first; called by another skill: state the size you assumed in `context` and carry on.
+- The question, from the args. No args + no `docs/research/` and no `docs/research.md` yet -> **idea check** for the whole app. `chunk N` -> idea check for that chunk's features.
+- Context from repo-root `plan.md`: Users, Hosting, Growth (now, next year, maximum potential, how fast), Decisions (what's already chosen), Non-goals. A question about hosting, deployment, databases or backups: also read `ianrosenr/pipeline-templates` README.md (decisions already made). Treat each one as a Decision; research only what it leaves open. That's the yardstick at both ends: what fits now, and what can reach the maximum potential in time. No plan.md, or Growth lacks a maximum or a speed -> ask for them in one question first.
 
 ## Kinds of question
 **Idea check** ("does this exist?")
@@ -67,5 +67,4 @@ Idea check uses: verdict, competitors table, use-instead list, `proposed plan ch
 Before returning, count the options of each question: 2-4. More than 4 -> keep the 4 that fit best and drop the rest. Then check every option line: link, fits now, what changes to reach the maximum, a switch time, in time yes/no. Fill any gap. Last, find every acronym, platform, tool and infrastructure term in the block: each is explained at its first use (see The reader). Explain any that is not.
 
 ## Where it goes
-- Called by another skill (/irs:grill, /irs:architecture): return the findings block only; don't edit files. The caller uses it in its options and records it.
-- Run directly: save the findings block in a new file `docs/research/<date>-<slug>.md`. Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.
+- Save the findings block in a new file `docs/research/<date>-<slug>.md`. Idea check: also ask "pursue? which proposed changes to apply?" and apply only the approved ones. Next: whatever plan.md says the chunk still needs.

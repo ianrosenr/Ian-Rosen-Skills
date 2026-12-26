@@ -32,6 +32,14 @@ def plan_stale(wt, base, implementme, planned_on=""):
     return bool(compared(f.split(":")[0] for f in re.findall(r"`([^`]+)`", files)) & changed)  # reuse lines say `path:function`
 
 
+def plan_changes(wt, implementme, planned_on, old_line, line):
+    """What changed after an earlier plan: the files that it names, and the line of its item. old_line: the file with the line that it read."""
+    names = [f.split(":")[0] for f in re.findall(r"`([^`]+)`", implementme.split("\n## Files", 1)[-1].split("\n## ", 1)[0])]
+    diff = run("git", "diff", "--no-renames", planned_on, "HEAD", "--", *names, cwd=wt, check=False) if planned_on and names else ""
+    old = old_line.read_text().strip() if old_line.exists() else line
+    return "\n".join([*([f"The line was: {old}", f"The line is now: {line}"] if old != line.strip() else []), diff[:30000]]).strip()
+
+
 def move_to(wt, base):
     """Put the branch of a planned item on `base`. Its IMPLEMENTME.md is not in git, so it stays. Return False when git refuses."""
     branch = run("git", "branch", "--show-current", cwd=wt)
@@ -65,6 +73,18 @@ def update_branch(top, folder, branch):
         run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
     finally:
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
+
+
+def make_branch(wt, tid, line):
+    """Make the branch t-<n>-<slug> of an item from HEAD. The folder has one -> keep it."""
+    if run("git", "branch", "--show-current", cwd=wt).startswith(f"t-{tid[2:]}-"):
+        return
+    name = re.sub(r"^- \[.\] T-\d+: ", "", line).split(":", 1)[0].split(" (", 1)[0]
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "item"
+    branch, k = f"t-{tid[2:]}-{slug}", 2
+    while run("git", "branch", "--list", branch, cwd=wt):  # the branch of an earlier build stays
+        branch, k = f"t-{tid[2:]}-{slug}-{k}", k + 1
+    run("git", "checkout", "-q", "-b", branch, cwd=wt)
 
 
 def lost_build(wt, base, planned_on=""):

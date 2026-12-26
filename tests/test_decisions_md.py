@@ -50,7 +50,7 @@ def test_the_command_reads_the_plan_of_another_repo_and_names_a_decision_that_is
     (app / "docs" / "decisions.md").write_text(NEW)
     file = other / "IMPLEMENTME.md"
     file.write_text(PLAN)
-    call = lambda: subprocess.run([sys.executable, str(SHIPIT / "decisions_md.py"), "--plan", str(app / "plan.md"), "IMPLEMENTME.md"], cwd=other, capture_output=True, text=True)  # noqa: E731
-    assert call().stdout == "2 rules pasted\n" and "  > SQLite, one file." in file.read_text()
+    call = lambda: subprocess.run([sys.executable, str(SHIPIT / "plan_check.py"), "--plan", str(app / "plan.md")], cwd=other, capture_output=True, text=True)  # noqa: E731
+    assert "not in force" not in call().stdout and "  > SQLite, one file." in file.read_text()
     file.write_text(PLAN.replace("- D-1 ", "- D-3 "))
-    assert call().returncode == 1 and "not in force: D-3" in call().stderr
+    assert call().returncode == 1 and "D-3 is not in force" in call().stdout

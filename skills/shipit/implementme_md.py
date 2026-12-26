@@ -45,19 +45,19 @@ def questions_none(implementme):
     return re.fullmatch(r"(- )?none\.?", questions(implementme), re.I) is not None
 
 
-HEADINGS = ["Change", "Approach", "Done when", "Decisions that apply", "Project rules that apply", "Rules of the plan repo", "Files", "Tests", "Out of scope", "Questions", "Learn"]  # implementme-template.md
+HEADINGS = ["Change", "Approach", "Done when", "Decisions that apply", "Project rules that apply", "Rules of the plan repo", "Files", "Tests", "Out of scope", "Questions", "Learn"]  # rules/parts/planner-form-of-implementme.md
 OPTIONAL = {"Project rules that apply", "Rules of the plan repo", "Learn"}  # the first one: plans before implementme 1.31.0
 APPROACH = ("rung", "shortcuts", "question tiers", "picks")
 
 
 def warnings(implementme, folder):
-    """What differs from implementme-template.md, or from the files in the repo. A warning stops nothing: the plan can still be good."""
+    """What differs from rules/parts/planner-form-of-implementme.md, or from the files in the repo. A warning stops nothing: the plan can still be good."""
     out = []
     head, *parts = re.split(r"(?m)^## ", implementme)
     sections = {p.split("\n", 1)[0].strip(): p.split("\n", 1)[-1] for p in parts}
     if not re.match(r"# T-\d+: \S", head):
         out.append("line 1 is not `# T-<n>: <title>`")
-    out += [f"the head has no `{name}`" for name, pattern in (("chunk:", r"(?m)^chunk:"), ("test_cmd:", r"test_cmd: *`"), ("issue:", r"(?m)^issue:"), ("> <the plan.md line>", r"(?m)^> ")) if not re.search(pattern, head)]
+    out += [f"the head has no `{name}`" for name, pattern in (("chunk:", r"(?m)^chunk:"), ("test_cmd:", r"test_cmd: *`"), ("issue:", r"(?m)^issue:"), ("> <the plan.md line>", r"(?m)^> "), ("purpose:", r"(?m)^purpose: *\S")) if not re.search(pattern, head)]
     out += [f"no section `## {h}`" for h in HEADINGS if h not in sections and h not in OPTIONAL]
     known = [h for h in sections if h in HEADINGS]
     if known != sorted(known, key=HEADINGS.index):

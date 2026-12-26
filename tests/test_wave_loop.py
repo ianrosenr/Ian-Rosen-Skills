@@ -16,12 +16,12 @@ import pytest
 from wave_program import SHIPIT, wave_program  # noqa: F401  (SHIPIT: for test_wave_loop_gaps.py)
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
-import fcntl, json, os, subprocess, sys, time
+import fcntl, json, os, re, subprocess, sys, time
 from pathlib import Path
-tmp, prompt = Path(os.environ["FAKE"]), sys.argv[2]
+tmp, prompt = Path(os.environ["FAKE"]), sys.stdin.read()
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
-plan = prompt.startswith("/irs:implementme")
-tid = prompt.split()[1] if plan else "T-" + git("branch", "--show-current").split("-")[1]
+plan = os.environ.get("IRS_ROLE") == "planner"
+tid = re.search(r"(?s)<item>\n- \[ \] (T-\d+)", prompt)[1] if plan else "T-" + git("branch", "--show-current").split("-")[1]
 cfg = json.loads((tmp / "cfg.json").read_text())[tid]
 def event(text):
     with (tmp / "events.log").open("a") as f:
@@ -73,6 +73,7 @@ git = lambda *x, cwd=tmp / "app.git": subprocess.run(["git", *x], cwd=cwd, captu
 with (tmp / "gh.log").open("a") as f:
     f.write(json.dumps(a) + "\n")
 for p in prs:
+    p.setdefault("title", p["headRefName"])
     p.setdefault("headRefOid", git("rev-parse", "-q", "--verify", p["headRefName"]))
 extra = json.loads((tmp / "gh.json").read_text()) if (tmp / "gh.json").exists() else {}
 if a[:2] == ["pr", "checks"]:

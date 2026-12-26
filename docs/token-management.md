@@ -12,13 +12,13 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 | `/irs:ready` | Opus | The user's yes here approves the chunk for wave mode. |
 | `/irs:implementme` (typed and headless) | Opus | Its gap check is the only check before the build in wave mode. |
 | `/irs:retro` | Opus | It finds why a skill failed and edits the skills. |
-| `/irs:research` and the research subagent of grill and architecture | Sonnet | Many web reads. The user checks the findings in architecture. |
+| `/irs:research` and the research agent of grill and architecture | Sonnet | Many web reads. The user checks the findings in architecture. |
 | `/irs:shipit` (build, comment and wave mode) | none | Since shipit 2.0.0 a script does the steps. Before, a Sonnet session did them. |
-| Learn writer (`learn` in `roles.py`) | Sonnet | It writes the `## Learn` section of a PR, only in learn mode. |
-| Implementer (`agents/implementer.md`) | Sonnet | It follows an exact IMPLEMENTME.md. |
-| Reviewer (`agents/reviewer.md`) | Opus | It is the safety net. |
+| Learn writer | Sonnet | It writes the `## Learn` section of a PR, only in learn mode. |
+| Implementer | Sonnet | It follows an exact IMPLEMENTME.md. |
+| Reviewer | Opus | It is the safety net. |
 
-The owner chose these on 2026-12-08. One frontmatter value covers each skill in all its modes: implementme covers the typed and the headless session. `roles.py` (`AGENTS`) has the models of the shipit agents.
+The owner chose these on 2026-12-08. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
 
 The skills use the aliases `sonnet` and `opus`. Claude Code maps each alias to the newest model of its line. Since 2026-12-21 they map to Sonnet 5.6 and Opus 5.6 (test: `claude -p --model sonnet` on 2026-12-22 answered as `claude-sonnet-5-6`). A new model release needs no edit here.
 
@@ -65,7 +65,7 @@ Before: `"advisorModel": "opus"` gave each session and subagent an Opus advisor.
 
 ## The 5-minute cache for headless sessions
 
-Claude Code writes the cache of a headless session with the 1-hour lifetime. `roles.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless session (`WAVE_ENV`): the planner, the implementer, the reviewer and the Learn writer.
+Claude Code writes the cache of a headless session with the 1-hour lifetime. `contracts.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless session (`HEADLESS_ENV`): the planner, the implementer, the reviewer and the Learn writer.
 
 - Why: an implementme session makes its model calls seconds apart, so a 5-minute cache does not expire. A 5-minute write costs 1.25x input, a 1-hour write 2x.
 - Measurement: info-collector T-19 implementme (2026-12-08) cost $1.47. Cache writes were about 50% of that cost (74k tokens at the 1-hour lifetime), output about 35%, cache reads about 10%. The expected saving is about $0.22 per session, about 15-20%.
@@ -73,11 +73,13 @@ Claude Code writes the cache of a headless session with the 1-hour lifetime. `ro
 
 > Warning: `FORCE_PROMPT_CACHING_5M` is not in the Claude Code docs. It was found in the Claude Code 2.1.339 binary. A test on 2026-12-08 showed that it works in `claude -p`. A Claude Code update can change or remove it without notice.
 
-How to check that it still works: open `.git/shipit/T-<n>/wave-implementme.json` in the app repo. `usage.cache_creation.ephemeral_5m_input_tokens` must be above 0 and `ephemeral_1h_input_tokens` must be 0. If not, the setting stopped working: remove it from `roles.py`, or find the new setting.
+How to check that it still works: open `.git/shipit/T-<n>/wave-implementme.json` in the app repo. `usage.cache_creation.ephemeral_5m_input_tokens` must be above 0 and `ephemeral_1h_input_tokens` must be 0. If not, the setting stopped working: remove it from `contracts.py`, or find the new setting.
 
 Related settings in the same binary, not tested: `CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, `ENABLE_PROMPT_CACHING_1H`.
 
 ## Quick sessions (`skills/quick/quick.py`, 2026-12-11)
+
+Since quick 2.0.0 these sessions start from `rules/contracts.json`, as each other agent. The table shows the first form and its reasons.
 
 Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cli-reference, headless, prompt-caching, env-vars, costs) and Anthropic's posts on context engineering and long-running agents. All flags exist in Claude Code 2.1.345.
 
@@ -101,9 +103,22 @@ Not used:
 
 Measure: each session's `usd`, `calls` and `minutes` are in the quick.py output. The JSON log of each session is in `.git/quick/<slug>/run-<n>/`. Compare `usage.cache_creation` and `usage.input_tokens` between runs.
 
+## The contracts of the agents (`rules/contracts.json`, 2026-12-24)
+
+- Each agent has its rules in the system prompt (`--system-prompt-file`). It replaces the default prompt of Claude Code, because most of that text is for a talk with a person. The planner, retro and the quick sessions keep the default prompt and add their rules (`append` in the contract).
+- The first message has the task file, AGENTS.md and the facts that a script can find. Before, an agent used its first calls to read them.
+- The implementer has only Read and Bash. Past implementers wrote files with Bash: Edit and Write had 0 uses in 58 runs.
+- grill and architecture have no web tools and no research rules. The research agent is a session of its own (`skills/research/ask.py`), so the talk reads only its short answer. Why not a subagent: a subagent gets only the tools that its parent has, so the talk had to keep the web tools.
+- Each headless session has a cost limit and a time limit. A session that reaches its cost limit ends with an error and no result (test, 2026-12-24).
+- Test with small sessions (2026-12-24): the tools and the files of a session are those of its contract, and a second session reads the rules from the cache.
+- Not tested with real items: the new texts.
+
 ## Context per role (`skills/shipit/roles.py`, 2026-12-18)
 
-Each role loads only what its job needs. `roles.py` holds the tools, the MCP servers and the instruction files of each session role. `agents/implementer.md` and `agents/reviewer.md` hold the first instructions of these two agents. The table is a measurement from before shipit 2.0.0: the two shipit sessions in it do not exist any more. Not measured: the agents as headless sessions.
+The table is from before the contracts. Look at the contracts for the tools of today.
+
+
+Each role loads only what its job needs. `roles.py` holds the tools, the MCP servers and the instruction files of each session role. The table is a measurement from before shipit 2.0.0: the two shipit sessions in it do not exist any more. Not measured: the agents as headless sessions.
 
 Tokens at session start, in the content-studio repo (`/context`; for a subagent, the prompt of its first model call):
 

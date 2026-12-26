@@ -7,6 +7,7 @@ Usage: git diff --name-only BASE...HEAD | python3 tests/pick_cases.py
 Rules (cheapest set that still covers the change):
 - `tests/run.py` changed -> every case. This file and the workflow do not change results, so they run nothing.
 - `tests/cases/<skill>/<case>/...` changed -> that case.
+- `rules/complete/<file>` changed -> the cases that name `../rules/complete/<file>`.
 - `skills/<file>` changed -> the cases whose `case.toml` names that file; none -> the cases of `<folder>/SKILL.md`
   (a template or page file is read through its SKILL.md).
 """
@@ -38,6 +39,8 @@ def pick(changed: list[str]) -> list[str]:
             cid = f"{parts[2]}/{parts[3]}"
             if cid in all_cases:
                 out.add(cid)
+        elif parts[:2] == ["rules", "complete"]:
+            out.update(c for c, s in all_cases.items() if s == f"../{path}")
         elif parts[0] == "skills" and len(parts) > 2:
             rel = "/".join(parts[1:])
             hit = [c for c, s in all_cases.items() if s == rel]

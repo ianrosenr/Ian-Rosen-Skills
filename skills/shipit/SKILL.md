@@ -4,7 +4,7 @@ description: "Builds the ready items of plan.md, builds one IMPLEMENTME.md, or a
 model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "2.6.0"
+  version: "2.7.0"
 ---
 
 # shipit
@@ -26,4 +26,6 @@ cd <the current folder> && python3 <this skill's dir>/roles.py shipit <args>
 | The wave, the end of a wave | `wave.py`, `wave_report.py`, `chunk_report.py` |
 | The build of one item, the comments of a PR | `build.py`, `rounds.py` |
 | The merge of an item PR, the merge of a plan PR | `automerge.py`, `plan_pr.py` |
-| The agents | `implementer.md`, `reviewer.md` |
+| The rules of each agent | `rules/complete/`, made by `rules/join.py` |
+| The model, the tools and the limits of each agent | `rules/contracts.json`, `contracts.py` |
+| What a script finds before an agent starts | `plan_input.py`, `repo_checks.py`, `review_input.py` |

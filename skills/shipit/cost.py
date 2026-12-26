@@ -57,9 +57,10 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
     paths = {
         "IMPLEMENTME.md",
         "AGENTS.md",
-        "implementer.md",
-        "reviewer.md",
-        "instructions.md",
+        "reviewer-tiers.md",
+        "reviewer-ui.md",
+        "page-update.md",
+        "page-instructions.md",
     }
     for line in implementme.read_text().splitlines():
         if re.match(r"\s*- (touch|read|reuse)", line):
@@ -68,7 +69,7 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
     if result.exists():
         # raw_decode: an agent sometimes adds notes after its JSON.
         data, _ = json.JSONDecoder().raw_decode(result.read_text().lstrip())
-        paths |= set(data.get("read", [])) | set(data.get("files_changed", []))
+        paths |= set(data.get("read", []))
     touched_dirs = {str(Path(p).parent) for p in paths if "/" in p}
     paths |= {f"{d}/README.md" for d in touched_dirs}
     return paths

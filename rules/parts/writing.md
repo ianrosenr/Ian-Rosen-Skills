@@ -1,0 +1,2 @@
+## Writing (ASD-STE100)
+Write every output (chat, reports, files) in ASD-STE100 Simplified Technical English. Use at most 20 words in an instruction and 25 in a description. Write one instruction per sentence, in the active voice and simple tenses. Use simple, common words, and one word for one meaning. Use no idioms and no filler. Never change code, commands, paths, frontmatter, quoted user words, or a template's fixed headings and line formats.

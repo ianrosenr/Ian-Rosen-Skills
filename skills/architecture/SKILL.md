@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.29.0"
+  version: "2.30.0"
 ---
 
 # architecture
@@ -54,11 +54,17 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - Decide or discuss: never record a D-n or ADR from how confident the user sounds. Only an explicit "I've decided", "that's final", "lock it in" (or the user picking one of your offered options) is a decision. Anything else, however firm ("use Postgres", "we could...", "I think X makes sense"), ask: "Is <X> a decision you've made, or something to discuss?" Decided -> confirm in one line, record D-n + ADR (Write). Discuss -> it becomes a question in the loop.
 - Everything after shapes around it: research targets what the dump left open, options include what they named, questions skip what it answered.
 
-## Research? (right after the brain dump, every session)
-Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope>. Yes / no / research something else: ___".
-- Yes or a custom topic -> spawn one subagent (Agent tool, `model: sonnet`): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Save the findings in a new file `docs/research/<date>-<slug>.md`; build the options from them, citing the source; link them from the ADRs.
-- No -> go straight to the questions.
-- Later in the session, more research only when the user says "research it".
+## Research (before each question that needs it)
+- Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
+  ```
+  python3 <this skill's dir>/../research/ask.py --by architecture --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+  Question: <one exact question>
+  Context: <users; growth now, next year, maximum and how fast; hosting>
+  Decisions that limit the answer: <D-n and its rule, or none>
+  Q
+  ```
+  Bash timeout 600000. It prints a short answer: use its options and links in your question. It fails -> say so, and write "not checked" at each such fact.
+- Link the findings from the ADRs.
 
 ## Which session
 Input: repo-root `plan.md`.
@@ -144,7 +150,7 @@ Pick the scope:
   1. Write notes for the user to `$(git rev-parse --git-common-dir)/waves-notes.md`, in plain words. Say what each wave builds and why; the longest chain of tasks; each fake that a later task replaces; each "Check these" warning and what to do about it. `## ` starts a heading and `- ` a list item.
   2. From the repo root, run `python3 <this skill's dir>/../shipit/waves_html.py --notes <that file>`. It writes `docs/waves.html`: one column per wave, one row per chunk.
   3. Show the waves in one line (for example "wave 1: T-10; wave 2: T-11, T-12"). Tell the user to open the page (`open docs/waves.html`). Ask them to confirm.
-- Architecture page: set the chunk's `Architecture page:` line (rule in plan-rules.md). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`page/instructions.md`, Update with the change); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
+- Architecture page: set the chunk's `Architecture page:` line (rule in plan-rules.md). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`rules/files/page-update.md` of the plugin); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
 - Not first time: update the description if the conversation changed what happens; tick `- [x] Architecture session`.

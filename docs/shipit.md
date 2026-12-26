@@ -71,7 +71,7 @@ The script first installs the newest skills. It does each step itself: git, GitH
 2. Run `/irs:shipit`.
 3. For each item that can start, shipit:
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
-   2. starts a headless session that writes IMPLEMENTME.md (`/irs:implementme T-<n> wave`);
+   2. starts a headless session that writes IMPLEMENTME.md (the rules: `rules/complete/planner-wave.md`);
    3. compares IMPLEMENTME.md with its template, and prints a warning for each difference. A warning stops nothing. Only a list of files that shipit cannot read stops the item;
    4. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
    5. builds the item (`build.py`): issue, code and tests, review, at most two fixes with a review each, PR. Each agent is its own headless session.
@@ -306,21 +306,21 @@ Two settings say how many questions the planning sessions ask you. The default i
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action can stop that item. The other items continue.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- A hook holds two limits (`hooks/agent_guard.py`). The implementer and the reviewer cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
-- shipit compares the repo before and after each review. A review that changed a tracked file or added a commit gives `not clean`: no push and no PR.
+- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
+- shipit compares the repo before and after each review. A review that changed a tracked file, added a commit or changed the branch gives `not clean`: no push and no PR. A new file that is not in git is named in the report.
 - The PR has the summary, the proof and `Closes #<issue>`. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 
 ## Cost
 
 Each item uses a new session for IMPLEMENTME.md and one for each agent of the build. A new session does not read the messages of other agents or items, so each model call stays small. The steps between the agents cost no tokens. Each `report.md` has a Cost section with the tokens of each agent. The end of a run gives its total cost.
 
-Each role loads only the tools and instruction files that it needs. Waves do this by themselves. Start each typed skill with the launcher, in a terminal, in the app repo:
+Each role loads only the tools and instruction files that it needs ([contracts](../README.md#agents-rules-tools-and-limits)). Each agent has a cost limit and a time limit. Waves do this by themselves. Start each typed skill with the launcher, in a terminal, in the app repo:
 
 ```
 python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py grill chunk 3
 ```
 
-The short form is `irs grill chunk 3` ([how](#start-it-in-a-terminal)). It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme` and `retro`. `shipit` starts the same way, but as a script. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine. `/irs:quick` needs no launcher.
+The short form is `irs grill chunk 3` ([how](#start-it-in-a-terminal)). It installs the newest skills, then opens a new Claude Code session that runs `/irs:grill chunk 3`. It also works for `research`, `architecture`, `ready`, `implementme`, `retro` and `quick`. `shipit` starts the same way, but as a script. Use one session per skill: the tools stay the same until the session ends. A hook blocks a typed skill in any other session, and its message gives the command to run. `/clear` and the same skill again is fine.
 
 The model of each step, the cache settings and the measurements behind them are in [token-management.md](token-management.md).
 

@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.14.0"
+  version: "2.15.0"
 ---
 
 # grill
@@ -37,7 +37,15 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 - UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
 - Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
 - Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question. Give honest feedback: say when an idea is risky, big, or common.
-- Research: whenever the user says "research it", and offered once when the questions are done, before writing the result: "Research anything before I write this up? yes / no / something else: ___" (skip the offer if the user already said to write it). Spawn a subagent (`model: sonnet`) with `../research/SKILL.md` from this skill's directory (absolute path) and the question, called by /irs:grill. Save its findings block in a new file `docs/research/<date>-<slug>.md`. Findings become options to ask about, never decisions.
+- Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
+  ```
+  python3 <this skill's dir>/../research/ask.py --by grill --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+  Question: <one exact question>
+  Context: <users; growth now, next year, maximum and how fast; hosting>
+  Decisions that limit the answer: <D-n and its rule, or none>
+  Q
+  ```
+  Bash timeout 600000. It prints a short answer: use its options and links in your question. It fails -> say so, and write "not checked" at each such fact.
 - Technical design (libraries, data models, folders) the user raises: don't discuss it. Note it as a question on the chunk whose /irs:architecture session will settle it (first time: in the reply, for the first /irs:architecture).
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask.
@@ -62,7 +70,7 @@ Goal: every plan.md header except Chunks answered, plus the cleaned brain dump. 
    - Growth is four answers, all recorded: now, next year, maximum potential (the most it could become if it takes off), and how fast it could get there. Push for a real number on the last two; "it could go viral" is an answer (then: how big, how soon?). Ask one missing growth part per message, never two in one reply (not "is 10 the max? and how fast?").
    - UI preferences: the dump names none -> write `- none: Claude picks`. Do not ask.
    - An answer with "for now" or "later" is answered: record the later part under its header in the user's words.
-5. Dump covers every header -> confirm the plan in one message instead of asking (offer research in that message).
+5. Dump covers every header -> confirm the plan in one message instead of asking.
 
 ### Done (first time)
 - Report: plan.md and docs/brain-dump.md paths, the headers you filled, anything left open.
@@ -86,7 +94,7 @@ Goal: the chunk's action items, in as much step-by-step detail as the conversati
 1. First message: show the chunk's description, its questions and its action items, then ask only: "Tell me everything you have in mind about this chunk: what should happen, step by step, what you want or don't want. Any order, any length, or 'nothing'." The chunk has a screen -> write "what you want or don't want, also how it should look" in that sentence. Never ask about UI preferences in a separate question (at `flow all`, step 3 asks). Stop and wait.
 2. Append the cleaned dump to `docs/brain-dump.md` under `## Chunk N: <name> (<date>)`. Add each new UI preference to `## UI preferences` in plan.md. Old plan.md without that header -> add it after Non-goals.
 3. First sort the chunk's questions, and each gap you see, with the question tiers. Ask only the ones that the tier gives to the user. Pick the rest. Continue until each question has an answer or a pick, and what happens in the chunk is clear: what the user sees or gets, what goes in and comes out. Do not ask how it is built.
-4. Offer research (Rules). Then write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan-rules.md): store a field and return it in one item, not two; split only past the size limit. Put a blank line between two item lines. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation, except a marked pick.
+4. Write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan-rules.md): store a field and return it in one item, not two; split only past the size limit. Put a blank line between two item lines. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation, except a marked pick.
    - Too vague: `T-9: Endpoint to read stored items per topic`
    - Clear: `T-9: Read stored items: an endpoint returns one topic's stored items, newest first, so the idea step and later consumers read them without touching storage | done: asking for topic "ai" returns the items T-7 stored`
 5. Questions: an answered one leaves the chunk (its answer lives in the description or an action item). One this chunk doesn't need -> move it to the chunk that does. One this chunk needs and the user left open -> keep it; /irs:ready blocks on it.
