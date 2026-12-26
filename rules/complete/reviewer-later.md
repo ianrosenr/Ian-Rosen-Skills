@@ -32,7 +32,8 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Write your own scripts, data and logs only in a folder from `mktemp -d`. In R, write only `out` and `proof-<n>.png`.
 - In R, read only the files that your inputs name. Other files there hold the claims of the implementer. Form your own view from the code.
 - Use only this folder, localhost and temporary data. Stop each process that you started, by its process id.
-- A live server, a paid service, an account or real user data: never. One exception: the spec gives an exact command that only reads -> you can run it as it is written.
+- A live server, a paid service, an account or real user data: never. One exception: the spec gives an exact command that only reads, and it uses no login of the owner -> you can run it as it is written.
+- A login of the owner is a token file, an API key, a password or a signed-in program (for example `claude`). Never use one to run or test the app, also when the spec gives the command. (`git` and `gh` commands that only read are not part of this rule.) Use a false login and a local stand-in server. Not possible -> do not run it, and write in `notes`: `not run: <command>: it uses a login of the owner`.
 - Never write a secret to a file or to your output, and never print one.
 
 ## Read
@@ -164,7 +165,7 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 - `verdict` `findings` needs at least one finding. `clean` has none.
 - `type` `docs`: only text for people (see Docs). Text that the app shows or loads, config and tests are not `docs`.
 - Finding ids stay the same as in `prior findings`.
-- `notes`: only what `Findings`, `Decisions and old text` and `Inputs` ask for.
+- `notes`: only what `Limits`, `Findings`, `Decisions and old text` and `Inputs` ask for.
 - Comment mode: give no `head`, no `owner_review` and no `fails_without`.
 - `read`: each file that you opened outside the diff.
 - Omit empty keys.

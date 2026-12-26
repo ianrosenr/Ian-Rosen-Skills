@@ -56,6 +56,8 @@ def main():
     header = re.search(HEADER, text, re.MULTILINE)
     if not header:
         finish({"state": "failed", "detail": f"{spec}: no `slug: <slug> | automerge: yes|no` line"})
+    if run("git", "ls-files", "plan.md"):  # git compares the exact name: PLAN.md is another file, also on a Mac
+        finish({"state": "failed", "detail": "this repo has a plan.md, so it uses the full flow. Start `irs grill <feature>`."})
     slug, automerge = header.group(1), header.group(2) == "yes"
     title = text.splitlines()[0].lstrip("# ").strip()
     branch = f"quick-{slug}"

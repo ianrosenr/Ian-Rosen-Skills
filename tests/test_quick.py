@@ -37,7 +37,7 @@ print(json.dumps({"result": "done", "session_id": "s", "total_cost_usd": 1}))
 '''
 
 
-def quick(tmp_path, spec=None, file="tool.py", **answers):
+def quick(tmp_path, spec=None, file="tool.py", plan=None, **answers):
     """Run quick.py. answers: {name of the output file: its JSON, or None: the session writes no file}. Return (the result, the prompts, git)."""
     answers = {k.replace("_", "-"): v for k, v in answers.items()}
     env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp_path), "PROMPTS": str(tmp_path / "prompts"), "ANSWERS": json.dumps(answers), "MORE": json.dumps({"spec": spec, "file": file}),
@@ -49,6 +49,9 @@ def quick(tmp_path, spec=None, file="tool.py", **answers):
     git("init", "-q", "--bare", "-b", "main", "app.git", cwd=tmp_path)
     git("clone", "-q", "app.git", "app", cwd=tmp_path)
     git("checkout", "-q", "-B", "main")
+    if plan:
+        (tmp_path / "app" / plan).write_text("plan\n")
+        git("add", plan)
     git("commit", "-q", "--allow-empty", "-m", "start")
     git("push", "-q", "-u", "origin", "main")
     (tmp_path / "app" / "tool.md").write_text(SPEC)
@@ -58,7 +61,7 @@ def quick(tmp_path, spec=None, file="tool.py", **answers):
         (tmp_path / "bin" / name).chmod(0o755)
     r = subprocess.run([sys.executable, str(QUICK), "tool.md"], cwd=tmp_path / "app", env=env, capture_output=True, text=True)
     assert r.stdout, r.stderr
-    return json.loads(r.stdout), [json.loads(x) for x in (tmp_path / "prompts").read_text().splitlines()], git
+    return json.loads(r.stdout), [json.loads(x) for x in (tmp_path / "prompts").read_text().splitlines()] if (tmp_path / "prompts").exists() else [], git
 
 
 def label(call):
@@ -76,6 +79,12 @@ def test_each_session_gets_its_own_rules_and_the_spec_whole(tmp_path):
     assert [label(c) for c in calls] == ["build-1", "check-1", "page"] and {c["role"] for c in calls} == {"quick-agent"}
     assert f"base: {git('rev-parse', 'main')}" in calls[1]["prompt"] and all("It works." in c["prompt"] for c in calls)
     assert len({rules(c) for c in calls}) == 3 and calls[1]["args"][calls[1]["args"].index("--tools") + 1] == "Read,Bash"
+
+
+@pytest.mark.parametrize(("plan", "starts"), [("plan.md", False), ("PLAN.md", True)])
+def test_only_a_file_with_the_exact_name_plan_md_stops_the_build(tmp_path, plan, starts):
+    result, calls, _ = quick(tmp_path, plan=plan)
+    assert bool(calls) == starts and ("full flow" in result.get("detail", "")) != starts
 
 
 def test_a_build_that_could_not_finish_stops(tmp_path):
