@@ -6,7 +6,7 @@
 A PR number -> the agents answer the review comments of that PR (build.py).
 An IMPLEMENTME.md in this folder, or a build here that stopped before its end -> that item is built (build.py).
 Else a wave builds each item of plan.md that can start (wave.py).
-A setting stays for this clone (settings.py). Only `edge-cases` or `flow`, and nothing else -> it changes them and builds nothing.
+A setting stays for this clone (settings.py). Settings and no PR number -> it changes only the settings and builds nothing.
 
 Ctrl+C one time: no new session starts, and the sessions that run come to their end. Two times: they stop now. The next start continues.
 """
@@ -75,7 +75,8 @@ def main():
         common = common_dir(top)
         settings.write(common, new)
         print(settings.line(common), flush=True)
-        if new and new.keys() <= settings.TIERS.keys() and not pr:
+        if new and not pr:
+            print("Only the setting changed. Nothing starts. To build: shipit")
             return 0
         if pr or one_item(top, common):
             os.execv(sys.executable, [sys.executable, str(HERE / "build.py"), *([pr] if pr else [])])
