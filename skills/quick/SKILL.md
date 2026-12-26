@@ -4,7 +4,7 @@ description: 'Quick flow for small tools. One talk settles architecture, logisti
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # quick

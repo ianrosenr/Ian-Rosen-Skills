@@ -19,9 +19,9 @@ These items always go to the owner, even when the owner says "don't care":
 
 ## Start (first tool call)
 The last lines of these instructions have `skills: <folder>`. `<skills>` in this text means that folder.
-Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; ls plan.md docs/hosting.md docs/outside-systems.md 2>/dev/null; for f in docs/quick/*.md; do [ -f "$f" ] && { echo "== $f"; sed -n '/^## Decisions/,/^## /p' "$f"; }; done; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
+Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithOwner -q .nameWithOwner; git status --porcelain; git ls-files plan.md; ls docs/hosting.md docs/outside-systems.md 2>/dev/null; for f in docs/quick/*.md; do [ -f "$f" ] && { echo "== $f"; sed -n '/^## Decisions/,/^## /p' "$f"; }; done; ls "$(git rev-parse --git-common-dir)/quick" 2>/dev/null; command -v d2 || echo "d2: missing"; true`.
 - Not a git repo, or no GitHub repo -> stop. Reply: "Make the repo first: run `nr new` in your terminal. Then open the new repo and run `irs quick` there."
-- `plan.md` exists -> stop. Reply: "This repo uses the full flow, because it has a `plan.md`. Run `irs grill <feature>` in your terminal." Start no build. quick.py also refuses a repo that has a `plan.md`.
+- The output has `plan.md` -> stop. A file `PLAN.md` is not the same file: go on. Reply: "This repo uses the full flow, because it has a `plan.md`. Run `irs grill <feature>` in your terminal." Start no build. quick.py also refuses a repo that has a `plan.md`.
 - A run dir `.git/quick/<slug>/result.json` has `"state": "andon"` -> go to **Resume**.
 - `d2: missing` -> tell the owner: "Run `brew install d2` before the build. The architecture page needs it to draw the diagram." D2 is a tool that turns a text file into a diagram.
 - `docs/hosting.md` or `docs/outside-systems.md` exists -> read it whole, in one call, before the first question.
