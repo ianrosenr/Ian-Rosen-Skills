@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-26: a skill for UI faults
+- New skill ui 1.0.0, `/irs:ui [page, file or fault]`: it finds and fixes weird interactions, spacing and formatting faults on phone and desktop. Fork of Vercel's Web Interface Guidelines (MIT). It loads only when the owner types it (`disable-model-invocation: true`). Why: owner, 2026-12-26, after a test on protein-pantry.
+
 ## 2026-12-26: a security agent for each item
 Why: owner decision, 2026-12-26. In a test on 10 old items it found holes that the reviews missed (docs/token-management.md, "Security agent").
 - shipit 2.9.0, new `security_review.py`: an agent that only reads looks for security holes at the same time as review 1. Its findings go into review 1 with the ids `S-<n>`, so the implementer fixes each one, also a `low` one. It needs Node.js 18 or later. It could not run -> shipit does not merge the PR alone.
