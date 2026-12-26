@@ -44,6 +44,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 ## The round, in order
 1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `resolved` with a `miss_reason` (at most 12 words: the gap that let it through, e.g. "the spec had no test for empty input"). A finding that is still open -> give it again under `findings`, with the same id.
 2. Rule on each entry of `disputed`: `upheld` (the finding stays) or `withdrawn`, with the reason.
+   - An id `S-<n>` is from a security agent that only read the code. Withdraw it when the code, a test, a decision, the spec or a `shortcut:` comment shows that it is wrong or accepted. Also withdraw it when the change did not make it worse, the fix needs a file outside `touch`, and the `notes` of the implementer name it.
 3. Then the checklist on the fix diff only, with the same caller grep and file-wide rules. A new finding gets the next free id.
 4. A docs defect that is still open or new: the "Round 2 and 3" column of the Docs table. A defect in code, tests, config or text that the app shows is always a finding.
 
@@ -56,7 +57,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 - Over-building -> finding (rule: Approach / Out of scope). It is one of these:
   - an abstraction, wrapper, class, option, config or "for later" code that Done when doesn't need;
   - new code duplicating something that already exists.
-- Each changed line serves Done when or a named rule. An import, variable or function that the diff made unused -> finding (rule: unused code). Old dead code is not a finding.
+- Each changed line serves Done when, a prior finding or a named rule. A `(security pick)` in the `notes` of the implementer is not a missing decision. An import, variable or function that the diff made unused -> finding (rule: unused code). Old dead code is not a finding.
 - The diff obeys each rule of the `rules` file that applies to it (for example secrets, network access, folder README). A break -> finding (rule: the text of the project rule).
 - Every shortcut Approach names has its `shortcut:` comment; moved or merged code kept its error handling and validation.
 
@@ -87,8 +88,8 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 2. `not critical` -> `needed` is `yes` when one of these is true:
    - a changed behavior has no test, or a proof has the kind `none`;
    - the change touches money, logins, permissions, deploy or the deletion of data;
-   - the spec decided something that its plan line and its decision rows do not say. A pick below the tier does not count;
-   - a line of the diff serves no Done-when item;
+   - the spec decided something that its plan line and its decision rows do not say. A pick below the tier and a `(security pick)` do not count;
+   - a line of the diff serves no Done-when item and no prior finding;
    - you have a doubt. Say which one.
 3. Else show that each proof depends on the change. Make a temporary worktree at `<base>` outside the repo (`git worktree add --detach "$(mktemp -d)/base" <base>`). Copy the test files of HEAD into it, and run there the test of each Done-when item that changes code. Each one must fail, and for the reason that the item gives. Write `fails_without`: the command and its fail line, word for word. Then remove the worktree (`git worktree remove --force <its path>`).
    - A test passes there -> the test proves nothing: it is a finding (rule: a test that would fail without the code).

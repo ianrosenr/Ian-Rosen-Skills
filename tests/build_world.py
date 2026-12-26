@@ -3,6 +3,7 @@
 The fake agent finds its label in the prompt (`out: <R>/impl-1.json`) and does what cfg.json says for that label:
   files: {path: text or null (delete)} to commit, dirty: files to change with no commit, answer: its JSON (null: it writes none), sleep: seconds,
   resumed: its JSON when shipit asks again, fail: the session ends with an error.
+The security agent has the label security-1, and its answer is its last reply. `calls()` leaves it out: it runs at the same time as review-1.
 A planning session writes IMPLEMENTME.md.
 """
 import json
@@ -28,6 +29,8 @@ if resumed:
     label = sys.argv[sys.argv.index("--resume") + 1].removeprefix("id-")
 elif os.environ.get("IRS_ROLE") == "learn":
     label = "learn"
+elif "=== CHANGE DATA" in prompt:
+    label = "security-1"
 else:
     label = re.search(r"(?m)^out: \S*/([\w-]+)\.json$", prompt).group(1)
 common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -53,6 +56,10 @@ time.sleep(cfg.get("sleep", 0))
 if cfg.get("fail"):
     sys.exit("usage limit")
 answer = cfg.get("resumed") if resumed else cfg.get("answer", {"status": "done"} if label.startswith("impl") else {"verdict": "clean"})
+if label == "security-1":
+    reply = json.dumps(cfg.get("answer", {"findings": []})) if cfg.get("answer", {}) is not None else "no JSON"
+    print(json.dumps({"type": "result", "result": reply, "total_cost_usd": 0.25, "num_turns": 3, "duration_ms": 60000, "session_id": "id-security-1"}))
+    sys.exit()
 if answer is not None and label != "learn":
     (state.parent / f"{label}.json").write_text(json.dumps(answer).replace("$R", str(state.parent)))
 print(json.dumps({"result": "ok", "total_cost_usd": 1, "num_turns": 3, "duration_ms": 60000, "session_id": f"id-{label}"}))
@@ -184,9 +191,15 @@ class World:
         path = (run_dir or self.R) / "result.json"
         return json.loads(path.read_text()) if path.exists() else {}
 
-    def calls(self):
+    def all_calls(self):
         path = self.tmp / "calls.jsonl"
         return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+    def calls(self):
+        return [c for c in self.all_calls() if c["label"] != "security-1"]
+
+    def security_calls(self):
+        return [c for c in self.all_calls() if c["label"] == "security-1"]
 
     def labels(self):
         return [c["label"] + ("+" if c["resumed"] else "") for c in self.calls()]

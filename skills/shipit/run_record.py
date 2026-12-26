@@ -62,7 +62,7 @@ def can_continue(run_dir):
 def archive(run_dir):
     """Move the files of an earlier build into `run-<k>/`, so a new build starts with an empty run dir. The files of wave.py stay."""
     names = ["state.json", "result.json", "report.md", "cost.txt", "pr-body.md", "learn.md"]
-    old = [p for p in run_dir.iterdir() if p.is_file() and (p.name in names or p.name.startswith(("impl-", "review-", "session-", "findings-", "proof-")))]
+    old = [p for p in run_dir.iterdir() if p.is_file() and (p.name in names or p.name.startswith(("impl-", "review-", "session-", "findings-", "proof-", "security-")))]
     if old:
         folder = run_dir / f"run-{len(list(run_dir.glob('run-*'))) + 1}"
         folder.mkdir()

@@ -100,6 +100,7 @@ Build of one item:
   1. issue      gh issue create, body = IMPLEMENTME.md (re-run: reuse the issue, keep the old commits in old/*, reset the branch)
   2. implement  implementer (its own session): tests first, only the files IMPLEMENTME.md lists
   3. review 1   reviewer (its own session): whole diff, defects only, each with evidence
+                at the same time: security agent (its own session), only reads; its findings join review 1
        clean ───────────────────────────────────────────────┐
        findings → 4. fix (implementer) → 5. review 2         │
                     (only text changed → no review 2)       │

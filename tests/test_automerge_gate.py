@@ -60,6 +60,7 @@ def reasons(repo, tmp_path, head, labels=()):
     run_dir = tmp_path / "run"
     run_dir.mkdir(exist_ok=True)
     proof = [{"item": "Done when 1", "kind": "test", "output": "1 passed", "fails_without": "pytest -> 1 failed"}]
+    (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
     (run_dir / "review-1.json").write_text(json.dumps({"verdict": "clean", "head": head, "owner_review": {"needed": "no", "reason": "small"}, "proof": proof}))
     pr = {"headRefOid": head, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "CLEAN", "statusCheckRollup": [{"conclusion": "SUCCESS"}],
           "labels": [{"name": n} for n in labels], "reviews": [], "comments": []}

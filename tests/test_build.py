@@ -34,7 +34,7 @@ def test_a_clean_build_opens_one_pr(world):
     w = world({"impl-1": CODE, "review-1": CLEAN})
     r = w.build("--tick", "T-2=homelab#12")
     assert (r["state"], r["result"], r["pr"], r["checks"]) == ("pr", "clean after round 1", "20", "checks: pass"), w.out
-    assert w.labels() == ["impl-1", "review-1"] and r["usd"] == 2
+    assert w.labels() == ["impl-1", "review-1"] and r["usd"] == 2.25  # with the security review
     pr = w.pr()
     assert pr["title"] == "T-1: Add x" and [x for x in pr["body"].splitlines() if x.startswith("## ")] == ["## Summary", "## Proof"]
     assert "The app now has x." in pr["body"] and "$ python3 src/a.py\nx\n" in pr["body"] and "Closes #7" in pr["body"]
