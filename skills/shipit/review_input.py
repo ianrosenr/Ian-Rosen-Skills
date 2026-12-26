@@ -9,12 +9,6 @@ from contracts import session_env
 from repo_checks import results
 
 HERE = Path(__file__).resolve().parent
-UI = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".css")
-
-
-def changes_page(files):
-    """True when a person can see the change in a browser."""
-    return any(not f.startswith("docs/") and ("web" in Path(f).parts[:-1] or f.endswith(UI)) for f in files)
 
 
 def script(name, *args, cwd):

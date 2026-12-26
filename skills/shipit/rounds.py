@@ -12,6 +12,8 @@ import review_input
 from agent_input import block, message, page_paths, project_rules
 from automerge import TEXT_FIX, only_docs_findings, text_fix
 from contracts import RULES
+from implementme_md import touch_files
+from page_files import changes_page
 from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
 from security_review import SecurityReview
 from shell import Stop, run
@@ -74,7 +76,8 @@ class Rounds:
             *project_rules(self.wt), block("task file", self.spec),
             *([block("comments", self.comments)] if self.comments else []),
             *([block("findings", open_findings(findings))] if findings else []),
-            out=out, **page_paths(self.spec), **({"truth.py": HERE / "truth.py"} if self.comments else {})))
+            out=out, **page_paths(self.spec), **({"truth.py": HERE / "truth.py"} if self.comments else {})),
+            ["implementer-ui"] if changes_page(self.wt, [*touch_files(self.spec), *changed_files(self.wt, self.base)]) else [])
         if data["status"] == "andon":
             raise End(ANDON, question(data), who="implementer")
         if data["status"] == "failing":
@@ -110,7 +113,7 @@ class Rounds:
                 block("input", review_input.text(self.wt, self.base, self.spec, look_at, notes, replies)),
                 base=self.base, **({"fix_base": fix_base} if prior else {}), R=self.run_dir, out=out, tools=RULES, **{"browser.py": HERE / "browser.py"})
 
-        return self.agents.run(mode, f"review-{k}", prompt, ["reviewer-ui"] if mode != "reviewer-round1-docs" and review_input.changes_page(files) else [])
+        return self.agents.run(mode, f"review-{k}", prompt, ["reviewer-ui"] if mode != "reviewer-round1-docs" and changes_page(self.wt, files) else [])
 
     def last_implementer(self):
         """The label of the implementer that ran last before this review."""

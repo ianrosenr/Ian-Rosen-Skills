@@ -81,11 +81,6 @@ def test_the_reviewer_gets_the_facts_and_the_replies_only_when_given(app):
     assert "- thread t1 (changed): Renamed." in review_input.text(app, base, IMPLEMENTME, [], replies=[{"id": "t1", "action": "changed", "reply": "Renamed."}])
 
 
-@pytest.mark.parametrize("files, there", [(["web/a.ts"], True), (["src/a.css"], True), (["docs/architecture/page.html"], False), (["src/web.py"], False)])
-def test_a_page_change_is_seen_from_the_files(files, there):
-    assert review_input.changes_page(files) is there
-
-
 def test_a_change_of_a_reviewer_is_found_and_a_cache_is_not(app):
     before = repo_state(app), new_files(app)
     (app / "__pycache__").mkdir()

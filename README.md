@@ -190,6 +190,14 @@ Learn mode: a sticky switch that teaches you the tech while you decide and revie
 
 Which file holds which fact: [docs/project-files.md](docs/project-files.md). `skills/shipit/truth.py` checks that these files agree.
 
+UI rules: shipit gives them to the implementer when a planned or changed file is a page file, and the reviewer then tests in a browser. Page files: `.html`, `.css`, `.tsx`, `.jsx`, `.vue`, `.svelte`, and each file in a folder `web`. A repo that draws its page in other files names them in its `AGENTS.md`, for example:
+```
+## UI files
+- `app.js`
+- `ui/*`
+```
+A repo with a page and no such list: each `.js`, `.mjs` and `.ts` file counts. `- none` turns that off.
+
 Folder docs: `AGENTS.md` `## Layout` lists each top-level folder; each folder has a README.md (purpose, public interface, conventions). IMPLEMENTME.md points the implementer at only the folders it needs.
 
 Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/shipit.md#cost)).
