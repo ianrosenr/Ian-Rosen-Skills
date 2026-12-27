@@ -68,6 +68,8 @@ def test_a_wave_plans_builds_and_reports_with_no_other_claude_session(one):
     assert "     gh pr merge 20 --squash\n" in end and "AFTER THAT\n  " in end and "cd " not in end and "nothing to answer now" in p.stdout and "\033" not in p.stdout
     assert p.stdout.count("The run ended") == 1
     assert "Add x" in (one.app / ".git" / "shipit" / "wave-result.txt").read_text()
+    saved = json.loads((one.app / ".git" / "shipit" / "wave-result.json").read_text())  # the app home/ reads it
+    assert saved["titles"]["T-1"] == "Add x" and "T-1" in {s["item"] for s in saved["items"]} and " home" in p.stdout.split("TALK ABOUT IT")[1]
     assert one.git("rev-parse", "HEAD") == one.start and not one.git("status", "--porcelain")  # the main folder did not change
 
 

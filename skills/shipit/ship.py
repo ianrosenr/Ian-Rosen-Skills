@@ -25,7 +25,7 @@ import settings
 import terminal
 from board import Board
 from roles import start_command
-from run_record import can_continue
+from run_record import can_continue, write_json
 from shell import Stop, common_dir, run
 from terminal import BOLD, Page
 from wave import run_wave
@@ -87,11 +87,13 @@ def wave(top, common):
             file = common / "shipit" / f"test-{pull[2]}.sh"
             file.write_text(test_script(pull[0], s["gaps"], out["folder"]))
             s["test"] = f"zsh {short(file, top)}"
+    write_json(common / "shipit" / "wave-result.json", out)  # for the app (home/repos.py)
     again = start_command(top, "shipit")
-    (common / "shipit" / "wave-result.txt").write_text(render(out, again, reports) + "\n")
+    talk = start_command(top, "home").split(" && ", 1)[1]  # it works in each folder
+    (common / "shipit" / "wave-result.txt").write_text(render(out, again, reports, talk=talk) + "\n")
     if Path.cwd() == top:
         again = again.split(" && ", 1)[1]  # the owner is already in the folder
-    print(render(out, again, reports, terminal.width(), terminal.color()))
+    print(render(out, again, reports, terminal.width(), terminal.color(), talk))
 
 
 def main():
