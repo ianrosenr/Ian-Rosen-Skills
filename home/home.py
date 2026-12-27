@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import page  # noqa: E402
 import plan_hand  # noqa: E402
 import repos  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
@@ -35,15 +36,15 @@ BROWSERS = ("Google Chrome", "Brave Browser", "Microsoft Edge")  # each one can 
 
 
 class Home:
-    def __init__(self, folder, root):
+    def __init__(self, folder, root, port=0):
         self.root, self.windows, self.doors = Path(root), Windows(), Doors()
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.logins = accounts.Logins(self.login_changed)
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         act = HERE / "act.py"
-        self.server = make_server(self)
-        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        self.server = make_server(self, port)
+        self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
@@ -264,9 +265,12 @@ class Home:
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."
         if do == "window":  # a second `irs home`
-            open_window(f"{self.url}/enter?code={self.doors.code()}")
+            open_window(self.enter())
             return "opened"
         raise ValueError(f"not known: {do}")
+
+    def enter(self):
+        return f"{self.page}/enter?code={self.doors.code()}"
 
     def known(self, name):
         if name not in self.repos:
@@ -324,19 +328,27 @@ def main():
         return
     root = choose_root(sys.argv[1:], FOLDER / "settings.json")
     write_json(FOLDER / "settings.json", {"root": str(root)})
-    home = Home(FOLDER, root)
+    try:
+        home = Home(FOLDER, root, page.PORT)
+    except OSError as e:
+        sys.exit(f"Port {page.PORT} is not free: {e}. Does another shipit home run? Close it first.")
     running.touch(mode=0o600)
     running.chmod(0o600)
     running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
     threading.Thread(target=home.watch, daemon=True).start()
     threading.Thread(target=home.check_accounts, daemon=True).start()
+    threading.Thread(target=home.server.serve_forever, daemon=True).start()
+    if problem := page.start():
+        print(f"The page does not come from Docker ({problem}). The app serves it itself.")
+    else:
+        home.page = page.URL
     print(f"shipit home shows the repos in {root}: {', '.join(home.repos) or 'none has a plan.md'}\nKeep this terminal open. Ctrl+C closes the app. The runs of shipit go on.")
     if os.environ.get("IRS_HOME_NO_WINDOW"):  # a test opens its own
-        print(f"{home.url}/enter?code={home.doors.code()}", flush=True)
+        print(home.enter(), flush=True)
     else:
-        open_window(f"{home.url}/enter?code={home.doors.code()}")
+        open_window(home.enter())
     try:
-        home.server.serve_forever()
+        threading.Event().wait()
     except KeyboardInterrupt:
         print("\nshipit home is closed.")
     finally:

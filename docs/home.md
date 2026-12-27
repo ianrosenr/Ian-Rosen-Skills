@@ -9,6 +9,7 @@ irs home
 - It shows each repo with a `plan.md` in the folder above your repo. Another folder: `irs home ~/Projects`. It remembers the folder.
 - Keep the terminal open. Ctrl+C closes the app. A run of shipit goes on after that, and each chat continues at the next start.
 - A second `irs home` opens one more window of the same app.
+- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use your Claude login. No Docker -> the app serves the page itself.
 - You need Claude Code, `gh` (logged in) and Python 3.12 or later. Codex is optional.
 
 ## The window

@@ -5,6 +5,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-27: an app to talk to shipit
 Why: owner, 2026-12-27: "in the your turn section of shipit, I need to be able to talk to claude", and "an agent I can talk to at all times as kind of a home screen". The example is Infinitary.
 - New `irs home` (`home/`, guide: docs/home.md): one window with a lead agent for all repos, a card for each item of `YOUR TURN`, and a separate chat for each item, with Claude or Codex. It uses only Python and a browser. The start of the two programs follows Infinitary (MIT, `home/LICENSE-infinitary`): the app never reads a login.
+- The container `shipit-dash` on port 4747 serves the page of the app (`home/container/`). It replaces the page of the branch `shipit-ui`.
 - New modes home-lead 1.0.0 and home-chat 1.0.0.
 - shipit 2.13.0: the end of a wave also writes `.git/shipit/wave-result.json`, and `YOUR TURN` names `irs home`.
 - `hooks/agent_guard.py`: an agent of the app can push a branch, but it never merges and never pushes to main.

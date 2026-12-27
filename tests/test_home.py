@@ -297,6 +297,20 @@ def test_the_window_gets_in_with_a_code_that_works_one_time(h):
     assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Cookie=cookie, Origin="https://evil.com")[0] == 403
 
 
+def test_the_page_of_the_container_gets_in_too(h):
+    h.page = app.page.URL
+    status, _, cookie = call(h, "GET", h.enter().removeprefix(h.page), Host="127.0.0.1:4747")
+    assert status == 303
+    ok = {"Cookie": cookie.split(";")[0], "Host": "127.0.0.1:4747"}
+    assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Origin="http://127.0.0.1:4747", **ok)[0] == 200
+    assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Origin="http://127.0.0.1:4748", **ok)[0] == 403
+
+
+def test_the_container_and_the_app_use_the_same_ports():
+    folder = app.page.COMPOSE.parent
+    assert f"host.docker.internal:{app.page.PORT};" in (folder / "nginx.conf").read_text() and f"{app.page.URL.removeprefix('http://')}:8080" in app.page.COMPOSE.read_text()
+
+
 def test_the_key_of_the_lead_agent_opens_no_merge(h, w):
     key = {"Authorization": f"Bearer {h.doors.agent}"}
     assert "app:T-1" in json.loads(call(h, "POST", "/agent", {"do": "state", "words": []}, **key)[1])["said"]

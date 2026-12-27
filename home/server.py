@@ -74,7 +74,7 @@ class Doors:
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, get(path, query), post(path, data) and agent(do, words)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), get(path, query), post(path, data) and agent(do, words)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -92,8 +92,8 @@ def make_server(home, port=0):
 
         def here(self):
             """False for a page of another site: its name can point to this Mac (DNS rebinding), or it can send a form."""
-            own = f"127.0.0.1:{self.server.server_port}"
-            return self.headers.get("Host") == own and self.headers.get("Origin") in (None, f"http://{own}")
+            host = self.headers.get("Host")
+            return host in (f"127.0.0.1:{self.server.server_port}", home.page.removeprefix("http://")) and self.headers.get("Origin") in (None, f"http://{host}")
 
         def owner(self):
             cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)

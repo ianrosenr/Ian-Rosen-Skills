@@ -84,7 +84,7 @@ function foot() {
       h("span", {}, `${a.name}: `, a.installed === undefined ? "…" : !a.installed ? "not installed" : a.signed_in ? `signed in${a.plan ? ` (${a.plan})` : ""}` : a.signed_in === null ? "not known" : "signed out"),
       a.installed && a.signed_in === false ? signIn(id) : null), loginHelp(id))),
     "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
-    s.connected ? null : h("p", { className: "bad" }, "The app is closed. Run `irs home` in a terminal."));
+    s.connected ? null : h("p", { className: "bad" }, inline("The app is closed. Run `irs home` in a terminal.")));
 }
 
 const signIn = (id) => h("button", { type: "button", className: "btn small", disabled: Boolean(s.accounts[id]?.login?.running), onclick: act(() => ask("login", { provider: id })) }, s.accounts[id]?.login?.running ? "Look at your browser" : "Sign in");
@@ -376,10 +376,18 @@ async function start() {
   drawPane();
 }
 
-const events = new EventSource("/events");
-events.onopen = () => start().catch((e) => toast(e.message)); // also after a break: get all of it again
-events.onmessage = (e) => take(JSON.parse(e.data));
-events.onerror = () => { s.connected = false; if (views.size) drawRail(); };
+function connect() {
+  const events = new EventSource("/events");
+  events.onopen = () => start().catch((e) => toast(e.message)); // also after a break: get all of it again
+  events.onmessage = (e) => take(JSON.parse(e.data));
+  events.onerror = () => {
+    s.connected = false;
+    if (views.has("lead")) drawRail();
+    else $("lead").replaceChildren(h("div", { className: "log" }, h("div", {}, h("h1", {}, "shipit home is closed"), h("p", {}, "Run this in a terminal. It opens a new window:"), codeBlock("irs home"))));
+    if (events.readyState === EventSource.CLOSED) setTimeout(connect, 5000); // an answer with an error: the browser does not try again by itself
+  };
+}
+connect();
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && s.open) openPane(null);
