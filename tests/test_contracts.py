@@ -42,7 +42,7 @@ def test_a_typed_session_keeps_the_instruction_files_and_can_push(mode):
 
 
 def test_grill_and_architecture_have_no_web_tools():
-    assert {m for m, c in MODES.items() if {"WebSearch", "WebFetch"} & set(c["tools"])} == {"research", "research-agent", "quick-talk"}
+    assert {m for m, c in MODES.items() if {"WebSearch", "WebFetch"} & set(c["tools"])} == {"research", "research-agent", "quick-talk", "owner-guide"}
 
 
 def test_an_added_text_comes_after_the_rules_and_an_unknown_one_is_an_error():

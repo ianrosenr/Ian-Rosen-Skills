@@ -14,6 +14,7 @@ Ctrl+C one time: no new session starts, and the sessions that run come to their 
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import chunk_report
 import ctrl_c
+import owner_guides
 import settings
 from roles import start_command
 from run_record import can_continue
@@ -33,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def show(text):
+    text = text.split(" | you review it: ")[0] + (" | you review it" if " | you review it: " in text else "")  # the reasons are in the end text and in wave.log
     with suppress(OSError):  # the owner closed the window: the run must still end well
         print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
 
@@ -63,9 +66,11 @@ def wave(top, common):
             reports.append(chunk_report.write(top, out["repo"], n))
         except Exception as e:  # a report is for the daily review. It must not hide the result of the run
             reports.append(f"chunk {n}: not written: {type(e).__name__}: {e}")
-    text = render(out, start_command(top, "shipit"), reports)
-    (common / "shipit" / "wave-result.txt").write_text(text + "\n")
-    print(text)
+    owner_guides.add(top, common, out, show)
+    again = start_command(top, "shipit")
+    (common / "shipit" / "wave-result.txt").write_text(render(out, again, reports) + "\n")
+    width = max(40, min(100, shutil.get_terminal_size().columns))
+    print(render(out, again, reports, width, color=sys.stdout.isatty() and "NO_COLOR" not in os.environ))
 
 
 def main():

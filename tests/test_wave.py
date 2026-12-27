@@ -76,6 +76,7 @@ def test_owner_task_is_a_note_and_other_repo_item_is_in_the_wave():
     wave, notes, _, _ = wave_of(text)
     assert wave == ["T-2"]
     assert [(n["item"], n["state"]) for n in notes] == [("T-1", "owner task")]
+    assert [i["name"] for c in parse_plan(text) for i in c["items"]] == ["Account", "Secret"]
 
 
 OTHER = "### Chunk 1: A | status: ready\n- [ ] T-1: Chart (repo: homelab) (after: none)\n\n- [ ] T-2: Use it (after: T-1)\n"

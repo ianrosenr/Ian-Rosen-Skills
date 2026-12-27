@@ -5,6 +5,7 @@ import re
 CHUNK = re.compile(r"^### Chunk (\d+): .*?\| status: (\w+)(.*)$")
 ITEM = re.compile(r"^- \[([ xX])\] (T-\d+): (.*)$")
 AFTER = re.compile(r"\(after: ([^)]*)\)")
+MARK = re.compile(r"\s*\((?:(?:after|repo): [^()]*|owner task)\)", re.I)  # not a part of the name of an item
 REPO = re.compile(r"\(repo: ([^)]*)\)")
 BUILT = re.compile(r"(?m)^(- \[[xX]\] T-\d+: .*) \(pr: [\w./-]+#\d+\)$")  # the PR of a checked item that was built in another repo
 
@@ -28,6 +29,7 @@ def parse_plan(text):
             current["items"].append({
                 "id": m.group(2),
                 "line": line,
+                "name": re.split(r": | \| ", MARK.sub("", m.group(3)), maxsplit=1)[0].strip(),
                 "done": m.group(1) != " ",
                 "deps": deps,
                 "owner": "owner task" in m.group(3).split(": ", 1)[0].lower(),  # in the short name only

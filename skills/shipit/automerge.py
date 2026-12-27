@@ -176,6 +176,13 @@ def review_reasons(review, result, code):
     return out
 
 
+def proof_gaps(review):
+    """[[the result, why its proof is not full, the command that the owner can run or ""]] for the terminal of the owner."""
+    return [[str(p.get("item")), str(p.get("why") or "the reviewer gave no reason") if p.get("kind") not in ("run", "test") else "it ran, but no test was shown to fail without the change",
+             str(p.get("command") or "") if p.get("kind") not in ("run", "test") else ""]
+            for p in review.get("proof") or [] if isinstance(p, dict) and p.get("kind") != "docs" and not (p.get("kind") in ("run", "test") and p.get("output") and p.get("fails_without"))]
+
+
 def reasons(cwd, pr, run_dir, result, plan_ok):
     """Why the owner must review this PR. An empty list: shipit can merge it. pr: the JSON of `gh pr view`. plan_ok: plan.md changes only the check of this item."""
     head, out = pr["headRefOid"], []

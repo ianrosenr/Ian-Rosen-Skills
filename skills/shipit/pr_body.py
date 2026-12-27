@@ -26,7 +26,8 @@ def proof_entry(p, images):
     kind = p.get("kind") if p.get("kind") in ORDER else "none"
     lines = [f"### {clean(p.get('item'))}"]
     if kind == "none":
-        return "\n\n".join([*lines, f"Not proven: {clean(p.get('why')) or 'the reviewer gave no reason'}"])
+        yours = ["You can run it on the branch of this PR:", fence(clean(p["command"]))] if p.get("command") else []
+        return "\n\n".join([*lines, f"Not proven: {clean(p.get('why')) or 'the reviewer gave no reason'}", *yours])
     if kind == "test":
         lines.append(f"Only a test: {clean(p.get('why')) or 'the reviewer gave no reason'}")
     if p.get("did"):

@@ -62,7 +62,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -91,7 +91,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
   },
   "reviewer-later": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -106,7 +106,7 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-comments": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -147,6 +147,20 @@
    "minutes": 20,
    "prompt": ["IMPLEMENTME.md whole, with the decision rows that a script pasted", "base, out"],
    "returns": ["learn section"]
+  },
+  "owner-guide": {
+   "version": "1.0.0",
+   "role": "owner-guide",
+   "start": "headless",
+   "job": "Write the steps of one task that only the owner can do",
+   "model": "sonnet",
+   "tools": ["Read", "Bash", "WebSearch", "WebFetch"],
+   "why_tools": "Read: the docs of the repo. Bash: searches, and files of another repo with git show. WebSearch and WebFetch: the official docs of the platform, for page names, commands and prices.",
+   "rules": "replace",
+   "budget_usd": 3,
+   "minutes": 20,
+   "prompt": ["the line of the item", "the decision rows that the line names", "the lines of the items that it needs", "paths: other clones, main folder"],
+   "returns": ["why", "time", "cost", "steps", "not_checked"]
   },
   "planner-wave": {
    "version": "1.0.0",

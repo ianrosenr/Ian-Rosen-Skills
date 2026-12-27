@@ -63,10 +63,11 @@ def test_a_wave_plans_builds_and_reports_with_no_other_claude_session(one):
     p = ship(one)
     assert p.returncode == 0 and one.labels() == ["impl-1", "review-1"], p.stdout
     assert one.pr()["title"] == "T-1: Add x" and "Closes #7" in one.pr()["body"]
-    assert "T-1: PR: https://github.com/me/app/pull/20 | you review it: " in p.stdout and "cost of this run: $2.75" in p.stdout
-    assert "- T-1: Review and merge it." in p.stdout and "Run shipit again: cd " in p.stdout and "nothing to answer now" in p.stdout
+    end = p.stdout.split("The run ended")[1]
+    assert "0 done, 2 for you, 0 waiting. Cost of this run: $2.75" in end and "  1. Add x (T-1)\n     https://github.com/me/app/pull/20\n" in end
+    assert "Review these PRs" in end and "gh pr merge 20 --squash --repo me/app" in end and "THEN RUN SHIPIT AGAIN\n  cd " in end and "nothing to answer now" in p.stdout and "\033" not in p.stdout
     assert p.stdout.count("The run ended") == 1
-    assert "T-1: PR" in (one.app / ".git" / "shipit" / "wave-result.txt").read_text()
+    assert "Add x (T-1)" in (one.app / ".git" / "shipit" / "wave-result.txt").read_text()
     assert one.git("rev-parse", "HEAD") == one.start and not one.git("status", "--porcelain")  # the main folder did not change
 
 
@@ -151,8 +152,8 @@ def test_ctrl_c_one_time_ends_the_wave_after_the_agent_that_runs(one):
     until((one.tmp / "at-impl-1").exists)
     p.send_signal(signal.SIGINT)
     out, err = p.communicate(timeout=30)
-    assert not err and "Press Ctrl+C again" in out and "T-1: paused" in out and one.labels() == ["impl-1"], out + err
-    assert "T-1: PR" in ship(one).stdout and one.labels() == ["impl-1", "review-1"]
+    assert not err and "Press Ctrl+C again" in out and "It stopped before its end." in out and "Add x (T-1)" in out and one.labels() == ["impl-1"], out + err
+    assert "/pull/20" in ship(one).stdout and one.labels() == ["impl-1", "review-1"]
 
 
 @pytest.mark.parametrize("signals", [[signal.SIGINT, signal.SIGINT, signal.SIGINT], [signal.SIGTERM], [signal.SIGHUP]])
@@ -164,10 +165,10 @@ def test_a_second_ctrl_c_or_a_closed_window_stops_the_agent_and_the_next_run_con
         p.send_signal(s)
         time.sleep(0.3)
     out, err = p.communicate(timeout=30)
-    assert not err and "T-1: paused" in out, out + err
+    assert not err and "It stopped before its end." in out and "Add x (T-1)" in out, out + err
     one.cfg({"impl-1": CODE, "review-1": CLEAN})
     out = ship(one).stdout
-    assert "T-1: PR" in out and one.labels() == ["impl-1", "impl-1", "review-1"], out
+    assert "/pull/20" in out and one.labels() == ["impl-1", "impl-1", "review-1"], out
     assert "old/t-1-x-impl-1" in one.git("branch", "--list", "old/*")  # the half-done work is kept
 
 
@@ -179,9 +180,9 @@ def test_a_plan_that_was_stopped_in_the_middle_is_removed_so_nothing_builds_it(o
     until((one.tmp / "at-plan").exists)
     p.send_signal(signal.SIGTERM)
     out, err = p.communicate(timeout=30)
-    assert not err and "T-1: paused: you stopped it" in out and not (one.tmp / "app-worktrees" / "T-1").exists()
+    assert not err and "Add x (T-1)\n     you stopped it\n" in out and not (one.tmp / "app-worktrees" / "T-1").exists()
     claude.write_text(real)
-    assert "T-1: PR" in ship(one).stdout
+    assert "/pull/20" in ship(one).stdout
 
 
 # ---------------------------------------------------------------- the end of a wave
@@ -194,11 +195,121 @@ def test_each_state_has_its_next_step():
     assert len(states) > 25 and not [s for s in states if s != "OPEN" and wave_report.next_step(s) is None]
 
 
+def test_the_reasons_for_a_review_are_short_lines_with_no_repeat():
+    critical = ["agent permissions (a.md)", "a paid call (b.py)"]
+    why = [*critical, f"the reviewer asks for you: {'; '.join(critical)}", *(f"not fully proven: Done when {n}: Given a job type, when the wo" for n in (1, 2, 10))]
+    gaps = [["Done when 1: x", "ran", ""], ["Done when 2: x", "needs a token", ""], ["Done when 10: x", "needs a token", ""]]
+    assert wave_report.review_reasons(why, gaps) == [*critical, 'no full proof for "Done when" 1: ran', 'no full proof for "Done when" 2, 10: needs a token']
+    assert wave_report.review_reasons(["large: 309 changed code lines", "the reviewer asks for you: It moves money; look."]) == ["the reviewer: It moves money; look.", "large: 309 changed code lines"]
+
+
+def test_each_pr_has_its_link_and_the_commands_of_its_review():
+    url = "https://github.com/me/app/pull/20"
+    items = [{"item": "T-1", "state": "PR open", "detail": f"{url} | you review it: x", "why": ["x"], "gaps": [["Done when 1", "no token", ""]]},
+             {"item": "T-2", "state": "held", "detail": "edits the same files as T-1; it starts when the PR of T-1 is merged"}]
+    text = wave_report.render({"items": items, "titles": {"T-1": "Add x"}}, "cd /app && shipit", width=60)
+    lines = [x.strip() for x in text.splitlines()]
+    assert {url, f"{url}/files", "gh pr merge 20 --squash --repo me/app", "cd /app && shipit 20"} <= set(lines) and "accept the risk" in text
+    items[0]["gaps"] = [["Done when 1", "no token", "T=~/t pytest x"], ["Done when 2", "no token", "T=~/t pytest x"]]
+    with_test = wave_report.render({"items": items, "folder": "/a b"}, "x")
+    assert "cd '/a b' && git fetch origin pull/20/head && git worktree add --detach '/a b-worktrees/review-20' FETCH_HEAD\n" in with_test and with_test.count("T=~/t pytest x\n") == 1 and "accept the risk" not in with_test
+    wait = text.split("WAITING")[1].split("YOUR TURN")[0]
+    assert "after you merge step 1 below, Add x (T-1):" in " ".join(wait.split()) and url in wait
+
+
+def test_an_owner_task_shows_each_step_and_a_missing_guide_shows_the_plan():
+    guide = {"why": "A server.", "time": "1 hour", "cost": "5 USD", "not_checked": ["the price"], "steps": [{"do": "Make a key.", "link": "https://x.y/z", "commands": ["cd /a && ssh-keygen -t ed25519 -f " + "k" * 60, "ls \\\n  -l"], "see": "Two files."}]}
+    items = [{"item": "T-1", "state": "owner task", "detail": "d", "guide": guide}, {"item": "T-2", "state": "owner task", "detail": "d", "line": "- [ ] T-2: Pay (owner task): do it | done: paid (after: none)"}]
+    text = wave_report.render({"items": items, "repo": "me/app"}, "again", width=60)
+    first, second = text.split("  2. T-2")
+    assert "1.1 Make a key.\n" in first and "cd /a && ssh-keygen -t ed25519 -f " + "k" * 60 + "\n" in first and "\n         ls \\\n           -l\n" in first and "You see: Two files." in first and "- the price" in first
+    assert "1.2 Check the task in plan.md." in first and "https://github.com/me/app/edit/main/plan.md\n" in first
+    assert "could not write the steps" in second and "Pay (owner task): do it" in second and "Done when: paid" in second
+
+
+# ---------------------------------------------------------------- the steps of an owner task
+
+
+PAY = "\n- [ ] T-3: Pay (owner task): do it, D-4 | done: paid (after: none)\n"
+GUIDE = {"why": "w", "time": "t", "cost": "none", "steps": [{"do": "Open the page.", "link": "https://x.y", "commands": [], "see": "ok"}], "not_checked": []}
+
+
+@pytest.fixture
+def pay(one, monkeypatch):
+    """A repo whose plan has an owner task, and the calls of the agent."""
+    import owner_guides
+    (one.app / "plan.md").write_text((one.app / "plan.md").read_text() + PAY)
+    (one.app / "docs").mkdir(exist_ok=True)
+    (one.app / "docs" / "decisions.md").write_text("| Pay | D-4 | by card |\n| Other | D-40 | no |\n")
+    one.git("add", "-A")
+    one.git("commit", "-q", "-m", "plan")
+    one.git("push", "-q")
+    (one.app / ".git" / "shipit").mkdir(exist_ok=True)
+    calls, reply = [], {"text": json.dumps(GUIDE), "ok": True}
+
+    def agent(folder, mode, text, file):
+        calls.append(text)
+        assert folder.exists() and folder != one.app
+        file.write_text(json.dumps({"result": reply["text"]}))
+        return reply["ok"], "said", {"usd": 0.5}
+
+    monkeypatch.setattr(owner_guides, "claude", agent)
+
+    def go():
+        out, said = {"items": [{"item": "T-3", "state": "owner task", "detail": "d"}]}, []
+        owner_guides.add(one.app, one.app / ".git", out, said.append)
+        assert not (one.tmp / "app-worktrees" / "owner-guide").exists()
+        return out["items"][0], said
+    return go, calls, reply
+
+
+def test_the_steps_are_written_one_time_and_again_when_a_decision_changes(pay, one):
+    go, calls, _ = pay
+    s, _ = go()
+    assert s["guide"]["steps"][0]["link"] == "https://x.y" and s["sessions"]["guide"]["usd"] == 0.5 and "by card" in calls[0] and "D-40" not in calls[0]
+    again, said = go()
+    assert again["guide"] == s["guide"] and len(calls) == 1 and not said and "sessions" not in again
+    (one.app / "docs" / "decisions.md").write_text("| Pay | D-4 | by bank |\n")
+    one.git("commit", "-q", "-am", "d")
+    one.git("push", "-q")
+    go()
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("bad", [{"text": "no JSON"}, {"text": '{"steps": []}'}, {"text": '{"steps": ["x"]}'}, {"ok": False}])
+def test_a_guide_that_failed_is_not_kept_and_the_task_keeps_its_text(pay, bad):
+    go, calls, reply = pay
+    reply.update(bad)
+    s, said = go()
+    assert "guide" not in s and "- [ ] T-3: Pay" in s["line"] and "no steps" in said[-1]
+    go()
+    assert len(calls) == 2  # the next run tries again
+
+
+def test_no_agent_starts_after_a_stop(pay, one):
+    go, calls, _ = pay
+    (one.app / ".git" / "shipit" / "wave-stop").touch()
+    assert "guide" not in go()[0] and not calls
+
+
+def test_the_end_of_a_wave_wraps_text_and_keeps_a_command_in_one_line():
+    command = "git worktree remove --force /Users/me/Projects/app-worktrees/T-1"
+    items = [{"item": "T-1", "state": "not clean", "detail": f"{'word ' * 30}. To build it from zero: {command}, then /irs:shipit"},
+             {"item": "T-2", "state": "held", "detail": "edits the same files as T-1"},
+             {"item": "T-3", "state": "PR", "detail": "u3 | you review it: a; b", "why": ["a", "b"]}]
+    out = {"items": items, "titles": {"T-1": "Add x"}}
+    text = wave_report.render(out, "again", width=60)
+    assert command in text and all(len(line) <= 60 for line in text.splitlines() if command not in line)
+    assert text.index("WAITING") < text.index("T-2") < text.index("YOUR TURN") < text.index("1. T-3") < text.index("2. Add x (T-1)")
+    assert "     - a\n     - b\n" in text and "you review it: a; b" not in text
+    assert "\033[" not in text and re.sub(r"\033\[[\d;]+m", "", wave_report.render(out, "again", width=60, color=True)) == text
+
+
 def test_the_end_of_a_wave_has_the_cost_and_one_next_step_for_items_with_the_same_state():
     items = [{"item": "T-1", "state": "PR", "detail": "u1", "sessions": {"implementme": {"usd": 1.25}, "shipit": {"usd": 2}}},
              {"item": "T-2", "state": "PR", "detail": "u2"}, {"item": "T-3", "state": "merged", "detail": "merged by shipit"}]
     text = wave_report.render({"items": items}, "cd x && y", ["/r/chunk.md"])
-    assert "$3.25" in text and "- T-1, T-2: Review and merge it." in text and "- T-3" not in text and "chunk report: /r/chunk.md" in text
+    assert "$3.25" in text and text.count("Review these PRs") == 1 and "2 for you" in text and "✓ T-3" in text and "✓ chunk report: /r/chunk.md" in text
     assert "No item can start" in wave_report.render({"items": []}, "x")
 
 
@@ -222,7 +333,7 @@ def test_a_finished_chunk_gets_its_report_one_time(one):
                                       "## Review findings\n| id | round | type |\n|---|---|---|\n| F-1 | 1 | bug |\n| F-2 | 1 | docs |\n\n## Cost\n| agent | usd |\n|---|---|\n| impl-1 | 1 |\n\n| total | | 9 | 1 | 1 | 1 | 1 | 5,000 | 12.5 |\n\n## Time\n- x\n")
     out = ship(one).stdout
     text = (one.app / ".git" / "shipit" / "chunk-1.md").read_text()
-    assert "chunk report: " in out and "| T-1 | #20 | 1,025 | 2 | 2 | 5,000 | 12.5 | 4.5 |" in text, text
+    assert "✓ chunk report:" in out and "| T-1 | #20 | 1,025 | 2 | 2 | 5,000 | 12.5 | 4.5 |" in text, text
     assert "| T-3 | not recorded |" in text and "| items | 2; owner tasks: 1 |" in text and "| decisions | 2 |" in text and "Largest item: T-1, 1,025 lines. Under 400: no." in text
     heads = lambda t: [x for x in t.splitlines() if x.startswith("## ")]  # noqa: E731
     template = (SHIPIT / "chunk-report-template.md").read_text()

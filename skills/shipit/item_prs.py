@@ -16,6 +16,8 @@ class ItemPrs:
     def __init__(self, top, common, worktrees):
         self.top, self.common, self.worktrees = top, common, worktrees
         self.conflicts, self.verdicts, self.refused = {}, {}, {}  # item -> (its commits, the result)
+        self.why = {}  # item -> the reasons for a review by the owner, as a list
+        self.gaps = {}  # item -> the results with no full proof (automerge.proof_gaps)
         self.alone = set()  # the items that this run merged
 
     def care(self, tid, pr, run_dir, can_check, merged_one):
@@ -57,6 +59,7 @@ class ItemPrs:
         report = run_dir / "report.md"  # a build from before result.json has only its report
         ended = result(run_dir).get("result") or (fact(report.read_text(), "result") if report.exists() else "")
         why = automerge.reasons(self.top, facts, run_dir, ended, checked is not None and tid in checked and checked <= can_check)
+        self.why[tid], self.gaps[tid] = why, automerge.proof_gaps(automerge.last_review(run_dir))
         if why:
             verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False, False)
             if ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
