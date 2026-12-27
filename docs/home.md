@@ -2,14 +2,19 @@
 
 One window where you can always talk to a lead agent about all your repos, and in a separate chat about each item that waits for you. The idea is from [Infinitary](https://github.com/infinitary-labs/infinitary-apps). shipit still does the building and the reviews.
 
-## Start
+## Open it
+Go to `http://127.0.0.1:4747`. The app starts by itself when you log in to your Mac, and starts again after a crash. You need no terminal.
+
+Set it up one time in a terminal:
 ```
 irs home
 ```
 - It shows each repo with a `plan.md` in the folder above your repo. Another folder: `irs home ~/Projects`. It remembers the folder.
-- Keep the terminal open. Ctrl+C closes the app. A run of shipit goes on after that, and each chat continues at the next start.
-- A second `irs home` opens one more window of the same app.
-- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use your Claude login. No Docker -> the app serves the page itself.
+- You can close the terminal after that. `launchd`, the program of macOS that starts background jobs, keeps the app on.
+- Your browser stays logged in for one year. A new browser: press **Let this browser in**, then **Allow** in the dialog of your Mac.
+- `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start.
+- The app starts again by itself for a new version of the skills, but only when no chat and no run works.
+- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use your Claude login. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
 - You need Claude Code, `gh` (logged in) and Python 3.12 or later. Codex is optional.
 
 ## The window
@@ -45,10 +50,12 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | Chats and their messages | `~/.claude/shipit/home/chats/`. **End chat** takes a chat off the list, and its messages stay there |
 | Output of the runs that the app started | `~/.claude/shipit/home/runs/` |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
-| Code | `home/`: `home.py` (start, and what each button does), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `actions.py`, `act.py` (the commands of the lead agent), `web/` |
+| Log of the app | `~/.claude/shipit/home/home.log` |
+| The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `actions.py`, `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md` |
 
-Only your Mac can reach the app (`127.0.0.1`), and only the window that `irs home` opened.
+Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
 
 ## Limits
 - No planning sessions in the window yet: `irs grill`, `irs architecture` and `irs ready` still run in a terminal.
