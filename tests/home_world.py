@@ -102,7 +102,8 @@ class World:
             file.parent.mkdir(exist_ok=True)
             file.write_text(text)
             file.chmod(0o755)
-        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret"}
+        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
+                    "GIT_ALLOW_PROTOCOL": "file"}  # no test asks GitHub
         (self.app / "plan.md").write_text(PLAN)
         for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/me/app.git"]):
             subprocess.run(["git", *args], cwd=self.app, check=True)
