@@ -1,6 +1,7 @@
 """PreToolUse hook (Bash): the limits of the shipit agents. Exit code 2 blocks the tool call.
 
 - An agent never pushes and never opens or merges a PR.
+- An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
 shipit starts each agent as its own headless session. Its IRS_ROLE says who it is.
 build.py also compares the repo before and after each review.
@@ -13,6 +14,7 @@ import re
 import sys
 
 AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide"}  # each headless role in rules/contracts.json
+HOME = "home"  # the lead agent and the chats of the app
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
@@ -20,6 +22,15 @@ GIT = r"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*git" + OPTIONS
 # git takes each unique start of a long option. In a group of short ones, `n` counts only after options that take no value: `-mnew` is a message.
 SKIP_HOOKS = re.compile(rf"{GIT}\s+(?:[a-z-]+\b[^;&|\n]*\s--no-veri\w*|commit\b[^;&|\n]*\s-[aeiopqsvz]*n\w*(?=[\s;&|)]|$))", re.M)
 PUBLISH = re.compile(rf"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*(?:git{OPTIONS}\s+push|gh\s+pr\s+(?:create|merge))\b", re.M)
+
+MERGE = re.compile(r"\bgh\s+pr\s+(?:-\S+\s+\S+\s+)*merge\b|\bgh\s+api\b[^;&|\n]*(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
+PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
+
+
+def merges(command):
+    """True when the command merges a PR, or pushes to main. A quoted text does not count for a push."""
+    command = HEREDOC.sub("", command)
+    return bool(MERGE.search(command) or PUSH_MAIN.search(QUOTED.sub("''", command)))
 
 
 def publishes(command):
@@ -35,13 +46,16 @@ def skips_hooks(command):
 def main() -> int:
     data = json.load(sys.stdin)
     agent = os.environ.get("IRS_ROLE", "")
-    if agent not in AGENTS:
-        return 0
     command = data.get("tool_input", {}).get("command", "")
+    if agent == HOME and merges(command):
+        print("Only the owner merges. Tell the owner to press Merge on the card of the PR.", file=sys.stderr)
+        return 2
+    if agent not in AGENTS and agent != HOME:
+        return 0
     if skips_hooks(command):
         print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
         return 2
-    if publishes(command):
+    if agent != HOME and publishes(command):
         print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)
         return 2
     return 0

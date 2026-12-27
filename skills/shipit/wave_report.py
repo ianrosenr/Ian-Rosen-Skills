@@ -120,9 +120,9 @@ def guide_text(s, title, repo):
     return page.text() + "\n"
 
 
-def render(out, again, chunk_reports=(), width=90, color=False):
+def render(out, again, chunk_reports=(), width=90, color=False, talk=""):
     """The text for the owner. It must fit on one screen: the details are in the PR, in wave.log and in the files that it names.
-    out: the summary of wave.run_wave. again: the command that starts shipit."""
+    out: the summary of wave.run_wave. again: the command that starts shipit. talk: the command that opens the app (home/)."""
     items, titles, page = out["items"], out.get("titles", {}), Page(width, color)
     name = lambda tid: titles.get(tid) or tid  # noqa: E731
     pad = "     "
@@ -196,6 +196,10 @@ def render(out, again, chunk_reports=(), width=90, color=False):
     if not items:
         page.gap()
         page.add("No item can start, and no PR waits for you. The start of this run says what you can do now.")
+    if yours and talk:
+        page.heading("TALK ABOUT IT", DIM)
+        page.add("This opens a window. Each item above has its own chat there:", "  ")
+        page.exact(talk, "  ")
     page.heading("AFTER THAT" if yours else "RUN SHIPIT AGAIN", YELLOW)
     page.exact(again, "  ")
     return page.text()
