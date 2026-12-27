@@ -69,7 +69,7 @@ def plan_notes(path):
         return [said] if said else []
 
 
-def run_wave(show=lambda text: None, started=lambda stop_file: None):
+def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_file: None):
     """Run one wave to its end. Return its summary. show: gets each progress line. started: is called when this run has the lock."""
     top = Path(run("git", "rev-parse", "--show-toplevel"))
     common = (top / run("git", "rev-parse", "--git-common-dir", cwd=top)).resolve()
@@ -92,13 +92,14 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
     ended = {}  # item -> the summary line of an item that this run does not start again
     sessions = {}  # item -> {"implementme": stats, "shipit": stats}
     planned_here, had_pr, said = set(), {}, {}  # had_pr: item -> the number or URL of its PR
+    names = {}  # item -> its name in plan.md
     item_prs = ItemPrs(top, common, worktrees)
 
     def say(tid, state, detail):
         """Add a line to the progress file when the state of an item changes."""
         if said.get(tid) != (state, detail):
             said[tid] = (state, detail)
-            show(f"{tid}: {state}: {detail}")
+            show(tid, state, detail, names.get(tid, ""))
             with log.open("a") as f:  # with the offset: the Mac can change its time zone during a run
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S %z')} {tid}: {state}: {detail}\n")
 
@@ -174,6 +175,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
 
         chunks = parse_plan(main_plan)
         items = {i["id"]: i for c in chunks for i in c["items"]}
+        names.update({t: i["name"] for t, i in items.items()})
         elsewhere = {}  # item -> name of the other repo it is built in
         for tid, i in items.items():
             name = i["repo"] and i["repo"].split("/")[-1]
@@ -429,7 +431,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
         for s in summary:
             say(s["item"], s["state"], s["detail"])
         return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary,
-                "titles": {t: i["name"] for t, i in items.items()}}, waits, merged_one
+                "titles": dict(names)}, waits, merged_one
 
     def stop_jobs():
         """The owner wants the end now: stop each session. A build keeps its steps. A half-made plan is removed, so nothing builds it."""

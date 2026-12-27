@@ -2,16 +2,17 @@
 
 import re
 import shlex
-import textwrap
+
+from terminal import BOLD, DIM, GREEN, YELLOW, Page
 
 DONE = ("merged", "plan merged", "docs merged", "merged in")
 WAITS = ("held", "planned", "waiting", "plan PR, checks run")  # they start when the PRs under "Your turn" are merged
 # state of an item -> what the owner does. The order is the order in the terminal. An empty text: nothing to do.
 NEXT = {
-    "PR": "Review these PRs and merge them. Any order is OK.",
-    "PR open": "Review these PRs and merge them. They are from an earlier run.",
-    "PR, no CI": "Read the diff yourself, then merge. The repo has no CI, so no test checks this change.",
-    "PR, CI not done": "Wait for the checks on GitHub, then review and merge.",
+    "PR": "Review the PR.",
+    "PR open": "Review the PR.",
+    "PR, no CI": "Review the PR. No test checks this change: the repo has no CI.",
+    "PR, CI not done": "Review the PR. Its checks still run.",
     "PR, CI failed": "A check failed. Open its link and run it again (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a review comment on the PR, then `/irs:shipit <PR#>`.",
     "PR, conflict": "The PR has a conflict with main. Open a Claude session in the main folder. Ask it to merge main into the branch below. Read the result: no reviewer checks it.",
     "plan PR": "Repair the reason below, or review and merge the plan PR yourself.",
@@ -29,15 +30,13 @@ NEXT = {
     "no clone": "Run the command below.",
     "not checked": "The PR is merged, but plan.md does not show it. Check the item in plan.md with a small PR before the next run.",
     "PR closed": "You closed the PR without a merge. The next run builds the item again from zero. You do not want the item -> remove it from plan.md.",
-    "owner task": "Only you can do these tasks.",
+    "owner task": "Only you can do this.",
     "old plan branch": "You need nothing from the branch -> run the command below. Else do nothing.",
     **dict.fromkeys(DONE + WAITS, ""),
 }
 REVIEW = ("PR", "PR open", "PR, no CI", "PR, CI not done")  # states that get the steps of a review
+PLACE = re.compile(r" \([^()]*[/.][^()]*\)$")  # the file at the end of a reason
 PULL = re.compile(r"https://\S+?/([\w.-]+/[\w.-]+)/pull/(\d+)")
-BOLD, DIM, GREEN, YELLOW, CYAN = "1", "2", "32", "33", "36"
-# A line break in a command breaks its copy, so these stay in one piece.
-COMMAND = re.compile(r"`[^`]+`|git worktree remove --force \S+|git branch -D \S+|git push -u .*? --fill|gh repo clone \S+ [^\s;]+|/irs:\w+(?: T-\d+)?(?: plan=\S+)?")
 
 
 def kind(state):
@@ -48,33 +47,40 @@ def next_step(state):
     return NEXT.get(kind(state))
 
 
-def review_reasons(why, gaps=()):
-    """The reasons for a review by the owner, as short lines. why: the list of automerge.reasons. gaps: automerge.proof_gaps."""
-    asks, proof = "the reviewer asks for you: ", re.compile(r"not fully proven: Done when (\d+)\b")
-    unproven = {}  # why there is no full proof -> the numbers of the results
-    for item, cause, _ in gaps:
-        m = re.match(r"Done when (\d+)\b", item)
-        unproven.setdefault(cause, []).append(m[1] if m else item)
-    facts = [r for r in why if not proof.match(r) and not r.startswith(asks)]
-    said = [r.removeprefix(asks).removeprefix("critical: ") for r in why if r.startswith(asks)]
-    said = [r for r in said if not all(part in facts for part in r.split("; "))]  # the reviewer often repeats the critical list
-    return [f"the reviewer: {r}" for r in said] + facts + [f"no full proof for \"Done when\" {', '.join(numbers)}: {cause}" for cause, numbers in unproven.items()]
+def first_sentence(text):
+    return text.split(". ")[0].rstrip(".")
 
 
-def review_steps(url, again, gaps=(), folder=""):
-    """The steps of a review: (text, link, commands) for each one."""
-    repo, number = PULL.search(url).groups()
-    tests = list(dict.fromkeys(command for *_, command in gaps if command))
-    main, copy = shlex.quote(folder), shlex.quote(f"{folder}-worktrees/review-{number}")  # a copy: the main folder can have work that is not committed
-    return [
-        ("Open the PR. Read \"Summary\" (what changed) and \"Proof\" (what the reviewer ran, with screenshots of a page).", url, []),
-        ("Open the changed code. Look first at the files in the list above. Does each change do what the summary says, and nothing else?", f"{url}/files", []),
-        *([("Some results have no proof, because only you can test them. Run these commands. They use a copy of the repo, so your own folder does not change. The last one deletes the copy.", "",
-            [f"cd {main} && git fetch origin pull/{number}/head && git worktree add --detach {copy} FETCH_HEAD", f"cd {copy}", *tests, f"cd {main} && git worktree remove --force {copy}"])] if tests else
-          [("Some results have no full proof (the list above). Open \"Proof\" in the PR. Test each of them yourself, or accept the risk.", "", [])] if gaps else []),
-        ("All is good -> merge it. Run this, or click \"Squash and merge\" on the PR page:", "", [f"gh pr merge {number} --squash --repo {repo}"]),
-        ("Something is wrong -> do not merge. On the page of the changed code, click the + next to the line, write what is wrong, and submit it. Then run this, and the agents correct it:", "", [f"{again} {number}"]),
-    ]
+def to_check(why, gaps=()):
+    """What the owner looks at in a PR, as one line. why: the list of automerge.reasons. gaps: automerge.proof_gaps. The files are in wave.log and in the PR."""
+    asks, proof = "the reviewer asks for you: ", "not fully proven: "
+    facts = list(dict.fromkeys(PLACE.sub("", r) for r in why if not r.startswith((asks, proof))))
+    said = ["; ".join(part for part in r.removeprefix(asks).removeprefix("critical: ").split("; ") if PLACE.sub("", part) not in facts) for r in why if r.startswith(asks)]  # the reviewer often repeats the critical list
+    return "; ".join([*(first_sentence(x) for x in said if x), *facts, *([f"{len(gaps)} result{'' if len(gaps) == 1 else 's'} with no full proof"] if gaps else [])])
+
+
+def test_commands(gaps):
+    """The commands of the reviewer for the results that only the owner can test."""
+    return list(dict.fromkeys(command for *_, command in gaps if command))
+
+
+def test_script(url, gaps, folder):
+    """The script that runs those commands in a copy of the repo: the main folder can have work that is not committed."""
+    number, copy = PULL.search(url)[2], shlex.quote(f"{folder}-worktrees/review-{PULL.search(url)[2]}")
+    main = shlex.quote(folder)
+    return f"""#!/bin/zsh
+# Tests PR {number} in a copy of the repo, then deletes the copy. shipit wrote this file. The test commands are from the reviewer.
+cd {main} || exit 1
+git worktree remove --force {copy} 2>/dev/null
+git fetch -q origin pull/{number}/head && git worktree add -q --detach {copy} FETCH_HEAD || exit 1
+cleanup() {{ cd {main} && git worktree remove --force {copy} }}
+trap cleanup EXIT
+cd {copy}
+failed=0
+{chr(10).join(f"print -r -- {shlex.quote(chr(10) + '> ' + c)}{chr(10)}{c} || failed=1" for c in test_commands(gaps))}
+[[ $failed = 0 ]] && print "\\nAll tests passed." || print "\\nA test failed. Read the text above."
+exit $failed
+"""
 
 
 def task_steps(s, repo):
@@ -84,107 +90,112 @@ def task_steps(s, repo):
                      "then click \"Propose changes\" and \"Create pull request\". Merge that PR.", f"https://github.com/{repo}/edit/main/plan.md", [])]
 
 
-def render(out, again, chunk_reports=(), width=100, color=False):
-    """The text for the owner. out: the summary of wave.run_wave. again: the command that starts shipit."""
-    items, titles, lines = out["items"], out.get("titles", {}), []
+def add_steps(page, steps):
+    """Each step has a number, its link and its commands."""
+    for i, (text, link, commands, *see) in enumerate(steps, 1):
+        mark = f"{i}. "
+        page.gap()
+        page.add(text, mark)
+        inner = " " * len(mark)
+        for exact in [*([link] if link else []), *commands]:
+            page.exact(exact, inner)
+        if see and see[0]:
+            page.add(f"You see: {see[0]}", inner)
 
-    def add(text, first="", rest=None, style=""):
-        """Add one paragraph. first: the start of its first line. rest: the start of its other lines."""
-        rest = " " * len(first) if rest is None else rest
-        text = COMMAND.sub(lambda m: m[0].replace(" ", "\0"), text)
-        wrapped = textwrap.wrap(text, width, initial_indent=first, subsequent_indent=rest, break_long_words=False, break_on_hyphens=False)
-        lines.extend(paint(line.replace("\0", " "), style) for line in wrapped)
 
-    def paint(text, style):
-        return f"\033[{style}m{text}\033[0m" if color and style else text
+def guide_text(s, title, repo):
+    """The file with all steps of one owner task. No color: `less` shows it."""
+    page, guide = Page(90, False), s["guide"]
+    page.add(f"{title} ({s['item']})")
+    page.rule()
+    for label, key in (("Why", "why"), ("Time", "time"), ("Cost", "cost")):
+        if guide.get(key):
+            page.add(f"{label}: {guide[key]}")
+    if guide.get("not_checked"):
+        page.gap()
+        page.add("Not confirmed, so look at these before you start:")
+        for text in guide["not_checked"]:
+            page.add(text, "- ")
+    add_steps(page, task_steps(s, repo))
+    return page.text() + "\n"
 
-    def heading(text, style):
-        lines.extend(["", paint(text, f"{BOLD};{style}")])
 
-    def name(tid):
-        return f"{titles[tid]} ({tid})" if titles.get(tid) else tid
+def render(out, again, chunk_reports=(), width=90, color=False):
+    """The text for the owner. It must fit on one screen: the details are in the PR, in wave.log and in the files that it names.
+    out: the summary of wave.run_wave. again: the command that starts shipit."""
+    items, titles, page = out["items"], out.get("titles", {}), Page(width, color)
+    name = lambda tid: titles.get(tid) or tid  # noqa: E731
+    pad = "     "
 
-    def add_steps(steps, number, pad):
-        """Each step has a number, its link and its commands. A link and a command are never cut, so the owner can click and copy them."""
-        for i, (text, link, commands, *see) in enumerate(steps, 1):
-            mark = f"{pad}{number}.{i} "
-            lines.append("")
-            add(text, mark)
-            inner = " " * len(mark)
-            lines.extend(paint(f"{inner}{x}", CYAN) for x in [*([link] if link else []), *(row for c in commands for row in c.splitlines())])
-            if see and see[0]:
-                add(f"You see: {see[0]}", inner)
+    def add_pr(s, url):
+        repo, pr = PULL.search(url).groups()
+        page.exact(url, pad)
+        if s.get("why"):
+            page.add(f"Check: {to_check(s['why'], s.get('gaps', ()))}", pad)
+        elif " | " in s["detail"]:
+            page.add(s["detail"].split(" | ", 1)[1], pad)
+        if s.get("test"):
+            page.add("Test it first:", pad)
+            page.exact(s["test"], pad)
+        page.add("Good? Merge it:", pad)
+        page.exact(f"gh pr merge {pr} --squash" + ("" if repo == out.get("repo") and not again.startswith("cd ") else f" --repo {repo}"), pad)
 
-    def add_task(s, number, pad):
-        guide = s.get("guide", {})
-        for label, key in (("Why", "why"), ("Time", "time"), ("Cost", "cost")):
-            if guide.get(key):
-                add(f"{label}: {guide[key]}", pad)
-        if not guide:
-            what, _, done = re.sub(r"^- \[.\] T-\d+: ", "", s.get("line", "")).partition(" | done: ")
-            add("shipit could not write the steps of this task. The next run tries again. This is the text of plan.md:", pad)
-            for text in (what, f"Done when: {done}" if done else ""):
-                add(text, pad)
-        if guide.get("not_checked"):
-            add("Not confirmed, so look at these before you start:", pad)
-            for text in guide["not_checked"]:
-                add(text, f"{pad}- ")
-        add_steps(task_steps(s, out.get("repo", "")), number, pad)
-
-    def add_item(s, mark):
-        add(name(s["item"]), mark, style=BOLD)
-        pad = " " * len(mark)
-        for part in s["detail"].split(" | ") if s["state"] != "owner task" else []:
-            if s.get("why") and part.startswith("you review it: "):
-                add("Why you review it:", pad)
-                for reason in review_reasons(s["why"], s.get("gaps", ())):
-                    add(reason, f"{pad}- ")
-            else:
-                add(part, pad)
+    def add_task(s):
+        if guide := s.get("guide"):
+            page.add(f"{first_sentence(guide['time'])}. Its {len(task_steps(s, ''))} steps (q closes them):", pad)
+            page.exact(f"less {s['file']}", pad)
+        else:
+            page.add(f"shipit could not write its steps. The next run tries again. Its text is in plan.md ({s['item']}).", pad)
 
     done = [s for s in items if kind(s["state"]) in DONE]
     waits = [s for s in items if s["state"] in WAITS]
     yours = [s for s in items if s not in done and s not in waits]
-    usd = sum(session.get("usd") or 0 for s in items for session in s.get("sessions", {}).values())
-    lines += ["", paint("─" * width, DIM)]
-    add(f"The run ended: {len(done)} done, {len(yours)} for you, {len(waits)} waiting. Cost of this run: ${usd:.2f}", style=BOLD)
-    lines.append(paint("─" * width, DIM))
-
-    if done or chunk_reports:
-        heading("DONE", GREEN)
-        for s in done:
-            add_item(s, "  ✓ ")
-        for path in chunk_reports:
-            add(f"chunk report: {path}", "  ✓ ")
     order = list(NEXT)
     yours.sort(key=lambda s: order.index(s["state"]) if s["state"] in NEXT else len(order))
-    number = {s["item"]: n for n, s in enumerate(yours, 1)}
+    usd = sum(session.get("usd") or 0 for s in items for session in s.get("sessions", {}).values())
+    page.gap()
+    page.rule()
+    page.add(f"The run ended: {len(done)} done, {len(yours)} for you, {len(waits)} waiting. Cost: ${usd:.2f}", style=BOLD)
+    page.rule()
+
+    if done or chunk_reports:
+        page.heading("DONE", GREEN)
+        for s in done:
+            page.add(name(s["item"]), "  ✓ ")
+            if s["state"] not in ("merged", "plan merged", "docs merged"):
+                page.add(s["detail"], "    ")
+        for path in chunk_reports:
+            page.add(f"chunk report: {path}", "  ✓ ")
     if waits:
-        heading("WAITING (nothing to do here)", DIM)
+        page.heading("STARTS AFTER YOU MERGE", DIM)
         for s in waits:
-            first = next((t for t in re.findall(r"\bT-\d+\b", s["detail"]) if t in number), None)
-            pull = first and PULL.search(yours[number[first] - 1]["detail"])
-            if pull:
-                add_item({**s, "detail": f"It starts after you merge step {number[first]} below, {name(first)}: | {pull[0]}"}, "  · ")
-            else:
-                add_item(s, "  · ")
+            page.add(name(s["item"]), "  · ")
     if yours:  # last, so it is next to the prompt
-        heading("YOUR TURN", YELLOW)
-        before = None
+        page.heading("YOUR TURN", YELLOW)
         for n, s in enumerate(yours, 1):
-            if s["state"] != before:
-                lines += [""] if before else []
-                add(next_step(s["state"]) or s["state"], "  ")
-                before = s["state"]
-            lines.append("")
-            mark = f"  {n}. "
-            add_item(s, mark)
+            if n > 1:
+                page.gap()
+            page.add(name(s["item"]), f"  {n}. ", style=BOLD)
+            if s["state"] not in ("PR", "PR open", "owner task"):
+                page.add(next_step(s["state"]) or s["state"], pad)
+            pull = PULL.search(s["detail"])
             if s["state"] == "owner task":
-                add_task(s, n, " " * len(mark))
-            elif s["state"] in REVIEW and (pull := PULL.search(s["detail"])):
-                add_steps(review_steps(pull[0], again, s.get("gaps", ()), out.get("folder", "")), n, " " * len(mark))
+                add_task(s)
+            elif s["state"] in REVIEW and pull:
+                add_pr(s, pull[0])
+            else:
+                for part in s["detail"].split(" | "):
+                    page.add(part, pad)
+        others = sorted({p[1] for s in yours if s["state"] in REVIEW and (p := PULL.search(s["detail"])) and p[1] != out.get("repo")})
+        if any(s["state"] in REVIEW for s in yours):
+            page.heading("IS A PR NOT GOOD?", DIM)
+            page.add("Write a comment on the line in GitHub (\"Files changed\", then +). Then the agents correct it:", "  ")
+            page.exact(f"{again} <PR number>", "  ")
+            for repo in others:  # the comments of a PR are answered in the folder of its repo
+                page.add(f"A PR of {repo.split('/')[1]}: run it in the folder of that repo.", "  ")
     if not items:
-        lines.append("")
-        add("No item can start, and no PR waits for you. The start of this run says what you can do now.")
-    heading("THEN RUN SHIPIT AGAIN" if yours else "RUN SHIPIT AGAIN", YELLOW)
-    return "\n".join([*lines, f"  {again}"])
+        page.gap()
+        page.add("No item can start, and no PR waits for you. The start of this run says what you can do now.")
+    page.heading("AFTER THAT" if yours else "RUN SHIPIT AGAIN", YELLOW)
+    page.exact(again, "  ")
+    return page.text()

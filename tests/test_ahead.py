@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from ahead import draft_chunks, owner_tasks, problems, report  # noqa: E402
+from ahead import draft_chunks, owner_tasks, page, problems, report  # noqa: E402
 
 PLAN = """# App
 
@@ -62,12 +62,22 @@ def test_each_draft_chunk_gets_its_next_session_and_its_open_questions():
         (5, "Ideas", "architecture", 2), (6, "Publish", "grill", 0), (7, "Mail", "ready", 0)]
 
 
-def test_the_report_gives_the_command_that_starts_each_session():
-    text = report(PLAN, Path("/work/my app"))
-    assert "- Chunk 5 (Ideas): next is /irs:architecture. 2 questions listed, and a session finds more. Start: cd '/work/my app' && " in text and text.count(" architecture 'chunk 5'") == 1
-    assert " grill 'chunk 6'" in text and "Problems" not in text
-    assert "Chunk 7" not in text  # the next 2 only: a plan for a far chunk often changes
-    assert " ready 'chunk 7'" in report(PLAN, Path("/w"), chunk=7)
+def now(plan, folder="/w", **more):
+    return page(plan, Path(folder), Path(folder) / ".git", **more)
+
+
+def test_the_page_gives_the_command_that_starts_each_session():
+    text = now(PLAN, "/work/my app")
+    assert "1. Choose the design: Ideas\n" in text and "2 questions so far." in text and "cd '/work/my app' && " in text and text.count(" architecture 'chunk 5'") == 1
+    assert " grill 'chunk 6'" in text and "PROBLEMS" not in text
+    assert "Mail" not in text  # the next 2 only: a plan for a far chunk often changes
+    assert " ready 'chunk 7'" in report(PLAN, Path("/w"), 7)
+
+
+def test_an_open_window_needs_no_command():
+    text = now(PLAN, window=(True, "It is open."))
+    assert "It is open." in text and "after the first one" in text and " grill '" not in text and "cd " not in text
+    assert "No window." in now(PLAN, window=(False, "No window.")) and " architecture 'chunk 5'" in now(PLAN, window=(False, "No window."))
 
 
 def test_one_chunk_only():
@@ -77,7 +87,7 @@ def test_one_chunk_only():
 
 def test_no_draft_chunk_and_an_old_plan_with_no_mark():
     old = PLAN.split("### Chunk 5")[0]
-    assert report(old, Path("/w")) == "No draft chunk: nothing to answer now." and problems(old) == []
+    assert report(old, Path("/w"), 5) == "No draft chunk: nothing to answer now." == now(old).strip() and problems(old) == []
 
 
 def test_a_mark_is_safe_when_the_after_mark_names_the_same_item():
@@ -89,7 +99,7 @@ def test_a_mark_is_safe_when_the_after_mark_names_the_same_item():
 def test_a_mark_without_its_after_mark_is_a_problem():
     bad = PLAN.replace("(after: T-12) (rests on", "(after: none) (rests on")
     assert problems(bad) == ["T-20 rests on T-12, but it is not after T-12. It can build before T-12 exists."]
-    assert problems(bad, chunk=6) == [] and "Problems:\n- T-20 rests on T-12" in report(bad, Path("/w"))
+    assert problems(bad, chunk=6) == [] and "Problems:\n- T-20 rests on T-12" in report(bad, Path("/w"), 5) and "  - T-20 rests on T-12" in now(bad)
 
 
 def test_a_mark_on_an_item_that_was_removed_is_a_problem():
@@ -124,10 +134,14 @@ def test_a_mark_on_a_decision_reads_docs_decisions_md_when_the_app_has_it():
     assert problems(moved, decisions=row.format("D-8")) == ["T-20 rests on D-7, which is not in force any more. Ask the question again."]
 
 
-def test_owner_tasks_that_can_be_done_now():
+def test_owner_tasks_that_can_be_done_now(tmp_path):
     plan = PLAN.replace("### Chunk 5", "- [ ] T-14: Make the account (owner task): do x | done: y (after: T-11)\n\n- [ ] T-15: Add the key (owner task): do x | done: y (after: T-12)\n\n### Chunk 5")
-    assert owner_tasks(plan) == ["T-14: Make the account (owner task): do x"]
-    assert "- Owner task: T-14: Make the account" in report(plan, Path("/w"))
+    assert [i["id"] for i in owner_tasks(plan)] == ["T-14"]
+    assert "3. Make the account\n" in now(plan) and "writes the steps at the end" in now(plan)
+    (tmp_path / ".git" / "shipit").mkdir(parents=True)
+    (tmp_path / ".git" / "shipit" / "owner-T-14.json").write_text(json.dumps({"guide": {"time": "1 hour. Or more.", "steps": [1, 2]}}))
+    (tmp_path / ".git" / "shipit" / "owner-T-14.txt").touch()
+    assert "1 hour. All 3 steps (q closes them):\n     less .git/shipit/owner-T-14.txt" in now(plan, tmp_path)
 
 
 @pytest.mark.parametrize("mark", ["(rests on T-12, T-99: f)", "(rests on T-12 and D-3: f)", "(Rests on T-12: f)", "(rests on T-12 - f)", "(rests on T-12 : f)", "( rests on T-12: f)", "(rests on the API: f)"])
@@ -144,8 +158,8 @@ def test_two_marks_and_a_needed_item_two_steps_before_are_safe():
 
 
 def test_a_chunk_with_an_open_plan_branch_waits_for_its_plan_pr():
-    text = report(PLAN, Path("/w"), branches=["plan-chunk-5"])
-    assert "Chunk 5 (Ideas): its plan has a branch plan-chunk-5. Merge its plan PR first" in text and "architecture 'chunk 5'" not in text
+    text = now(PLAN, branches=["plan-chunk-5"])
+    assert "Merge the plan PR: Ideas\n" in text and "git branch -D plan-chunk-5" in text and "architecture 'chunk 5'" not in text
 
 
 def test_no_plan_gives_one_line(tmp_path):
@@ -214,7 +228,7 @@ def test_a_window_runs_each_session_and_waits_for_the_plan_pr(tmp_path):
     assert (tmp_path / "calls").read_text().split("\n")[:-1] == ["grill 2", "architecture 2", "ready 2"]
     # Another window does not start, and --open opens none.
     assert "already open" in ahead("--session").communicate()[1]
-    assert "A window with the next session is already open" in ahead("--open").communicate()[0] or sys.platform != "darwin"
+    assert "already open" in ahead("--open").communicate()[0] or sys.platform != "darwin"
     assert not (tmp_path / "opened").exists()
     git("push", "-q", "origin", "plan-chunk-2:main")  # the owner merges the plan PR
     out, err = p.communicate("\n")  # Enter. Then the plan PR of chunk 3 is open, and no more Enter comes
@@ -240,7 +254,7 @@ def test_a_session_that_is_not_finished_opens_again_only_after_enter(tmp_path):
 def test_open_starts_a_window_that_runs_the_sessions(tmp_path):
     _, ahead = window(tmp_path, (2, "draft"))
     out, err = ahead("--open").communicate()
-    assert "A new window of the Terminal app opened for chunk 2 (C2): /irs:grill" in out and not err
+    assert "Answer questions: C2\n" in out and "new window of the Terminal app" in out and not err
     script = (tmp_path / "opened").read_text().strip()
     subprocess.run([script], stdin=subprocess.DEVNULL, capture_output=True, env={"HOME": str(tmp_path), **{f"GIT_{w}_{k}": "t@t" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}})
     assert (tmp_path / "calls").read_text() == "grill 2\narchitecture 2\nready 2\n"
@@ -248,7 +262,7 @@ def test_open_starts_a_window_that_runs_the_sessions(tmp_path):
 
 def test_no_draft_chunk_opens_no_window(tmp_path):
     _, ahead = window(tmp_path, (1, "ready"))
-    assert ahead("--open").communicate() == ("No draft chunk: nothing to answer now.\n", "") and not (tmp_path / "opened").exists()
+    assert ahead("--open").communicate() == ("\nNo draft chunk: nothing to answer now.\n", "") and not (tmp_path / "opened").exists()
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="a window on the Mac")
@@ -260,10 +274,10 @@ def test_in_vscode_the_extension_opens_the_terminal_and_the_terminal_app_is_the_
         time.sleep(0.02)
     request = json.loads(found[0].read_text())
     found[0].unlink()
-    assert "A new terminal beside this one opened for chunk 2" in p.communicate()[0] and not (tmp_path / "opened").exists()
+    assert "new terminal beside this one" in p.communicate()[0] and not (tmp_path / "opened").exists()
     assert p.pid in request["pids"] and os.getpid() in request["pids"] and Path(request["script"]).exists()
     # No extension takes the request.
-    assert "A new window of the Terminal app opened" in ahead("--open").communicate()[0]
+    assert "new window of the Terminal app" in ahead("--open").communicate()[0]
     assert (tmp_path / "opened").exists() and not list(folder.iterdir())
 
 
@@ -272,7 +286,7 @@ def test_a_plan_pr_that_is_merged_already_needs_no_enter(tmp_path):
     ahead("--session").communicate("")  # it stops at the plan PR of chunk 2
     git("push", "-q", "origin", "plan-chunk-2:main")
     if sys.platform == "darwin":
-        assert "waits there if the plan PR is not merged yet" in ahead("--open").communicate()[0]
+        assert "waits until you merge it" in ahead("--open").communicate()[0]
     out, _ = ahead("--session").communicate("")
     assert "plan PR of chunk 2" not in out and "Chunk 3 (C3): /irs:grill" in out
 
@@ -282,7 +296,7 @@ def test_an_error_with_vscode_still_opens_the_terminal_app(tmp_path):
     _, ahead = window(tmp_path, (2, "draft"), TERM_PROGRAM="vscode")
     (tmp_path / ".claude" / "shipit-split").write_text("a file, not a folder")
     out, err = ahead("--open").communicate()
-    assert "A new window of the Terminal app opened" in out and not err and (tmp_path / "opened").exists()
+    assert "new window of the Terminal app" in out and not err and (tmp_path / "opened").exists()
 
 
 # The plan PR merges as in MERGING_GH. `../heads` holds the branches of the open item PRs.
