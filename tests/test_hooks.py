@@ -88,6 +88,26 @@ def test_each_headless_role_of_the_contracts_cannot_publish(tmp_path):
     assert hook("agent_guard", "grill", hook_event_name="PreToolUse", tool_input={"command": "git commit -n -m a"}, cwd=str(tmp_path), session_id="s").returncode == 0
 
 
+@pytest.mark.parametrize("command, code", [
+    ("gh pr merge 7 --squash", 2),
+    ("cd /a && gh pr -R me/app merge 7", 2),
+    ("gh api -X PUT repos/me/app/pulls/7/merge", 2),
+    ("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", 2),
+    ("git push origin main", 2),
+    ("git push origin HEAD:main", 2),
+    ("git commit -n -m a", 2),
+    ("git push origin t-1-main-page", 0),
+    ("git push -u origin t-1-x && git log origin/main", 0),
+    ("gh pr create --title a --body 'please merge'", 0),
+    ("gh pr comment 7 --body 'ready to merge'", 0),
+    ("git commit -m 'how to push to main'", 0),
+    ("git merge origin/main", 0),
+])
+def test_an_agent_of_the_app_can_push_a_branch_and_never_merges(command, code, tmp_path):
+    r = hook("agent_guard", "home", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
+    assert r.returncode == code, r.stderr
+
+
 def test_each_hook_file_exists_and_each_one_is_used():
     text = (HOOKS / "hooks.json").read_text()
     json.loads(text)
