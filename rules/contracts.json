@@ -148,6 +148,20 @@
    "prompt": ["IMPLEMENTME.md whole, with the decision rows that a script pasted", "base, out"],
    "returns": ["learn section"]
   },
+  "owner-guide": {
+   "version": "1.0.0",
+   "role": "owner-guide",
+   "start": "headless",
+   "job": "Write the steps of one task that only the owner can do",
+   "model": "sonnet",
+   "tools": ["Read", "Bash", "WebSearch", "WebFetch"],
+   "why_tools": "Read: the docs of the repo. Bash: searches, and files of another repo with git show. WebSearch and WebFetch: the official docs of the platform, for page names, commands and prices.",
+   "rules": "replace",
+   "budget_usd": 3,
+   "minutes": 20,
+   "prompt": ["the line of the item", "the decision rows that the line names", "the lines of the items that it needs", "paths: other clones, main folder"],
+   "returns": ["why", "time", "cost", "steps", "not_checked"]
+  },
   "planner-wave": {
    "version": "1.0.0",
    "role": "planner",

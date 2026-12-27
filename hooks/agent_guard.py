@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent"}  # each headless role in rules/contracts.json
+AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide"}  # each headless role in rules/contracts.json
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
