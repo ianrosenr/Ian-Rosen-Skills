@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: the implementer keeps a Bash output short
+Why: daily report review of reports 0123 to 0128. In 2 of the 6 reports, the first build session printed many files in one Bash call. The output was too long and went to a file, and the session paid one more model call for each such file to read it: 4 calls in total. The reviewer has this limit since reviewer 1.18.0, and no review of these 6 reports had the problem.
+- implementer-build 1.2.0, implementer-fix 1.3.0, implementer-comments 1.2.0, implementer-fix-comments 1.3.0 (`rules/parts/implementer-common-rules.md`): a Bash output stays below about 25,000 characters. Many large files -> two or more Bash calls in the same reply.
+
 ## 2026-12-27: the terminal is pleasant to look at
 Why: owner, 2026-12-27, a screenshot of a run in a terminal of 56 columns: "very unpleasant to look at". The old texts broke words at the edge and used internal names.
 - shipit 2.12.0, new `terminal.py`: one place for the width, the colors and the line breaks. Each text of shipit fits the terminal and breaks between words.
