@@ -265,7 +265,7 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
             if pr:
                 busy[tid] = {(root[tid], f) for f in compared(f["path"] for f in pr["files"])}
                 if not ended.get(tid, {}).get("state", "").startswith("PR"):  # not built by this run
-                    ended[tid] = {"item": tid, "state": "PR open", "detail": f"{pr['url'] if tid in elsewhere else '#' + str(pr['number'])}: review and merge it"}
+                    ended[tid] = {"item": tid, "state": "PR open", "detail": pr["url"]}
                     run("git", "worktree", "remove", str(wt[tid]), cwd=root[tid], check=False)  # no --force: git keeps a folder with changes that are not committed
                 had_pr[tid] = str(pr.get("number") or pr["url"])
                 if saved_pr(tid) != had_pr[tid]:
@@ -414,6 +414,10 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
             if state and (state != "PR" or entry["state"] != "PR open"):
                 entry["state"] = state
             entry["detail"] += f" | {note}" if note else ""
+            if note == f"you review it: {'; '.join(item_prs.why.get(tid, []))}":
+                entry["why"], entry["gaps"] = item_prs.why.get(tid, []), item_prs.gaps.get(tid, [])
+            else:
+                entry.pop("why", None)
             if merge:
                 entry["state"], merged_one, ended[tid] = "merged", True, entry
         carried = any(e["state"].startswith(("PR", "merged")) and "shipit" in sessions.get(t, {}) and t not in elsewhere for t, e in ended.items())  # a PR in this repo checks the tick items
@@ -424,7 +428,8 @@ def run_wave(show=lambda text: None, started=lambda stop_file: None):
         summary.sort(key=lambda s: order.get(s["item"], -1))
         for s in summary:
             say(s["item"], s["state"], s["detail"])
-        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary}, waits, merged_one
+        return {"approve_plans": approve_plans, "chunk_reports_needed": [n for n in finished if not (common / "shipit" / f"chunk-{n}.md").exists()], "items": summary,
+                "titles": {t: i["name"] for t, i in items.items()}}, waits, merged_one
 
     def stop_jobs():
         """The owner wants the end now: stop each session. A build keeps its steps. A half-made plan is removed, so nothing builds it."""

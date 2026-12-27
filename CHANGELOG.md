@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: the end of a run is easy to read
+- shipit 2.11.0: the text at the end of a wave has three parts: `DONE`, `WAITING` and `YOUR TURN`. Each item has its name, its link and a short list of reasons. `YOUR TURN` is last, and its steps have numbers. Lines wrap between words, and a terminal shows colors. The progress lines no longer repeat the review reasons: `wave.log` keeps them. An open PR of an earlier run shows its link.
+- shipit 2.11.0: `YOUR TURN` gives full steps. A PR has the steps of its review, with its links, the merge command and the command for comments. A result with no full proof says why. A waiting item names the step that it waits for.
+- New mode owner-guide 1.0.0, new `owner_guides.py`: an agent writes the steps of each task that only the owner can do. shipit keeps them, and writes them again only when the task or its decisions change. Why: owner, 2026-12-27: an ID, or "read plan.md", is not an instruction.
+- reviewer-round1 1.4.0, reviewer-later 1.5.0, reviewer-comments 1.4.0: a result that only the owner can test has the command for the owner. The PR and the end text show it.
+
 ## 2026-12-26: a skill for UI faults
 - New skill ui 1.0.0, `/irs:ui [page, file or fault]`: it finds and fixes weird interactions, spacing and formatting faults on phone and desktop. Fork of Vercel's Web Interface Guidelines (MIT). It loads only when the owner types it (`disable-model-invocation: true`). Why: owner, 2026-12-26, after a test on protein-pantry.
 - shipit 2.10.0, new `page_files.py`: file names decide whether an item changes a page, never an agent. A repo can have a list `## UI files` in AGENTS.md. A repo with a page and no list: each `.js`, `.mjs` and `.ts` file counts.
