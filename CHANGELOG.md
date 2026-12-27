@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: shipit home is always ready
+Why: owner, 2026-12-27: "i just want it to always be ready, i dont want to have to start a terminal. once i go to the webpage, it should be good to go".
+- `irs home` makes macOS start the app at each login and after a crash (new `home/service.py`). `irs home stop` ends that. The app also opens Docker Desktop, and starts again for a new version of the skills when nothing works.
+- A browser stays logged in for one year. A new browser gets in when the owner presses Allow in a dialog of the Mac.
+
 ## 2026-12-27: an app to talk to shipit
 Why: owner, 2026-12-27: "in the your turn section of shipit, I need to be able to talk to claude", and "an agent I can talk to at all times as kind of a home screen". The example is Infinitary.
 - New `irs home` (`home/`, guide: docs/home.md): one window with a lead agent for all repos, a card for each item of `YOUR TURN`, and a separate chat for each item, with Claude or Codex. It uses only Python and a browser. The start of the two programs follows Infinitary (MIT, `home/LICENSE-infinitary`): the app never reads a login.

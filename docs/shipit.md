@@ -97,7 +97,7 @@ Example: T-11, T-12 and T-13 each have `(after: T-10)`. shipit builds T-10 and p
 
 ## What each result means
 
-To talk to Claude about an item, run `irs home`. Each item has its own chat there ([home.md](home.md)).
+To talk to Claude about an item, open `http://127.0.0.1:4747` (set it up one time with `irs home`). Each item has its own chat there ([home.md](home.md)).
 
 | Result | Meaning | What to do |
 |---|---|---|

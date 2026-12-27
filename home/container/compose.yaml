@@ -4,7 +4,7 @@ services:
     build:
       context: ..
       dockerfile: container/Dockerfile
-    image: shipit-dash
+    image: shipit-dash:${PAGE_VERSION:-latest}  # home/page.py
     container_name: shipit-dash
     ports: ["127.0.0.1:4747:8080"]
     restart: unless-stopped
