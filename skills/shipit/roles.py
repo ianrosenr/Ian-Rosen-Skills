@@ -1,7 +1,7 @@
-"""Starts what the owner types: a skill in its own Claude session, or the script shipit.
+"""Starts what the owner types: a skill in its own Claude session, the script shipit, or the app home.
 
     python3 roles.py <skill> [args]      (for example: python3 roles.py grill chunk 3)
-`shipit` is not a session: `python3 roles.py shipit [args]` starts the script ship.py.
+`shipit` is not a session: `python3 roles.py shipit [args]` starts the script ship.py. `python3 roles.py home` starts home/home.py.
 rules/contracts.json has the tools of each skill. contracts.py makes the options of `claude` from it.
 """
 
@@ -56,8 +56,8 @@ def main():
     if not os.environ.pop("IRS_NEWEST", None):  # set: the older version started this one
         print("Updating the irs skills...", flush=True)
         newest = update_plugin()
-    if role == "shipit":
-        script = (newest / "skills" / "shipit" if newest else Path(__file__).resolve().parent) / "ship.py"
+    if role in ("shipit", "home"):
+        script = (newest or ROOT) / ("skills/shipit/ship.py" if role == "shipit" else "home/home.py")
         os.execv(sys.executable, [sys.executable, str(script), *sys.argv[2:]])
     here = newest / "skills" / "shipit" / "roles.py" if newest else None
     if here and here != Path(__file__).resolve():  # the rules and the contract come from the newest version too
