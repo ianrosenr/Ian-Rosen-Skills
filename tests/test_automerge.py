@@ -214,3 +214,9 @@ def test_a_docs_entry_is_not_a_proof_of_code():
     assert automerge.review_reasons(review, "clean after round 1", True) == ["no proof"]
     review["proof"].append({"item": "Done when 1", "kind": "test", "output": "1 passed", "fails_without": "1 failed"})
     assert automerge.review_reasons(review, "clean after round 1", True) == []
+
+
+def test_a_result_with_no_full_proof_says_why_and_gives_the_command_of_the_owner():
+    proof = [{"item": "Done when 1", "kind": "run", "output": "x", "fails_without": "y"}, {"item": "Done when 2", "kind": "test", "output": "x", "command": "pytest"},
+             {"item": "Done when 3", "kind": "none", "why": "no token", "command": "T=1 pytest"}, {"item": "Done when 4", "kind": "docs"}, "bad"]
+    assert automerge.proof_gaps({"proof": proof}) == [["Done when 2", "it ran, but no test was shown to fail without the change", ""], ["Done when 3", "no token", "T=1 pytest"]]
