@@ -1,6 +1,7 @@
 """Free tests of the app home/, with a false claude, codex and gh. Run: uv run --with pytest pytest tests/test_home.py"""
 import http.client
 import json
+import shutil
 import threading
 import time
 
@@ -253,12 +254,12 @@ def test_merge_takes_only_the_code_that_the_owner_saw(h, w):
 def test_a_change_goes_on_the_pr_and_starts_the_agents(h, w, monkeypatch, tmp_path):
     script = tmp_path / "ship.py"
     script.write_text("import sys, os, pathlib; pathlib.Path('ran').write_text(' '.join(sys.argv[1:]))")
-    monkeypatch.setattr(actions, "SHIP", script)
+    monkeypatch.setattr(actions, "ROLES", script)
     with pytest.raises(ValueError):
         h.post("change", {"card": "app:T-1", "text": " "})
     h.post("change", {"card": "app:T-1", "text": "Use blue"})
     assert ["pr", "review", "7", "--repo", "me/app", "--comment", "--body", "Use blue"] in w.calls("gh")
-    until(lambda: (w.app / "ran").exists() and (w.app / "ran").read_text() == "7")
+    until(lambda: (w.app / "ran").exists() and (w.app / "ran").read_text() == "shipit 7")
     until(lambda: not h.runs.active())
 
 
@@ -299,11 +300,54 @@ def test_the_window_gets_in_with_a_code_that_works_one_time(h):
 
 def test_the_page_of_the_container_gets_in_too(h):
     h.page = app.page.URL
+    assert "Max-Age" in call(h, "GET", h.enter().removeprefix(h.page), Host="127.0.0.1:4747")[2]
     status, _, cookie = call(h, "GET", h.enter().removeprefix(h.page), Host="127.0.0.1:4747")
     assert status == 303
     ok = {"Cookie": cookie.split(";")[0], "Host": "127.0.0.1:4747"}
     assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Origin="http://127.0.0.1:4747", **ok)[0] == 200
     assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Origin="http://127.0.0.1:4748", **ok)[0] == 403
+
+
+def test_a_browser_stays_logged_in_after_a_restart_and_the_file_does_not_let_anybody_in(h, w, tmp_path):
+    cookie = h.doors.new_cookie()
+    file = tmp_path / "home" / "browsers.json"
+    again = app.Doors(file)
+    assert again.knows(cookie) and cookie not in file.read_text() and file.stat().st_mode & 0o077 == 0
+    assert not any(again.knows(x) for x in json.loads(file.read_text()))
+
+
+@pytest.mark.parametrize("yes, status", [(True, 200), (False, 403)])
+def test_a_new_browser_gets_in_only_when_the_owner_allows_it(h, yes, status):
+    h.allow = lambda: yes
+    code, _, cookie = call(h, "POST", "/api/knock", {}, Origin=h.url)
+    assert code == status and bool(cookie) == yes
+    assert not yes or call(h, "GET", "/api/start", Cookie=cookie.split(";")[0])[0] == 200
+
+
+def test_no_site_and_no_simple_command_can_ask_the_owner(h):
+    h.allow = lambda: pytest.fail("the owner was asked")
+    assert call(h, "POST", "/api/knock", {}, Origin="https://evil.com")[0] == call(h, "POST", "/api/knock", {})[0] == 403
+
+
+def test_the_app_does_not_start_again_while_something_works(h):
+    assert h.quiet()
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    assert not h.quiet()
+
+
+def test_the_service_starts_at_the_login_and_finds_the_programs(tmp_path):
+    x = app.service.plist("/r/roles.py", tmp_path / "log")
+    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/roles.py", "home", "--service"] and x["EnvironmentVariables"]["PATH"]
+
+
+def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monkeypatch):
+    shutil.copytree(app.page.COMPOSE.parents[1], tmp_path / "home")
+    monkeypatch.setattr(app.page, "COMPOSE", tmp_path / "home" / "container" / "compose.yaml")
+    old = app.page.version()
+    (tmp_path / "home" / "home.py").write_text("")
+    assert app.page.version() == old
+    (tmp_path / "home" / "web" / "app.js").write_text("new")
+    assert app.page.version() != old
 
 
 def test_the_container_and_the_app_use_the_same_ports():

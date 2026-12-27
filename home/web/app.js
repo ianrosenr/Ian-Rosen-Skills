@@ -84,7 +84,7 @@ function foot() {
       h("span", {}, `${a.name}: `, a.installed === undefined ? "…" : !a.installed ? "not installed" : a.signed_in ? `signed in${a.plan ? ` (${a.plan})` : ""}` : a.signed_in === null ? "not known" : "signed out"),
       a.installed && a.signed_in === false ? signIn(id) : null), loginHelp(id))),
     "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
-    s.connected ? null : h("p", { className: "bad" }, inline("The app is closed. Run `irs home` in a terminal.")));
+    s.connected ? null : h("p", { className: "bad" }, inline("The app does not answer. It starts again by itself. Not after one minute? Run `irs home` in a terminal.")));
 }
 
 const signIn = (id) => h("button", { type: "button", className: "btn small", disabled: Boolean(s.accounts[id]?.login?.running), onclick: act(() => ask("login", { provider: id })) }, s.accounts[id]?.login?.running ? "Look at your browser" : "Sign in");
@@ -376,6 +376,17 @@ async function start() {
   drawPane();
 }
 
+async function door() {
+  // This browser is not logged in, or the app does not run.
+  const status = await fetch("/api/start").then((r) => r.status, () => 503);
+  if (views.has("lead") || $("lead").dataset.door === String(status)) return;
+  $("lead").dataset.door = status;
+  $("lead").replaceChildren(h("div", { className: "log" }, h("div", { className: "hello" }, ...(status === 403
+    ? [h("h1", {}, "Is this your browser?"), h("p", {}, "This browser opens shipit home for the first time. Press the button, then press Allow in the dialog of your Mac. You do this one time."),
+      h("button", { type: "button", className: "btn main", onclick: act(async () => { await ask("knock", {}); location.reload(); }) }, "Let this browser in")]
+    : [h("h1", {}, "shipit home starts…"), h("p", {}, "This page opens by itself when it is ready. Not after one minute? Run this in a terminal:"), codeBlock("irs home")]))));
+}
+
 function connect() {
   const events = new EventSource("/events");
   events.onopen = () => start().catch((e) => toast(e.message)); // also after a break: get all of it again
@@ -383,7 +394,7 @@ function connect() {
   events.onerror = () => {
     s.connected = false;
     if (views.has("lead")) drawRail();
-    else $("lead").replaceChildren(h("div", { className: "log" }, h("div", {}, h("h1", {}, "shipit home is closed"), h("p", {}, "Run this in a terminal. It opens a new window:"), codeBlock("irs home"))));
+    else door();
     if (events.readyState === EventSource.CLOSED) setTimeout(connect, 5000); // an answer with an error: the browser does not try again by itself
   };
 }

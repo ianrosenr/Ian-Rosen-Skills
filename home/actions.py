@@ -10,7 +10,7 @@ from programs import clean_env
 from repos import running
 from wave_report import PULL
 
-SHIP = ROOT / "skills" / "shipit" / "ship.py"
+ROLES = ROOT / "skills" / "shipit" / "roles.py"  # it runs the newest installed version, from a folder that no update changes
 
 
 def gh(*args):
@@ -36,7 +36,7 @@ class Runs:
             log = self.folder / f"{repo.name}{f'-pr-{pr}' if pr else ''}.log"
             env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
             with log.open("w") as out:
-                p = subprocess.Popen([sys.executable, str(SHIP), *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key] = p
         threading.Thread(target=self.follow, args=(key, p, log), daemon=True).start()
 

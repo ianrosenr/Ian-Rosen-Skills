@@ -1,9 +1,11 @@
 """The local web server of the app: the window of the owner, and the commands of the lead agent (act.py).
 
-Only this Mac can reach it (127.0.0.1). The window gets in with a code that works one time, and then has a cookie.
+Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
+Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
 The lead agent has its own key, which opens only `/agent`: it cannot merge.
 """
 
+import hashlib
 import json
 import queue
 import secrets
@@ -18,6 +20,7 @@ TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".s
 SAFE = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 COOKIE = "shipit_home"
+YEAR = 365 * 24 * 3600
 LIMIT = 1_000_000  # bytes of one request
 
 
@@ -51,10 +54,29 @@ class Windows:
 
 
 class Doors:
-    """Who can get in."""
+    """Who can get in. file: the hashes of the cookies."""
 
-    def __init__(self):
-        self.agent, self.windows, self.codes, self.lock = secrets.token_urlsafe(32), set(), set(), threading.Lock()
+    def __init__(self, file):
+        self.file, self.agent, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), set(), threading.Lock()
+        try:
+            self.windows = set(json.loads(self.file.read_text()))
+        except (OSError, ValueError):
+            self.windows = set()
+
+    @staticmethod
+    def mark(cookie):
+        return hashlib.sha256(cookie.encode()).hexdigest()
+
+    def new_cookie(self):
+        cookie = secrets.token_urlsafe(32)
+        with self.lock:
+            self.windows.add(self.mark(cookie))
+            self.file.touch(mode=0o600)
+            self.file.write_text(json.dumps(sorted(self.windows)))
+        return cookie
+
+    def knows(self, cookie):
+        return self.mark(cookie) in self.windows
 
     def code(self):
         code = secrets.token_urlsafe(32)
@@ -68,13 +90,15 @@ class Doors:
             if code not in self.codes:
                 return None
             self.codes.remove(code)
-            cookie = secrets.token_urlsafe(32)
-            self.windows.add(cookie)
-            return cookie
+        return self.new_cookie()
+
+
+def cookie_line(cookie):
+    return f"{COOKIE}={cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age={YEAR}"
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), get(path, query), post(path, data) and agent(do, words)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), post(path, data) and agent(do, words)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -93,11 +117,11 @@ def make_server(home, port=0):
         def here(self):
             """False for a page of another site: its name can point to this Mac (DNS rebinding), or it can send a form."""
             host = self.headers.get("Host")
-            return host in (f"127.0.0.1:{self.server.server_port}", home.page.removeprefix("http://")) and self.headers.get("Origin") in (None, f"http://{host}")
+            return host in (f"127.0.0.1:{self.server.server_port}", "127.0.0.1:4747") and self.headers.get("Origin") in (None, f"http://{host}")
 
         def owner(self):
             cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
-            return bool(cookie) and cookie.value in home.doors.windows
+            return bool(cookie) and home.doors.knows(cookie.value)
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -108,9 +132,9 @@ def make_server(home, port=0):
                 cookie = home.doors.enter(query.get("code", ""))
                 if not cookie:
                     return self.reply(403, b"This link was used before. Run `irs home` again.", "text/plain")
-                return self.reply(303, b"", "text/plain", Location="/", Set_Cookie=f"{COOKIE}={cookie}; HttpOnly; SameSite=Strict; Path=/")
+                return self.reply(303, b"", "text/plain", Location="/", Set_Cookie=cookie_line(cookie))
             if not self.owner():
-                return self.reply(403, b"Run `irs home` in a terminal to open this window.", "text/plain")
+                return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
                 return self.events()
             if url.path.startswith("/api/"):
@@ -134,8 +158,12 @@ def make_server(home, port=0):
                 if not secrets.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {home.doors.agent}".encode()):
                     return self.reply(403, {"error": "wrong key"})
                 return self.answer(lambda: {"said": home.agent(data["do"], data["words"])})
+            if self.path == "/api/knock":  # a browser with no cookie. Origin is there in each POST of a browser
+                if self.headers.get("Origin") and home.allow():
+                    return self.reply(200, {}, Set_Cookie=cookie_line(home.doors.new_cookie()))
+                return self.reply(403, {"error": "You did not allow it."})
             if not self.owner() or not self.path.startswith("/api/"):
-                return self.reply(403, {"error": "Run `irs home` again."})
+                return self.reply(403, {"error": "This browser is not logged in."})
             self.answer(lambda: home.post(self.path[5:], data) or {})
 
         def answer(self, work):

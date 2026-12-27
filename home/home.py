@@ -1,8 +1,11 @@
 """shipit home: one window to talk to the lead agent, and to see and discuss what waits for you.
 
-    irs home [folder with your repos]      the default is the folder above the repo that you are in. It stays for the next start
+    irs home [folder with your repos]      show the page. The first time, it also makes the app start by itself at each login (service.py)
+    irs home stop                          stop the app, and do not start it at the login any more
+    home.py --service                      the app itself, until it gets a stop signal
 
-The app runs until you press Ctrl+C in this terminal. The runs of shipit go on after that, and each chat continues at the next start.
+The default folder is the one above the repo that you are in, and it stays for the next start.
+The runs of shipit go on when the app stops, and each chat continues at the next start.
 """
 
 import json
@@ -24,22 +27,24 @@ import actions  # noqa: E402
 import page  # noqa: E402
 import plan_hand  # noqa: E402
 import repos  # noqa: E402
+import service  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from programs import NAMES  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
+from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
-BROWSERS = ("Google Chrome", "Brave Browser", "Microsoft Edge")  # each one can show a page as an app, with no address bar
 
 
 class Home:
     def __init__(self, folder, root, port=0):
-        self.root, self.windows, self.doors = Path(root), Windows(), Doors()
+        self.root, self.windows, self.doors = Path(root), Windows(), Doors(folder / "browsers.json")
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
+        self.asking = threading.Lock()
         self.logins = accounts.Logins(self.login_changed)
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         act = HERE / "act.py"
@@ -118,6 +123,21 @@ class Home:
         self.lead_event(f"{what}{f' with an error (exit code {code})' if code else ''}.{f' Last lines of its output:{chr(10)}{tail}' if code or pr else ''}")
         self.wake.set()
         self.windows.tell({"type": "state", **self.about()})
+
+    def allow(self):
+        """Ask the owner, in a dialog of the Mac, if a new browser can get in. One dialog at a time."""
+        if not self.asking.acquire(blocking=False):
+            return False
+        try:
+            text = 'display dialog "A browser wants to open shipit home. It can then talk to your agents and merge PRs. Did you press the button on the page now?" with title "shipit home" buttons {"No", "Allow"} default button "No" cancel button "No" giving up after 60'
+            r = subprocess.run(["osascript", "-e", text], capture_output=True, text=True)
+            return r.returncode == 0 and "button returned:Allow" in r.stdout
+        finally:
+            self.asking.release()
+
+    def quiet(self):
+        """True when nothing breaks if the app starts again."""
+        return not self.runs.active() and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -279,11 +299,7 @@ class Home:
 
 
 def open_window(url):
-    """Show the app in its own window. No browser that can do this -> a tab in the normal browser."""
-    for name in BROWSERS:
-        if Path(f"/Applications/{name}.app").exists():
-            subprocess.run(["open", "-na", name, "--args", f"--app={url}", "--window-size=1320,860"], check=False)
-            return
+    """Show the page in the normal browser of the owner, so that this browser stays logged in."""
     subprocess.run(["open", url], check=False)
 
 
@@ -318,43 +334,80 @@ def end(*_):
     raise KeyboardInterrupt
 
 
-def main():
-    for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # SIGHUP: the owner closed the terminal
+def newest_version():
+    """The commit of the installed skills. claude updates that clone by itself."""
+    return repos.git(CLONE.parents[2], "rev-parse", "HEAD") if CLONE.exists() else ""
+
+
+def serve(root):
+    """The app, until a stop signal. It also ends for a new version of the skills, and launchd starts it again."""
+    for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sign, end)
-    FOLDER.mkdir(mode=0o700, parents=True, exist_ok=True)
-    running = FOLDER / "running.json"
-    if already_open(running):
-        print("shipit home is already open. A new window shows it.")
-        return
-    root = choose_root(sys.argv[1:], FOLDER / "settings.json")
-    write_json(FOLDER / "settings.json", {"root": str(root)})
+    running, version = FOLDER / "running.json", newest_version()
     try:
         home = Home(FOLDER, root, page.PORT)
     except OSError as e:
-        sys.exit(f"Port {page.PORT} is not free: {e}. Does another shipit home run? Close it first.")
+        sys.exit(f"Port {page.PORT} is not free: {e}")
     running.touch(mode=0o600)
     running.chmod(0o600)
     running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
-    threading.Thread(target=home.watch, daemon=True).start()
-    threading.Thread(target=home.check_accounts, daemon=True).start()
-    threading.Thread(target=home.server.serve_forever, daemon=True).start()
-    if problem := page.start():
-        print(f"The page does not come from Docker ({problem}). The app serves it itself.")
-    else:
-        home.page = page.URL
-    print(f"shipit home shows the repos in {root}: {', '.join(home.repos) or 'none has a plan.md'}\nKeep this terminal open. Ctrl+C closes the app. The runs of shipit go on.")
-    if os.environ.get("IRS_HOME_NO_WINDOW"):  # a test opens its own
-        print(home.enter(), flush=True)
-    else:
-        open_window(home.enter())
+    for job in (home.watch, home.check_accounts, home.server.serve_forever):
+        threading.Thread(target=job, daemon=True).start()
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none has a plan.md'}", flush=True)
     try:
-        threading.Event().wait()
+        page.open_docker()
+        problem = "not started"
+        while True:
+            if problem:  # Docker needs some time after the login
+                old, problem = problem, page.start()
+                home.page = home.url if problem else page.URL
+                if problem != old:
+                    print(f"The page: {problem or page.URL}", flush=True)
+            time.sleep(10 if problem else GITHUB)
+            if newest_version() != version and home.quiet():
+                print("A new version of the skills is there. The app starts again.", flush=True)
+                return
     except KeyboardInterrupt:
-        print("\nshipit home is closed.")
+        print("shipit home stops.", flush=True)
     finally:
         home.chats.stop()
         home.logins.stop()
         running.unlink(missing_ok=True)
+
+
+def main():
+    FOLDER.mkdir(mode=0o700, parents=True, exist_ok=True)
+    running, saved, words = FOLDER / "running.json", FOLDER / "settings.json", sys.argv[1:]
+    if words == ["--service"]:
+        return serve(choose_root([], saved))
+    if words == ["stop"]:
+        service.remove()
+        page.stop()
+        print("shipit home is stopped, and does not start at the login any more. The runs of shipit go on. To start it: irs home")
+        return None
+    if not words and service.FILE.exists() and already_open(running):
+        print(f"shipit home runs. The page: {page.URL}")
+        return None
+    root = choose_root(words, saved)
+    write_json(saved, {"root": str(root)})
+    print("shipit home starts. The first time, this takes about one minute.", flush=True)
+    if problem := service.install(CLONE if CLONE.exists() else HERE.parent / "skills" / "shipit" / "roles.py", FOLDER / "home.log"):
+        sys.exit(f"macOS did not start the app: {problem}")
+    end_time = time.monotonic() + 180
+    while time.monotonic() < end_time:
+        if (read_json(running) or {}).get("url") and page_ready() and already_open(running):
+            print(f"It is ready, and it starts by itself at each login. The page: {page.URL}\nTo stop it: irs home stop")
+            return None
+        time.sleep(1)
+    sys.exit(f"The page is not ready. Read {FOLDER / 'home.log'}")
+
+
+def page_ready():
+    try:
+        with urllib.request.urlopen(f"{page.URL}/healthz", timeout=3):
+            return True
+    except OSError:
+        return False
 
 
 if __name__ == "__main__":
