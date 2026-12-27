@@ -38,6 +38,9 @@ def write(common, new):
             (common / "irs-review").unlink()
 
 
+DEFAULT = {"approve-plans": "off", "auto-merge": "on", "learn": "off", "edge-cases": "key", "flow": "key"}
+
+
 def read(common):
     """{setting: its value now}."""
     out = {name: "on" if (common / file).exists() == means_on else "off" for name, (file, means_on) in SWITCHES.items()}
