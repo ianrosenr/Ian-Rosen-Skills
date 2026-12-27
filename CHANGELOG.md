@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: the terminal is pleasant to look at
+Why: owner, 2026-12-27, a screenshot of a run in a terminal of 56 columns: "very unpleasant to look at". The old texts broke words at the edge and used internal names.
+- shipit 2.12.0, new `terminal.py`: one place for the width, the colors and the line breaks. Each text of shipit fits the terminal and breaks between words.
+- New `board.py`: the progress of a wave is one table that changes in place, with plain stages (planning, building, review 1, fixing, your review). `wave.log` keeps each line. No terminal (a file, a test): one line for each change, as before.
+- The start text is a short list with numbers of what the owner can do now. The settings show only when one is not the default.
+- The end text fits on one screen: a PR has its link, one line to check and its merge command. An owner task has one line and the command that opens its steps. Before, two guides printed in full and hid the PRs. A PR of another repo gets the merge command of that repo. The steps of an owner task are in `.git/shipit/owner-T-<n>.txt`, and the tests that only the owner can run are in one script, `.git/shipit/test-<PR>.sh`.
+
 ## 2026-12-27: the end of a run is easy to read
 - shipit 2.11.0: the text at the end of a wave has three parts: `DONE`, `WAITING` and `YOUR TURN`. Each item has its name, its link and a short list of reasons. `YOUR TURN` is last, and its steps have numbers. Lines wrap between words, and a terminal shows colors. The progress lines no longer repeat the review reasons: `wave.log` keeps them. An open PR of an earlier run shows its link.
 - shipit 2.11.0: `YOUR TURN` gives full steps. A PR has the steps of its review, with its links, the merge command and the command for comments. A result with no full proof says why. A waiting item names the step that it waits for.

@@ -38,6 +38,13 @@ def prompt(item, items, decisions, top):
                    other_clones=", ".join(clones) or "none", main_folder=top)
 
 
+def saved(common, tid):
+    """(the guide that a run saved, the file with its steps), or (None, the file)."""
+    folder = common / "shipit"
+    file = folder / f"owner-{tid}.txt"
+    return ((read_json(folder / f"owner-{tid}.json") or {}).get("guide") if file.exists() else None), file
+
+
 def add(top, common, out, show):
     """Put the guide of each owner task in its summary line (`guide`). A guide that cannot be written never stops the end of the run."""
     tasks = [s for s in out["items"] if s["state"] == "owner task"]
@@ -53,18 +60,18 @@ def add(top, common, out, show):
             s["line"] = items[s["item"]]["line"]
             text = prompt(items[s["item"]], items, decisions, top)
             key = hashlib.sha256(f"{MODES[MODE]['version']}\n{text}".encode()).hexdigest()
-            saved = read_json(common / "shipit" / f"owner-{s['item']}.json") or {}
-            if saved.get("key") == key:
-                s["guide"] = saved["guide"]
+            before = read_json(common / "shipit" / f"owner-{s['item']}.json") or {}
+            if before.get("key") == key:
+                s["guide"] = before["guide"]
             else:
                 todo.append((s, text, key))
         if not todo or (common / "shipit" / "wave-stop").exists():
             return
-        show(f"shipit writes the steps of your own tasks: {', '.join(s['item'] for s, _, _ in todo)}. This takes some minutes, one time for each task")
+        show("shipit", "note", f"shipit writes the steps for {len(todo)} of your own tasks. This takes some minutes, one time for each task.")
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)  # of a run that was killed
         run("git", "worktree", "add", "-q", "--detach", str(folder), "origin/main", cwd=top)
     except (Stop, KeyError) as e:
-        show(f"warning, no steps for your own tasks: {e}")
+        show("shipit", "note", f"No steps for your own tasks: {e}")
         return
 
     def write(s, text, key):
@@ -75,7 +82,7 @@ def add(top, common, out, show):
             write_json(common / "shipit" / f"owner-{s['item']}.json", {"key": key, "guide": guide})
             s["guide"] = guide
         else:
-            show(f"{s['item']}: warning, no steps: {said[-200:] or 'the agent gave no answer'}")
+            show("shipit", "note", f"No steps for {s['item']}: {said[-200:] or 'the agent gave no answer'}")
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = [pool.submit(write, *t) for t in todo]

@@ -25,6 +25,7 @@ import pr_body
 import pr_threads
 import run_report
 import sessions
+import terminal
 from agent_input import block, message
 from agents import Agents
 from checks import line as checks_line
@@ -154,7 +155,7 @@ class Build:
                 facts["report"] = saved
             except Exception as e:  # the report is for the daily review. The owner needs the result above
                 facts["report"] = f"not written: {type(e).__name__}: {e}"
-        print(run_report.terminal(facts), flush=True)
+        print(terminal.fit(run_report.terminal(facts)), flush=True)
 
     def implementme_version(self):
         m = re.search(r"\| implementme: (\S+)", self.spec_file.read_text()) if self.spec_file and self.spec_file.exists() else None
@@ -421,10 +422,10 @@ def main():
 
     def first():
         stopped.append(True)
-        print("\nshipit stops when the running agent is done. Press Ctrl+C again to stop it now.", flush=True)
+        print(terminal.fit("\nshipit stops when the running agent is done. Press Ctrl+C again to stop it now."), flush=True)
 
     def say(text):
-        print(f"{datetime.datetime.now():%H:%M:%S} {text}", flush=True)
+        print(terminal.fit(f"{datetime.datetime.now():%H:%M:%S} {text}"), flush=True)
 
     ctrl_c.catch(first)
     build = None
@@ -442,7 +443,7 @@ def main():
         sessions.stop_all()
         end = End(PAUSED, "you stopped the run. The agent that ran starts again at the next start")
     if build is None or build.state is None:  # nothing ran
-        print(f"shipit did not start: {end.reason}")
+        print(terminal.fit(f"shipit did not start: {end.reason}"))
         return 1
     build.finish(end)
     return 0 if end.state == PR else 1
