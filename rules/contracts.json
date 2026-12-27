@@ -310,6 +310,30 @@
    "prompt": ["Question, Context, Decisions that limit the answer, Called by, File"],
    "returns": ["findings file", "block of 25 lines"]
   },
+  "home-lead": {
+   "version": "1.0.0",
+   "role": "home",
+   "start": "typed",
+   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it",
+   "model": "opus",
+   "tools": ["Read", "Bash", "AskUserQuestion"],
+   "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
+   "rules": "append",
+   "prompt": ["path of act.py", "the repos", "state, when it changed"],
+   "returns": ["reply to the owner"]
+  },
+  "home-chat": {
+   "version": "1.0.0",
+   "role": "home",
+   "start": "typed",
+   "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
+   "model": "opus",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "Read and Bash: the PR, the code and the report. Edit and Write: a change that the owner asks for. AskUserQuestion: the decisions.",
+   "rules": "append",
+   "prompt": ["facts of the item", "folders"],
+   "returns": ["reply to the owner"]
+  },
   "grill": {
    "role": "grill",
    "start": "typed",
