@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: the lead agent opens work chats, and can start from zero
+Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
+- home-lead 1.1.0, new mode home-work 1.0.0, new `home/work_folder.py`: `act.py new` opens a chat that starts to work at once, in its own worktree. It opens a PR and never merges. The lead agent opens one only when the owner asks for work.
+- The app also shows the repos in `~/.claude/shipit/repos.txt`, with or without a `plan.md`.
+- New button **Done** on each item that waits: it leaves the list, and its chats are wiped from the window (new `home/checked.py`). For an owner task, the app also checks its box in plan.md with a small PR and merges that PR (new `home/plan_tick.py`). Why: owner, 2026-12-27: "there should be a way to manually check it and have the conversation wiped", and "merges that just change the plan are always allowed to go without my approval".
+- After the Merge button, the app makes sure that main has the item checked in plan.md. The rules of the three chats say who can change plan.md. Why: owner, 2026-12-27: "I really want to ensure that with the new frontend changes, the state of plan.md is always taken care of".
+- home-chat 1.1.0: the owner says that a task is done -> the chat starts the same step with `act.py done`. Before, no chat could finish a task, because an agent never merges.
+- The app fetches main once a minute, so a task that is checked on GitHub leaves the list.
+- New button **Clear context** on the lead chat. The old messages stay in a file.
+
 ## 2026-12-27: shipit home is always ready
 Why: owner, 2026-12-27: "i just want it to always be ready, i dont want to have to start a terminal. once i go to the webpage, it should be good to go".
 - `irs home` makes macOS start the app at each login and after a crash (new `home/service.py`). `irs home stop` ends that. The app also opens Docker Desktop, and starts again for a new version of the skills when nothing works.
