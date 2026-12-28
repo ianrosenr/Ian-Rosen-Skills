@@ -53,6 +53,13 @@ Why: owner, 2026-12-28: "I need a test version of this image too so that I can s
 - The name, the ports and the restart rule of the container come from `IRS_HOME_*`. The values of the real app are the default.
 - CLAUDE.md and docs/home.md: a PR that changes the window has pictures from the test container.
 - Outside the sandbox, the test container runs only the start code and `compose.yaml` of its own folder. Docker gets only the image files of the branch, with no link. The app of the branch cannot run the real `ps`.
+## 2026-12-28: shipit home shows the questions of chats under "Waiting on you"
+Why: owner, 2026-12-28: "this is in a chat section, this is a question, this needs to be in waiting for you". A chat that ended its message with a question stayed under "Chats", so nothing showed that it waits.
+- A PR that an agent works on moves to "Working", and the PR and its chat are one row. It comes back when the agent stops. New `home/waiting.py` makes the state of the lead agent say the same. Why: owner, 2026-12-28: "it should move it back to working".
+- New `home/question.py`: a chat waits when the last paragraph of its last message has a question. It reads the saved messages, so it also works for older chats and after a restart.
+- "Waiting on you" has three parts, each with its count: PRs, Questions and Tasks (new `home/web/waiting.js`). An item shows one time: its chat asks something -> it is under Questions.
+- The state of the lead agent names the chats that ask.
+- home-chat 1.3.0 and home-work 1.3.0, new part `home-question`: a question that needs an answer goes in the last paragraph, and no other question goes there. Two open PRs use the numbers between.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

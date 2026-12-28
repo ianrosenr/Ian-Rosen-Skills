@@ -31,6 +31,7 @@ import plan_tick  # noqa: E402
 import progress  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
+import waiting  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
@@ -160,12 +161,14 @@ class Home:
 
     def short_state(self):
         """The state for the lead agent: one line for each item."""
-        lines = []
+        lines, runs = [], self.runs.active()
+        chats = [c for c in self.chats.list() if c["id"] != LEAD]
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
-            lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''} {c['conflict']['text'] if c.get('conflict') else ''}".rstrip() for c in r["cards"]]
+            lines += [waiting.card_line(c, chats, runs) for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
-        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
+        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone([x for r in self.state for x in r["cards"]], chats)]
+        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
 
     def context(self):
         """The state, when the lead agent does not have it yet."""
@@ -516,7 +519,7 @@ class Home:
             self.builds.start(words[0], words[1] if do == "build" else None)
             return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
-            return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if c['asks'] else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
+            return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
             return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
         if do == "tell":

@@ -13,6 +13,7 @@ from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from compact import Compaction, owner_words
 from contracts import MODES, claude_args, rules_text, session_env
+from question import asks_owner
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
@@ -37,6 +38,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf}. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
+        self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
 
     # ------------------------------------------------------------ the list
 
@@ -63,8 +65,9 @@ class Chats:
     def about(self, chat):
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False) or bool(build), "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
-                "compacts": isinstance(live.get("client"), Compaction),
+        busy = live.get("busy", False) or bool(build)
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
+                "question": not busy and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
@@ -75,6 +78,16 @@ class Chats:
         """The model of a chat when the owner chose none."""
         c = self.all[chat]
         return self.models.about("codex")["default"] if c["provider"] == "codex" else MODES.get(c["mode"], {}).get("model", "")
+
+    def question(self, chat):
+        """True when a separate chat ended its last message with a question, and nobody answered yet. The lead chat is always on the screen."""
+        if chat == LEAD:
+            return False
+        with self.lock:
+            if chat not in self.questions:
+                last = next((e for e in reversed(self.entries(chat)) if e["role"] not in ("note", "sign_in", "compact")), None)
+                self.questions[chat] = bool(last) and last["role"] == "agent" and asks_owner(last["text"])
+            return self.questions[chat]
 
     def list(self):
         with self.lock:
@@ -97,6 +110,7 @@ class Chats:
 
     def put_away(self, chat):
         """Keep the messages in a file that the window does not show."""
+        self.questions.pop(chat, None)
         if self.path(chat).exists():
             self.path(chat).rename(self.folder / f"{self.path(chat).stem}-{time.time_ns()}.jsonl")
 
@@ -198,6 +212,7 @@ class Chats:
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
+            self.questions.pop(chat, None)
         self.changed({"type": "entry", "chat": chat, "entry": data})
 
     # ------------------------------------------------------------ the conversation

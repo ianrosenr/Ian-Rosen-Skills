@@ -15,6 +15,7 @@ import automerge  # noqa: E402
 import conflicts  # noqa: E402
 import home as app  # noqa: E402
 import repos  # noqa: E402
+from test_home import lists, needs_node  # noqa: E402
 
 GH = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -260,7 +261,7 @@ def test_the_chat_of_a_pr_card_that_works_stops_the_correction(h, w, monkeypatch
     w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
     h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")  # the PR has no worktree on this Mac, so its chat is in the main folder
     monkeypatch.setitem(h.chats.live, "app:pr-7", {"busy": True, "asks": {}})
-    assert not h.turn() and w.agents() == 0
+    assert list(h.turn()) == ["app:pr-7"] and w.agents() == 0  # the card and its chat are one row under Working
     h.chats.live.pop("app:pr-7")
     assert asks(h.turn()) == {} and w.agents() == 1
 
@@ -419,3 +420,27 @@ def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_th
     finally:
         other.kill()
         other.wait()
+
+
+@needs_node
+def test_a_pr_with_a_conflict_and_its_chat_that_works_are_one_row(h, w, monkeypatch):
+    w.conflict()
+    h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")
+    live = {"busy": True, "asks": {}}
+    monkeypatch.setitem(h.chats.live, "app:pr-7", live)
+    h.turn()
+    for _ in range(2):
+        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
+        h.look()
+    live["asks"] = {"1": {"id": "1"}}  # the question tool: the chat is busy too
+    h.look()
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
+    h.chats.live.pop("app:pr-7")
+
+
+@needs_node
+def test_a_question_of_a_conflict_is_under_questions(h, w):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
+    h.turn()
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}

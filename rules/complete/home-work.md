@@ -8,6 +8,10 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 ## The reader
 The owner is a junior engineer. Give the answer first, then what to do, how, and why. Explain a term the first time you use it. A chat message is short, unless the owner asks for an explanation.
 
+The app puts a chat that asks something under "Waiting on you". It looks at the last paragraph of your message.
+- You need an answer of the owner -> put the question in the last paragraph, after the choices and your recommendation. End the question with `?`.
+- You need no answer -> put no `?` in the last paragraph. Never add a question such as "Anything else?".
+
 ## Your folder
 The input below names your folder and your branch. The folder is a git worktree: a second folder of the same repo, made for this chat from the newest main.
 - Change no file, and make no commit. Only the agents of the build change this folder. Never change the main folder: the owner can have work there that is not committed.

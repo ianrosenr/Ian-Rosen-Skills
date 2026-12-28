@@ -27,6 +27,7 @@ import pictures  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
 from chats import LEAD  # noqa: E402
+from question import asks_owner  # noqa: E402
 
 
 @pytest.fixture
@@ -913,6 +914,192 @@ def test_only_the_owner_can_send_much(h):
     assert "client_max_body_size 28m;" in large and "proxy_pass http://$app;" in large and conf.count("client_max_body_size") == 1
     assert "proxy_request_buffering off;" in large  # the app gets the request at once, and nginx does not keep it first
     assert pictures.LIMITS["all"] * 4 / 3 + 1_000_000 < app.make_server.__globals__["SEND_LIMIT"]
+
+
+# ---------------------------------------------------------------- a chat that asks the owner something
+
+
+@pytest.mark.parametrize("text, yes", [
+    ("The PR is open.\n\nDo you want me to make a small private test repo, to prove PR 134 before you merge it?", True),
+    ("Done.\n\n**Do you want it?**", True),
+    ("Is this order correct, with backup last? If yes, I write the text.", True),
+    ("1. Red\n2. Blue\n\nI recommend red. Which one do you want: `a` or `b?`?", True),
+    ("Do you want me to run this?\n\n```\nls ?\n```\n", True),
+    ("What did I change? The list.\n\nThe PR is open. No reviewer agent checked it.", False),
+    ("**Are the earlier scans still good?** Yes.", False),
+    ('The agent asked "Which color?" and you said blue.', False),
+    ("Run `ls x?` and open https://a.example/?q=1 now.", False),
+    ("| Question? | Answer |\n|---|---|\n| Safe? | Yes |", False),
+    ("> Do you want it?", False),
+    ("", False)])
+def test_a_question_is_in_the_last_paragraph(text, yes):
+    assert asks_owner(text) is yes
+
+
+def lists(h, with_working=False):
+    """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD], h.runs.active()])
+    code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
+            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    parts, now = json.loads(r.stdout)
+    found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
+    if with_working:
+        found["Working"] = [i["card"]["id"] for i in now["rows"]] + [c["id"] for c in now["others"]]
+    return found
+
+
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+
+
+def rests(h, chat):
+    until(lambda: h.chats.entries(chat) and not h.chats.about(chat)["busy"])
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_question_in_the_text_waits_until_the_owner_answers_also_after_a_restart(h, w, tmp_path, provider):
+    chat = h.post("new", {"repo": "app", "provider": provider})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    assert h.chats.about(chat)["question"] is True and f"waits for the owner: the chat {chat} (Chat about app) asks a question" in h.agent("state", [])
+    h.chats.stop()
+    again = app.Home(tmp_path / "home", w.root)
+    try:
+        assert again.chats.about(chat)["question"] is True
+        again.post("send", {"chat": chat, "text": "yes"})
+        assert again.chats.about(chat)["question"] is False
+        rests(again, chat)
+        assert again.chats.about(chat)["question"] is False and "asks a question" not in again.short_state()
+    finally:
+        again.chats.stop()
+        again.server.server_close()
+
+
+def test_the_window_gets_the_question_when_the_agent_stops_and_an_error_does_not_hide_it(h):
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    told = [e["about"] for e in h.events if e["type"] == "chat" and e["chat"] == chat]
+    assert [(a["busy"], a["question"]) for a in told[-2:]] == [(True, False), (False, True)]
+    h.chats.entry(chat, "note", "The Claude session ended.")
+    assert h.chats.about(chat)["question"] is True
+
+
+def test_the_state_names_a_chat_with_a_question_form_but_not_the_lead_chat(h):
+    chat = h.post("new", {"repo": "app"})["chat"]
+    for c in (LEAD, chat):
+        h.post("send", {"chat": c, "text": "ASK"})
+        until(lambda: h.chats.about(c)["asks"])
+    assert [x for x in h.agent("state", []).splitlines() if "asks a question" in x] == [f"waits for the owner: the chat {chat} (Chat about app) asks a question"]
+    h.post("send", {"chat": LEAD, "text": "PROPOSE"})
+    assert h.chats.about(LEAD)["question"] is False
+
+
+@needs_node
+def test_waiting_on_you_has_prs_questions_and_tasks(h, w):
+    w.set_prs([PR, {**PR, "number": 9, "url": URL.replace("7", "9"), "headRefName": "plan-chunk-2", "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "FAILURE"}]}])
+    w.set_result({**RESULT, "items": [*RESULT["items"], {"item": "T-4", "state": "failed", "detail": "no disk"}]})
+    h.repos["app"].refresh()
+    h.look()
+    assert lists(h) == {"PRs": ["app:T-1", "app:pr-9"], "Questions": ["app:T-2"], "Tasks": ["app:T-4", "app:T-3"]}
+
+
+@needs_node
+@pytest.mark.parametrize("word", ["ASK", "PROPOSE", "RUN"])
+def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
+    alone, of_item = h.post("new", {"repo": "app"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
+    before = {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    assert lists(h) == before
+    for chat in (alone, of_item):
+        h.post("send", {"chat": chat, "text": word})
+        until(lambda: h.chats.about(chat)["asks"] or h.chats.about(chat)["question"])
+    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
+    h.post("remove", {"chat": alone})
+    if word == "PROPOSE":
+        h.post("send", {"chat": of_item, "text": "yes"})
+    else:
+        ask = h.chats.about(of_item)["asks"][0]["id"]
+        h.post("answer", {"chat": of_item, "ask": ask, "reply": {"answers": {"Which color?": "Blue"}} if word == "ASK" else {"allow": False}})
+    rests(h, of_item)
+    assert lists(h) == before
+
+
+@needs_node
+@pytest.mark.parametrize("state, questions, part", [("PR", None, "PRs"), ("PR open", None, "PRs"), ("PR, CI failed", None, "PRs"), ("plan PR", None, "PRs"), ("docs PR", None, "PRs"), ("PR closed", None, "Tasks"),
+                                                    ("needs you", {"item": "T-1"}, "Questions"), ("needs you", None, "Tasks"), ("andon", None, "Questions"), ("failing", {"item": "T-1"}, "Questions"),
+                                                    ("failing", None, "Tasks"), ("approve plan", None, "Tasks"), ("stopped", None, "Tasks"), ("owner task", None, "Tasks"), ("no plan PR", None, "Tasks")])
+def test_each_state_of_a_card_has_one_part(h, state, questions, part):
+    h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
+    assert lists(h) == {part: ["app:T-1"]}
+
+
+def works_on(h, chat):
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    until(lambda: h.chats.about(chat)["busy"])
+
+
+def stops(h, chat):
+    h.post("interrupt", {"chat": chat})
+    rests(h, chat)
+
+
+@needs_node
+@pytest.mark.parametrize("kind", ["chat of the card", "work chat"])
+def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
+    if kind == "chat of the card":
+        chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    else:
+        chat = h.chats.add(f"app:{PR['headRefName']}", "Fix", h.repos["app"].folder, "home-work", repo="app")
+    rest = {"Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    head = f"app:T-1 Login page [PR] {URL}"
+
+    def check(parts, line):
+        assert lists(h, with_working=True) == {**rest, **parts}  # one row for the PR and its chat
+        state = h.agent("state", []).splitlines()
+        assert [x for x in state if "app:T-1 " in x or chat in x and "T-1" not in x] == [line]
+
+    waits = ({"PRs": ["app:T-1"], "Working": []}, f"  waits for the owner: {head} checks passed")
+    busy = ({"Working": ["app:T-1"]}, f"  works: {head} the chat {chat} works on it")
+    asks = ({"Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
+    check(*waits)
+    works_on(h, chat)
+    check(*busy)
+    stops(h, chat)
+    check(*waits)
+    works_on(h, chat)
+    check(*busy)
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    until(lambda: h.chats.about(chat)["question"])
+    check(*asks)
+    works_on(h, chat)
+    check(*busy)
+    stops(h, chat)
+    check(*waits)
+
+
+@needs_node
+def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
+    works_on(h, h.post("talk", {"card": "app:T-3"})["chat"])
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}
+    assert "  waits for the owner: app:T-3 " in h.agent("state", [])
+
+
+@needs_node
+def test_a_pr_that_a_run_of_comments_corrects_does_not_wait(h):
+    h.runs.now[("app", "7")] = time.time()
+    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
+    assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
+
+
+@needs_node
+def test_a_chat_of_another_branch_or_repo_does_not_move_a_card(h):
+    others = [h.chats.add("app:other-branch", "A", h.repos["app"].folder, "home-work", repo="app"),
+              h.chats.add(f"bare:{PR['headRefName']}", "B", h.repos["app"].folder, "home-work", repo="bare"),
+              h.chats.add("bare:T-1", "C", h.repos["app"].folder, repo="bare", item="T-1")]
+    for chat in others:
+        works_on(h, chat)
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": others}
+    assert "  works:" not in h.agent("state", [])
 
 
 # ---------------------------------------------------------------- the work chats

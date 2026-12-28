@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import conflict_pr
+import waiting
 from actions import gh
 from conflict_pr import CORRECTED, FAILED, QUESTION, WORKS, automatic, in_use, state_file
 from contracts import ROOT
@@ -122,8 +123,9 @@ class Conflicts:
                         card["corrected"] = {"files": files, "code": state.get("code", [])}
                     continue
                 kind, why = self.about(repo, look, p, chats, runs)
-                if kind == USED:  # the chat or the run that works on the branch has its own row
-                    look["cards"] = [c for c in look["cards"] if c is not card]
+                if kind == USED:  # the window shows the card and its chat or run as one row under Working, so that card stays
+                    if not (card and ((repo.name, str(p["number"])) in runs or any(waiting.belongs(c, card) for c in chats))):
+                        look["cards"] = [c for c in look["cards"] if c is not card]
                     continue
                 if kind in WORDS:
                     look["cards"] = [c for c in look["cards"] if c is not card]

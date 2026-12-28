@@ -89,6 +89,8 @@ for line in sys.stdin:
             say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
         elif "RUN" in t:
             say({"type": "control_request", "request_id": "p1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm x"}}})
+        elif "PROPOSE" in t:
+            text("The PR is open.\n\nDo you want me to make a **test repo**?"); end()
         elif "SIGNEDOUT" in t:
             end(is_error=True, api_error_status=401)
         elif "CRASH" in t:
@@ -150,6 +152,8 @@ for line in sys.stdin:
             item("started", type="commandExecution", id="c1", command="sleep 99"); item("completed", type="agentMessage", text="It works."); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
         elif "RUN" in t:
             say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
+        elif "PROPOSE" in m["params"]["input"][0]["text"]:
+            say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Which color do you want?"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
