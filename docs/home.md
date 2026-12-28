@@ -37,8 +37,21 @@ What an item shows:
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
 - The chat shows in the list on the left and opens on the right. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
+- It changes the code, runs the tests and opens a PR. The PR has a section `## Proof` ([what it shows](#proof-in-the-pr-of-a-work-chat)). No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
+
+## Proof in the PR of a work chat
+A PR of a work chat has the same section `## Proof` as a PR of shipit. For each result that you asked for, it has one of these:
+| It shows | What it means |
+|---|---|
+| A command and its real output, or a picture | The agent used the real feature. This is the strongest proof |
+| "Only a test: ..." | Only a test shows it. The text says why no real use was possible |
+| "Not proven: ..." | Nobody showed that it works. The text says why. Try it yourself before you merge |
+
+- The agent must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
+- In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
+- A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.
+- The check reads only the text. It cannot find a false proof, a result that nobody named, or a proof that is older than the newest commit. So read the proof yourself.
 
 ## Clear context
 A long conversation makes each answer of the lead agent slower and costs more of your plan. Press **Clear context** at the top of the lead chat, then **Yes, clear it**.

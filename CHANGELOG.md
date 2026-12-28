@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: each PR shows that its change works
+Why: owner, 2026-12-28: "I have proof in shipit mrs as a gate where every mr must have proof of it working. this repo should be no different". A work chat only had to say how it tested, and nothing checked it.
+- New `skills/shipit/pr_proof.py`: it writes the section `## Proof` in the text of a PR, in the form of shipit (`pr_body.py`), and checks it.
+- New check `proof` on GitHub for each PR of this repo, from any tool. It fails when the proof is missing, and says what is missing. Texts in `skills/` and `rules/` are not documentation here, because agents follow them.
+- home-work 1.2.0: it proves each result, and calls the work done only after the script finds the proof in the PR. The app gives it the path of the script.
+- retro 1.1.0: its PR has the section too. A line in CLAUDE.md tells the same to each other session in this repo, for example the daily report review.
+- A PR of shipit: a `run` with a `why` and no screenshot now shows "No picture: <why>". Before, the reason was lost.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
