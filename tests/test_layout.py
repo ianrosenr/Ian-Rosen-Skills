@@ -135,12 +135,12 @@ def test_the_arrow_keys_and_a_double_click(window, name, more, less):
     assert close(window.sizes()[which], normal) and window.page.evaluate("name => localStorage.getItem(`size-${name}`)", name) is None
 
 
-def assert_all_inside(window, width):
+def assert_all_inside(window, width, height=800):
     rail, lead, pane, card, log = window.boxes()
     assert rail["width"] >= 200 and lead["width"] >= 320 and pane["width"] >= 360 and card["height"] >= 72 and log["height"] >= 120
-    assert rail["x"] == 0 and pane["x"] + pane["width"] <= width + 1 and log["y"] + log["height"] < 800
+    assert rail["x"] == 0 and pane["x"] + pane["width"] <= width + 1 and log["y"] + log["height"] < height
     write = window.box("#pane .write")
-    assert write["y"] + write["height"] <= 801
+    assert write["y"] + write["height"] <= height + 1
 
 
 def test_a_very_far_drag_and_a_smaller_window_keep_all_panels(window):
@@ -158,6 +158,8 @@ def test_a_very_far_drag_and_a_smaller_window_keep_all_panels(window):
         window.drag(name, by)
     window.page.set_viewport_size({"width": 1100, "height": 800})
     assert_all_inside(window, 1100)
+    window.page.set_viewport_size({"width": 1100, "height": 500})
+    assert_all_inside(window, 1100, 500)
 
 
 def test_the_sizes_stay_after_a_reload_and_a_small_window_does_not_use_them(window):
@@ -234,6 +236,29 @@ def test_a_chat_at_its_end_stays_at_its_end(h, window):
         window.drag(name, by)
         for log in logs:
             assert log.evaluate("log => log.scrollHeight - log.scrollTop - log.clientHeight") < 2
+
+
+@pytest.mark.parametrize("how", ["drag", "key"])
+def test_a_chat_a_bit_above_its_end_does_not_jump_to_the_end(h, window, how):
+    long_chat(h, "lead")
+    window.open()
+    log = window.page.locator("#lead .log")
+    until(lambda: log.locator(".msg").count() >= 30)
+    log.evaluate("log => { log.scrollTop = log.scrollHeight - log.clientHeight - 60; }")
+    if how == "drag":
+        window.drag("rail", 150)  # the lead chat gets narrow, so its text gets longer
+    else:
+        window.border("rail").press("ArrowRight")
+    assert log.evaluate("log => log.scrollHeight - log.scrollTop - log.clientHeight") > 30
+
+
+def test_a_click_with_ctrl_starts_no_drag(window):
+    window.open()
+    sizes = window.sizes()
+    window.page.keyboard.down("Control")
+    window.drag("rail", 60)
+    window.page.keyboard.up("Control")
+    assert window.sizes() == sizes and window.page.evaluate("() => document.documentElement.dataset.drag") is None
 
 
 def redraw(h, w, additions):

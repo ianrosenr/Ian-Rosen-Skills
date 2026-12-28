@@ -23,7 +23,7 @@ function border(name, label, sign, panel, box, controls) {
   }
 
   el.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || document.documentElement.dataset.drag) return;
+    if (e.button !== 0 || e.ctrlKey || document.documentElement.dataset.drag) return; // Ctrl+click on a Mac opens the menu
     e.preventDefault(); // no text gets selected, and the focus and a draft stay
     const at = (p) => (across ? p.clientX : p.clientY), from = at(e), start = size(panel), anchors = new Map();
     let moved = false;
@@ -63,7 +63,7 @@ function border(name, label, sign, panel, box, controls) {
   return { el, tell };
 }
 
-const nearEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+const nearEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight <= 2;
 
 // Where the owner reads: the deepest element at the top of the visible part, and how far in it the top is.
 function anchor(box) {
