@@ -23,7 +23,7 @@ def stage(state, detail):
         return RUNS, "planning" if detail == "planning" else "building"
     if state == "runs":
         name, _, number = detail.partition("-")
-        return RUNS, {"impl": "building" if number == "1" else "fixing", "review": f"review {number}"}.get(name, detail)
+        return RUNS, {"impl": "building" if number == "1" else "fixing", "review": f"review {number}", "security": "security review"}.get(name, detail)
     if kind(state) in DONE:
         return DONE_, "merged"
     if state in WAITS:

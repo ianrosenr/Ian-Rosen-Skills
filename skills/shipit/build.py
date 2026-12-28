@@ -46,11 +46,12 @@ NOW = lambda: datetime.datetime.now(datetime.timezone.utc)  # noqa: E731
 
 
 class Build:
-    """What both modes share: the run dir, the state, the agents and the end of the run."""
+    """What each mode shares, also work.py: the run dir, the state, the agents, the push, the PR and the end of the run."""
 
-    def __init__(self, wt, stopping, say):
+    def __init__(self, wt, stopping, say, repo=None):
+        """repo: its name on GitHub, or an empty text: it has none. None -> ask GitHub."""
         self.wt, self.common, self.stopping, self.say = wt, common_dir(wt), stopping, say
-        self.repo = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=wt)
+        self.repo = run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", cwd=wt) if repo is None else repo
         self.item = self.title = self.line = self.goal = self.run_dir = self.state = self.agents = self.issue = None
         self.spec_file = None
 
@@ -86,10 +87,57 @@ class Build:
         branch = run("git", "branch", "--show-current", cwd=self.wt)
         if not re.match(r"t-\d+-", branch):
             raise Stop(f"the branch {branch or '(none)'} is not a branch t-<n>-..., so shipit does not push it")
+        self.push_to(branch)
+        return branch
+
+    def push_to(self, branch):
         there = run("git", "ls-remote", "origin", f"refs/heads/{branch}", cwd=self.wt)
         if there.split("\t")[0] != self.head():
             run("git", "push", "-q", "-u", "origin", f"HEAD:refs/heads/{branch}", cwd=self.wt)
-        return branch
+
+    def open_pr(self, branch, title, body, images, base="main"):
+        """Open the PR one time. GitHub does not take the screenshots -> the PR opens without them."""
+        file = self.run_dir / "pr-body.md"
+
+        def find():
+            found = json.loads(run("gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,url", cwd=self.wt) or "[]")
+            return found[0] if found else None
+
+        pr = find()
+        for with_images in ([True, False] if images else [True]) if not pr else []:
+            file.write_text(body(with_images))
+            more = [x for p in images for x in ("--attach", p)] if with_images else []
+            try:
+                run("gh", "pr", "create", "--base", base, "--head", branch, "--title", title, "--body-file", str(file), *more, cwd=self.wt)
+            except Stop as e:
+                if not with_images or not images:
+                    raise
+                self.agents.note(f"the screenshots are not in the PR: {e}")
+            if pr := find():
+                break
+        if not pr:
+            raise Stop("gh pr create gave no error, but GitHub shows no open PR")
+        self.state.save(pr=str(pr["number"]), url=pr["url"])
+
+    def edit_pr(self, number, body, images):
+        """Change the text of the PR. GitHub does not take the screenshots -> the text goes without them."""
+        file = self.run_dir / "pr-body.md"
+        for with_images in [True, False] if images else [True]:
+            file.write_text(body(with_images))
+            try:
+                run("gh", "pr", "edit", number, "--body-file", str(file), *([x for p in images for x in ("--attach", p)] if with_images else []), cwd=self.wt)
+                break
+            except Stop as e:
+                if not with_images or not images:
+                    raise
+                self.agents.note(f"the screenshots are not in the PR: {e}")
+
+    def summary(self, section="## Change"):
+        """The newest summary of the implementer. None -> that section of the task file."""
+        for _, data in reversed(self.implementations()):
+            if data.get("summary"):
+                return str(data["summary"])
+        return self.spec_file.read_text().split(section, 1)[-1].split("\n## ", 1)[0].strip()
 
     def wait_for_checks(self, pr):
         self.say(f"PR {pr}: waiting for its checks")
@@ -266,41 +314,10 @@ class ItemBuild(Build):
         code = changes_code(changed_files(self.wt, self.state["base"], self.state["built"]))
         marker = f"plan.md is in {plan_repo.group(1)}. The next /irs:shipit wave there checks {self.item}." if plan_repo else ""
         body = lambda images: pr_body.body(self.summary(), pr_body.proof(review, code, images), self.state["issue"], marker, learn)  # noqa: E731
-        self.open_pr(branch, body, [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else [])
+        self.open_pr(branch, f"{self.item}: {self.title}", body, [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else [])
         for p in self.run_dir.glob("proof-*.png"):  # the PR is the only place for them
             p.unlink()
         self.wait_for_checks(self.state["pr"])
-
-    def open_pr(self, branch, body, images):
-        """Open the PR one time. GitHub does not take the screenshots -> the PR opens without them."""
-        file = self.run_dir / "pr-body.md"
-
-        def find():
-            found = json.loads(run("gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,url", cwd=self.wt) or "[]")
-            return found[0] if found else None
-
-        pr = find()
-        for with_images in ([True, False] if images else [True]) if not pr else []:
-            file.write_text(body(with_images))
-            more = [x for p in images for x in ("--attach", p)] if with_images else []
-            try:
-                run("gh", "pr", "create", "--base", "main", "--head", branch, "--title", f"{self.item}: {self.title}", "--body-file", str(file), *more, cwd=self.wt)
-            except Stop as e:
-                if not with_images or not images:
-                    raise
-                self.agents.note(f"the screenshots are not in the PR: {e}")
-            if pr := find():
-                break
-        if not pr:
-            raise Stop("gh pr create gave no error, but GitHub shows no open PR")
-        self.state.save(pr=str(pr["number"]), url=pr["url"])
-
-    def summary(self):
-        """The newest summary of the implementer. None -> the Change section of the plan."""
-        for _, data in reversed(self.implementations()):
-            if data.get("summary"):
-                return str(data["summary"])
-        return self.spec_file.read_text().split("## Change", 1)[-1].split("\n## ", 1)[0].strip()
 
     def learn(self):
         """The Learn section, or an empty text. Only an owner who reads each plan gets it from a wave."""
@@ -389,16 +406,7 @@ class CommentBuild(Build):
         if changes_code(files):
             review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
             images = [p for p in pr_body.screenshots(review) if Path(p).is_file()]
-            file = self.run_dir / "pr-body.md"
-            for with_images in [True, False] if images else [True]:
-                file.write_text(pr_body.replace_proof(pr["body"] or "", pr_body.proof(review, True, with_images)))
-                try:
-                    run("gh", "pr", "edit", self.number, "--body-file", str(file), *([x for p in images for x in ("--attach", p)] if with_images else []), cwd=self.wt)
-                    break
-                except Stop as e:
-                    if not with_images or not images:
-                        raise
-                    self.agents.note(f"the screenshots are not in the PR: {e}")
+            self.edit_pr(self.number, lambda with_images: pr_body.replace_proof(pr["body"] or "", pr_body.proof(review, True, with_images)), images)
             for p in self.run_dir.glob("proof-*.png"):
                 p.unlink()
         if files:
@@ -406,6 +414,19 @@ class CommentBuild(Build):
         else:
             self.state.save(checks="checks: not checked (no new commit)")
         raise End(PR, "")
+
+
+def how_it_ends(work):
+    """Run work() and return its End, also after an error or a stop."""
+    try:
+        work()
+    except End as e:
+        return e
+    except Stop as e:
+        return End(FAILED, str(e))
+    except KeyboardInterrupt:
+        sessions.stop_all()
+        return End(PAUSED, "you stopped the run. The agent that ran starts again at the next start")
 
 
 def main():
@@ -429,19 +450,16 @@ def main():
 
     ctrl_c.catch(first)
     build = None
-    try:
+
+    def work():
+        nonlocal build
         wt = Path(run("git", "rev-parse", "--show-toplevel"))
         if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode:
             raise End(STOPPED, "gh is not logged in. Run `gh auth login`")
         build = CommentBuild(wt, stopping, say, a.pr.lstrip("#")) if a.pr else ItemBuild(wt, stopping, say, [t.split("=", 1) for t in a.tick.split(",") if t], a.wave)
         build.run()
-    except End as e:
-        end = e
-    except Stop as e:
-        end = End(FAILED, str(e))
-    except KeyboardInterrupt:
-        sessions.stop_all()
-        end = End(PAUSED, "you stopped the run. The agent that ran starts again at the next start")
+
+    end = how_it_ends(work)
     if build is None or build.state is None:  # nothing ran
         print(terminal.fit(f"shipit did not start: {end.reason}"))
         return 1
