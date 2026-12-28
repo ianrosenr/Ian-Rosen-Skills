@@ -8,6 +8,13 @@ Why: owner, 2026-12-28: "I want sonnet to write the instructions now as well for
 - The reviewers, the security reviewer and the typed `/irs:implementme` stay on `opus`.
 - Known risk: the gap check of this agent is the only check before the build in wave mode. Nobody compared Sonnet with Opus for this step.
 
+## 2026-12-28: conflicts of a PR are corrected by themselves
+Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
+- New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
+- New mode conflict 1.0.0: it corrects what is clear, and returns one question when the owner must decide. The card of the PR shows the question. `hooks/agent_guard.py`: its role never pushes.
+- The card and a comment on the PR name the files that the agent changed. `automerge.py` did not change: such a PR waits for the owner.
+- shipit 2.14.0: `PR, conflict` asks nothing of the owner any more. home-lead 1.3.0: it knows that the app corrects conflicts.
+
 ## 2026-12-28: shipit home shows how much of the plans is used
 Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
 - New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
