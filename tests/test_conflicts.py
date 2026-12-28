@@ -243,6 +243,26 @@ def test_a_branch_that_somebody_uses_waits(h, w, monkeypatch, how):
     assert git(folder, "rev-parse", "HEAD") == w.head()  # the folder of the chat moves too, so its next push works
 
 
+def test_each_open_pr_shows_one_time_also_during_its_correction(h, w):
+    w.conflict()
+    other = {**w.pr, "number": 8, "title": "Another", "url": w.pr["url"].replace("/7", "/8"), "headRefName": "work-y", "mergeable": "MERGEABLE"}
+    w.github = lambda ask=w.github: (ask(), (w.tmp / "prs").write_text(json.dumps([w.pr, other])))  # GitHub has two open PRs
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    after = h.turn()
+    assert [c["id"] for c in h.before[0]["cards"]] == ["app:pr-8"] and [r["item"] for r in h.before[0]["rows"]] == ["pr-7"]
+    assert sorted(c["id"] for c in h.state[0]["cards"]) == ["app:pr-7", "app:pr-8"] and not h.state[0]["rows"] and after["app:pr-7"]["corrected"]["files"] == ["README.md"]
+
+
+def test_the_chat_of_a_pr_card_that_works_stops_the_correction(h, w, monkeypatch):
+    w.conflict()
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")  # the PR has no worktree on this Mac, so its chat is in the main folder
+    monkeypatch.setitem(h.chats.live, "app:pr-7", {"busy": True, "asks": {}})
+    assert not h.turn() and w.agents() == 0
+    h.chats.live.pop("app:pr-7")
+    assert asks(h.turn()) == {} and w.agents() == 1
+
+
 def test_new_work_on_the_branch_during_the_correction_is_never_overwritten(h, w):
     w.conflict()
     push = f"git -C {w.tmp / 'other'} checkout -q work-x && git -C {w.tmp / 'other'} commit -q --allow-empty -m new && env -u GIT_CONFIG_COUNT git -C {w.tmp / 'other'} push -q origin work-x"
