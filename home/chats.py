@@ -9,10 +9,12 @@ from pathlib import Path
 
 from claude_client import ClaudeClient
 from codex_client import CodexClient
-from compact import Compaction
+from compact import Compaction, owner_words
 from contracts import claude_args, rules_text, session_env
 
 LEAD = "lead"
+NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
+SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
 SHOWN = 400  # the newest messages that the window gets
 
@@ -102,17 +104,27 @@ class Chats:
                 raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
             if old and old["client"].background:
                 raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
-            answers = 0
-            for e in self.entries(chat):
-                answers = 0 if e["role"] == "compact" else answers + (e["role"] in ("agent", "tool"))
-            if answers < 2:
+            all_ = self.entries(chat)
+            new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
+            answers = sum(e["role"] in ("agent", "tool") for e in new)
+            if not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
                 raise ValueError("This chat is too short to compact. Nothing changed")
             live = self.live[chat] = {"client": None, "busy": True, "asks": {}, "used": time.time()}
-            live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, (lambda session: live.update(session=session)) if fresh else lambda _: None, fresh),
-                                        lambda c: self.compacted(chat, live, c))
+
+            def began(session):
+                live["session"] = session
+                self.keep(chat, session)
+
+            live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, began if fresh else lambda _: None, fresh, tools=False), owner_words(all_), lambda c: self.compacted(chat, live, c))
         if old:
             old["client"].close()
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def keep(self, chat, session):
+        """Remember a session that is not the one of the chat, so progress.py does not take it for an agent of shipit."""
+        with self.lock:
+            if chat in self.all:
+                self.update(chat, old=[*self.all[chat].get("old", []), session])
 
     def compacted(self, chat, live, c):
         with self.lock:
@@ -125,12 +137,12 @@ class Chats:
             elif not c.smaller:
                 self.entry(chat, "compact", f"This chat is too short to compact: a summary does not make it smaller. Nothing changed.{tokens}")
             else:
-                a = self.all[chat]
-                self.update(chat, session=live["session"], started=True, old=[*a.get("old", []), a["session"]])
+                self.keep(chat, self.all[chat]["session"])
+                self.update(chat, session=live["session"], started=True)
                 self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
-            if later := c.waiting():
+            if c.later:
                 try:
-                    self.open(chat)["client"].send("\n\n".join(later))
+                    self.open(chat)["client"].send("\n\n".join(c.later))
                     self.busy(chat, True)
                 except ValueError as e:
                     self.entry(chat, "note", f"The agent did not get your last message: {e}. Send it again.")
@@ -164,13 +176,18 @@ class Chats:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
             live = self.live.get(chat) or self.open(chat)
-            live["used"] = time.time()
-        self.entry(chat, role, text)
-        self.busy(chat, True)
+            live["used"], full = time.time(), f"{context}\n\n{text}" if context else text
+            self.entry(chat, role, text)
+            if isinstance(live["client"], Compaction):  # the message waits for its end
+                live["client"].later.append(full)
+                return
+            self.busy(chat, True)  # in the lock: no compaction can start before the message goes
         try:
-            live["client"].send(f"{context}\n\n{text}" if context else text)
+            live["client"].send(full)
         except ValueError:
-            self.busy(chat, False)
+            with self.lock:
+                if self.live.get(chat) is live:
+                    self.busy(chat, False)
             raise
 
     def open(self, chat):
@@ -179,19 +196,19 @@ class Chats:
         self.live[chat] = live
         return live
 
-    def program(self, chat, on_event, on_session, fresh=False):
-        """Start the program of a chat with the rules of its mode. fresh: with a new conversation, and on_session gets its id."""
+    def program(self, chat, on_event, on_session, fresh=False, tools=True):
+        """Start the program of a chat with the rules of its mode. fresh: with a new conversation, and on_session gets its id. tools: False -> it can use none."""
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if c["provider"] == "codex":
-            return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session)
+            return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, tools)
         file, session = self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
         file.write_text(rules)
         if fresh:
             on_session(session)
-        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args], {**session_env(c["mode"]), **self.env}, session, c["started"] and not fresh, on_event)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:
@@ -260,6 +277,9 @@ class Chats:
 
     def stop(self):
         with self.lock:
+            for chat, live in self.live.items():
+                if isinstance(live["client"], Compaction) and live["client"].later:
+                    self.entry(chat, "note", "The app stopped before the agent got your last message. Send it again.")
             gone, self.live = list(self.live.values()), {}
         for live in gone:
             live["client"].close()

@@ -15,8 +15,8 @@ ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command",
 
 
 class CodexClient:
-    def __init__(self, cwd, rules, thread, on_event, on_thread):
-        """thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one."""
+    def __init__(self, cwd, rules, thread, on_event, on_thread, tools=True):
+        """thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing."""
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
@@ -28,7 +28,7 @@ class CodexClient:
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
-        limits = {"cwd": str(cwd), "sandbox": "workspace-write", "approvalPolicy": "on-request", "developerInstructions": rules}
+        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules}
         self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {})}, self.opened)
 
     def write(self, data):

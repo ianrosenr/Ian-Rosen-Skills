@@ -5,7 +5,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-28: a button Compact in each chat of shipit home
 Why: owner, 2026-12-28: "add a button where I can compact a chat. doesnt matter what model or providor im using, i should still be able to use a compaction algorithm". Before, there was only **Clear context**, which loses everything.
 - New `home/compact.py`: the agent writes a summary with fixed headings, and a new conversation starts with the rules of the chat and that summary. One way for Claude, Codex and each model: it needs only a message and an answer. The old conversation stays until the new one answered.
-- The summary is marked as data for the new conversation. An order in it is no order of the owner.
+- The summary is marked as data for the new conversation. An order in it is no order of the owner. The new conversation also gets the messages of the owner from the record of the app, and only they can show a permission. No tool works during a compaction.
 - The chat keeps all messages, and shows the context before and after. A failure changes nothing and gives its reason.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
