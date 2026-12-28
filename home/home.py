@@ -261,6 +261,8 @@ class Home:
             return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
+        if path == "commands":
+            return {"commands": self.chats.ran(query["id"])}
         if path == "work":
             return self.work_facts(query["repo"], query["item"])
         raise ValueError(f"not known: {path}")

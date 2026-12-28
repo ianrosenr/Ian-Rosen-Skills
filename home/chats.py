@@ -11,6 +11,7 @@ from pathlib import Path
 import pictures
 from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
+from commands import Commands
 from compact import Compaction, owner_words
 from contracts import MODES, claude_args, rules_text, session_env
 from question import asks_owner
@@ -24,7 +25,7 @@ SHOWN = 400  # the newest messages that the window gets
 
 
 class Chats:
-    """changed: called with an event for the window: {"type": "entry"|"delta"|"chat"|"gone", "chat": id, ...}.
+    """changed: called with an event for the window: {"type": "entry"|"command"|"delta"|"chat"|"gone", "chat": id, ...}.
     models: a Models. args, env: what each Claude session gets, on top of its contract. lead_env: what only the lead chat gets, on top of env."""
 
     def __init__(self, folder, changed, models, args=(), env=None, lead_env=None):
@@ -37,6 +38,7 @@ class Chats:
             self.all = json.loads(self.file.read_text())
         except (OSError, ValueError):
             self.all = {}
+        self.commands = Commands(self.folder)
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf}. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
         self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
 
@@ -98,7 +100,7 @@ class Chats:
             return [self.about(c) for c in self.all]
 
     def remove(self, chat, wipe=False):
-        """Take a chat off the list, and delete its images. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
+        """Take a chat off the list, and delete its images. Its messages stay in the folder, its commands do not. wipe: a new chat with this id does not show them."""
         if chat == LEAD:
             raise ValueError("The lead chat stays")
         with self.lock:
@@ -106,6 +108,7 @@ class Chats:
             self.all.pop(chat, None)
             self.save()
             pictures.delete(self.images(chat))
+            self.commands.remove(self.path(chat).stem)
             if wipe:
                 self.put_away(chat)
         if live:
@@ -124,6 +127,7 @@ class Chats:
             live = self.live.pop(chat, None)
             self.put_away(chat)
             pictures.delete(self.images(chat))
+            self.commands.remove(self.path(chat).stem)
             self.update(chat, session=str(uuid.uuid4()), started=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
@@ -219,6 +223,15 @@ class Chats:
             self.questions.pop(chat, None)
         self.changed({"type": "entry", "chat": chat, "entry": data})
 
+    def ran(self, chat):
+        """The commands of the agent, for the terminal panel."""
+        with self.lock:
+            return self.commands.list(self.path(chat).stem)
+
+    def command(self, chat, data):
+        if data:
+            self.changed({"type": "command", "chat": chat, "command": data})
+
     # ------------------------------------------------------------ the conversation
 
     def send(self, chat, text, role="owner", context="", images=(), **more):
@@ -231,6 +244,7 @@ class Chats:
             if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
                 self.live.pop(chat)
                 live["client"].close()
+                self.stop_commands(chat)
                 live = None
             live = live or self.open(chat)
             live["used"] = time.time()
@@ -335,6 +349,10 @@ class Chats:
             if (data, late) != (live["model"], live["late"]):
                 live["model"], live["late"] = data, late
                 self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+        elif kind == "command":
+            self.command(chat, self.commands.start(self.path(chat).stem, **data))
+        elif kind == "command_end":
+            self.command(chat, self.commands.end(self.path(chat).stem, **data))
         elif kind == "busy":
             self.busy(chat, data)
         elif kind == "error":
@@ -351,7 +369,13 @@ class Chats:
         elif kind == "closed":
             with self.lock:
                 self.live.pop(chat, None)
+            self.stop_commands(chat)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def stop_commands(self, chat):
+        """The program of the chat ends, and its commands end with it."""
+        for data in self.commands.close(self.path(chat).stem):
+            self.command(chat, data)
 
     def answer(self, chat, ask, reply):
         live = self.live.get(chat)
@@ -376,6 +400,8 @@ class Chats:
         with self.lock:
             old = [c for c, x in self.live.items() if not x["busy"] and not x["asks"] and time.time() - x["used"] > IDLE_MINUTES * 60]
             gone = [self.live.pop(c) for c in old]
+            for c in old:
+                self.stop_commands(c)
         for live in gone:
             live["client"].close()
 

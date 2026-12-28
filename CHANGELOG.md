@@ -65,6 +65,11 @@ Why: owner, 2026-12-28: "I want this to have sort of a tmux feel to it where I c
 - New `home/web/layout.js` and `layout.css`: drag the border between two panels, or focus it and press the arrow keys. A double click gives the normal size.
 - You set the size of the list, the open item, and the facts of the item. The sizes stay after a reload. No panel becomes too small to use.
 - A window of 1080px or less has no borders, as before.
+## 2026-12-28: shipit home shows each command of an agent, with its output
+Why: owner, 2026-12-28: "I'd love a terminal built into shipit so you can run terminal commands deemed safe by auto mode". The owner selected "Agents run, I watch". Before, the window showed one short line for each command and no output.
+- New button **Terminal** on each chat, for Claude and Codex: the full command, its output, and if it works, succeeded, failed, was refused or was stopped. The agents get no new rights.
+- New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes from it, shows control characters of a command as their codes, and hides text that looks like a key.
+- New `home/web/terminal.js`: the panel. It shows an output only as text.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

@@ -1,6 +1,7 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
+import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { asks, waiting, working } from "./waiting.js";
 
@@ -13,6 +14,7 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+  terminals: new Map(), // chat -> its terminal panel, only while it is open
 };
 
 async function ask(path, data) {
@@ -246,6 +248,29 @@ function drawImages(key) {
   }
 }
 
+async function toggleTerminal(chat) {
+  if (s.terminals.delete(chat)) return drawTerminals();
+  const t = new Terminal(() => ask(`commands?id=${encodeURIComponent(chat)}`));
+  s.terminals.set(chat, t);
+  drawTerminals();
+  await t.load();
+}
+
+const terminalButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.terminals.has(chat)), title: "Show each command of this agent, with its output", onclick: act(async (e) => {
+  const work = toggleTerminal(chat);
+  e.currentTarget.setAttribute("aria-pressed", String(s.terminals.has(chat)));
+  await work;
+}) }, "Terminal");
+
+function drawTerminals() {
+  for (const v of views.values()) {
+    const t = s.terminals.get(v.chat);
+    if (v.term.firstChild === (t?.el || null)) continue; // the same element again would lose its scroll position
+    v.term.replaceChildren(...(t ? [t.el] : []));
+    t?.shown();
+  }
+}
+
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
 function chatView(where, chat, label, first) {
@@ -287,11 +312,11 @@ function chatView(where, chat, label, first) {
   // No act() here: it turns the button on again before the compaction ends.
   const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
   const why = h("span", { role: "status" });
-  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map() };
+  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map(), term: h("div", { className: "term-place" }) };
   if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
   drawImages(key);
-  return [log, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -327,7 +352,7 @@ async function load(chat) {
 
 const leadHead = h("header", { className: "head" });
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")),
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
     twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
 }
 
@@ -480,16 +505,20 @@ function drawPane(force = true) {
   const title = c?.name || chat?.title || "This item does not wait for you any more";
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
-  if (!o.chat && c) parts[1].prepend(h("div", { className: "with" }, "Talk with", picker));
+  if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
+  const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+      chat ? terminalButton(o.chat) : null,
+      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
     ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
+  drawTerminals();
+  for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
   if (onBorder) cardBorder.focus();
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
@@ -569,6 +598,8 @@ function take(m) {
     }
     s.entries.get(m.chat)?.push(m.entry);
     soon(m.chat);
+  } else if (m.type === "command") {
+    s.terminals.get(m.chat)?.take(m.command);
   } else if (m.type === "delta") {
     s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
     soon(m.chat);
@@ -584,6 +615,7 @@ function take(m) {
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
+    s.terminals.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     news();
     drawRail();
@@ -592,6 +624,7 @@ function take(m) {
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);
     s.entries.set(m.chat, []);
+    s.terminals.get(m.chat)?.clear();
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
@@ -604,6 +637,7 @@ async function start() {
   takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();
+  for (const [chat, t] of s.terminals) t.load().catch(() => s.terminals.delete(chat));
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
   s.seen = ids(shown());

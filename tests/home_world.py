@@ -80,7 +80,7 @@ for line in sys.stdin:
             end(); continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
-        tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]}})
+        tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})
         if compact(t, text, end, size, tool, lambda: None):
             pass
         elif "BACKGROUND" in t:
@@ -99,6 +99,14 @@ for line in sys.stdin:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Wait"}}]}})
         elif model == "claude-gone-1":
             end(is_error=True, result="There's an issue with the selected model (gone). It may not exist or you may not have access to it.")
+        elif "SHELL" in t:  # the messages of Claude Code 2.1.358
+            for n, (command, content, error, meta, more) in enumerate(json.loads(t.split("SHELL ")[1])):
+                say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"{len(t)}-{n}", "name": "Bash", "input": {"command": command}}]}})
+                if content is not None:
+                    say({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"{len(t)}-{n}", "content": content, "is_error": error}]}, "tool_result_meta": [{"id": f"{len(t)}-{n}", **meta}], "tool_use_result": more})
+                if isinstance(more, dict) and more.get("backgroundOutputPath"):
+                    say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
+            end()
         else:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
@@ -146,6 +154,12 @@ for line in sys.stdin:
         if compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
                    lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
             pass
+        elif "SHELL" in t:  # the messages of Codex 0.166.0
+            for n, more in enumerate(json.loads(t.split("SHELL ")[1])):
+                item = {"type": "commandExecution", "id": f"exec-{n}", "command": f"/bin/zsh -lc 'c{n}'", "status": "inProgress", "aggregatedOutput": None, "exitCode": None}
+                say({"method": "item/started", "params": {"item": item}})
+                if more:
+                    say({"method": "item/completed", "params": {"item": {**item, **more}}})
         elif "WAIT" in t:
             pass
         elif "BACKGROUND" in t:
@@ -157,6 +171,8 @@ for line in sys.stdin:
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "turn/interrupt":
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "interrupted", "error": None}}})
     elif how == "account/rateLimits/read":
         say({"id": m["id"], **usage})
     elif how == "turn/steer" and "LATE" in m["params"]["input"][0]["text"]:  # the turn ended before the message came
