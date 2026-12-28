@@ -155,6 +155,7 @@ class WorkBuild(Build):
         images = [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else []
         facts = lambda shown: (spec, self.summary("## Goal"), self.review_lines(), pr_body.proof(review, code, shown))  # noqa: E731
         if found:
+            review["proof"] = [{**p, "item": f"Later change: {p.get('item')}"} for p in review.get("proof") or [] if isinstance(p, dict)]
             self.edit_pr(str(found[0]["number"]), lambda shown: work_body.add(found[0]["body"] or "", *facts(shown)), images)
             self.state.save(pr=str(found[0]["number"]), url=found[0]["url"])
         else:

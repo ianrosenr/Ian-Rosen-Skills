@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: the work of a work chat is built and reviewed like an item
+Why: owner, 2026-12-28: "I want to make sure changes you are making in these chats follow a shipit like structure, where instructions are given [...], then the correct agents run in siloed context, it gets reviewed, and then the security skill runs as well if needed". Before, one agent did it all, and nobody reviewed it.
+- New `skills/shipit/work.py`, with `work_md.py` and `work_body.py`: implementer, review and security review at the same time, at most two corrections with a review each, then the push and the PR. It uses `rounds.py` and `build.py`. No clean review -> no push.
+- home-work 2.0.0: it writes the instructions and starts the build. It has no Edit and no Write, and it cannot push. It uses Sonnet. Owner: Opus only for the reviews.
+- New `home/builds.py`, and `act.py build` and `continue`: the chat shows each step. **Stop** ends the agents too. A build goes on when the app starts again.
+- New texts `implementer-work` and `reviewer-work`, only for a work chat: implementer-build 1.2.0, implementer-fix 1.3.0, reviewer-round1 1.5.0, reviewer-round1-docs 1.3.0, reviewer-later 1.6.0. An item of a plan gets the same texts as before.
+- home-chat 1.2.0: a change of a PR with no item goes through a work chat. The card of the PR of a work chat opens that chat.
+- `build.py`, `run_lock.py`: the push, the PR, the end of a run and its stop are shared steps. An item builds as before.
+- CLAUDE.md: shipit home is only a layer on top of shipit. Why: owner, 2026-12-28.
+
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
 - New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.

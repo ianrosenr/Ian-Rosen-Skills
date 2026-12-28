@@ -152,7 +152,7 @@ def test_a_change_after_the_pr_gets_the_same_review_and_goes_on_the_pr(chat):
     review = c.calls()[-1]["prompt"]
     assert f"base: {first}" in review and "- src/b.py" in review and "- src/a.py" not in review and len(c.security_calls()) == 2
     body, = [p["body"] for p in c.gh()["prs"]]
-    assert "**Later change: Also b.** It also has b." in body and "Later change: Also b\n- Review 1: clean" in body and body.index("Done when 1: c") < body.index("### b is there")
+    assert "**Later change: Also b.** It also has b." in body and "Later change: Also b\n- Review 1: clean" in body and body.index("Done when 1: c") < body.index("### Later change: b is there")
     c.cfg({"impl-1": {"files": {"src/c.py": "c\n"}}, "review-1": found(BUG), "impl-2": {"fail": True}})
     before = c.pushed()
     assert c.work()["state"] == "failed" and c.pushed() == before
