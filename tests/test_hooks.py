@@ -10,9 +10,9 @@ import pytest
 HOOKS = Path(__file__).resolve().parents[1] / "hooks"
 
 
-def hook(name, role=None, **data):
+def hook(name, role=None, env_more=None, **data):
     env = {k: v for k, v in os.environ.items() if k != "IRS_ROLE"} | ({"IRS_ROLE": role} if role else {})
-    env["PATH"] = "/usr/bin:/bin"  # without the short commands of this Mac
+    env |= {"PATH": "/usr/bin:/bin", **(env_more or {})}  # without the short commands of this Mac
     return subprocess.run([sys.executable, str(HOOKS / f"{name}.py")], input=json.dumps(data), capture_output=True, text=True, env=env)
 
 
@@ -106,6 +106,12 @@ def test_each_headless_role_of_the_contracts_cannot_publish(tmp_path):
 def test_an_agent_of_the_app_can_push_a_branch_and_never_merges(command, code, tmp_path):
     r = hook("agent_guard", "home", hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
     assert r.returncode == code, r.stderr
+
+
+@pytest.mark.parametrize("command, code", [("git push -u origin work-a", 2), ("git add a; gh pr create --title a", 2), ("python3 act.py build x \"$(cat <<'EOF'\ngit push\nEOF\n)\"", 0), ("gh pr view 7", 0)])
+def test_the_agent_of_a_work_chat_publishes_only_with_a_build(command, code, tmp_path):
+    r = hook("agent_guard", "home", {"IRS_NO_PUSH": "1"}, hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
+    assert r.returncode == code and (not code or "act.py build" in r.stderr)
 
 
 def test_each_hook_file_exists_and_each_one_is_used():

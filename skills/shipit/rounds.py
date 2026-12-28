@@ -14,7 +14,7 @@ from automerge import TEXT_FIX, only_docs_findings, text_fix
 from contracts import RULES
 from implementme_md import touch_files
 from page_files import changes_page
-from run_record import ANDON, FAILING, NOT_CLEAN, End, read_json, write_json
+from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, End, read_json, write_json
 from security_review import SecurityReview
 from shell import Stop, run
 
@@ -50,10 +50,11 @@ def open_findings(path):
 
 class Rounds:
     """spec: the file of the task (IMPLEMENTME.md, or the text of the issue). comments: the file of the review comments, only in a comment run.
-    items: the number of Done-when items, or 0: not known."""
+    items: the number of Done-when items, or 0: not known. work: the task comes from a work chat (work.py). Then each fix gets a review,
+    and a security review that did not run ends the build."""
 
-    def __init__(self, agents, wt, run_dir, base, spec, items=0, comments=None):
-        self.agents, self.wt, self.run_dir, self.base, self.items = agents, wt, run_dir, base, items
+    def __init__(self, agents, wt, run_dir, base, spec, items=0, comments=None, work=False):
+        self.agents, self.wt, self.run_dir, self.base, self.items, self.work = agents, wt, run_dir, base, items, work
         self.spec = spec.read_text().split("\n## Learn\n", 1)[0]  # those notes are for the owner
         self.comments = comments and comments.read_text()
 
@@ -77,7 +78,7 @@ class Rounds:
             *([block("comments", self.comments)] if self.comments else []),
             *([block("findings", open_findings(findings))] if findings else []),
             out=out, **page_paths(self.spec), **({"truth.py": HERE / "truth.py"} if self.comments else {})),
-            ["implementer-ui"] if changes_page(self.wt, [*touch_files(self.spec), *changed_files(self.wt, self.base)]) else [])
+            [*(["implementer-work"] if self.work else []), *(["implementer-ui"] if changes_page(self.wt, [*touch_files(self.spec), *changed_files(self.wt, self.base)]) else [])])
         if data["status"] == "andon":
             raise End(ANDON, question(data), who="implementer")
         if data["status"] == "failing":
@@ -113,7 +114,7 @@ class Rounds:
                 block("input", review_input.text(self.wt, self.base, self.spec, look_at, notes, replies)),
                 base=self.base, **({"fix_base": fix_base} if prior else {}), R=self.run_dir, out=out, tools=RULES, **{"browser.py": HERE / "browser.py"})
 
-        return self.agents.run(mode, f"review-{k}", prompt, ["reviewer-ui"] if mode != "reviewer-round1-docs" and changes_page(self.wt, files) else [])
+        return self.agents.run(mode, f"review-{k}", prompt, [*(["reviewer-work"] if self.work else []), *(["reviewer-ui"] if mode != "reviewer-round1-docs" and changes_page(self.wt, files) else [])])
 
     def last_implementer(self):
         """The label of the implementer that ran last before this review."""
@@ -129,6 +130,9 @@ class Rounds:
             security.end()  # its answer counts when the build continues
             raise
         security.end()
+        if self.work and data["verdict"] != "andon" and (why := security.failed()):
+            security.forget()
+            raise End(FAILED, f"the security review did not run: {why}")
         return security.add_to(data, self.run_dir / "review-1.json")
 
     def review(self, k, prior=None):
@@ -136,7 +140,7 @@ class Rounds:
         data = self.reviewer(k, prior) if prior else self.first_review()
         if data["verdict"] == "andon":
             raise End(ANDON, question(data), who="reviewer")
-        ends = data["verdict"] == "clean" or (k == 1 and only_docs_findings(data))  # the PR can show the proof of this review
+        ends = data["verdict"] == "clean" or (k == 1 and not self.work and only_docs_findings(data))  # the PR can show the proof of this review
         if ends and self.proof_missing(data) and label not in self.agents.state.setdefault("asked", []):
             self.agents.state["asked"].append(label)
             self.agents.note(f"{label} had not one proof entry for each Done-when item, so shipit asked for them one time")
@@ -172,7 +176,9 @@ class Rounds:
         """Return (the result text, the number of the review whose proof counts). Each other end raises End."""
         steps = self.agents.state["agents"]  # label -> the commits before and after that agent
         label, data = self.implement("impl-1")
-        if steps["impl-1"]["before"] == steps[label]["after"] and (not self.comments or any(c.get("action") == "changed" for c in data.get("comments") or [])):
+        if self.work and not changed_files(self.wt, self.base):  # the commits of an earlier run count: this review reads them too
+            raise End(FAILING, "the implementer said `done`, but the branch has no change")
+        if not self.work and steps["impl-1"]["before"] == steps[label]["after"] and (not self.comments or any(c.get("action") == "changed" for c in data.get("comments") or [])):
             raise End(FAILING, "the implementer said `done`, but it made no commit")
         prior = None
         for k in range(1, LAST + 1):
@@ -184,6 +190,6 @@ class Rounds:
                 raise End(NOT_CLEAN, f"round {k} findings", findings=[f"{f.get('id')}: {f.get('where', '')}: {f.get('problem')}" for f in read_json(findings)["findings"]])
             label, fix = self.implement(f"impl-{k + 1}", findings)
             fix_base = steps[f"impl-{k + 1}"]["before"]
-            if k == 1 and not review.get("comments_unaddressed") and text_fix(review, fix, changed_files(self.wt, fix_base, steps[label]["after"])):
+            if k == 1 and not self.work and not review.get("comments_unaddressed") and text_fix(review, fix, changed_files(self.wt, fix_base, steps[label]["after"])):
                 return TEXT_FIX, k
             prior = (findings, fix, fix_base)
