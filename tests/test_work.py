@@ -392,3 +392,20 @@ def test_a_signal_goes_only_to_a_program_of_shipit():
     assert p.poll() is None
     p.kill()
     p.wait()
+
+
+def test_a_change_of_only_a_skill_needs_proof(chat):
+    skill = {"files": {"skills/a/SKILL.md": "Do a.\n", "CHANGELOG.md": "- a\n"}, "answer": {"status": "done", "summary": "The skill says a."}}
+    c = chat({"impl-1": skill, "review-1": {"answer": {"verdict": "clean"}}})
+    assert c.work()["state"] == "pr", c.out
+    system = c.calls()[1]["args"][c.calls()[1]["args"].index("--system-prompt-file") + 1]
+    assert "reviewer: round 1 of a build that changes only documentation" not in open(system).read()
+    assert c.labels() == ["impl-1", "review-1", "review-1+"]
+    assert "Only documentation" not in c.pr()["body"] and "Not proven: the reviewer gave no proof." in c.pr()["body"]
+
+
+@pytest.mark.parametrize("old", ["Only documentation changed, so there is nothing to run.", "### r\n\nran"])
+def test_a_later_change_keeps_the_issue_of_a_pr_of_shipit(old):
+    end = "Closes #5\n\nplan.md is in me/plan."
+    after = work_body.add(f"## Summary\ns\n\n## Proof\n{old}\n\n{end}\n", TASK, "s2", ["- b"], "## Proof\n\n### new\n\nran2")
+    assert end in after and after.index("### new") < after.index("Closes #5")

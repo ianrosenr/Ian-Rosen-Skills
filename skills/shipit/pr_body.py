@@ -36,7 +36,7 @@ def proof_entry(p, images):
     if p.get("screenshot"):
         name = str(p["screenshot"]).rsplit("/", 1)[-1]
         lines.append(f"![{clean(p.get('item'))}](./{name})" if images else "Screenshot not uploaded.")
-    elif kind == "run" and p.get("why"):
+    elif p.get("why"):
         lines.append(f"No picture: {clean(p['why'])}")
     command = f"$ {clean(p['command'])}\n" if p.get("command") else ""
     lines.append(fence(f"{command}{clean(p.get('output'))}".rstrip()))

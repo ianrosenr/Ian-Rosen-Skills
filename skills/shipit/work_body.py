@@ -60,7 +60,7 @@ def part(text, name):
             block = ""
         elif not block and start is None and line.strip() == f"## {name}":
             start = n + 1
-        elif not block and start is not None and line.startswith("## "):
+        elif not block and start is not None and (line.startswith("## ") or (name == PROOF and pr_body.ends_proof(line))):
             end = n
             break
     return None if start is None else (lines[:start], lines[end:] if end else [], "\n".join(lines[start:end]).strip())

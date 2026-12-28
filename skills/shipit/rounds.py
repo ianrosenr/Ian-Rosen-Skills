@@ -14,6 +14,7 @@ from automerge import TEXT_FIX, only_docs_findings, text_fix
 from contracts import RULES
 from implementme_md import touch_files
 from page_files import changes_page
+from pr_proof import needs_proof
 from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, End, read_json, write_json
 from security_review import SecurityReview
 from shell import Stop, run
@@ -99,7 +100,7 @@ class Rounds:
     def reviewer(self, k, prior=None):
         """Run the reviewer of round k. prior: the findings file and the result of the fix, and the commit before that fix."""
         files = changed_files(self.wt, self.base)
-        mode = "reviewer-later" if prior else "reviewer-comments" if self.comments else "reviewer-round1" if changes_code(files) else "reviewer-round1-docs"
+        mode = "reviewer-later" if prior else "reviewer-comments" if self.comments else "reviewer-round1" if self.proves(files) else "reviewer-round1-docs"
         findings, fix, fix_base = prior or (None, None, None)
 
         def prompt(out):
@@ -159,8 +160,12 @@ class Rounds:
             data = again or data
         return data
 
+    def proves(self, files):
+        """True when the change needs proof. In a work chat, a text that agents follow needs it too."""
+        return bool(needs_proof(files)) if self.work else changes_code(files)
+
     def proof_missing(self, review):
-        if not changes_code(changed_files(self.wt, self.base)):
+        if not self.proves(changed_files(self.wt, self.base)):
             return False
         proof = [p for p in review.get("proof") or [] if isinstance(p, dict)]
         return len(proof) < self.items or all(p.get("kind") == "docs" for p in proof)

@@ -18,10 +18,11 @@ from pathlib import Path
 
 import ctrl_c
 import pr_body
+import pr_proof
 import work_body
 import work_md
 from build import NOW, Build, how_it_ends
-from rounds import Rounds, changed_files, changes_code
+from rounds import Rounds, changed_files
 from run_lock import one_build
 from run_record import FAILED, NOT_CLEAN, PAUSED, PR, STOPPED, End, archive, read_json, result, write_json
 from security_review import LABEL as SECURITY
@@ -153,7 +154,7 @@ class WorkBuild(Build):
         """Open the PR, or put this change in the text of the open one."""
         found = self.find_pr(push)
         review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
-        code = changes_code(changed_files(self.wt, self.state["base"], self.state["built"]))
+        code = bool(pr_proof.needs_proof(changed_files(self.wt, self.state["base"], self.state["built"])))
         images = [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else []
         facts = lambda shown: (spec, self.summary("## Goal"), self.review_lines(), pr_body.proof(review, code, shown))  # noqa: E731
         if found:
