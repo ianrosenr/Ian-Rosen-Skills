@@ -30,7 +30,8 @@ def write(h, chat, text):  # noqa: F811
 def compacted(h, chat):  # noqa: F811
     h.post("compact", {"chat": chat})
     until(lambda: not h.chats.about(chat)["compacts"])
-    return h.chats.entries(chat)[-1]
+    with h.chats.lock:
+        return h.chats.entries(chat)[-1]
 
 
 def sent(w, provider):  # noqa: F811
@@ -224,9 +225,63 @@ def test_only_typed_text_is_a_message_of_the_owner(h):  # noqa: F811
 
 def test_a_helper_agent_of_codex_is_a_tool():
     client, events = object.__new__(CodexClient), []
-    client.on_event = lambda kind, data: events.append((kind, data))
-    client.take({"method": "item/started", "params": {"item": {"type": "collabAgentToolCall", "tool": "spawnAgent"}}})
-    assert events == [("tool", "Tool: spawnAgent")]
+    client.on_event, client.thread = lambda kind, data: events.append((kind, data)), None
+    for item in ({"type": "collabAgentToolCall", "tool": "spawnAgent"}, {"type": "subAgentActivity"}):
+        client.take({"method": "item/started", "params": {"item": item}})
+    assert events == [("tool", "Tool: spawnAgent"), ("tool", "Tool: helper agent")]
+
+
+def turn(client, how, thread, **more):
+    client.take({"method": f"turn/{how}", "params": {"threadId": thread, "turn": {"id": f"tu-{thread}", **more}}})
+
+
+def test_the_end_of_a_helper_does_not_free_the_chat_and_a_helper_that_works_stays(h):  # noqa: F811
+    chat = talk(h, "codex")
+    client = h.chats.live[chat]["client"]
+    main = client.thread
+    turn(client, "started", main)
+    turn(client, "started", "helper")
+    turn(client, "completed", "helper")
+    assert h.chats.about(chat)["busy"] and client.turn == f"tu-{main}" and not client.background
+    turn(client, "started", "helper")
+    turn(client, "completed", main)
+    assert not h.chats.about(chat)["busy"]
+    with pytest.raises(ValueError, match="in the background"):
+        h.post("compact", {"chat": chat})
+    assert client.p.poll() is None
+
+
+def test_a_stop_of_the_main_turn_keeps_the_helper(h):  # noqa: F811
+    chat = talk(h, "codex")
+    client = h.chats.live[chat]["client"]
+    main = client.thread
+    turn(client, "started", main)
+    turn(client, "started", "helper")
+    for thread, command in ((main, "c1"), ("helper", "c2")):
+        client.take({"method": "item/started", "params": {"threadId": thread, "item": {"type": "commandExecution", "id": command, "command": "ls"}}})
+    turn(client, "completed", main, status="interrupted")
+    assert client.background == {"helper": "helper", "c2": "helper"}
+    turn(client, "completed", "helper", status="interrupted")
+    assert not client.background
+
+
+def test_a_chat_that_did_not_start_is_too_short(h, w):  # noqa: F811
+    chat = talk(h, messages=0)
+    h.chats.entry(chat, "agent", "long " * 3000)
+    with pytest.raises(ValueError, match="too short"):
+        h.post("compact", {"chat": chat})
+    assert not w.calls("claude")
+
+
+def test_an_event_that_waits_stays_apart_from_the_message_of_the_owner(h, monkeypatch):  # noqa: F811
+    chat = talk(h)
+    monkeypatch.setenv("COMPACT", "wait")
+    h.post("compact", {"chat": chat})
+    h.post("send", {"chat": chat, "text": "later"})
+    h.chats.send(chat, "[shipit] a PR is ready", "event")
+    h.post("interrupt", {"chat": chat})
+    until(lambda: len(said(h, chat)) == 4 and not h.chats.about(chat)["busy"])
+    assert said(h, chat)[-2:] == ["You said: later", "You said: [shipit] a PR is ready"]
 
 
 def test_an_answer_keeps_the_question_of_the_agent_apart(h):  # noqa: F811

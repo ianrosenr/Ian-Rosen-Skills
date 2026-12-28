@@ -124,7 +124,7 @@ class Compaction:
 
     def __init__(self, program, words, done):
         self.program, self.words, self.done, self.turn, self.client, self.stopped = program, words, done, None, None, ""
-        self.later = []  # the messages that wait for the end
+        self.later = []  # (role, text) of each message that waits for the end
         self.problem, self.summary, self.before, self.after = "", "", None, None
         threading.Thread(target=self.run, daemon=True).start()
 

@@ -1,5 +1,6 @@
 """The chats: the lead chat that is always there, and the separate ones. It keeps each message, so a chat continues after a restart."""
 
+import itertools
 import json
 import re
 import threading
@@ -107,7 +108,7 @@ class Chats:
             all_ = self.entries(chat, 0)  # 0: all of them
             new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
             answers = sum(e["role"] in ("agent", "tool") for e in new)
-            if not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
+            if not self.all[chat]["started"] or not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
                 raise ValueError("This chat is too short to compact. Nothing changed")
             live = self.live[chat] = {"client": None, "busy": True, "asks": {}, "used": time.time()}
 
@@ -142,8 +143,10 @@ class Chats:
                 self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
             if c.later:
                 try:
-                    self.open(chat)["client"].send("\n\n".join(c.later))
-                    self.busy(chat, True)
+                    client = self.open(chat)["client"]
+                    for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
+                        client.send("\n\n".join(text for _, text in run))
+                        self.busy(chat, True)
                 except ValueError as e:
                     self.entry(chat, "note", f"The agent did not get your last message: {e}. Send it again.")
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
@@ -180,7 +183,7 @@ class Chats:
             live["used"], full = time.time(), f"{context}\n\n{text}" if context else text
             self.entry(chat, role, text, **more)
             if isinstance(live["client"], Compaction):  # the message waits for its end
-                live["client"].later.append(full)
+                live["client"].later.append((role, full))
                 return
             self.busy(chat, True)
             live["sending"] = live.get("sending", 0) + 1  # no compaction can start before the message goes
