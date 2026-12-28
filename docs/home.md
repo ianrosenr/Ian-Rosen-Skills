@@ -72,7 +72,7 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 - **The button is off** while the agent works or asks you something. A command that still works in the background also stops a compaction, because it would end.
 - **A short chat:** the app says that it is too short, and changes nothing.
 - **How it works:** the app asks for a summary with fixed headings. Then it starts a new conversation with the rules of the chat and the summary. It changes to the new conversation only after that one answered. The agent also gets your own messages from the record of the app: the first one and the newest ones.
-- **What is safe:** the summary is marked as data, because it can hold text from files and web pages. Only your own messages can show that you allowed something. The agent can use no tool while it compacts.
+- **What is safe:** the summary is marked as data, because it can hold text from files and web pages. Only your own messages can show that you allowed something. While it compacts, Claude can use no tool and Codex can change no file. The app stops the compaction when a tool starts.
 
 **Clear context** is different: the agent then forgets all of it.
 

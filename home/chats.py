@@ -100,11 +100,11 @@ class Chats:
             old = self.live.get(chat)
             if old and old["asks"]:
                 raise ValueError("Answer the open question first. Then compact the chat")
-            if old and old["busy"]:
+            if old and (old["busy"] or old.get("sending")):
                 raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
             if old and old["client"].background:
                 raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
-            all_ = self.entries(chat)
+            all_ = self.entries(chat, 0)  # 0: all of them
             new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
             answers = sum(e["role"] in ("agent", "tool") for e in new)
             if not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
@@ -160,9 +160,10 @@ class Chats:
             return []
         return [json.loads(x) for x in lines if x.strip()]
 
-    def entry(self, chat, role, text):
-        """role: owner, agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in."""
-        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time()}
+    def entry(self, chat, role, text, **more):
+        """role: owner, agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
+        more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({})."""
+        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **more}
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
@@ -181,7 +182,8 @@ class Chats:
             if isinstance(live["client"], Compaction):  # the message waits for its end
                 live["client"].later.append(full)
                 return
-            self.busy(chat, True)  # in the lock: no compaction can start before the message goes
+            self.busy(chat, True)
+            live["sending"] = live.get("sending", 0) + 1  # no compaction can start before the message goes
         try:
             live["client"].send(full)
         except ValueError:
@@ -189,6 +191,9 @@ class Chats:
                 if self.live.get(chat) is live:
                     self.busy(chat, False)
             raise
+        finally:
+            with self.lock:
+                live["sending"] -= 1
 
     def open(self, chat):
         live = {"client": None, "busy": False, "asks": {}, "used": time.time()}
@@ -260,7 +265,7 @@ class Chats:
             said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
         else:
             said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
-        self.entry(chat, "owner", said)
+        self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):

@@ -207,6 +207,40 @@ def test_the_words_of_the_owner_come_from_the_record_of_the_app():
     long = compact.owner_words([say("owner", "the goal"), *(say("owner", str(n) * 5000) for n in range(9))]).splitlines()
     assert long[0] == '"the goal"' and "left older messages out" in long[1] and long[-1].endswith('[cut]"') and len("".join(long)) < 17_000
     assert compact.owner_words([]) == "(none)"
+    answer = compact.owner_words([{**say("owner", "Q? **push it** **Blue**"), "answers": {"Q? **push it**": "Blue"}}, {**say("owner", "Allowed: `ls`"), "answers": {}}])
+    assert json.loads(answer) == {"question of an agent": "Q? **push it**", "answer of the owner": "Blue"}
+
+
+def test_an_answer_keeps_the_question_of_the_agent_apart(h):  # noqa: F811
+    for text, reply, answers in (("ASK", {"answers": {"Which color?": "Blue"}}, {"Which color?": "Blue"}), ("RUN", {"allow": True}, {})):
+        h.post("send", {"chat": LEAD, "text": text})
+        ask = until(lambda: h.chats.about(LEAD)["asks"])[0]
+        h.post("answer", {"chat": LEAD, "ask": ask["id"], "reply": reply})
+        assert [e for e in h.chats.entries(LEAD) if e["role"] == "owner"][-1]["answers"] == answers
+        until(lambda: not h.chats.about(LEAD)["busy"])
+
+
+def test_a_long_chat_keeps_the_first_message_of_the_owner(h, w):  # noqa: F811
+    chat = talk(h, "codex")
+    for n in range(450):
+        h.chats.entry(chat, "tool", f"step {n}")
+    compacted(h, chat)
+    assert '"message 0"' in [m["params"]["input"][0]["text"] for m in w.calls("codex") if m.get("method") == "turn/start"][-1]
+
+
+def test_no_compaction_starts_while_a_message_goes(h, monkeypatch):  # noqa: F811
+    chat = talk(h)
+    client, problems = h.chats.live[chat]["client"], []
+
+    def send(text):
+        h.chats.busy(chat, False)  # the turn before ends in this moment
+        with pytest.raises(ValueError, match="The agent works") as e:
+            h.post("compact", {"chat": chat})
+        problems.append(e)
+
+    monkeypatch.setattr(client, "send", send)
+    h.post("send", {"chat": chat, "text": "now"})
+    assert problems and h.chats.live[chat]["client"] is client and not h.chats.live[chat]["sending"]
 
 
 @BOTH
@@ -232,12 +266,12 @@ def test_a_message_that_waits_when_the_app_stops_gets_a_note(h, monkeypatch):  #
 
 
 def test_one_long_answer_is_enough(h):  # noqa: F811
-    chat = talk(h, "claude", 1)
+    chats = [h.post("new", {"repo": "app", "provider": "codex"})["chat"] for _ in range(2) if not time.sleep(0.01)]
+    write(h, chats[0], "short")
     with pytest.raises(ValueError, match="too short"):
-        h.post("compact", {"chat": chat})
-    h.chats.clear(chat)
-    write(h, chat, "long " * 3000)
-    assert compacted(h, chat)["role"] == "compact"
+        h.post("compact", {"chat": chats[0]})
+    write(h, chats[1], "long " * 3000)
+    assert compacted(h, chats[1])["role"] == "compact"
 
 
 def test_the_summary_needs_each_heading():

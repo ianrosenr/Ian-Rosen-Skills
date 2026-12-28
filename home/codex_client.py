@@ -129,6 +129,8 @@ class CodexClient:
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
             self.background.add(params["item"]["id"])
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
+        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch"):
+            self.on_event("tool", f"Tool: {params['item'].get('tool') or 'web search'}")
         elif method == "item/started" and params["item"]["type"] == "fileChange":
             self.on_event("tool", "Edit files")
         elif method == "serverRequest/resolved":
