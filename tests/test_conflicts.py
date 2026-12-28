@@ -40,6 +40,11 @@ DONE = 'say \'{"status":"done","files":[{"file":"%s","how":"kept both, asks @bob
 QUESTION = 'say \'{"status":"question","question":{"text":"Which limit?","options":[{"label":"5","description":"small"},{"label":"9","description":"large"}]}}\''
 
 
+def asks(cards):
+    """The cards that show a conflict."""
+    return {k: c for k, c in cards.items() if c.get("conflict")}
+
+
 def git(folder, *args):
     return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -148,7 +153,7 @@ def test_a_conflict_in_text_is_corrected_and_the_dirty_main_folder_stays(h, w):
     (w.app / "new.txt").write_text("not in git")
     old, before = w.head(), git(w.app, "status", "--porcelain")
     w.set("AGENT", f"both README.md; touch junk.txt; {DONE % 'README.md'}")
-    assert h.turn() == {}  # a PR of a work chat has no card with no conflict
+    assert asks(h.turn()) == {}
     assert [(r["item"], r["group"]) for r in h.before[0]["rows"]] == [("pr-7", "works")] and not h.before[0]["cards"]
     text = w.show("README.md")
     assert "our line" in text and "their line" in text and "<<<" not in text
@@ -184,7 +189,7 @@ def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
     w.set("AGENT", f"echo 'LIMIT = 9' > a.py; {DONE % 'a.py'}")
     h.post("conflict", {"card": "app:pr-7", "answer": "9"})
     assert not h.state[0]["cards"]
-    assert h.turn() == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
+    assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
 
 
 @pytest.mark.parametrize("agent, why", [
@@ -227,14 +232,14 @@ def test_a_branch_that_somebody_uses_waits(h, w, monkeypatch, how):
     else:
         monkeypatch.setattr(h.runs, "active", lambda: [{"repo": "app", "pr": "7"}])
     cards = h.turn()
-    assert w.agents() == 0 and bool(cards) == (how in ("changes", "commits"))
-    if cards:
+    assert w.agents() == 0 and bool(asks(cards)) == (how in ("changes", "commits"))
+    if asks(cards):
         assert "work-x" in cards["app:pr-7"]["conflict"]["text"]
     (folder / "new.py").unlink(missing_ok=True)
     git(folder, "reset", "-q", "--hard", "origin/work-x")
     h.chats.live.pop("app:c", None)
     monkeypatch.setattr(h.runs, "active", lambda: [])
-    assert h.turn() == {} and w.agents() == 1
+    assert asks(h.turn()) == {} and w.agents() == 1
     assert git(folder, "rev-parse", "HEAD") == w.head()  # the folder of the chat moves too, so its next push works
 
 
@@ -249,7 +254,7 @@ def test_new_work_on_the_branch_during_the_correction_is_never_overwritten(h, w)
 @pytest.mark.parametrize("more", [{"isCrossRepository": True}, {"author": {"login": "bob"}}, {"baseRefName": "dev"}])
 def test_a_fork_or_a_pr_of_another_person_gets_nothing(h, w, more):
     w.conflict(**more)
-    assert h.turn() == {} and w.agents() == 0
+    assert asks(h.turn()) == {} and w.agents() == 0
 
 
 def test_stop_turns_it_off_in_a_repo_with_no_plan_and_start_turns_it_on(h, w):
@@ -258,13 +263,13 @@ def test_stop_turns_it_off_in_a_repo_with_no_plan_and_start_turns_it_on(h, w):
     h.agent("stop", ["app"])
     assert "Stop" in h.turn()["app:pr-7"]["conflict"]["text"] and w.agents() == 0 and "corrects no conflict" in h.agent("state", [])
     assert "again" in h.agent("start", ["app"])
-    assert h.turn() == {} and w.agents() == 1
+    assert asks(h.turn()) == {} and w.agents() == 1
 
 
 def test_a_conflict_waits_until_nothing_changes_for_a_minute(h, w, monkeypatch):
     monkeypatch.setattr(conflicts, "CALM", 60)
     w.conflict()
-    assert h.turn() == {} and w.agents() == 0 and h.state[0]["rows"][0]["word"] == "its conflict with main is corrected soon"
+    assert asks(h.turn()) == {} and w.agents() == 0 and h.state[0]["rows"][0]["word"] == "its conflict with main is corrected soon"
 
 
 def test_two_checks_in_plan_md_need_no_agent(h, w):
@@ -280,3 +285,16 @@ def test_a_conflict_that_a_run_saw_and_that_is_gone_is_a_normal_pr(h, w):
     (w.app / ".git" / "shipit").mkdir(exist_ok=True)
     (w.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": "T-1", "state": "PR, conflict", "detail": w.pr["url"]}]}))
     assert h.turn()["app:T-1"]["state"] == "PR open"
+
+
+def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeypatch):
+    monkeypatch.setattr(conflicts, "CALM", 60)
+    w.conflict()
+    h.turn()
+    facts = h.get("work", {"repo": "app", "item": "pr-7"})
+    assert facts["name"] == "A line" and facts["works"] and "corrected soon" in facts["word"] and facts["lines"] == []
+    file = conflicts.state_file(h.repos["app"].common, 7)
+    file.parent.mkdir(parents=True)
+    conflicts.write_json(file, {"state": "works", "at": 100})
+    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats: [folder.name, since])
+    assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]
