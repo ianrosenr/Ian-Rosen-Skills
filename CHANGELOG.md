@@ -7,6 +7,13 @@ Why: owner, 2026-12-28: "add live usage statistics in the top left corner showin
 - New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
 - New `home/web/usage.js` and `usage.css`: each limit is a lane where a bird runs to a cactus. The text has all facts. An old or missing number says so.
 
+## 2026-12-28: shipit home shows every open PR
+Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The app dropped each PR with a branch that is not from an item or a plan chunk.
+- Each open PR of the repos in the app has a card under "Waiting on you", for any branch and also with no plan.md. A draft and the PR of a chat that still works show too.
+- **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
+- The chat of a PR from a work chat uses the folder of that work chat.
+- An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
 - New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.
