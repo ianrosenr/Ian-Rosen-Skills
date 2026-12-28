@@ -11,7 +11,7 @@ from sessions import claude
 from shell import run
 from worktrees import save_partial
 
-ANSWERS = {"implementer": ("done", "andon", "failing"), "reviewer": ("clean", "findings", "andon"), "quick-agent": ("done", "andon", "failing", "clean", "findings", "risk")}
+ANSWERS = {"implementer": ("done", "andon", "failing"), "reviewer": ("clean", "findings", "andon"), "quick-agent": ("done", "andon", "failing", "clean", "findings", "risk"), "conflict-agent": ("done", "question", "failing")}
 
 
 def checks_only(mode):

@@ -1,0 +1,320 @@
+"""Free tests: the app corrects the conflict of a PR. Real git with a remote in a temporary folder, a false gh and a false agent.
+Run: uv run --with pytest pytest tests/test_conflicts.py"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
+import automerge  # noqa: E402
+import conflicts  # noqa: E402
+import home as app  # noqa: E402
+import repos  # noqa: E402
+
+GH = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+open(os.environ["LOG"], "a").write(json.dumps(a) + "\n")
+if a[:2] == ["api", "user"]:
+    print("me")
+elif a[:2] in (["pr", "list"], ["pr", "view"]):
+    rows = json.load(open(os.environ["PRS"]))
+    print(json.dumps(rows if a[1] == "list" else next(p for p in rows if str(p["number"]) == a[2])))
+'''
+# The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
+CLAUDE = r'''#!/bin/bash
+export IN=$(cat)
+echo "$PWD" >> "$LOG.agents"; printf '%s\n' "$IN" > "$LOG.prompt"
+out=$(printf '%s\n' "$IN" | sed -n 's/^out: //p')
+say() { printf '%s' "$1" > "$out"; }
+both() { python3 -c 'import re,sys; f=sys.argv[1]; t=open(f).read(); open(f,"w").write(re.sub(r"(?m)^(<<<<<<<|=======|>>>>>>>).*\n", "", t))' "$1"; }
+eval "$AGENT"
+echo '{"total_cost_usd": 0.5}'
+'''
+DONE = 'say \'{"status":"done","files":[{"file":"%s","how":"kept both, asks @bob"}],"checks":["pytest: 1 passed"]}\''
+QUESTION = 'say \'{"status":"question","question":{"text":"Which limit?","options":[{"label":"5","description":"small"},{"label":"9","description":"large"}]}}\''
+
+
+def asks(cards):
+    """The cards that show a conflict."""
+    return {k: c for k, c in cards.items() if c.get("conflict")}
+
+
+def git(folder, *args):
+    return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class World:
+    def __init__(self, tmp, monkeypatch):
+        self.tmp, self.hub, self.app = tmp, tmp / "hub.git", tmp / "w" / "app"
+        self.app.parent.mkdir()
+        self.set, self.pr = monkeypatch.setenv, {}
+        for name, text in (("gh", GH), ("claude", CLAUDE), ("caffeinate", "#!/bin/sh\n")):
+            (tmp / "bin").mkdir(exist_ok=True)
+            (tmp / "bin" / name).write_text(text)
+            (tmp / "bin" / name).chmod(0o755)
+        for k, v in {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp / "me"), "LOG": str(tmp / "log"), "PRS": str(tmp / "prs"), "AGENT": "exit 1",
+                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}.items():
+            self.set(k, v)
+        monkeypatch.setattr(conflicts, "CALM", 0)
+        monkeypatch.setattr(repos, "github_name", lambda folder: "me/app")
+        git(tmp, "init", "-q", "--bare", "-b", "main", str(self.hub))
+        git(tmp, "clone", "-q", str(self.hub), str(self.app))
+        git(self.app, "checkout", "-qB", "main")
+        self.commit({"README.md": "top\n", "a.py": "LIMIT = 1\n"})
+        git(self.app, "pull", "-q", "origin", "main")
+
+    def commit(self, files, branch="main"):
+        """Commit on a branch of GitHub, from a clone that is not the folder of the owner."""
+        c = self.tmp / "other"
+        if not c.exists():
+            git(self.tmp, "clone", "-q", str(self.hub), str(c))
+            git(c, "checkout", "-qB", "main")
+        if git(c, "branch", "--show-current") != branch:
+            git(c, "checkout", "-q", branch)
+        for name, text in files.items():
+            (c / name).write_text(text)
+        git(c, "add", ".")
+        git(c, "commit", "-qm", "change")
+        git(c, "push", "-q", "origin", branch)
+        return git(c, "rev-parse", "HEAD")
+
+    def conflict(self, name="README.md", ours="top\nour line\n", theirs="top\ntheir line\n", branch="work-x", **more):
+        git(self.tmp / "other", "branch", branch, "main")
+        self.commit({name: ours}, branch)
+        self.commit({name: theirs})
+        self.pr = {"number": 7, "title": "A line", "url": "https://github.com/me/app/pull/7", "headRefName": branch, "body": "b", "state": "OPEN", "baseRefName": "main", "isCrossRepository": False,
+                   "author": {"login": "me"}, "mergeable": "CONFLICTING", "additions": 1, "deletions": 0, "changedFiles": 1, "statusCheckRollup": [], "isDraft": False, **more}
+        self.github()
+
+    def github(self):
+        """What GitHub says about the PR now."""
+        self.pr["headRefOid"] = git(self.hub, "rev-parse", self.pr["headRefName"])
+        r = subprocess.run(["git", "merge-tree", "--write-tree", "main", self.pr["headRefName"]], cwd=self.hub, capture_output=True)
+        self.pr["mergeable"] = "CONFLICTING" if r.returncode else "MERGEABLE"
+        (self.tmp / "prs").write_text(json.dumps([self.pr]))
+
+    def agents(self):
+        file = self.tmp / "log.agents"
+        return len(file.read_text().splitlines()) if file.exists() else 0
+
+    def show(self, file, ref="work-x"):
+        return git(self.hub, "show", f"{ref}:{file}")
+
+    def head(self):
+        return git(self.hub, "rev-parse", "work-x")
+
+    def comments(self):
+        return [a for a in map(json.loads, (self.tmp / "log").read_text().splitlines()) if a[:2] == ["pr", "comment"]]
+
+
+@pytest.fixture
+def w(tmp_path, monkeypatch):
+    return World(tmp_path.resolve(), monkeypatch)
+
+
+@pytest.fixture
+def h(w):
+    (w.tmp / "home").mkdir()
+    (w.app / "plan.md").touch()  # an empty plan: only find_repos reads it
+    home = app.Home(w.tmp / "home", w.app.parent)
+    (w.app / "plan.md").unlink()
+
+    def turn():
+        """GitHub is asked, the app looks, and a correction that starts comes to its end. Return the cards."""
+        w.github()
+        home.repos["app"].refresh()
+        home.conflicts.refresh()
+        home.look()
+        home.before = home.state
+        home.start_corrections()
+        end = time.time() + 30
+        while home.conflicts.active() and time.time() < end:
+            time.sleep(0.02)
+        assert not home.conflicts.active()
+        w.github()
+        home.repos["app"].refresh()
+        home.look()
+        return {c["id"]: c for c in home.state[0]["cards"]}
+    home.turn = turn
+    yield home
+    home.chats.stop()
+    home.server.server_close()
+
+
+def test_a_conflict_in_text_is_corrected_and_the_dirty_main_folder_stays(h, w):
+    w.conflict()
+    (w.app / "README.md").write_text("the owner works here")
+    (w.app / "new.txt").write_text("not in git")
+    old, before = w.head(), git(w.app, "status", "--porcelain")
+    w.set("AGENT", f"both README.md; touch junk.txt; {DONE % 'README.md'}")
+    assert asks(h.turn()) == {}
+    assert [(r["item"], r["group"]) for r in h.before[0]["rows"]] == [("pr-7", "works")] and not h.before[0]["cards"]
+    text = w.show("README.md")
+    assert "our line" in text and "their line" in text and "<<<" not in text
+    assert git(w.hub, "rev-list", "--parents", "-n", "1", "work-x").split()[1:] == [old, git(w.hub, "rev-parse", "main")]  # a merge: no rebase and no force
+    assert "junk.txt" not in git(w.hub, "ls-tree", "--name-only", "work-x")
+    assert git(w.app, "status", "--porcelain") == before and git(w.app, "branch", "--show-current") == "main" and (w.app / "README.md").read_text() == "the owner works here"
+    body = w.comments()[0][-1]
+    assert "No reviewer" in body and "`README.md`" in body and "@bob" not in body and automerge.MARK not in body
+    h.turn()
+    assert w.agents() == 1 and not list((w.app.parent / "app-worktrees").iterdir())
+
+
+def test_code_that_an_agent_corrected_is_shown_and_never_merges_alone(h, w):
+    w.conflict("a.py", "LIMIT = 1\nA = 1\n", "LIMIT = 1\nB = 1\n", title="T-1: a")
+    seen = w.head()
+    git(w.hub, "branch", "-m", "work-x", "t-1-a")
+    w.pr["headRefName"] = "t-1-a"
+    w.set("AGENT", f"both a.py; {DONE % 'a.py'}")
+    card = h.turn()["app:pr-7"]
+    assert card["corrected"] == {"files": ["a.py"], "code": ["a.py"]} and not card.get("conflict")
+    assert not automerge.same_code(w.app, seen, git(w.hub, "rev-parse", "t-1-a"))
+
+
+def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    old = w.head()
+    w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
+    card = h.turn()["app:pr-7"]
+    assert card["conflict"]["kind"] == "question" and card["conflict"]["text"] == "Which limit?" and [o["label"] for o in card["conflict"]["options"]] == ["5", "9"]
+    assert w.head() == old and not w.comments() and "Which limit?" in h.agent("state", [])
+    w.commit({"other.md": "x"})  # only main moves: the question is the same, so no new agent starts
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "question" and w.agents() == 1
+    w.set("AGENT", f"echo 'LIMIT = 9' > a.py; {DONE % 'a.py'}")
+    h.post("conflict", {"card": "app:pr-7", "answer": "9"})
+    assert not h.state[0]["cards"]
+    assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
+
+
+@pytest.mark.parametrize("agent, why", [
+    ("exit 1", "gave no result"),
+    ("say '{\"status\":\"failing\",\"problem\":\"a test fails\"}'", "a test fails"),
+    ("say '{\"status\":\"question\"}'", "no clear question"),
+    (DONE % "README.md", "marks of the conflict"),
+    (f"both README.md; git add .; git commit -qm x; {DONE % 'README.md'}", "changed the merge itself"),
+])
+def test_a_correction_that_fails_changes_nothing_and_does_not_repeat(h, w, agent, why):
+    w.conflict()
+    old = w.head()
+    w.set("AGENT", agent)
+    assert why in h.turn()["app:pr-7"]["conflict"]["text"] and w.head() == old
+    ran = w.agents()
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "failed" and w.agents() == ran
+    w.commit({"other.md": "x"})  # a new main is a new pair
+    h.turn()
+    assert w.agents() > ran
+    ran = w.agents()
+    h.post("conflict", {"card": "app:pr-7", "answer": ""})
+    h.turn()
+    assert w.agents() > ran
+
+
+@pytest.mark.parametrize("how", ["changes", "commits", "chat", "run"])
+def test_a_branch_that_somebody_uses_waits(h, w, monkeypatch, how):
+    w.conflict()
+    folder = w.app.parent / "app-worktrees" / "work-x"
+    git(w.app, "fetch", "-q")
+    git(w.app, "worktree", "add", "-q", "-b", "work-x", str(folder), "origin/work-x")
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    if how == "changes":
+        (folder / "new.py").write_text("x")
+    elif how == "commits":
+        git(folder, "commit", "-q", "--allow-empty", "-m", "mine")
+    elif how == "chat":
+        h.chats.add("app:c", "c", folder)
+        monkeypatch.setitem(h.chats.live, "app:c", {"busy": True, "asks": {}})
+    else:
+        monkeypatch.setattr(h.runs, "active", lambda: [{"repo": "app", "pr": "7"}])
+    cards = h.turn()
+    assert w.agents() == 0 and bool(asks(cards)) == (how in ("changes", "commits"))
+    if asks(cards):
+        assert "work-x" in cards["app:pr-7"]["conflict"]["text"]
+    (folder / "new.py").unlink(missing_ok=True)
+    git(folder, "reset", "-q", "--hard", "origin/work-x")
+    h.chats.live.pop("app:c", None)
+    monkeypatch.setattr(h.runs, "active", lambda: [])
+    assert asks(h.turn()) == {} and w.agents() == 1
+    assert git(folder, "rev-parse", "HEAD") == w.head()  # the folder of the chat moves too, so its next push works
+
+
+def test_each_open_pr_shows_one_time_also_during_its_correction(h, w):
+    w.conflict()
+    other = {**w.pr, "number": 8, "title": "Another", "url": w.pr["url"].replace("/7", "/8"), "headRefName": "work-y", "mergeable": "MERGEABLE"}
+    w.github = lambda ask=w.github: (ask(), (w.tmp / "prs").write_text(json.dumps([w.pr, other])))  # GitHub has two open PRs
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    after = h.turn()
+    assert [c["id"] for c in h.before[0]["cards"]] == ["app:pr-8"] and [r["item"] for r in h.before[0]["rows"]] == ["pr-7"]
+    assert sorted(c["id"] for c in h.state[0]["cards"]) == ["app:pr-7", "app:pr-8"] and not h.state[0]["rows"] and after["app:pr-7"]["corrected"]["files"] == ["README.md"]
+
+
+def test_the_chat_of_a_pr_card_that_works_stops_the_correction(h, w, monkeypatch):
+    w.conflict()
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")  # the PR has no worktree on this Mac, so its chat is in the main folder
+    monkeypatch.setitem(h.chats.live, "app:pr-7", {"busy": True, "asks": {}})
+    assert not h.turn() and w.agents() == 0
+    h.chats.live.pop("app:pr-7")
+    assert asks(h.turn()) == {} and w.agents() == 1
+
+
+def test_new_work_on_the_branch_during_the_correction_is_never_overwritten(h, w):
+    w.conflict()
+    push = f"git -C {w.tmp / 'other'} checkout -q work-x && git -C {w.tmp / 'other'} commit -q --allow-empty -m new && env -u GIT_CONFIG_COUNT git -C {w.tmp / 'other'} push -q origin work-x"
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}; {push}")
+    h.turn()
+    assert git(w.hub, "log", "-1", "--format=%s", "work-x") == "new" and "their line" not in w.show("README.md")
+
+
+@pytest.mark.parametrize("more", [{"isCrossRepository": True}, {"author": {"login": "bob"}}, {"baseRefName": "dev"}])
+def test_a_fork_or_a_pr_of_another_person_gets_nothing(h, w, more):
+    w.conflict(**more)
+    assert asks(h.turn()) == {} and w.agents() == 0
+
+
+def test_stop_turns_it_off_in_a_repo_with_no_plan_and_start_turns_it_on(h, w):
+    w.conflict()
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.agent("stop", ["app"])
+    assert "Stop" in h.turn()["app:pr-7"]["conflict"]["text"] and w.agents() == 0 and "corrects no conflict" in h.agent("state", [])
+    assert "again" in h.agent("start", ["app"])
+    assert asks(h.turn()) == {} and w.agents() == 1
+
+
+def test_a_conflict_waits_until_nothing_changes_for_a_minute(h, w, monkeypatch):
+    monkeypatch.setattr(conflicts, "CALM", 60)
+    w.conflict()
+    assert asks(h.turn()) == {} and w.agents() == 0 and h.state[0]["rows"][0]["word"] == "its conflict with main is corrected soon"
+
+
+def test_two_checks_in_plan_md_need_no_agent(h, w):
+    plan = "### Chunk 1: A | status: ready\n- [ ] T-1: One (after: none)\n- [ ] T-2: Two (after: none)\n"
+    w.commit({"plan.md": plan})
+    w.conflict("plan.md", plan.replace("[ ] T-2", "[x] T-2"), plan.replace("[ ] T-1", "[x] T-1"))
+    h.turn()
+    assert w.agents() == 0 and w.show("plan.md").count("[x]") == 2 and w.pr["mergeable"] == "MERGEABLE"
+
+
+def test_a_conflict_that_a_run_saw_and_that_is_gone_is_a_normal_pr(h, w):
+    w.conflict("n.md", "x\n", "x\n", "t-1-x")
+    (w.app / ".git" / "shipit").mkdir(exist_ok=True)
+    (w.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": "T-1", "state": "PR, conflict", "detail": w.pr["url"]}]}))
+    assert h.turn()["app:T-1"]["state"] == "PR open"
+
+
+def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeypatch):
+    monkeypatch.setattr(conflicts, "CALM", 60)
+    w.conflict()
+    h.turn()
+    facts = h.get("work", {"repo": "app", "item": "pr-7"})
+    assert facts["name"] == "A line" and facts["works"] and "corrected soon" in facts["word"] and facts["lines"] == []
+    file = conflicts.state_file(h.repos["app"].common, 7)
+    file.parent.mkdir(parents=True)
+    conflicts.write_json(file, {"state": "works", "at": 100})
+    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats: [folder.name, since])
+    assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]

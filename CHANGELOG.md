@@ -8,6 +8,25 @@ Why: owner, 2026-12-28: "I'd love a terminal built into shipit so you can run te
 - New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes from it, shows control characters of a command as their codes, and hides text that looks like a key.
 - New `home/web/terminal.js`: the panel. It shows an output only as text.
 
+## 2026-12-28: conflicts of a PR are corrected by themselves
+Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
+- New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
+- New mode conflict 1.0.0: it corrects what is clear, and returns one question when the owner must decide. The card of the PR shows the question. `hooks/agent_guard.py`: its role never pushes.
+- The card and a comment on the PR name the files that the agent changed. `automerge.py` did not change: such a PR waits for the owner.
+- shipit 2.14.0: `PR, conflict` asks nothing of the owner any more. home-lead 1.3.0: it knows that the app corrects conflicts.
+
+## 2026-12-28: shipit home shows how much of the plans is used
+Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
+- New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
+- New `home/web/usage.js` and `usage.css`: each limit is a lane where a bird runs to a cactus. The text has all facts. An old or missing number says so.
+
+## 2026-12-28: shipit home shows every open PR
+Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The app dropped each PR with a branch that is not from an item or a plan chunk.
+- Each open PR of the repos in the app has a card under "Waiting on you", for any branch and also with no plan.md. A draft and the PR of a chat that still works show too.
+- **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
+- The chat of a PR from a work chat uses the folder of that work chat.
+- An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
 - New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.

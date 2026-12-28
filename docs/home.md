@@ -21,14 +21,14 @@ irs home
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | What waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
+| List on the left | How much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, or to open a work chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
 What an item shows:
 | It waits because | Buttons |
 |---|---|
-| A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it |
+| A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it. The PR is not from an item of a plan -> there is no **Ask for a change**: ask for the change in the chat |
 | An agent has questions | **Answer the questions**: the planning agent asks them in the chat and writes the answers in the plan of the item |
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
@@ -44,6 +44,15 @@ Press **Terminal** at the top of a chat to see each shell command of its agent, 
 - **Clear context**, **End chat** and **Done** delete the commands that the app kept. The start of a command can still be in the old messages. Claude Code and Codex also keep their own records, with the output (`~/.claude/projects/`, `~/.codex/sessions/`). The app does not change those.
 - Not in the panel: commands from before this version, and commands of a helper that an agent starts.
 
+## How much of your plans is used
+The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
+- Orange: 80 % or more. Red, on its back: the limit is full. A bird that stands: the number is old.
+- The app starts the installed program to get the numbers: `/usage` of Claude Code, and `account/rateLimits/read` of Codex. This starts no model and uses nothing of your plan. The names are the ones of the programs.
+- It reads them every 5 minutes, and one time more when a limit starts again. The servers limit how often a program can ask, so after a failure it waits 10 minutes, then 20, 40 and 60. No window is open -> it reads nothing.
+- "Old numbers, from ..." -> the last read failed, or none came for 11 minutes. "Not known" -> there is no number, or its limit started again after the last read.
+- Your plan does not have a limit -> it does not show. Costs, credits and spend limits do not show.
+- An older Claude Code that gives no structured answer shows "Not known". Update it.
+
 ## An item that agents work on
 Click an item under "Working" to see what the agents do on it now. The pane only shows facts: it has no button that changes the build, and no chat.
 - It shows the step now, when the step started, what the item must do, the link of the PR, and the newest actions of the agents. It reads them again every 3 seconds.
@@ -56,7 +65,7 @@ Click an item under "Working" to see what the agents do on it now. The pane only
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
 - The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, and under "Chats" when the agent stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
+- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
 
 ## Clear context
@@ -66,7 +75,16 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## How "Waiting on you" works
-The app reads the list again every 3 seconds, and asks GitHub once a minute. An item leaves the list by itself:
+The app reads the list again every 3 seconds, and asks GitHub once a minute.
+
+Each open PR of your repos is on the list, for any branch and also in a repo with no `plan.md`:
+- An item and its PR have one card together.
+- An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
+- A draft PR shows too. Its card says "Draft", and **Merge** is off.
+- The PR of a work chat shows as soon as it is open, also while the chat works. New code after you opened the card stops the merge.
+- The small PR that checks a finished task does not show while the app merges it.
+
+An item leaves the list by itself:
 | Item | It leaves when |
 |---|---|
 | A PR | It is merged or closed on GitHub |
@@ -92,6 +110,20 @@ It does not start a build when:
 
 "Can start" in the list shows the reason. An item that failed waits for you. But a run that starts for another item also tries the failed item again.
 
+## When a PR gets a conflict
+A conflict: your PR and main changed the same lines, so GitHub cannot merge the PR. The app corrects it by itself, in each repo of the window, also with no `plan.md` and when no run goes.
+1. About one minute after GitHub shows the conflict, an agent merges main into the branch of the PR. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
+2. It keeps the work of both sides and runs the checks of the repo. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
+3. In that time the PR is under "Working". Then it comes back to "Waiting on you".
+
+- **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. Your answer starts the agent again.
+- **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
+- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**.
+- **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, and for changes or commits on your Mac that are not on GitHub. The card then names the folder.
+- **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
+- **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo with no `plan.md`. A correction that runs comes to its end.
+- **Cost:** an agent uses your plan, at most $4 for each try. One agent works in a repo at a time.
+
 ## How the app keeps plan.md right
 `plan.md` on the main branch of GitHub says what shipit builds. A wrong box there makes shipit build an item again, or wait for no reason.
 - **Reads:** the app fetches main once a minute, and reads only that `plan.md`. Edits in your main folder that are not on main do not count.
@@ -108,6 +140,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 ## What can happen without your yes
 - **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
 - **Merge of a finished task:** a PR that only checks your task in `plan.md` merges by itself. To turn that off in a repo: `touch .git/irs-owner-merges`.
+- **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.
 - **Builds:** they start by themselves, and use your plan ([when](#when-a-build-starts-by-itself)). **Stop** turns that off for a repo.
 - **Claude chats** run in auto mode: a check allows normal work and blocks risky actions. A question about a command shows in the chat.
 - **Codex chats** can change files in their folder. For the network or another folder, Codex asks you in the chat.
@@ -121,12 +154,13 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The commands of a chat, for the terminal panel | `~/.claude/shipit/home/chats/<chat>.commands`. The app deletes the file with **Clear context**, **End chat** and **Done** |
 | The items that you checked off | `~/.claude/shipit/home/checked.json` |
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
+| How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
 | The repos that you added | `~/.claude/shipit/repos.txt` |
 | Output of the runs that the app started | `~/.claude/shipit/home/runs/` |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

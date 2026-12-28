@@ -103,10 +103,99 @@ def test_github_does_not_answer_so_the_card_stays(h, w):
 
 
 def test_an_open_pr_that_the_last_run_does_not_name_is_a_card_too(h, w):
-    w.set_prs([PR, {**PR, "number": 9, "url": URL.replace("7", "9"), "headRefName": "plan-chunk-2", "title": "Plan: chunk 2"}, {**PR, "number": 10, "url": URL.replace("7", "10"), "headRefName": "my-branch"}])
+    w.set_prs([PR, {**PR, "number": 9, "url": URL.replace("7", "9"), "headRefName": "plan-chunk-2", "title": "Plan: chunk 2"}, {**PR, "number": 10, "url": URL.replace("7", "10"), "headRefName": "my-branch", "title": "A fix"}])
     h.repos["app"].refresh()
     h.look()
-    assert cards(h)["app:pr-9"]["state"] == "plan PR" and "app:pr-10" not in cards(h)
+    assert cards(h)["app:pr-9"]["state"] == "plan PR" and cards(h)["app:pr-10"]["state"] == "PR open" and cards(h)["app:pr-10"]["name"] == "A fix"
+
+
+def other_pr(number, branch="work-something-1", **more):
+    return {**PR, "number": number, "title": f"Fix {number}", "url": URL.replace("/7", f"/{number}"), "headRefName": branch, "headRefOid": f"sha{number}", **more}
+
+
+def show(h, w, *prs, repo="app"):
+    w.set_prs(prs)
+    h.repos[repo].refresh()
+    h.look()
+    return cards(h)
+
+
+@pytest.fixture
+def bare(h, w):
+    """A repo with no plan.md, in the app."""
+    folder = w.root / "bare"
+    folder.mkdir()
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", "https://github.com/me/bare.git")
+    h.repos["bare"] = repos.Repo(folder)
+    return folder
+
+
+def in_bare(pr):
+    return {**pr, "url": pr["url"].replace("me/app", "me/bare")}
+
+
+def test_an_open_pr_of_any_branch_in_a_repo_with_no_plan_is_a_card(h, w, bare):
+    prs = [in_bare(other_pr(20, mergeable="CONFLICTING")), in_bare(other_pr(21, "claude/report-1", isDraft=True)), in_bare(other_pr(22, "t-5-no-item"))]
+    found = show(h, w, *prs, repo="bare")
+    c = found["bare:pr-20"]
+    assert (c["name"], c["repo"], c["url"], c["state"], c["pr"]["checks"], c["pr"]["conflict"]) == ("Fix 20", "bare", prs[0]["url"], "PR open", "passed", True)
+    assert found["bare:pr-21"]["pr"]["draft"] and found["bare:pr-22"]["item"] == "pr-22"  # no plan: a branch names no item
+    assert "bare:pr-20 Fix 20 [PR open]" in h.agent("state", [])
+    assert set(show(h, w, prs[1], repo="bare")) & {"bare:pr-20", "bare:pr-21"} == {"bare:pr-21"}  # 20 is closed or merged
+
+
+def test_two_prs_with_no_item_have_their_own_chat_done_and_merge(h, w, monkeypatch):
+    monkeypatch.setattr(plan_tick, "tick", lambda *a: pytest.fail("this PR has no item in plan.md"))
+    folder = w.root / "app-worktrees" / "work-a-1"
+    folder.mkdir(parents=True)
+    show(h, w, other_pr(20, "work-a-1"), other_pr(21, "work-b-2"))
+    one, two = (h.post("talk", {"card": f"app:pr-{n}"})["chat"] for n in (20, 21))
+    assert one != two and h.chats.all[one]["cwd"] == str(folder.resolve()) and h.chats.all[two]["cwd"] == str(w.app.resolve())  # git has a branch in one folder only
+    h.post("send", {"chat": two, "text": "hi"})
+    until(lambda: said(h, two))
+    h.post("done", {"card": "app:pr-20"})
+    assert "app:pr-20" not in cards(h) and "app:pr-21" in cards(h) and one not in h.chats.all and two in h.chats.all
+    h.post("merge", {"card": "app:pr-21", "sha": "sha21"})
+    assert [c[2] for c in w.calls("gh") if "merge" in c] == ["21"] and not h.ticks
+
+
+def test_the_agents_of_shipit_do_not_get_a_pr_that_they_cannot_correct(h, w):
+    found = show(h, w, PR, other_pr(20))
+    assert found["app:T-1"]["pr"]["agents"] and not found["app:pr-20"]["pr"]["agents"]
+    for ask in (lambda: h.post("change", {"card": "app:pr-20", "text": "Use blue"}), lambda: h.agent("change", [found["app:pr-20"]["url"], "Use blue"])):
+        with pytest.raises(ValueError, match="only the PR of an item"):
+            ask()
+    assert not [c for c in w.calls("gh") if "review" in c] and not h.runs.active()
+
+
+def test_an_item_with_a_card_gets_no_second_card(h, w):
+    assert [c["item"] for c in show(h, w, PR).values()].count("T-1") == 1
+    found = show(h, w, PR, other_pr(8, "t-2-delete"))  # the last run says "needs you". The PR is newer
+    assert found["app:T-2"]["url"].endswith("/8") and found["app:T-2"]["pr"]["number"] == 8 and "app:pr-8" not in found
+
+
+def test_an_item_that_works_now_gets_no_card_for_its_pr(h, w, monkeypatch):
+    monkeypatch.setattr(repos, "running", lambda repo: {"pid": 1, "started": "2026-12-27 02:00 +0000"})
+    (w.app / ".git" / "shipit" / "wave.log").write_text("2026-12-27 02:01:00 +0000 T-4: runs: impl-2\n")
+    found = show(h, w, other_pr(8, "t-4-search"), other_pr(20))
+    assert "app:pr-20" in found and not [c for c in found.values() if c["item"] == "T-4"] and [r["item"] for r in h.state[0]["rows"] if r["group"] == "works"] == ["T-4"]
+
+
+def test_a_pr_that_shipit_names_only_by_its_number_has_one_card(h, w):
+    w.set_result({"items": [{"item": "PR #20", "state": "docs PR", "detail": "#20: auto-merge is off. shipit did not merge it"}, {"item": "chunk 2", "state": "plan PR", "detail": "#21: a check failed"}]})
+    found = [c for c in show(h, w, other_pr(20), other_pr(21, "plan-chunk-2")).values() if c["url"]]
+    assert [(c["name"], c["pr"]["number"]) for c in found] == [("Fix 20", 20), ("Fix 21", 21)] and "auto-merge is off" in found[0]["check"]
+    assert not [c for c in show(h, w).values() if c["url"]]
+
+
+def test_the_small_pr_of_the_app_shows_only_when_the_app_does_not_merge_it(h, w, monkeypatch):
+    go = threading.Event()
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: go.wait(10) and "auto-merge is off")
+    h.post("done", {"card": "app:T-3"})
+    assert "app:pr-20" not in show(h, w, other_pr(20, "done-t-3"))
+    go.set()
+    until(lambda: "app:pr-20" in cards(h))
 
 
 def test_a_repo_with_another_file_plan_is_not_a_shipit_repo(w):
@@ -790,6 +879,11 @@ def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_pa
     assert auto() == 1
     commit(w)
     assert auto() == 2
+
+
+def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
+    show(h, w, PR, *(other_pr(n) for n in range(20, 25)))
+    assert auto() == 1
 
 
 def test_a_build_waits_until_nothing_changes_for_a_minute(auto, monkeypatch):
