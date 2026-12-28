@@ -60,6 +60,11 @@ Why: owner, 2026-12-28: "this is in a chat section, this is a question, this nee
 - "Waiting on you" has three parts, each with its count: PRs, Questions and Tasks (new `home/web/waiting.js`). An item shows one time: its chat asks something -> it is under Questions.
 - The state of the lead agent names the chats that ask.
 - home-chat 1.3.0 and home-work 1.3.0, new part `home-question`: a question that needs an answer goes in the last paragraph, and no other question goes there. Two open PRs use the numbers between.
+## 2026-12-28: drag the borders in shipit home
+Why: owner, 2026-12-28: "I want this to have sort of a tmux feel to it where I can resize and drag the windows out to different widths and lengths".
+- New `home/web/layout.js` and `layout.css`: drag the border between two panels, or focus it and press the arrow keys. A double click gives the normal size.
+- You set the size of the list, the open item, and the facts of the item. The sizes stay after a reload. No panel becomes too small to use.
+- A window of 1080px or less has no borders, as before.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

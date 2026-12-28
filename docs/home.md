@@ -25,6 +25,12 @@ irs home
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
+To change the size of a panel, drag the border between two panels:
+- The borders are between the list and the lead agent, between the lead agent and the item, and below the facts of an item.
+- With the keyboard, go to the border with `Tab`, then press the arrow keys.
+- Double click a border to get the normal size again.
+- The sizes stay after a reload. A window of 1080px or less has no borders and uses the normal sizes.
+
 What an item shows:
 | It waits because | Buttons |
 |---|---|
