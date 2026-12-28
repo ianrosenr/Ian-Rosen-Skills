@@ -10,6 +10,7 @@ from pathlib import Path
 from claude_client import ClaudeClient
 from codex_client import CodexClient
 from contracts import claude_args, rules_text, session_env
+from question import asks_owner
 
 LEAD = "lead"
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
@@ -29,6 +30,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.live = {}  # chat -> {client, busy, asks, used}
+        self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
 
     # ------------------------------------------------------------ the list
 
@@ -54,7 +56,18 @@ class Chats:
 
     def about(self, chat):
         c, live = self.all[chat], self.live.get(chat, {})
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values())}
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values()),
+                "question": not live.get("busy") and self.question(chat)}
+
+    def question(self, chat):
+        """True when a separate chat ended its last message with a question, and nobody answered yet. The lead chat is always on the screen."""
+        if chat == LEAD:
+            return False
+        with self.lock:
+            if chat not in self.questions:
+                last = next((e for e in reversed(self.entries(chat)) if e["role"] not in ("note", "sign_in")), None)
+                self.questions[chat] = bool(last) and last["role"] == "agent" and asks_owner(last["text"])
+            return self.questions[chat]
 
     def list(self):
         with self.lock:
@@ -76,6 +89,7 @@ class Chats:
 
     def put_away(self, chat):
         """Keep the messages in a file that the window does not show."""
+        self.questions.pop(chat, None)
         if self.path(chat).exists():
             self.path(chat).rename(self.folder / f"{self.path(chat).stem}-{time.time_ns()}.jsonl")
 
@@ -107,6 +121,7 @@ class Chats:
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
+            self.questions.pop(chat, None)
         self.changed({"type": "entry", "chat": chat, "entry": data})
 
     # ------------------------------------------------------------ the conversation

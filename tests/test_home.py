@@ -23,6 +23,7 @@ import plan_tick  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
 from chats import LEAD  # noqa: E402
+from question import asks_owner  # noqa: E402
 
 
 @pytest.fixture
@@ -566,6 +567,69 @@ def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):
     os.utime(file, (time.time() + 60,) * 2)
     h.look()
     assert "app:T-2" in cards(h)
+
+
+# ---------------------------------------------------------------- a chat that asks the owner something
+
+
+@pytest.mark.parametrize("text, yes", [
+    ("The PR is open.\n\nDo you want me to make a small private test repo, to prove PR 134 before you merge it?", True),
+    ("Done.\n\n**Do you want it?**", True),
+    ("Is this order correct, with backup last? If yes, I write the text.", True),
+    ("1. Red\n2. Blue\n\nI recommend red. Which one do you want: `a` or `b?`?", True),
+    ("Do you want me to run this?\n\n```\nls ?\n```\n", True),
+    ("What did I change? The list.\n\nThe PR is open. No reviewer agent checked it.", False),
+    ("**Are the earlier scans still good?** Yes.", False),
+    ('The agent asked "Which color?" and you said blue.', False),
+    ("Run `ls x?` and open https://a.example/?q=1 now.", False),
+    ("| Question? | Answer |\n|---|---|\n| Safe? | Yes |", False),
+    ("> Do you want it?", False),
+    ("", False)])
+def test_a_question_is_in_the_last_paragraph(text, yes):
+    assert asks_owner(text) is yes
+
+
+def rests(h, chat):
+    until(lambda: h.chats.entries(chat) and not h.chats.about(chat)["busy"])
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_question_in_the_text_waits_until_the_owner_answers_also_after_a_restart(h, w, tmp_path, provider):
+    chat = h.post("new", {"repo": "app", "provider": provider})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    assert h.chats.about(chat)["question"] is True and f"waits for the owner: the chat {chat} (Chat about app) asks a question" in h.agent("state", [])
+    h.chats.stop()
+    again = app.Home(tmp_path / "home", w.root)
+    try:
+        assert again.chats.about(chat)["question"] is True
+        again.post("send", {"chat": chat, "text": "yes"})
+        assert again.chats.about(chat)["question"] is False
+        rests(again, chat)
+        assert again.chats.about(chat)["question"] is False and "asks a question" not in again.short_state()
+    finally:
+        again.chats.stop()
+        again.server.server_close()
+
+
+def test_the_window_gets_the_question_when_the_agent_stops_and_an_error_does_not_hide_it(h):
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    told = [e["about"] for e in h.events if e["type"] == "chat" and e["chat"] == chat]
+    assert [(a["busy"], a["question"]) for a in told[-2:]] == [(True, False), (False, True)]
+    h.chats.entry(chat, "note", "The Claude session ended.")
+    assert h.chats.about(chat)["question"] is True
+
+
+def test_the_state_names_a_chat_with_a_question_form_but_not_the_lead_chat(h):
+    chat = h.post("new", {"repo": "app"})["chat"]
+    for c in (LEAD, chat):
+        h.post("send", {"chat": c, "text": "ASK"})
+        until(lambda: h.chats.about(c)["asks"])
+    assert [x for x in h.agent("state", []).splitlines() if "asks a question" in x] == [f"waits for the owner: the chat {chat} (Chat about app) asks a question"]
+    h.post("send", {"chat": LEAD, "text": "PROPOSE"})
+    assert h.chats.about(LEAD)["question"] is False
 
 
 # ---------------------------------------------------------------- the work chats

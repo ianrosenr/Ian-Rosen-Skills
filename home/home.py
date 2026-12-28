@@ -124,6 +124,7 @@ class Home:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}")
             lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''}".rstrip() for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
+        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in self.chats.list() if c["id"] != LEAD and (c["asks"] or c["question"])]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
 
     def context(self):
