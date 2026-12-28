@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: each chat of shipit home shows its model, and the owner can change it
+Why: owner, 2026-12-28: "I want to be able to see the agent that is currently in use at all times in any chat. and then have a dropdown to select differently if needed". The window showed only "Claude" or "Codex".
+- The line above each text box shows the program and the model that the program reports. No report yet -> it says "selected".
+- The same line is a dropdown. The conversation stays: Claude Code gets `set_model` in the open session, and Codex gets the model with its next turn. The choice is for one chat and stays after a restart.
+- New `home/models.py`: the list of models, from the installed programs. The server refuses a model that is not on it.
+- `claude_args()` of `contracts.py` takes the model that the owner chose. The defaults stay in `rules/contracts.json`.
+
 ## 2026-12-28: shipit home shows how much of the plans is used
 Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
 - New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.

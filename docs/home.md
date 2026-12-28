@@ -110,7 +110,24 @@ It does not start a build when:
 ## Claude and Codex
 The app starts the `claude` and `codex` programs of your Mac, with the login that they have. It never reads or keeps a login. Signed out -> press **Sign in**: the program opens your browser. The app removes API keys from the environment of its chats, so a chat uses your plan and not a key.
 
-The lead agent is Claude. For a new item chat you choose Claude or Codex next to "Talk with".
+The lead agent is Claude. For a new item chat you choose Claude or Codex next to "Talk with". Later you cannot change it: the two programs do not share a conversation.
+
+### The model of a chat
+A model is the AI that answers, for example Opus or Sonnet. The line above the text box always shows the program and the model of the chat, for example "Claude · Opus 5.6". Select another model in the same place. The conversation stays, and the change is only for this chat.
+
+| The line says | What it means |
+|---|---|
+| in use | The program reported this model with its last answer |
+| selected, starts with your next message | You selected it, or the program does not run now. No answer came from it yet |
+| ... is in use, the new model starts ... | The agent works, and still uses the old model |
+| ... is in use | The program uses another model than the selected one |
+
+- **When a change starts:** with your next message. When Claude works, at its next step. When Codex works, after this turn. No work stops, and the list says it too.
+- **The default** is the model of `rules/contracts.json`, and for Codex the one of your Codex settings. Select the line with "(default)" to go back to it.
+- Your choice stays after a restart of the app, and after **Clear context**.
+- **The list** comes from the installed programs, for your login. The app reads it each hour while a window is open, and this uses nothing of your plan. A Claude model with no auto mode is not on the list, because it would ask you about each command.
+- Your account cannot use the model -> the chat says so. Select another one.
+- The models of the builds and the reviews of shipit do not change.
 
 ## What can happen without your yes
 - **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
@@ -132,7 +149,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
