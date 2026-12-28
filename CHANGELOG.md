@@ -26,6 +26,11 @@ Why: owner, 2026-12-28: "I need to be able to paste images in chats as well." A 
 - A Codex model that cannot see images: the chat says so, and Codex does not get the message.
 - A message can have 28 MB. Each other request keeps the limit of 1 MB.
 - A text for an item with no chat yet stays with that item. Before, it moved to the next item that you opened.
+## 2026-12-28: Sonnet writes IMPLEMENTME.md in a wave
+Why: owner, 2026-12-28: "I want sonnet to write the instructions now as well for shipit waves". Before, on the same day: "opus to review only".
+- planner-wave 1.1.0: the model is `sonnet`, not `opus`. Its rules, its cost limit and its time limit stay the same.
+- The reviewers, the security reviewer and the typed `/irs:implementme` stay on `opus`.
+- Known risk: the gap check of this agent is the only check before the build in wave mode. Nobody compared Sonnet with Opus for this step.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

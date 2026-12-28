@@ -10,7 +10,8 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 |---|---|---|
 | `/irs:grill`, `/irs:architecture` | Opus | They write the plan and the decisions. A wrong `after:` mark can break `main`. |
 | `/irs:ready` | Opus | The user's yes here approves the chunk for wave mode. |
-| `/irs:implementme` (typed and headless) | Opus | Its gap check is the only check before the build in wave mode. |
+| `/irs:implementme` (typed) | Opus | The owner is present and answers the gaps. The decision of 2026-12-28 is only about waves. |
+| Wave planner (headless, `planner-wave`) | Sonnet | Owner, 2026-12-28: "I want sonnet to write the instructions now as well for shipit waves". See the risk below. |
 | `/irs:retro` | Opus | It finds why a skill failed and edits the skills. |
 | `/irs:research` and the research agent of grill and architecture | Sonnet | Many web reads. The user checks the findings in architecture. |
 | `/irs:shipit` (build, comment and wave mode) | none | Since shipit 2.0.0 a script does the steps. Before, a Sonnet session did them. |
@@ -20,7 +21,9 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 | Work chat of shipit home (home-work) | Sonnet | It writes short instructions. The two Opus reviews check the work. Owner, 2026-12-28. |
 | Security agent | Opus | It looks for holes that the reviewer missed. |
 
-The owner chose these on 2026-12-08. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
+The owner chose these on 2026-12-08, and Sonnet for the wave planner on 2026-12-28. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
+
+Known risk of the wave planner on Sonnet: its gap check is the only check before the build in wave mode. `plan_check.py` checks the form, the file paths and that each named decision is in force. It cannot find a gap. Nobody compared Sonnet with Opus for this step.
 
 The skills use the aliases `sonnet` and `opus`. Claude Code maps each alias to the newest model of its line. Since 2026-12-21 they map to Sonnet 5.6 and Opus 5.6 (test: `claude -p --model sonnet` on 2026-12-22 answered as `claude-sonnet-5-6`). A new model release needs no edit here.
 

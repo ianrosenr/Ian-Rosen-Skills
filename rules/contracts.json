@@ -164,11 +164,11 @@
    "returns": ["why", "time", "cost", "steps", "not_checked"]
   },
   "planner-wave": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "planner",
    "start": "headless",
    "job": "Write IMPLEMENTME.md: the complete task of one item",
-   "model": "opus",
+   "model": "sonnet",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read and Bash: the code and the searches. Write: IMPLEMENTME.md. Edit: the corrections after plan_check.py.",
    "rules": "append",
