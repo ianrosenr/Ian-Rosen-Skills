@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from wave import parse_plan  # noqa: E402
+from plan_md import parse_plan  # noqa: E402
 from waves_html import item_facts, plan_waves, render, warnings  # noqa: E402
 
 PLAN = """

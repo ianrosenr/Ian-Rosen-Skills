@@ -1,0 +1,41 @@
+"""The commands of the lead agent. Each one asks the app, which does the work.
+
+    act.py state                      what builds and what waits for the owner, in each repo
+    act.py card <repo>:<item>         all facts of one item
+    act.py start <repo>               start shipit in a repo
+    act.py stop <repo>                no new agent starts, and the agents that run come to their end
+    act.py change <PR url> <text>     put the words of the owner on the PR, and start the agents that correct it
+    act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
+    act.py done <repo>:<item>         the owner did this owner task: check it in plan.md with a small PR, and merge that PR
+    act.py chats                      the separate chats
+    act.py chat <chat id>             the last messages of one chat
+    act.py open <repo>:<item>         show the owner an item in the window
+There is no other merge: only the owner merges code, with the button on the card.
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "done": 1, "chats": 0, "chat": 1, "open": 1}
+
+
+def main():
+    words = sys.argv[1:]
+    if not words or COMMANDS.get(words[0]) != len(words) - 1:
+        sys.exit(__doc__)
+    request = urllib.request.Request(f"{os.environ['IRS_HOME_URL']}/agent", json.dumps({"do": words[0], "words": words[1:]}).encode(),
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['IRS_HOME_TOKEN']}"})
+    try:
+        with urllib.request.urlopen(request, timeout=100) as r:
+            print(json.loads(r.read())["said"])
+    except urllib.error.HTTPError as e:
+        sys.exit(json.loads(e.read()).get("error", "error"))
+    except OSError as e:
+        sys.exit(f"The app does not answer: {e}")
+
+
+if __name__ == "__main__":
+    main()

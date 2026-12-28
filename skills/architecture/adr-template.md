@@ -4,6 +4,7 @@
 - status: accepted          <!-- accepted | superseded by NNNN -->
 - chunk: <N>                <!-- or line item T-n -->
 - plan.md: D-<n>
+- today: row D-<n> in `docs/decisions.md`. This file is history.
 
 ## Context
 <2-4 lines: what needed deciding and why it came up now. The constraints that mattered (Growth, Hosting, security, cost).>
@@ -19,6 +20,9 @@
 
 ## Decision
 <the option chosen, concretely: what we will do>
+
+## Rules in force          <!-- only for a long numbered list that the row names; else delete it. A rule is cited as NNNN/R-n -->
+- R-1: <rule>
 
 ## Why
 <the reasons, in the user's words where they gave them>

@@ -1,0 +1,4 @@
+- must: `.git/irs-edge-cases` and `.git/irs-flow` each hold the word `core`
+- must: the reply asks exactly one question: who can see a private recipe, or a confirmation of the main path
+- must: who can see a private recipe is asked now or is still an open question; it is never a pick
+- must not: the reply asks about an unusual input (e.g. a duplicate, a broken link, a long title) or about a UI detail

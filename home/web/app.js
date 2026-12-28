@@ -1,0 +1,514 @@
+// The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
+import { codeBlock, h, inline, markdown } from "./markdown.js";
+import { takeUsage, usagePanel } from "./usage.js";
+
+const LEAD = "lead";
+const $ = (id) => document.getElementById(id);
+const s = {
+  repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
+  open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
+  work: null, // the elements of the open item that agents work on
+  view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+};
+
+async function ask(path, data) {
+  const r = await fetch(`/api/${path}`, data ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : undefined);
+  const said = await r.json().catch(() => ({ error: "The app does not answer" }));
+  if (!r.ok) throw new Error(said.error || "error");
+  return said;
+}
+
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 6000);
+}
+
+// Runs an action of a button: one time, and with its error in words.
+const act = (work) => async (e) => {
+  const button = e?.currentTarget;
+  if (button) button.disabled = true;
+  try { await work(e); } catch (error) { toast(error.message); }
+  if (button) button.disabled = false;
+};
+
+const cards = () => s.repos.flatMap((r) => r.cards);
+const card = (id) => cards().find((c) => c.id === id);
+const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
+
+// ---------------------------------------------------------------- the list on the left
+
+const STATE = { PR: "review the PR", "PR open": "review the PR", "PR, no CI": "review the PR", "PR, CI not done": "review the PR", "PR, CI failed": "a check failed", "PR, conflict": "conflict with main",
+  "plan PR": "review the plan", "docs PR": "review the PR", "owner task": "your task", "needs you": "questions for you", andon: "an agent asks you", "approve plan": "read the plan", "not clean": "the review found problems",
+  failing: "an agent could not finish", failed: "an error stopped it", paused: "paused", stopped: "stopped", blocked: "blocked", "PR closed": "you closed the PR" };
+
+function row(dot, name, word, open, onclick, extra) {
+  const inside = [h("span", { className: `dot ${dot}` }), h("span", { className: "name" }, name, h("span", { className: "word" }, word)), extra];
+  return onclick ? h("button", { type: "button", className: "row", "aria-current": open ? "true" : undefined, onclick }, inside) : h("div", { className: "row" }, inside);
+}
+
+function group(title, rows, empty) {
+  return rows.length || empty ? h("section", { className: "group" }, h("h2", {}, title), rows.length ? rows : h("p", { className: "empty" }, empty)) : null;
+}
+
+function drawRail() {
+  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
+  const isOpen = (id) => s.open?.card === id;
+  const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
+  const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
+  const works = (c) => c.busy && !c.asks.length; // a chat that asks something waits for the owner
+  const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
+  $("rail").replaceChildren(
+    usagePanel, // the same element each time
+    ...[
+      group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
+      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
+      group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
+      group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
+      group("Chats", chats.filter((c) => !works(c)).map(chatRow)),
+      group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
+        h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
+        !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
+          : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
+        r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
+      `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+      group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
+      group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
+      foot(),
+    ].filter(Boolean),
+  );
+  $("rail").scrollTop = scroll;
+  if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
+  document.title = waiting.length ? `(${waiting.length}) shipit home` : "shipit home";
+}
+
+function foot() {
+  return h("div", { className: "foot" },
+    Object.entries(s.accounts).map(([id, a]) => h("div", {}, h("div", { className: "repo" },
+      h("span", {}, `${a.name}: `, a.installed === undefined ? "…" : !a.installed ? "not installed" : a.signed_in ? `signed in${a.plan ? ` (${a.plan})` : ""}` : a.signed_in === null ? "not known" : "signed out"),
+      a.installed && a.signed_in === false ? signIn(id) : null), loginHelp(id))),
+    "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
+    s.connected ? null : h("p", { className: "bad" }, inline("The app does not answer. It starts again by itself. Not after one minute? Run `irs home` in a terminal.")));
+}
+
+const signIn = (id) => h("button", { type: "button", className: "btn small", disabled: Boolean(s.accounts[id]?.login?.running), onclick: act(() => ask("login", { provider: id })) }, s.accounts[id]?.login?.running ? "Look at your browser" : "Sign in");
+
+function loginHelp(id) {
+  const login = s.accounts[id]?.login;
+  if (!login) return null;
+  if (!login.running) return login.error ? h("p", { className: "bad" }, login.error) : null;
+  if (!login.link) return null;
+  const code = h("input", { type: "text", "aria-label": "Code from the browser", placeholder: "Code, only if the browser shows one", autocomplete: "off" });
+  return h("div", { className: "change" }, h("p", {}, "No browser opened? ", h("a", { href: login.link, target: "_blank", rel: "noreferrer" }, "Open the sign-in page")),
+    id === "claude" ? h("form", { onsubmit: act(async (e) => { e.preventDefault(); if (code.value.trim()) await ask("code", { provider: id, code: code.value }); }) }, code) : null);
+}
+
+// ---------------------------------------------------------------- one chat
+
+const hello = () => h("div", { className: "hello" }, h("p", {}, "Ask what happens in your repos, or say what shipit must do."),
+  ["What waits for me, and what do I do first?", "What can shipit build now?"].map((x) => h("button", { type: "button", className: "btn", onclick: act(() => send(LEAD, x)) }, x)));
+
+function entry(e) {
+  if (e.role === "sign_in") return h("div", { className: "msg note" }, h("p", {}, `${s.accounts[e.text]?.name || e.text} is signed out. Sign in, then send your message again.`), signIn(e.text));
+  if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
+  return h("div", { className: `msg ${e.role}` }, e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
+}
+
+function history(chat) {
+  // Tool lines that follow each other become one closed line.
+  const out = [];
+  let tools = [];
+  const flush = () => {
+    if (tools.length) out.push(h("details", { className: "steps" }, h("summary", {}, `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`), tools.map((t) => h("p", {}, t.text))));
+    tools = [];
+  };
+  for (const e of s.entries.get(chat) || []) {
+    if (e.role === "tool") tools.push(e);
+    else { flush(); out.push(entry(e)); }
+  }
+  flush();
+  return out;
+}
+
+function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply: r })) {
+  if (a.kind === "permission") {
+    return h("div", { className: "ask", role: "group", "aria-label": a.title }, h("strong", {}, a.title), a.why ? h("p", {}, a.why) : null, a.text ? codeBlock(a.text) : null,
+      h("div", { className: "actions" }, h("button", { type: "button", className: "btn main", onclick: act(() => reply({ allow: true })) }, "Allow one time"), h("button", { type: "button", className: "btn", onclick: act(() => reply({ allow: false })) }, "Do not allow")));
+  }
+  const fields = a.questions.map((q, n) => {
+    const name = `${a.id}-${n}`, type = q.many ? "checkbox" : "radio";
+    const other = h("input", { type: "text", placeholder: "Something else", "aria-label": "Something else", oninput: () => { pick.checked = Boolean(other.value.trim()); } });
+    const pick = h("input", { type, name, value: "" });
+    const set = h("fieldset", {}, h("legend", {}, inline(q.question)),
+      q.options.map((o) => h("label", {}, h("input", { type, name, value: o.label }), h("span", {}, inline(o.label), o.description ? h("small", {}, inline(o.description)) : null))),
+      h("label", {}, pick, other));
+    return { q, set, value: () => [...set.querySelectorAll("input:checked")].map((x) => x === pick ? other.value.trim() : x.value).filter(Boolean).join(", ") };
+  });
+  return h("form", { className: "ask", onsubmit: async (e) => {
+    e.preventDefault();
+    const answers = Object.fromEntries(fields.map((f) => [f.q.id, f.value()]));
+    if (Object.values(answers).some((x) => !x)) return toast("Answer each question first.");
+    try { await reply({ answers }); } catch (error) { toast(error.message); }
+  } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
+}
+
+const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
+
+function chatView(where, chat, label, first) {
+  // first: makes the chat when the owner sends the first message. Then `chat` is null.
+  const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
+  const key = chat || where;
+  const box = h("textarea", { rows: 1, placeholder: label, "aria-label": label, value: s.drafts.get(key) || "", oninput: () => s.drafts.set(key, box.value),
+    onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } } });
+  const stop = h("button", { type: "button", className: "btn", onclick: act(() => ask("interrupt", { chat: view.chat })) }, "Stop");
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text) return;
+    box.value = "";
+    s.drafts.delete(key);
+    try {
+      const id = view.chat || await first();
+      await send(id, text);
+      if (!view.chat) openPane({ ...s.open, chat: id });
+    } catch (error) { box.value = text; s.drafts.set(key, text); toast(error.message); }
+  } }, box, stop, h("button", { className: "btn main" }, "Send"));
+  const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
+  const view = { chat, log, inner, box, stop, live, works, asks: new Map() };
+  views.set(where, view);
+  return [log, h("div", { className: "write" }, form)];
+}
+
+function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
+
+function drawChat(where) {
+  const v = views.get(where);
+  if (!v) return;
+  const about = s.chats.get(v.chat), end = nearEnd(v.log) || !v.drawn, top = v.log.scrollTop, text = s.live.get(v.chat) || "";
+  const list = history(v.chat);
+  for (const id of v.asks.keys()) if (!about?.asks.some((a) => a.id === id)) v.asks.delete(id);
+  for (const a of about?.asks || []) if (!v.asks.has(a.id)) v.asks.set(a.id, askForm(v.chat, a)); // the same element stays, so a half answer stays
+  v.live.replaceChildren(...(text ? markdown(text) : []));
+  const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
+  v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  had?.focus();
+  v.stop.hidden = !about?.busy;
+  v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
+  v.drawn = true;
+}
+
+async function send(chat, text) {
+  await ask("send", { chat, text });
+  for (const v of views.values()) if (v.chat === chat) v.log.scrollTop = v.log.scrollHeight;
+}
+
+async function load(chat) {
+  if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
+}
+
+const leadHead = h("header", { className: "head" });
+function drawLeadHead() {
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")),
+    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
+}
+
+function drawLead() {
+  $("lead").replaceChildren(leadHead, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  drawChat("lead");
+}
+
+// ---------------------------------------------------------------- the item on the right
+
+const CHECKS = { passed: ["Checks passed", "good"], running: ["Checks run now", "warn"], failed: ["A check failed", "bad"], none: ["No checks in this repo", "warn"] };
+
+function twoSteps(key, text, sure, work, props = {}) {
+  // The first press asks. The second press does it.
+  if (s.sure !== key) return h("button", { type: "button", className: "btn main", ...props, onclick: () => { s.sure = key; drawPane(); document.querySelector(".sure")?.focus(); } }, text);
+  return [h("button", { type: "button", className: "btn sure", onclick: act(async () => { await work(); s.sure = null; drawPane(); }) }, sure), h("button", { type: "button", className: "btn plain", onclick: () => { s.sure = null; drawPane(); } }, "Cancel")];
+}
+
+function prCard(c) {
+  const pr = c.pr, repo = c.url.split("/")[4];
+  const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
+  const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
+  return [
+    c.conflict ? conflictPart(c) : null,
+    h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
+    c.check ? h("p", {}, h("strong", {}, "Look at: "), inline(c.check)) : null,
+    c.corrected ? h("p", {}, h("strong", {}, "An agent corrected a conflict with main in: "), c.corrected.files.join(", "), `. No reviewer read ${c.corrected.code.length ? `the result, and it changed code: ${c.corrected.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
+    c.test ? h("div", {}, h("p", {}, "Test it first, in a terminal:"), codeBlock(`cd ${s.repos.find((r) => r.name === c.repo).folder} && ${c.test}`)) : null,
+    h("div", { className: "actions" },
+      twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
+      h("a", { className: "btn", href: `${c.url}/files`, target: "_blank", rel: "noreferrer" }, "Read the code"),
+      pr && !pr.agents ? null : h("button", { type: "button", className: "btn", "aria-expanded": String(s.changing), onclick: () => { s.changing = !s.changing; drawPane(); document.querySelector(".change textarea")?.focus(); } }, "Ask for a change")),
+    pr && !pr.agents ? h("p", { className: "empty" }, "You want a change? Write it in the chat below.") : null,
+    s.changing ? h("div", { className: "change" }, words, h("p", { className: "empty" }, "This goes on the PR on GitHub. Then the agents of shipit correct it and review it again."),
+      h("div", { className: "actions" }, h("button", { type: "button", className: "btn main", onclick: act(async () => { await ask("change", { card: c.id, text: words.value }); s.drafts.delete(`change ${c.id}`); s.changing = false; toast("The agents start to correct the PR."); drawPane(); }) }, "Send to the agents"))) : null,
+    pr?.body ? h("details", { className: "pr" }, h("summary", {}, "What the PR says"), h("div", { className: "body" }, markdown(pr.body))) : null,
+  ];
+}
+
+function conflictPart(c) {
+  // The app corrects a conflict by itself, so the owner sees this only when it cannot.
+  const { kind, text, options } = c.conflict, send = (answer) => ask("conflict", { card: c.id, answer });
+  if (kind === "question") return askForm(null, { id: `conflict ${c.id}`, kind: "questions", questions: [{ id: "answer", question: text, options }] }, async (r) => { await send(r.answers.answer); toast("An agent corrects the conflict with your answer."); });
+  return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the conflict with main: " : "Conflict with main. "), inline(text)),
+    kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
+}
+
+function taskCard(c) {
+  const g = c.guide;
+  if (!g) return [h("p", {}, "Only you can do this. shipit has not written its steps yet. Ask in the chat below: the agent goes through it with you.")];
+  return [h("p", {}, inline(g.why)), h("div", { className: "facts" }, g.time ? h("span", {}, "Time: ", inline(g.time)) : null, g.cost ? h("span", {}, "Cost: ", inline(g.cost)) : null),
+    h("details", { className: "pr", open: !s.open.chat }, h("summary", {}, `The ${g.steps.length} steps`), h("div", { className: "body" }, h("ol", { className: "guide" }, g.steps.map((x) => h("li", {}, h("div", {}, markdown(x.do)),
+      x.link ? h("p", {}, h("a", { href: /^https?:/.test(x.link) ? x.link : undefined, target: "_blank", rel: "noreferrer" }, x.link)) : null, x.commands.map(codeBlock), x.see ? h("p", { className: "empty" }, "You see: ", inline(x.see)) : null))),
+      h("p", {}, `Last step: press Done at the top. The app checks ${c.item} in plan.md for you.`)))];
+}
+
+function otherCard(c) {
+  const repo = s.repos.find((r) => r.name === c.repo);
+  return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
+    h("div", { className: "actions" },
+      c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
+      repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
+}
+
+async function done(c) {
+  await ask("done", { card: c.id });
+  await openPane(null);
+  toast(c.state === "owner task" ? `Off your list. The app checks ${c.item} in plan.md with a small PR, and merges it.` : c.url ? "Off your list. The PR stays open on GitHub." : "Off your list. It comes back if the next run still needs you.");
+}
+
+// ---------------------------------------------------------------- an item that agents work on now
+
+const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function began(d) {
+  const at = d.since || d.run, minutes = Math.max(0, Math.floor((Date.now() / 1000 - at) / 60));
+  if (!d.works) return "No agent works on it now";
+  return at ? `${d.since ? "This step" : "The run"} started at ${clock(at)}, ${minutes < 1 ? "less than one minute" : minutes === 1 ? "1 minute" : `${minutes} minutes`} ago` : "The start time is not known yet";
+}
+
+function drawWork() {
+  // The elements stay, and only what is new changes. So the scroll position, the focus and a marked text stay.
+  const { repo, item } = s.open.work;
+  if (s.work?.of !== s.open.work) {
+    const head = h("div", {}, h("h2", {}, "Opens…"), h("p", {}, repo)), card = h("div", { className: "card" }), time = h("span"), inner = h("div", {});
+    s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
+    views.delete("pane");
+    paneDrawn = "";
+    $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, s.work.log);
+  }
+  const w = s.work, d = w.data;
+  if (!d) return;
+  w.time.textContent = began(d);
+  const { lines, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
+  if (now !== w.drawn) {
+    const top = w.card.scrollTop, had = w.card.contains(document.activeElement);
+    w.drawn = now;
+    w.head.replaceChildren(h("h2", {}, d.name), h("p", {}, [d.word, repo, d.item || item].join(" · ")));
+    w.card.replaceChildren(...[
+      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
+      h("p", {}, h("strong", {}, "What it must do: "), d.task ? inline(d.task) : "not known yet"),
+      d.done ? h("p", {}, h("strong", {}, "Done when: "), inline(d.done)) : null].filter(Boolean));
+    if (had) w.card.querySelector("a")?.focus();
+    w.card.scrollTop = top;
+  }
+  const fresh = lines.filter((x) => !w.seen.has(x.id));
+  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  for (const x of fresh) {
+    w.seen.add(x.id);
+    w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
+  }
+  if (fresh.length && end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
+}
+
+async function loadWork() {
+  const of = s.open?.work;
+  if (!of) return;
+  const data = await ask(`work?${new URLSearchParams(of)}`);
+  if (s.open?.work !== of || s.work?.of !== of) return; // the owner opened another item in the meantime
+  s.work.data = data;
+  drawWork();
+}
+
+function followWork() {
+  // The agents ended and the item waits for the owner: its card comes. It takes no focus, because the owner can write to the lead agent now.
+  const { repo, item } = s.open.work, pr = item.startsWith("pr-") ? item.slice(3) : null;
+  if (pr ? s.runs.some((r) => r.repo === repo && r.pr === pr) : s.repos.some((r) => r.name === repo && r.rows.some((x) => x.item === item && x.group === "works"))) return;
+  const c = cards().find((x) => x.repo === repo && (pr ? x.url.endsWith(`/pull/${pr}`) : x.item === item));
+  if (c) openPane({ card: c.id }, true);
+}
+
+setInterval(() => { if (!document.hidden) loadWork().catch(() => {}); }, 3000); // no answer: the last facts stay, and the list on the left says it
+
+let paneDrawn = "";
+function drawPane(force = true) {
+  const o = s.open, app = $("app");
+  app.classList.toggle("open", Boolean(o));
+  $("pane").hidden = !o;
+  drawTabs();
+  if (force) drawLeadHead(); // it shows a second step too, and only one can be open
+  if (!o) { views.delete("pane"); $("pane").replaceChildren(); paneDrawn = ""; return; }
+  if (o.work) return drawWork();
+  const c = o.card && card(o.card), chat = o.chat && s.chats.get(o.chat);
+  const now = JSON.stringify([o, c, s.repos.find((r) => r.name === c?.repo)?.running]);
+  if (!force && now === paneDrawn) return; // nothing changed: a half text and the focus stay
+  const typing = $("pane").contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? document.activeElement : null;
+  const label = typing?.getAttribute("aria-label"), at = typing?.selectionStart, bodyOpen = $("pane").querySelector("details.pr")?.open, old = views.get("pane"), scroll = old && !nearEnd(old.log) ? old.log.scrollTop : null;
+  paneDrawn = now;
+  const title = c?.name || chat?.title || "This item does not wait for you any more";
+  const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, a.name)));
+  const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
+  if (!o.chat && c) parts[1].prepend(h("div", { className: "with" }, "Talk with", picker));
+  $("pane").replaceChildren(
+    h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
+      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+      c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
+      h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
+    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c))] : []), ...(c || chat ? parts : []));
+  const body = $("pane").querySelector("details.pr");
+  if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
+  drawChat("pane");
+  if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
+  if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
+}
+
+async function openPane(what, quiet = false) { // quiet: the app opens it, not the owner
+  if (what?.card && !what.chat) { // the newest chat of this item
+    const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`)).sort((a, b) => b.at - a.at)[0];
+    if (mine) what = { ...what, chat: mine.id };
+  } else if (what?.chat && !what.card) {
+    const c = cards().find((x) => what.chat === x.id || what.chat.startsWith(`${x.id}:`));
+    if (c) what = { ...what, card: c.id };
+  }
+  try { await load(what?.chat); } catch (error) { return toast(error.message); }
+  s.open = what;
+  s.sure = null;
+  s.changing = false;
+  s.unread.delete(what?.chat);
+  if (!quiet) s.view = what ? "pane" : "lead";
+  s.work = null;
+  $("app").dataset.view = s.view;
+  drawPane();
+  drawRail();
+  if (what?.work) loadWork().catch((error) => toast(error.message));
+  if (!quiet) (s.work?.log || views.get(what ? "pane" : "lead")?.box)?.focus({ preventScroll: true });
+}
+
+function drawTabs() {
+  $("app").dataset.view = s.view;
+  const tab = (id, text) => h("button", { type: "button", "aria-pressed": String(s.view === id), onclick: () => { s.view = id; drawTabs(); } }, text);
+  $("tabs").replaceChildren(...[tab("rail", cards().length ? `Work (${cards().length})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
+}
+
+// ---------------------------------------------------------------- the events of the server
+
+function notify(text) {
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("shipit home", { body: text });
+}
+
+function news() {
+  const now = new Set(cards().map((c) => c.id));
+  if (s.seen) for (const c of cards()) if (!s.seen.has(c.id)) notify(`${c.name}: ${STATE[c.state] || c.state}`);
+  s.seen = now;
+}
+
+const redraw = (chat) => { for (const [where, v] of views) if (v.chat === chat) drawChat(where); };
+const later = new Set();
+function soon(chat) { // many small texts come in each second: draw at most one time for each picture of the screen
+  if (!later.size) requestAnimationFrame(() => { const all = [...later]; later.clear(); all.forEach(redraw); });
+  later.add(chat);
+}
+
+function take(m) {
+  if (m.type === "state") {
+    s.repos = m.repos;
+    s.runs = m.runs;
+    news();
+    drawRail();
+    if (s.open?.work) followWork();
+    if (s.open) drawPane(false);
+    drawTabs();
+  } else if (m.type === "accounts") {
+    s.accounts = m.accounts;
+    drawRail();
+  } else if (m.type === "usage") takeUsage(m.usage);
+  else if (m.type === "entry") {
+    if (m.entry.role === "agent") {
+      s.live.delete(m.chat);
+      if (m.chat !== LEAD && s.open?.chat !== m.chat) { s.unread.add(m.chat); drawRail(); }
+    }
+    s.entries.get(m.chat)?.push(m.entry);
+    soon(m.chat);
+  } else if (m.type === "delta") {
+    s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
+    soon(m.chat);
+  } else if (m.type === "chat") {
+    const before = s.chats.get(m.chat);
+    s.chats.set(m.chat, m.about);
+    if (!m.about.busy) s.live.delete(m.chat);
+    if (m.about.asks.length > (before?.asks.length || 0)) notify(`${m.about.title}: a question for you`);
+    drawRail();
+    soon(m.chat);
+  } else if (m.type === "gone") {
+    s.chats.delete(m.chat);
+    s.entries.delete(m.chat);
+    if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
+    drawRail();
+  } else if (m.type === "said") toast(m.text);
+  else if (m.type === "clear") {
+    s.chats.set(m.chat, m.about);
+    s.entries.set(m.chat, []);
+    s.live.delete(m.chat);
+    drawRail();
+    soon(m.chat);
+  } else if (m.type === "open") openPane(m.chat ? { chat: m.chat } : { card: m.card });
+}
+
+async function start() {
+  const all = await ask("start");
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  takeUsage(all.usage);
+  s.entries.clear();
+  s.live.clear();
+  await load(LEAD);
+  if (s.open?.chat) await load(s.open.chat).catch(() => {});
+  s.seen = new Set(cards().map((c) => c.id));
+  drawRail();
+  if (!views.has("lead")) drawLead(); else drawChat("lead");
+  drawPane();
+}
+
+async function door() {
+  // This browser is not logged in, or the app does not run.
+  const status = await fetch("/api/start").then((r) => r.status, () => 503);
+  if (views.has("lead") || $("lead").dataset.door === String(status)) return;
+  $("lead").dataset.door = status;
+  $("lead").replaceChildren(h("div", { className: "log" }, h("div", { className: "hello" }, ...(status === 403
+    ? [h("h1", {}, "Is this your browser?"), h("p", {}, "This browser opens shipit home for the first time. Press the button, then press Allow in the dialog of your Mac. You do this one time."),
+      h("button", { type: "button", className: "btn main", onclick: act(async () => { await ask("knock", {}); location.reload(); }) }, "Let this browser in")]
+    : [h("h1", {}, "shipit home starts…"), h("p", {}, "This page opens by itself when it is ready. Not after one minute? Run this in a terminal:"), codeBlock("irs home")]))));
+}
+
+function connect() {
+  const events = new EventSource("/events");
+  events.onopen = () => start().catch((e) => toast(e.message)); // also after a break: get all of it again
+  events.onmessage = (e) => take(JSON.parse(e.data));
+  events.onerror = () => {
+    s.connected = false;
+    if (views.has("lead")) drawRail();
+    else door();
+    if (events.readyState === EventSource.CLOSED) setTimeout(connect, 5000); // an answer with an error: the browser does not try again by itself
+  };
+}
+connect();
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && s.open) openPane(null);
+  if (e.key === "/" && !/^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); s.view = "lead"; drawTabs(); views.get("lead")?.box.focus(); }
+});
+$("app").dataset.view = "lead";

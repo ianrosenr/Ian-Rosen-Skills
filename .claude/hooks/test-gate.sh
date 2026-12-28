@@ -4,6 +4,7 @@
 # Usage: bash .claude/hooks/test-gate.sh [test command...]  (no args = autodetect)
 # Skips when a git work tree has no uncommitted changes. Gives up after 3 blocks
 # per session so an unfixable failure can't loop forever.
+[ -z "$IRS_ROLE" ] || exit 0 # a shipit session: shipit, its agents and CI run the tests, and a reviewer must not change code
 input=$(cat)
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 

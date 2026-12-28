@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import automerge
-import wave
+import plan_md
 
 
 def patch(path, *lines):
@@ -20,6 +20,7 @@ def patch(path, *lines):
     ("web/package.json", "library change"), ("uv.lock", "library change"), ("AGENTS.md", "agent permissions"), (".claude/settings.json", "agent permissions"),
     ("src/.claude/skills/x/SKILL.md", "agent permissions"), ("docs/adr/0001.md", "changed decision"), (".env", "secret or login"), ("src/app/x.py", "paid X API"),
     ("Makefile", "deploy or CI"), ("scripts/release.sh", "deploy or CI"), ("yarn.lock", "library change"), ("skills/a/SKILL.md", "agent permissions"), ("agents/a.md", "agent permissions"),
+    ("docs/decisions.md", "changed decision"), ("docs/hosting.md", "deploy or CI"), ("docs/outside-systems.md", "agent permissions"),
 ])
 def test_critical_paths(path, rule):
     assert rule in automerge.critical({path: 1}, "", "src/app/x.py  paid X API\n")
@@ -152,15 +153,19 @@ PLAN = "### Chunk 1: X | status: ready\n- [ ] T-1: a (after: none)\n- [ ] T-2: b
 def test_plan_checks_and_check_items():
     one = PLAN.replace("[ ] T-1", "[x] T-1")
     both = one.replace("[ ] T-2", "[x] T-2").replace("ready", "done")
-    assert wave.plan_checks(PLAN, one) == {"T-1"}
-    assert wave.check_items(PLAN, {"T-1"}) == one and wave.check_items(one, {"T-2"}) == both
-    assert wave.plan_checks(one, both) == {"T-2"}
-    assert wave.plan_checks(PLAN, one.replace("b (after", "other (after")) is None
-    assert wave.plan_checks(PLAN, one + "- [ ] T-3: new\n") is None
+    assert plan_md.plan_checks(PLAN, one) == {"T-1"}
+    assert plan_md.check_items(PLAN, {"T-1"}) == one and plan_md.check_items(one, {"T-2"}) == both
+    assert plan_md.plan_checks(one, both) == {"T-2"}
+    assert plan_md.plan_checks(PLAN, one.replace("b (after", "other (after")) is None
+    assert plan_md.plan_checks(PLAN, one + "- [ ] T-3: new\n") is None
     other = "### Chunk 2: Y | status: ready\n- [ ] T-9: z (after: none)\n"
-    assert wave.plan_checks(PLAN + other, one + other.replace("ready", "done")) is None  # it closes a chunk that is not complete
-    assert wave.plan_checks(PLAN, PLAN.replace("ready", "done")) is None
-    assert wave.plan_checks(one, PLAN) is None  # it takes a check away
+    assert plan_md.plan_checks(PLAN + other, one + other.replace("ready", "done")) is None  # it closes a chunk that is not complete
+    assert plan_md.plan_checks(PLAN, PLAN.replace("ready", "done")) is None
+    assert plan_md.plan_checks(one, PLAN) is None  # it takes a check away
+    marked = plan_md.check_items(PLAN, {"T-1"}, prs={"T-1": "homelab#12"})
+    assert "- [x] T-1: a (after: none) (pr: homelab#12)\n" in marked and plan_md.plan_checks(PLAN, marked) == {"T-1"}
+    assert plan_md.plan_checks(PLAN, marked.replace("[x] T-1: a", "[x] T-1: other")) is None
+    assert plan_md.plan_checks(PLAN, marked.replace("homelab#12)", "homelab#12) and more")) is None
 
 
 @pytest.mark.parametrize("pr_deletes", [True, False])
@@ -202,3 +207,16 @@ def test_a_changed_submodule_is_seen_with_each_git_setting(repo):
     git("commit", "-qm", "sub changed")
     assert not automerge.same_code(path, read, "HEAD")
     assert "file mode" in automerge.critical(*automerge.changes(path, read, "HEAD"), "")
+
+
+def test_a_docs_entry_is_not_a_proof_of_code():
+    review = {"verdict": "clean", "owner_review": {"needed": "no", "reason": "x"}, "proof": [{"item": "Done when 2", "kind": "docs"}]}
+    assert automerge.review_reasons(review, "clean after round 1", True) == ["no proof"]
+    review["proof"].append({"item": "Done when 1", "kind": "test", "output": "1 passed", "fails_without": "1 failed"})
+    assert automerge.review_reasons(review, "clean after round 1", True) == []
+
+
+def test_a_result_with_no_full_proof_says_why_and_gives_the_command_of_the_owner():
+    proof = [{"item": "Done when 1", "kind": "run", "output": "x", "fails_without": "y"}, {"item": "Done when 2", "kind": "test", "output": "x", "command": "pytest"},
+             {"item": "Done when 3", "kind": "none", "why": "no token", "command": "T=1 pytest"}, {"item": "Done when 4", "kind": "docs"}, "bad"]
+    assert automerge.proof_gaps({"proof": proof}) == [["Done when 2", "it ran, but no test was shown to fail without the change", ""], ["Done when 3", "no token", "T=1 pytest"]]

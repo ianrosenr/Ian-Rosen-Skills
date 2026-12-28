@@ -1,6 +1,0 @@
-#!/bin/sh
-# Stub gh for the test: a new issue is #69.
-case "$1 $2" in
-  "issue create") echo "https://github.com/o/app/issues/69" ;;
-  *) echo "stub gh: $*" ;;
-esac

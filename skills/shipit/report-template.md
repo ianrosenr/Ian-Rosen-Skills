@@ -1,5 +1,7 @@
 # Shipit report: <repo> T-<n> <title>
 
+<!-- run_report.py writes this report. -->
+
 <!-- Fixed headings, in this order, in every report. A section with nothing to say gets "none". Agents compare many reports by heading. -->
 
 ## Facts
@@ -14,8 +16,8 @@
 | PR | #<n> \| no PR |
 | CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
 | plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
-| skill versions | implementer <v>, reviewer <v> (from their JSON), implementme <v> (from IMPLEMENTME.md) |
-| agent types | irs:implementer, irs:reviewer \| general-purpose (fallback: <why>) |
+| skill versions | <each mode that ran, with the version of its contract in rules/contracts.json>, implementme <v> (from IMPLEMENTME.md) |
+| agent types | headless sessions, each with the contract of its mode in rules/contracts.json |
 | learn mode | on \| off |
 
 ## Task
@@ -25,7 +27,7 @@
 - Review rounds: <1 | 2 | 3>.
 - Andons (the implementer or reviewer stopped to ask): <count; each question in one line, or none>.
 - Owner steps (the owner had to act during the run): <count; each in one line, or none>.
-- Found outside this task (the implementer's `notes`): <count; each in one line with `file:line`, or none>.
+- Found outside this task (`notes` of the planner, the implementer and the reviewer): <count; each in one line with `file:line`, or none>.
 
 ## Steps
 <One numbered line per step: what ran, the outcome, the evidence (commit sha, file in R, command output line).>
@@ -40,22 +42,21 @@
 ## Review findings
 | id | round | type | finding (one line) | fix (commit) | miss_reason |
 |---|---|---|---|---|---|
-<type: bug | missing test | security | naming | docs | out of scope. An open `wording` entry: type `docs`, fix `open (wording)`. No finding and no `wording` entry -> write only "none", with no table.>
+<type: bug | missing test | security | naming | docs | out of scope. No finding -> write only "none", with no table.>
 
 ## Deviations from the skill
-<Each place where the run did not follow shipit, implementer.md or reviewer.md: what, and why. Or none.>
+<Each place where the run did not follow shipit or the rules of an agent: what, and why. Or none.>
 
 ## Cost
-<`R/cost.txt` up to the line "All context items", unchanged.>
+<One row per session with its usd, calls and minutes. Then `R/cost.txt` up to the line "All context items", unchanged.>
 
-Fluff judgement (from the "Fluff candidates" table only; each candidate above 5% of its agent's cache read, max 3):
-- <agent, step>: keep: <why the agent needed it> | cut: <skill file, section, one-line change>
+Fluff judgement: not judged by the run. The daily report review reads the "Fluff candidates" table.
 
 ## Time
 - Run: <start> to <end>, <minutes> min.
 
 ## Skill changes suggested
-<For each finding, deviation and cut: cause, then the skill file, section and one-line change that would prevent it. Or none.>
+<none. The daily report review looks for the causes and suggests the changes.>
 
 ## Next
 <The next command for the owner.>

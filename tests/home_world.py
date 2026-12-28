@@ -1,0 +1,150 @@
+"""A false `claude`, `codex` and `gh`, and one repo with a plan, for the tests of the app (home/)."""
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
+
+PLAN = """# Plan
+### Chunk 1: Base | status: ready
+- [ ] T-1: Login page: a form | done: it works (after: none)
+- [ ] T-2: Delete old files | done: gone (after: none)
+- [ ] T-3: Make an account (owner task) | done: it is there (after: none)
+- [ ] T-4: Search | done: finds (after: none)
+"""
+URL = "https://github.com/me/app/pull/7"
+PR = {"number": 7, "title": "T-1: Login page", "url": URL, "headRefName": "t-1-login", "headRefOid": "abc123", "additions": 40, "deletions": 3, "changedFiles": 2, "mergeable": "MERGEABLE",
+      "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}], "body": "## Summary\nA **form** for the login.\n\n| Result | Proof |\n|---|---|\n| It opens | `pytest` |\n\n<img src=x onerror=alert(1)>", "isDraft": False}
+RESULT = {"repo": "me/app", "titles": {"T-1": "Login page", "T-2": "Delete old files"}, "items": [
+    {"item": "T-1", "state": "PR", "detail": f"{URL} | you review it: large: 433 changed code lines", "why": ["large: 433 changed code lines"], "gaps": []},
+    {"item": "T-2", "state": "needs you", "detail": "answer the questions: run /irs:implementme T-2 in /w/app-worktrees/T-2; then /irs:shipit in /w/app. Found under Questions: Which files?"}]}
+
+CLAUDE = r'''#!/usr/bin/env python3
+import json, os, sys
+if sys.argv[1:3] == ["auth", "status"]:
+    print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
+say = lambda o: print(json.dumps(o), flush=True)
+with open(os.environ["LOG"], "a") as f:
+    f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
+def text(t):
+    for part in (t[:3], t[3:]):
+        say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})
+    say({"type": "assistant", "message": {"content": [{"type": "text", "text": t}]}})
+def end(**more):
+    say({"type": "result", "subtype": "success", "is_error": False, **more}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
+for line in sys.stdin:
+    m = json.loads(line)
+    if m["type"] == "user":
+        t = m["message"]["content"]
+        if t == "/usage":
+            limits = json.load(open(os.environ["USAGE"]))["claude"]
+            say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
+            end(); continue
+        say({"type": "system", "subtype": "session_state_changed", "state": "running"})
+        if "ASK" in t:
+            say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
+        elif "RUN" in t:
+            say({"type": "control_request", "request_id": "p1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm x"}}})
+        elif "SIGNEDOUT" in t:
+            end(is_error=True, api_error_status=401)
+        elif "CRASH" in t:
+            sys.stderr.write("boom\n"); sys.exit(3)
+        elif "WAIT" in t:
+            pass
+        else:
+            say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
+            text("You said: " + t); end()
+    elif m["type"] == "control_response":
+        text("Reply: " + json.dumps(m["response"]["response"])); end()
+    elif m["type"] == "control_request" and m["request"]["subtype"] == "interrupt":
+        say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
+'''
+CODEX = r'''#!/usr/bin/env python3
+import json, os, sys
+usage = json.load(open(os.environ["USAGE"]))["codex"]
+if sys.argv[1:] == ["login", "status"]:
+    if usage:
+        sys.stderr.write("Logged in using ChatGPT\n"); sys.exit()
+    sys.stderr.write("Not logged in\n"); sys.exit(1)
+say = lambda o: print(json.dumps(o), flush=True)
+for line in sys.stdin:
+    m = json.loads(line)
+    with open(os.environ["LOG"], "a") as f:
+        f.write(json.dumps({"codex": m}) + "\n")
+    how = m.get("method")
+    if how in ("thread/start", "thread/resume"):
+        say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
+    elif how == "turn/start":
+        say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
+        if "RUN" in m["params"]["input"][0]["text"]:
+            say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
+        else:
+            say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
+            say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "account/rateLimits/read":
+        say({"id": m["id"], **usage})
+    elif m.get("id") == 90:
+        say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif "id" in m:
+        say({"id": m["id"], "result": {}})
+'''
+GH = r'''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["LOG"], "a") as f:
+    f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
+if sys.argv[1:3] == ["pr", "list"]:
+    print(open(os.environ["PRS"]).read())
+if sys.argv[1:3] == ["api", "user"]:
+    print("me")
+'''
+
+
+def claude_limit(kind, percent, hours, model=None):
+    at = datetime.fromtimestamp(int(time.time()) + hours * 3600, timezone.utc).isoformat()
+    return {"kind": kind, "group": "session" if kind == "session" else "weekly", "percent": percent, "resets_at": at, "scope": model and {"model": {"display_name": model}, "surface": None}, "severity": "normal", "is_active": False}
+
+
+def codex_limits(first, second, hours=3):
+    now = int(time.time())
+    x = {"limitId": "codex", "limitName": None, "primary": {"usedPercent": first, "windowDurationMins": 300, "resetsAt": now + hours * 3600}, "secondary": {"usedPercent": second, "windowDurationMins": 10080, "resetsAt": now + 90 * 3600}}
+    return {"result": {"rateLimits": x, "rateLimitsByLimitId": {"codex": x}}}
+
+
+class World:
+    def __init__(self, tmp):
+        self.root, self.app, self.log, self.prs = tmp / "w", tmp / "w" / "app", tmp / "log", tmp / "prs.json"
+        self.app.mkdir(parents=True)
+        self.log.touch()
+        self.usage = tmp / "usage.json"
+        self.set_usage([claude_limit("session", 62, 2), claude_limit("weekly_all", 35, 100), claude_limit("weekly_scoped", 88, 100, "Fable")], codex_limits(17, 48))
+        self.set_prs([PR])
+        for name, text in (("claude", CLAUDE), ("codex", CODEX), ("gh", GH)):
+            file = tmp / "bin" / name
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(text)
+            file.chmod(0o755)
+        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
+                    "GIT_ALLOW_PROTOCOL": "file"}  # no test asks GitHub
+        (self.app / "plan.md").write_text(PLAN)
+        for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/me/app.git"]):
+            subprocess.run(["git", *args], cwd=self.app, check=True)
+        (self.app / ".git" / "shipit").mkdir()
+        self.set_result(RESULT)
+
+    def set_prs(self, prs):
+        self.prs.write_text(json.dumps(prs))
+
+    def set_usage(self, claude, codex):
+        """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""
+        self.usage.write_text(json.dumps({"claude": claude, "codex": codex}))
+
+    def set_result(self, result):
+        (self.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps(result))
+
+    def calls(self, name):
+        return [x[name] if name != "claude" else x for x in map(json.loads, self.log.read_text().splitlines()) if name in x]

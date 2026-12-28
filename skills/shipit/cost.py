@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Cost breakdown of one /irs:shipit run, for R/report.md.
 
-Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id> ...
-Labels match the JSON files in R: impl-1, review-1, impl-2, review-2.
+Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id | session id> ...
+Labels match the JSON files in R: impl-1, review-1, security-1, impl-2, review-2.
 
 Each tool result stays in the agent's context. The next call writes it to the
 cache, and every call after that reads it again. "carried" = its tokens x those reads.
@@ -58,9 +58,10 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
     paths = {
         "IMPLEMENTME.md",
         "AGENTS.md",
-        "implementer.md",
-        "reviewer.md",
-        "instructions.md",
+        "reviewer-tiers.md",
+        "reviewer-ui.md",
+        "page-update.md",
+        "page-instructions.md",
     }
     for line in implementme.read_text().splitlines():
         if re.match(r"\s*- (touch|read|reuse)", line):
@@ -69,7 +70,7 @@ def listed_paths(implementme: Path, run_dir: Path, label: str) -> set[str]:
     if result.exists():
         # raw_decode: an agent sometimes adds notes after its JSON.
         data, _ = json.JSONDecoder().raw_decode(result.read_text().lstrip())
-        paths |= set(data.get("read", [])) | set(data.get("files_changed", []))
+        paths |= set(data.get("read", []))
     touched_dirs = {str(Path(p).parent) for p in paths if "/" in p}
     paths |= {f"{d}/README.md" for d in touched_dirs}
     return paths
@@ -268,12 +269,13 @@ def analyse(label: str, transcript: Path, listed: set[str]) -> dict:
 
 
 def find_transcript(value: str, root: Path | None = None) -> Path:
-    """Return the transcript: a file path, or an agent id to find under root."""
+    """Return the transcript: a file path, or the id of an agent or a headless session to find under root."""
     if Path(value).is_file():
         return Path(value)
     root = root or Path.home() / ".claude" / "projects"
     found = sorted(
-        root.glob(f"**/agent-{value}.jsonl"), key=lambda p: p.stat().st_mtime
+        [*root.glob(f"**/agent-{value}.jsonl"), *root.glob(f"*/{value}.jsonl")],
+        key=lambda p: p.stat().st_mtime,
     )
     if not found:
         sys.exit(f"cost.py: no file {value!r} and no agent-{value}.jsonl under {root}")

@@ -1,6 +1,210 @@
 # CHANGELOG
 
-Each skill file has its own semver (`metadata.version` in SKILL.md; `version` in shipit/implementer.md and shipit/reviewer.md). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
+Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
+
+## 2026-12-28: conflicts of a PR are corrected by themselves
+Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
+- New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
+- New mode conflict 1.0.0: it corrects what is clear, and returns one question when the owner must decide. The card of the PR shows the question. `hooks/agent_guard.py`: its role never pushes.
+- The card and a comment on the PR name the files that the agent changed. `automerge.py` did not change: such a PR waits for the owner.
+- shipit 2.14.0: `PR, conflict` asks nothing of the owner any more. home-lead 1.3.0: it knows that the app corrects conflicts.
+
+## 2026-12-28: shipit home shows how much of the plans is used
+Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
+- New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
+- New `home/web/usage.js` and `usage.css`: each limit is a lane where a bird runs to a cactus. The text has all facts. An old or missing number says so.
+
+## 2026-12-28: shipit home shows every open PR
+Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The app dropped each PR with a branch that is not from an item or a plan chunk.
+- Each open PR of the repos in the app has a card under "Waiting on you", for any branch and also with no plan.md. A draft and the PR of a chat that still works show too.
+- **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
+- The chat of a PR from a work chat uses the folder of that work chat.
+- An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+
+## 2026-12-28: shipit home shows what the agents do on an item
+Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
+- New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.
+- A row under "Working", also "Your comments on PR ...", opens a pane that only shows facts and updates every 3 seconds. The item waits for the owner -> its card comes in the pane.
+- A separate chat is under "Working" while its agent works, and under "Chats" when it stops or asks the owner something. Why: owner, 2026-12-28.
+
+## 2026-12-27: shipit home starts the builds by itself
+Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
+- New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
+- It does not start after Stop, with `approve-plans on`, after the owner closed a PR, or when 4 PRs wait for the owner. The list shows the reason.
+- **Stop** also works when no run goes: the app then starts nothing in that repo until the owner presses Build.
+- home-lead 1.2.0: it does not ask the owner to start a build any more. A message of the app is still no request to start one.
+
+## 2026-12-27: the lead agent opens work chats, and can start from zero
+Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
+- home-lead 1.1.0, new mode home-work 1.0.0, new `home/work_folder.py`: `act.py new` opens a chat that starts to work at once, in its own worktree. It opens a PR and never merges. The lead agent opens one only when the owner asks for work.
+- The app also shows the repos in `~/.claude/shipit/repos.txt`, with or without a `plan.md`.
+- New button **Done** on each item that waits: it leaves the list, and its chats are wiped from the window (new `home/checked.py`). For an owner task, the app also checks its box in plan.md with a small PR and merges that PR (new `home/plan_tick.py`). Why: owner, 2026-12-27: "there should be a way to manually check it and have the conversation wiped", and "merges that just change the plan are always allowed to go without my approval".
+- After the Merge button, the app makes sure that main has the item checked in plan.md. The rules of the three chats say who can change plan.md. Why: owner, 2026-12-27: "I really want to ensure that with the new frontend changes, the state of plan.md is always taken care of".
+- home-chat 1.1.0: the owner says that a task is done -> the chat starts the same step with `act.py done`. Before, no chat could finish a task, because an agent never merges.
+- The app fetches main once a minute, so a task that is checked on GitHub leaves the list.
+- New button **Clear context** on the lead chat. The old messages stay in a file.
+
+## 2026-12-27: shipit home is always ready
+Why: owner, 2026-12-27: "i just want it to always be ready, i dont want to have to start a terminal. once i go to the webpage, it should be good to go".
+- `irs home` makes macOS start the app at each login and after a crash (new `home/service.py`). `irs home stop` ends that. The app also opens Docker Desktop, and starts again for a new version of the skills when nothing works.
+- A browser stays logged in for one year. A new browser gets in when the owner presses Allow in a dialog of the Mac.
+
+## 2026-12-27: an app to talk to shipit
+Why: owner, 2026-12-27: "in the your turn section of shipit, I need to be able to talk to claude", and "an agent I can talk to at all times as kind of a home screen". The example is Infinitary.
+- New `irs home` (`home/`, guide: docs/home.md): one window with a lead agent for all repos, a card for each item of `YOUR TURN`, and a separate chat for each item, with Claude or Codex. It uses only Python and a browser. The start of the two programs follows Infinitary (MIT, `home/LICENSE-infinitary`): the app never reads a login.
+- The container `shipit-dash` on port 4747 serves the page of the app (`home/container/`). It replaces the page of the branch `shipit-ui`.
+- New modes home-lead 1.0.0 and home-chat 1.0.0.
+- shipit 2.13.0: the end of a wave also writes `.git/shipit/wave-result.json`, and `YOUR TURN` names `irs home`.
+- `hooks/agent_guard.py`: an agent of the app can push a branch, but it never merges and never pushes to main.
+
+## 2026-12-27: the terminal is pleasant to look at
+Why: owner, 2026-12-27, a screenshot of a run in a terminal of 56 columns: "very unpleasant to look at". The old texts broke words at the edge and used internal names.
+- shipit 2.12.0, new `terminal.py`: one place for the width, the colors and the line breaks. Each text of shipit fits the terminal and breaks between words.
+- New `board.py`: the progress of a wave is one table that changes in place, with plain stages (planning, building, review 1, fixing, your review). `wave.log` keeps each line. No terminal (a file, a test): one line for each change, as before.
+- The start text is a short list with numbers of what the owner can do now. The settings show only when one is not the default.
+- The end text fits on one screen: a PR has its link, one line to check and its merge command. An owner task has one line and the command that opens its steps. Before, two guides printed in full and hid the PRs. A PR of another repo gets the merge command of that repo. The steps of an owner task are in `.git/shipit/owner-T-<n>.txt`, and the tests that only the owner can run are in one script, `.git/shipit/test-<PR>.sh`.
+
+## 2026-12-27: the end of a run is easy to read
+- shipit 2.11.0: the text at the end of a wave has three parts: `DONE`, `WAITING` and `YOUR TURN`. Each item has its name, its link and a short list of reasons. `YOUR TURN` is last, and its steps have numbers. Lines wrap between words, and a terminal shows colors. The progress lines no longer repeat the review reasons: `wave.log` keeps them. An open PR of an earlier run shows its link.
+- shipit 2.11.0: `YOUR TURN` gives full steps. A PR has the steps of its review, with its links, the merge command and the command for comments. A result with no full proof says why. A waiting item names the step that it waits for.
+- New mode owner-guide 1.0.0, new `owner_guides.py`: an agent writes the steps of each task that only the owner can do. shipit keeps them, and writes them again only when the task or its decisions change. Why: owner, 2026-12-27: an ID, or "read plan.md", is not an instruction.
+- reviewer-round1 1.4.0, reviewer-later 1.5.0, reviewer-comments 1.4.0: a result that only the owner can test has the command for the owner. The PR and the end text show it.
+
+## 2026-12-26: a skill for UI faults
+- New skill ui 1.0.0, `/irs:ui [page, file or fault]`: it finds and fixes weird interactions, spacing and formatting faults on phone and desktop. Fork of Vercel's Web Interface Guidelines (MIT). It loads only when the owner types it (`disable-model-invocation: true`). Why: owner, 2026-12-26, after a test on protein-pantry.
+- shipit 2.10.0, new `page_files.py`: file names decide whether an item changes a page, never an agent. A repo can have a list `## UI files` in AGENTS.md. A repo with a page and no list: each `.js`, `.mjs` and `.ts` file counts.
+- implementer-build 1.1.0, implementer-fix 1.2.0, implementer-comments 1.1.0, implementer-fix-comments 1.2.0: they get the UI rules (new `added/implementer-ui.md`) when a `touch` file or a changed file is a page file.
+- reviewer-round1 1.3.0, reviewer-later 1.4.0, reviewer-comments 1.3.0: the browser rules also come for a file of that list.
+- Not tested with a real model. Look at the first PRs that change a page.
+
+## 2026-12-26: a security agent for each item
+Why: owner decision, 2026-12-26. In a test on 10 old items it found holes that the reviews missed (docs/token-management.md, "Security agent").
+- shipit 2.9.0, new `security_review.py`: an agent that only reads looks for security holes at the same time as review 1. Its findings go into review 1 with the ids `S-<n>`, so the implementer fixes each one, also a `low` one. It needs Node.js 18 or later. It could not run -> shipit does not merge the PR alone.
+- New `vendor/security-audit/`: the files of Cloudflare's security-audit skill (MIT) that a review of one change needs, at a fixed commit. It has no `SKILL.md`, so no other session loads it. Only shipit starts the review.
+- New mode security-reviewer 1.0.0.
+- implementer-fix 1.1.0, implementer-fix-comments 1.1.0: how to fix or dispute an `S-<n>` finding. It picks a missing limit itself and does not ask the owner.
+- reviewer-later 1.3.0: when to withdraw an `S-<n>` finding. A line that fixes a finding is in scope.
+- Not tested with a real model: the new rules of the implementer and of the reviewer. Look at the first 10 items: rounds, disputes and cost.
+
+## 2026-12-26: a setting never starts a build
+- shipit 2.8.0: `shipit auto-merge on|off`, `approve-plans on|off` and `learn on|off` change only the setting, as `edge-cases` and `flow` did. Before, they also started a wave. A setting with a PR number still starts the work on that PR. Why: owner, 2026-12-26, after a change of a setting started a wave by mistake.
+
+## 2026-12-26: a reviewer never uses a login of the owner
+- reviewer 1.2.0 (4 texts): it never uses a login of the owner to run or test the app, also when the spec gives the command. It uses a false login, or it writes `not run` in `notes`. Why: in a replay, one reviewer ran a live check with the owner's real token file.
+- quick 2.0.1: `quick.py` stops in a repo that has a `plan.md`, as its rules said. The talk and the script look for the exact name in git. Before, a Mac took a file `PLAN.md` for it.
+- The Stop hook of this repo skips the shipit sessions.
+
+## 2026-12-24: each agent has its own text, its own tools and a contract
+Why: owner decision, 2026-12-24 (the review of what each agent loads). An agent gets what its job needs, and nothing more.
+- New `rules/`: one text for each mode of each agent, made from shared parts by `join.py`. `contracts.json` has the model, the tools with the reason for each, the limits, the input and the output. Each contract starts at version 1.0.0.
+- shipit 2.7.0, new `contracts.py`: it makes each start command from the contract. The rules go in the system prompt, and the task comes through the input of the session. Each agent has a cost limit and a time limit. A session gets its own folder for temporary files.
+- shipit, new `repo_checks.py`, `review_input.py`: the script runs the checks before a review and gives the result to the reviewer. The reviewer runs none of them again.
+- implementer: 4 texts (build, fix, comments, fix of a comment run). It has only Read and Bash: past implementers wrote files with Bash.
+- reviewer: 4 texts (round 1, round 1 of documents only, later rounds, comments). The parts for a page and for the question tiers come only when they count.
+- planner: 3 texts (in a wave, with the owner, only the open questions). New `plan_input.py`: the session gets the project files and the facts at its start. New `plan_check.py`: it pastes the decisions and checks the form before the session ends. The script makes the branch.
+- `repo_state.py`: after a review, shipit also compares the branch. A new file that is not in git is named in the report. It does not compare other branches and the stash: items that build at the same time share them. The Learn writer gets the same check: a change by it stops the build.
+- grill 2.15.0, architecture 2.30.0, new `research/ask.py`: a question that needs a fact from the web goes to the research agent, each time. These two skills have no web tools and no research rules. They do not ask "Research before we start?" any more. Why: owner, 2026-12-24.
+- research 1.10.1: only the owner starts this skill.
+- quick 2.0.0: each session has its own complete text. It stops on open gaps and on changes that are not committed. A changed deploy, CI or secret file always waits for the owner. It needs the launcher now: `irs quick`.
+- implementme 2.0.0, retro 2.0.0: they start from the launcher only. Typed in Claude Code, they give the command.
+- ready 2.24.0: it also reads the notes of the planner.
+- Removed: `agents/`, `shipit/implementer.md`, `shipit/reviewer.md`, `quick/build.md`, `check.md`, `page.md`, `implementme-template.md`. Their rules are in `rules/`. `architecture/page/instructions.md` only names the new files, because the `AGENTS.md` of older repos has its path.
+- reviewer 1.1.0 (4 texts): report everything in round 1. A case that does the wrong thing is a finding, or a note with the reason. Why: in a replay of 10 old items, 1.0.0 found 11 of 17 known bugs and the old reviewer found 13. It saw two security holes and did not report them.
+- Not tested with a real model: the other new texts. Look at the first 10 items: rounds, stops and cost.
+
+## 2026-12-24: the skills use the new project files
+- grill 2.14.0, architecture 2.29.0, ready 2.23.0, implementme 1.31.0, research 1.10.0: decisions are in `docs/decisions.md`, hosting is in `docs/hosting.md`, facts about other repos are in `docs/outside-systems.md`, a research has its own file. plan.md keeps the purpose, the chunks and the items. The decision map, the decision log, "Done so far" and the rules above the chunks are gone. New `grill/plan-rules.md` has the rules for chunks and items. Why: owner decision, 2026-12-24: each fact has one place.
+- implementme 1.31.0: `decisions_md.py` pastes the rule of each decision. The part "Project rules that apply" is gone: the implementer reads AGENTS.md itself. New: `purpose:`, `notes:` and "Rules of the plan repo".
+- implementer 1.22.0: it corrects each sentence that its change makes false, in any file. A decision changes -> it changes the row first, then reads the list of `truth.py refs`.
+- reviewer 1.25.0: it runs `truth.py`, compares a changed row with the owner's words, and names an old false text in `notes`.
+- ready 2.23.0: it runs `truth.py` and shows the notes of past builds that are still open.
+- quick 1.7.0: it stops in a repo with a plan.md and names `/irs:grill <feature>`. Why: owner decision, 2026-12-24.
+- Old apps still work: with no `docs/decisions.md`, the skills read the "In force" table of plan.md.
+- Not tested: the skill tests are paused. Look at the first 5 plans of each app.
+
+## 2026-12-24: truth.py checks the project files
+- shipit 2.6.0, new `truth.py`: it checks that the project files of an app agree (decisions, ADRs, links, D-n in open items, removed files, the diagram). A new error stops the PR. A warning is for the reviewer. `truth.py refs D-n` prints the lines to read when a decision changes. docs/project-files.md has the layout. Why: owner decision, 2026-12-24: each fact has one place.
+- `rounds.py`: shipit runs it after each implementer. A new error goes back to the implementer one time.
+- `run_report.py`: the notes of the reviewer are in the report too.
+- Tested on past data: the first form of these checks gave no false alarm on 134 past commits of 2 apps. Tests: `tests/test_truth.py`, and a new case in `tests/test_build.py`.
+
+## 2026-12-24: one form for each question
+- grill 2.13.0, architecture 2.28.0, new `implementme/asking.md` 1.0.0: a question gives the subject with an example, 2-4 options with what the owner gets and what it costs, a recommendation, and the question in one line. The owner does not understand -> the skill explains with one example and never sends the same text again. Why: in past sessions the owner often had to ask what a question was about.
+- Not tested: the skill tests are paused. The owner judges it in the next 5 sessions.
+
+## 2026-12-24: a smaller and safer start for each session
+- shipit 2.5.0, `roles.py`: each session starts with `--no-chrome` and with no connection to the editor. Why: the browser tools were used 0 times in past grill and research sessions, and each call pays for their text. You need the browser in one talk -> start Claude Code by hand with `--chrome`.
+- `roles.py`: the headless agents do not load `~/.claude/rules/`. Their own instructions hold the rules.
+- `roles.py`: the agents of a build use the 5-minute cache too. docs/token-management.md has the measurement.
+- `roles.py`: `git push` fails in a headless session, because git gets an address that does not exist. `hooks/agent_guard.py` now also stops the planner and the Learn writer. Before, a script that pushes was not found. A push to a full address is still possible.
+- Tests: new cases in `tests/test_roles.py` and `tests/test_hooks.py`.
+
+## 2026-12-24: repairs in the review loop and in quick
+- shipit 2.4.1, `rounds.py`: shipit asks a reviewer for a missing proof one time. A new verdict in that second answer now counts. Before, shipit dropped it, but the file of the review had it. A finding of the first answer stays open.
+- `rounds.py`, reviewer 1.24.1: the first review of a comment run gets the replies of the implementer. The reviewer must judge them, and nothing gave them before.
+- quick 1.6.0, `quick.py`: a build or a fix that says `failing` stops the run. A check with no result runs one more time, and never starts a fix for a file that does not exist. quick-check 2.2.0: the second check gets the result of the fix, so it sees a disputed finding.
+- Tests: 7 new cases in `tests/test_build.py`, `tests/test_build_comments.py` and `tests/test_quick.py`. Each one failed on the old scripts.
+
+## 2026-12-24: the scripts read the decisions from docs/decisions.md
+- shipit 2.4.0: the apps move their decisions out of plan.md into one table, `docs/decisions.md`. The scripts now read that file, and the "In force" table of plan.md in an app that has not moved. New: `decisions_md.py`. `ahead.py`, `chunk_report.py` (it counts the ADRs of a chunk) and `implementme_md.py` use the new layout. Why: owner decision, 2026-12-24: each fact has one place, because a copy can become false.
+- `worktrees.py` `plan_stale`: a decision that a plan names changed on main -> shipit plans the item again. Before, the item was built with the old rule.
+- `plan_md.py`, `wave.py`, `build.py`: a checked item that was built in another repo gets the mark `(pr: repo#n)` on its line in plan.md. Before, nothing in the app said where its code is.
+- Tests: `tests/test_decisions_md.py`, and new cases in the tests of `ahead`, `automerge`, `build`, `ship` and `wave_git`.
+
+## 2026-12-24: three project files are critical
+- shipit 2.3.0, `automerge.py`: an item PR that changes `docs/decisions.md`, `docs/hosting.md` or `docs/outside-systems.md` waits for the owner. A fix in one of these files gets a second review. No app has these files yet. Why: the apps will move their decisions out of plan.md and their hosting facts out of AGENTS.md. A change there waits for the owner today, and the new places must keep that. A PR of only documents still merges alone (`plan_pr.py`), as the owner asked.
+- Tests: new cases in `tests/test_automerge.py` and `tests/test_build.py`.
+
+## 2026-12-24: a short command starts shipit
+- shipit 2.2.0, `roles.py` `start_command`: the messages of shipit, `ahead.py` and the hook show `shipit` or `irs <skill>` when the Mac has these commands, and the long path when it does not. docs/shipit.md says how to make the two commands. Why: owner: "that is way too long of a command to just run shipit".
+
+## 2026-12-24: the planning window also starts the builds
+- shipit 2.1.0: when a planning session ends, `ahead.py --session` starts shipit in a second terminal, if an item can build and no wave runs. It uses the rule of the wave (`find_wave`) on `origin/main`. Before, it started only the next grill, architecture or ready session, so a chunk that became ready did not build when no wave ran. It starts nothing with `approve-plans` on, because a start approves the plans that wait. After `wave-stop`, it starts only when a chunk becomes ready. Why: owner: "you should be able to do both, build if theres any non architecture or grill steps that need to be completed anywhere in the plan that the chunk is marked ready, and then ask me grill questions after for the next chunk".
+- ready 2.22.0: the question says that the yes also starts the build.
+- A window that is already open keeps the old code. Close it, then run `/irs:shipit`.
+- Tests: new cases in `tests/test_ahead.py`. Not tested: the skill tests are paused.
+
+## 2026-12-24: scripts run shipit
+- shipit 1.47.2, `wave.py`: a plan with no readable `touch` line stops as `needs you`. Before, such a plan counted as "changes no files", so two items could change the same file at the same time. The parser now also reads `- Touch:`, bold text and `*` lists. `None` and `None.` under Questions now mean the same as `none`.
+- `wave.py` is now split by job: `plan_md.py`, `implementme_md.py`, `shell.py`, `sessions.py`, `worktrees.py`, `run_lock.py`, `item_prs.py` and `failure_report.py`. The behavior is the same. CLAUDE.md has the rule: each Python file has one job. Why: owner: "if the wave file is getting long, just break the file up into smaller ones and import".
+- quick 1.5.1, `quick.py`: the check session gets the base commit. Before, a loop used the name `base` again, so the prompt said `base reviewer.md`. New test: `tests/test_quick.py`.
+- `hooks/agent_guard.py`: the implementer and the reviewer cannot skip a git hook (`--no-verify`, `git commit -n`). The hook also recognizes an agent that runs headless, by its `IRS_ROLE`. Why: the pre-commit hook of the owner looks for secrets.
+- reviewer 1.24.0, quick-check 2.1.3, `report-template.md`: the `wording` list is gone. The reviewer does not report a style problem in text at all. False text is still a finding in round 1. In rounds 2 and 3 it is a finding only when a reader can do damage with it. Why: owner: "I think we need to remove the wording entirely. i just need a summary of what the change is, and the proof that it works thats it".
+- implementer 1.21.0, reviewer 1.24.0: new JSON fields, so that a script can do the next step. Implementer: `summary` (it opens the PR), `gaps`, a `security` mark on a note, the comment action `proposed`, and `comments` again after a fix. Reviewer: a `type` for each finding, a proof entry of the kind `docs`, and `owner_review` also when round 1 has only docs findings.
+- New `build.py`: a script runs the build of one item and the answers to PR comments. Each agent is one `claude -p`. The round decisions are fixed in `rounds.py`. `state.json` has each step that is done, so a stopped run continues at the next step. `result.json` says how a run ended. Before, a Sonnet session did these steps from the text of SKILL.md. Why: owner: "the only non deterministic parts should just be the agents that are in very isolated context pools".
+- `build.py`: rules that no text had. `failing` stops with no review and no PR. `done` with open gaps, or with changes that are not committed, goes back one time. `done` with no commit is an error. An agent that was stopped leaves its half-done work on a branch `old/...` and runs again. An issue, a push or a PR that exists is not made again.
+- `pr_body.py`: the PR has a summary, the proof and `Closes #`, and `## Learn` only in learn mode. Notes about other code go to the terminal and the report. A security note never goes in the PR.
+- `run_report.py`: a script writes the report. `cost.py` also finds the transcript of a headless session.
+- `automerge.py`: a PR of only documentation can merge alone after a clean text fix (`clean after round 1 (text fix)`). The script checks the rule again from the commits: only docs findings, nothing disputed, and only plain text changed. An ADR, AGENTS.md or CLAUDE.md in the PR still waits for the owner, and each other rule is the same. Why: owner: "how will just documentation mrs get approved on their own?"
+- shipit 2.0.0: no Claude session runs shipit any more. `roles.py shipit` starts the script `ship.py`: a wave, one item or the comments of a PR. `/irs:shipit` typed in Claude Code only shows the command. `wave.py` builds each item with `build.py`, and a build that stopped continues in the next run. `settings.py` has the settings. `wave_report.py` prints the cost, one line per item and the next step for each state. `chunk_report.py` writes the chunk report. It leaves two judgments (merge candidates, lessons) to the daily report review. Ctrl+C one time lets the running agents finish, and two times stops them. SKILL.md is now one page: the command, and where each rule is.
+- shipit 2.0.0: `implementme_md.py` compares IMPLEMENTME.md with its template after the planning and before a build. A difference is a warning. Only touch lines that shipit cannot read stop an item.
+- Removed with the shipit session: `hooks/fresh_session.py`, the `sleep` rule and the subagent compare in `hooks/agent_guard.py` (`build.py` compares the repo itself), the roles `shipit` and `wave-shipit`, and 8 test cases of the old SKILL.md. Free tests check the same rules now.
+- implementme 1.30.1: the reply says that the hook shows the command for a terminal.
+- Tests: `tests/test_ship.py` runs the launcher, the wave and the build together with a fake `claude` and `gh`. Not tested: no real session ran with this flow.
+
+## 2026-12-23: an interactive shipit session can start its subagents
+- shipit 1.47.1, `hooks/agent_guard.py`: the foreground rule applies only to a headless session (`wave-shipit`). Why: the Agent tool of an interactive session has no `run_in_background` option, so the hook blocked each implementer and reviewer start. In the comment run of content-studio PR #70, the main session then made the edits itself. The `sleep` block stays in both types of session. Tests: new cases in `tests/test_hooks.py`. In a real interactive session, the old hook blocked the implementer; with the new hook both subagents started and reported back.
+
+## 2026-12-22: the advisor is off in each session
+- shipit 1.47.0, `roles.py`: `BUILD_ENV` is gone. The headless shipit session no longer sets `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` itself. The owner's user settings now set it for each session, planning too. Each repo drops `advisorModel` from `.claude/settings.json`. Why: owner: "turn off the advisor on every project". Risk: the advisor corrected the plan in 11 of 11 checked planning cases. See `docs/token-management.md`.
+
+## 2026-12-22: question tiers for edge cases and flow
+- New file `skills/implementme/tiers.md` 1.0.0: two settings, `edge-cases` and `flow`, each `all`, `key` or `core`. The default is `key` in each repo: no file in `.git` means `key`. Claude picks each gap below the tier, marks it `(edge pick)` or `(flow pick)`, and lists it. Security, money, data loss and choices that are expensive to reverse are asked at each tier. Why: owner: "picking answers for every single one is very exhausting" and "once i make the core security and application decisions, filling in the tinier gaps im not concerned with for the most part".
+- grill 2.12.0, architecture 2.27.0: they sort old and new questions with the tiers. A bug path of a state flow is an edge case, so it no longer always gets a question. `flow all` asks about UI details again.
+- ready 2.21.0, implementme 1.30.0, implementer 1.20.0, reviewer 1.23.0: a gap below the tier is a pick, not a blocker, a Question or an andon. Without this, the same question came back later.
+- shipit 1.46.0: args `edge-cases <tier>` and `flow <tier>`. With no other arg, they build nothing.
+- Tests: two new grill cases. Not tested: the skill tests are paused.
+
+## 2026-12-22: the root CLAUDE.md is plan text
+- shipit 1.45.0: `plan_pr.py` counts the root CLAUDE.md as plan text, the same as the root AGENTS.md. So `wave.py` merges a docs-only PR that changes it. Before, that one file left the whole PR for the owner. A CLAUDE.md in a subfolder and each SKILL.md still wait: a SKILL.md can be app code. `automerge.py` does not change: an item PR that changes CLAUDE.md still waits for the owner. Why: owner: "I thought i made it clear that documentation only prs should be merged automatically".
+- ready 2.20.0: the question names CLAUDE.md when it changed, because the yes is its only review. The plan commit includes it.
+
+## 2026-12-21: the wave reports when each PR waits, and one wave runs for each repo
+- shipit 1.44.0: `wave.py` ends when no session runs and only the owner can move the work. Before, it ran until no PR was open, so the Claude session said nothing for hours. It still waits for a plan made ahead that runs, for its own merges and the items that they start, and for GitHub (checks, an update with main, a merge) for at most `WAIT_LIMIT` (20 minutes) with no session; then it reports `wave: paused`. A network pause had no limit before. After the owner's merge, the next `/irs:shipit` updates the other PRs and starts the next items. Why: owner: "I want it to report back to me when the wave has created all of its prs and then stop".
+- shipit 1.44.0: one wave for each GitHub repo. `one_wave()` takes an `fcntl.flock` on `~/.claude/shipit/waves/<owner>--<repo>.lock` and gives the descriptor to each session (`pass_fds`). The system frees it when the wave and each session end, also after a crash. Before, `.git/shipit/wave.pid` missed a second clone, two starts at the same moment, and a process id that macOS gave to another program. The message names the repo, folder, start time and the stop command. Why: owner: "if one updates the plan and another is already going then were going to have issues".
+- shipit 1.44.0: an item whose line in plan.md changed on main after its planning is planned again (`R/planned-line`). The PR number of an item is saved in `R/pr`, so a later run sees a PR that was merged without its plan.md check (`not checked`) or closed (`PR closed`). Before, only the memory of one run knew it.
+- shipit 1.44.0: no Mac notification (`notify()` removed). Owner: "I dont want a mac notification, I just want to look in the terminal when I need to". Each `wave.log` line has the UTC offset: in one run the Mac changed its time zone, and the log was one hour off.
+- Tests: the loop tests that merged during a run now run the wave two times. New tests for the end of the run, the plan made ahead, the wait limit, a plan PR whose checks never end, the saved PR, a changed plan line, a second clone, two starts at once and two repos. Not tested: the skill tests are paused. Not proven by a test: two starts at the same moment (the old code also passed that test).
 
 ## 2026-12-21: report review 0103-0112
 - `cost.py`: the step name of a Bash call leaves out a first `cd <folder>`. Why: in reports 0104 and 0106 to 0112, almost each row of the "Fluff candidates" table shows only the path of the worktree, because the name stops at 70 characters. The session and the daily review cannot see which command gave the long output. 6 of these 8 reports have no fluff judgement, and report 0110 says that no candidate is above 5% when one is at 36%. The tags do not change. New unit tests in `tests/test_cost.py`. quick: no change, because quick does not use `cost.py`.

@@ -1,6 +1,5 @@
 {
   "model": "opus",
-  "advisorModel": "opus",
   "hooks": {
     "Stop": [
       {

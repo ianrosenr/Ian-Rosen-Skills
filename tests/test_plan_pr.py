@@ -57,9 +57,9 @@ def calls(app, *start):
     return [r for r in rows if r[:len(start)] == list(start)]
 
 
-def test_plan_text_is_plan_md_docs_readmes_and_the_root_agents_md():
-    assert all(map(plan_pr.plan_file, ["plan.md", "docs/adr/0052-x.md", "docs/waves.html", "src/app/README.md", "AGENTS.md"]))
-    assert not any(map(plan_pr.plan_file, ["src/app/main.py", "content_creation_video.txt", "src/AGENTS.md", ".github/workflows/ci.yml"]))
+def test_plan_text_is_plan_md_docs_readmes_and_the_root_agents_md_and_claude_md():
+    assert all(map(plan_pr.plan_file, ["plan.md", "docs/adr/0052-x.md", "docs/waves.html", "src/app/README.md", "AGENTS.md", "CLAUDE.md"]))
+    assert not any(map(plan_pr.plan_file, ["src/app/main.py", "content_creation_video.txt", "src/AGENTS.md", "src/CLAUDE.md", "src/worker/jobs/idea_chat/SKILL.md", ".github/workflows/ci.yml"]))
 
 
 def test_a_plan_pr_with_passing_checks_merges_as_a_squash_for_its_reviewed_head(repo):

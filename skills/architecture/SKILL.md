@@ -1,10 +1,10 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.26.0"
+  version: "2.30.0"
 ---
 
 # architecture
@@ -16,7 +16,11 @@ Write every output in ASD-STE100 Simplified Technical English: chat, reports and
 ## Learn mode
 Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/irs-learn" ] && echo 'learn: on' || echo 'learn: off'`. Flag on, or the args have `learn on|off` -> read `../implementme/learn.md` from this skill's directory and follow it: handle the arg, and give each question its notes (section "Notes in a question"). Every final reply starts with the learn mode line.
 
+## Question tiers
+Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. It says which edge cases and which steps of the flow you ask about, and which ones you pick. It wins over each "ask" rule below. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
+
 ## What a chunk is
+Read `../grill/plan-rules.md` from this skill's directory at the start of each session: it has the exact form of a chunk, an action item and its marks. Read `docs/decisions.md` in full: it holds each decision in force.
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
 - A chunk is one capability: something the user can see or check when it is done (a component, an integration, one decision, or the first release). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
 - Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 10 -> split.
@@ -30,9 +34,11 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 Build the simplest thing that fits now and can reach `## Growth`'s maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
 
 ## Rules (every session)
-- The user decides. Offer options with your recommendation; write down only what the user picked or said (except UI details, next rule). No outside sources and no guesses in plan.md: anything you don't know, ask.
-- UI details are yours to pick (owner rule). A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it. Still ask what the app does, which data it shows or stores, security, data loss, and each design or implementation choice.
-- Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research.md`, and its earlier findings.
+- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question.
+- The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks, next two rules). No outside sources and no guesses in plan.md: anything else you don't know, ask.
+- UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
+- Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
+- Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research/` (and an old `docs/research.md`), and the earlier findings there.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask. The ADR's `exposed by:` line names the endpoint or later code and its T-n.
 - Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.
@@ -48,11 +54,17 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - Decide or discuss: never record a D-n or ADR from how confident the user sounds. Only an explicit "I've decided", "that's final", "lock it in" (or the user picking one of your offered options) is a decision. Anything else, however firm ("use Postgres", "we could...", "I think X makes sense"), ask: "Is <X> a decision you've made, or something to discuss?" Decided -> confirm in one line, record D-n + ADR (Write). Discuss -> it becomes a question in the loop.
 - Everything after shapes around it: research targets what the dump left open, options include what they named, questions skip what it answered.
 
-## Research? (right after the brain dump, every session)
-Ask: "Research before we start? Suggested: <the tried-and-tested ways to build this scope>. Yes / no / research something else: ___".
-- Yes or a custom topic -> spawn one subagent (Agent tool, `model: sonnet`): "Read `../research/SKILL.md` from this skill's directory (absolute path) and follow it. Question: <the user's topic or the suggestion>. Called by /irs:architecture: return the findings block only." Append the findings to `docs/research.md` (create it with a `# Research` heading and add it to `docs/README.md` if missing); build the options from them, citing the source; link them from the ADRs.
-- No -> go straight to the questions.
-- Later in the session, more research only when the user says "research it".
+## Research (before each question that needs it)
+- Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
+  ```
+  python3 <this skill's dir>/../research/ask.py --by architecture --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+  Question: <one exact question>
+  Context: <users; growth now, next year, maximum and how fast; hosting>
+  Decisions that limit the answer: <D-n and its rule, or none>
+  Q
+  ```
+  Bash timeout 600000. It prints a short answer: use its options and links in your question. It fails -> say so, and write "not checked" at each such fact.
+- Link the findings from the ADRs.
 
 ## Which session
 Input: repo-root `plan.md`.
@@ -87,9 +99,11 @@ Pick the scope:
 - The chunk's `- [ ] Grill session` is unchecked -> reply: run `/irs:grill chunk N` first. Stop.
 
 ### The loop
-- Ask only what blocks this chunk's action items. One question at a time: 1-2 lines of context, 2-4 options (simplest included) with a pro and a con each, your recommendation + why.
-- Edge cases and nice-to-knows for a later chunk: don't ask; add them to that chunk's Questions.
-- Always ask (never defer): security (auth, untrusted input, secrets, PII) and anything that can lose user data.
+- First sort the chunk's Questions with the question tiers. Pick each one below the tier.
+- Ask only what blocks this chunk's action items. The options include the simplest one.
+- Edge cases of this chunk: the `edge-cases` tier says which ones you ask about. You pick the rest.
+- Edge cases and nice-to-knows for a later chunk: don't ask. One above the tier -> add it to that chunk's Questions. One below the tier -> leave it out: that chunk's sessions pick it.
+- Always ask (never defer, at each tier): the always-ask list in `tiers.md` (security, money, data loss, expensive to reverse).
 - One-way doors (data model, public interface, hosting, security model): probe harder; say the reversal cost.
 - An action item turns out to need its own architecture conversation (new component, new data, new outside service) -> mark it `(needs: architecture)` and move on.
 - Aim for the fewest questions that let the work start. User says "enough" -> stop; what this chunk still needs stays in its Questions (/irs:ready blocks on it); the rest moves to the chunk that needs it.
@@ -101,30 +115,34 @@ Pick the scope:
   - Open a real sample of each input, or its official docs. List each field it gives.
   - For each field, the user picks: store it, or drop it with a reason. Record the picks in the ADR.
   - A later chunk that adds an input runs the same check before its first item. Any new field goes in one migration.
-- Interfaces: CLI, API or UI entry points and their shapes (not UI details, see Rules).
+- Interfaces: CLI, API or UI entry points and their shapes (UI details: see Rules).
 - Dependencies: which libraries and services.
 - Security: trust boundaries, where secrets live, auth.
   - Login rule (owner): an outside service or tool offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> recommend that login, whatever the setup work. This applies to the app, CI, deploys and scripts. Offer a static API key or personal access token only when the service has no other login. Record why in the ADR. The tokens that such a login issues and refreshes by itself are part of the login, not static keys.
-- Testing: `test_cmd`, what is faked.
+- Testing: the test command (one command that runs all tests from the repo root), and what is faked. The command goes in `AGENTS.md` `## Checks`.
 - Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, backup storage, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
-- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path -> ask: change the design or accept it (D-n). Agreed rules go in the flow's ADR as `R-n: <rule>`; the flow's action items end with `(rules: ADR NNNN R-n)`.
+- States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path is an edge case. The tier or the always-ask list gives it to the user -> ask: change the design or accept it (D-n). Else fix it in the design yourself, and write its rule with `(edge pick)`. Agreed rules go in the flow's ADR under `## Rules in force` as `R-n: <rule>`; the flow's action items end with `(rules: NNNN/R-n)`.
 
 ### Done (not first time)
-- Report: decisions added (id + one line), each new UI pick in one line, ADR files written, action item count, questions left.
-- Next: `/irs:ready chunk N`. It commits plan.md, the ADRs and docs to a plan branch and opens the plan PR. If shipit opened this window: type `/exit`, and that session starts here by itself.
+- Report: decisions added (id + one line), each new pick in one line (UI, edge, flow), ADR files written, action item count, questions left.
+- Next: `/irs:ready chunk N`. It commits plan.md, the decisions and the docs to a plan branch and opens the plan PR. If shipit opened this window: type `/exit`, and that session starts here by itself.
 - A file the session makes outside plan.md, `docs/adr/` and `docs/` (for example a saved test fixture) also goes in that plan commit, never in a side PR. Add a line for it to its folder's README.md.
 
 ## Write (every session)
-- `## Decisions` in plan.md is always a mermaid diagram (the decision map) followed by the In force table and the `- test_cmd:` line; never a plain list alone. The Log is `docs/decisions-log.md` (create it with a `# Decision log` heading and add it to `docs/README.md` if missing). It keeps plan.md small: each /irs:implementme run reads plan.md in full. Write each decision right away to all three:
-  - Log (`docs/decisions-log.md`): append `- D-n: <decision> | why: <reason, the user's words where given> | door: one-way|two-way | chunk: N | adr: <NNNN>`. Never read the whole Log to decide; the In force table and the ADRs hold what applies now.
-  - In force: add a row; a replaced decision's row goes, and the new row names what it replaces or amends. "In short" must state the full rule that is in force, because /irs:implementme reads this row and not the Log. Set `test_cmd` under the table once decided.
-  - Old plan.md with a `### Log` heading -> move its `D-n` lines to `docs/decisions-log.md`, word for word. Delete the heading. Keep the `- test_cmd:` line under the In force table.
-  - Decision map: a node in its area's subgraph; `==>|replaced by|` from the old one (add it to the `old` class), `-.->|amends|` to one it amends, `-.->` from one it builds on. Every D-n is a node.
-- ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR.
-- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan.md Action item rule): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Old plan.md: its `## Chunks` header has a different `Chunk =` or `Action item =` line or no `Architecture page:` or `Item order and waves:` rule -> copy those lines from `plan-template.md` in `../grill/` from this skill's directory, and tell the user. Every detail traces to plan.md, the brain dumps or this conversation, except a `(UI pick)`; anything you don't know, ask.
+- Decisions: write each one right away to two places, and nowhere else (the layout of an app is in `../../docs/project-files.md` from this skill's directory).
+  - Its row in `docs/decisions.md`: `| <area> | D-n | <the full rule> | <links> |`, in the group of its area. D-n is the next free number. The file is missing -> create it from `decisions-template.md` in this skill's directory, and add its line to `docs/README.md`. plan.md still has a table `### In force` -> first move its rows there, word for word, and remove the part `## Decisions` from plan.md.
+  - Its ADR (next point).
+  - A row must let a planner obey the rule without the ADR. Write what is always done, what is never done, each limit with its number, and each exception. Do not write a title. The rule has a long numbered list -> put the list in the ADR under `## Rules in force`, and name it in the row.
+  - Links, in the row of the newer decision only: `replaces D-x`, `amends D-x`, `builds on D-x`, separated by `; `, or `-`. A replaced decision loses its row.
+  - A decision changes -> change its row first. A new decision that changes only a part of D-x -> correct the row of D-x too. Then run `python3 <this skill's dir>/../shipit/truth.py refs D-x` from the repo root, and read each line that it prints. Correct each line that is false now, in the same session.
+- Core rule for each change (a limit, a login rule, a place that no code may touch) -> also one short line in `AGENTS.md` `## Always and never`, with its D-n. Keep that part under about 12 lines.
+- Hosting (where it runs, who can reach it, deploy, data on disk) -> `docs/hosting.md`, not plan.md and not AGENTS.md.
+- Another repo or a live system that items will need -> one row in `docs/outside-systems.md`: when you need it, and the command that reads the truth there. Write a fact only when no file holds it, with its date.
+- ADRs: one file per decision made in this conversation, `docs/adr/<NNNN>-<slug>.md` (next free number, 4 digits), from `adr-template.md` in this skill's directory. Options considered = every option you offered, with its pros and cons. Why = the user's reasons. A decision that replaces an earlier one -> new ADR; set the old one's status to `superseded by NNNN`. Never delete an ADR. Never write the rule of today into an old ADR: its row has it. An old ADR gets only one dated line, with the owner's words, when a PR comment changed the decision.
+- Action items (not first time): keep grill's items; refine them and add the technical ones, in dependency order, same format: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why> | done: <what the user can see, run or check> (folders: a/, b/) (after: T-a | none)`. Put a blank line between two item lines. One PR per feature, end to end (plan-rules.md): store a field and return it in one item, not two; split only past the size limit. Two items that finish one feature -> merge them. Every detail traces to plan.md, the brain dumps or this conversation, except a marked pick; anything else you don't know, ask.
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
-- Waves: give each item an `after:` mark (rule in plan.md ## Chunks, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> read the code or ask. Still not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
+- Waves: give each item an `after:` mark (rule in plan-rules.md, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> read the code or ask. Still not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
   - Plan for parallel work: aim for wide waves. An `after:` mark is only for a real need of the rule above. Never add one only because two items change the same file.
   - Two items that do not need each other change the same file -> give each feature its own file in the Layout (for example `jobs.py` and `ideas.py`, not one `db.py` for all). An existing shared file blocks several items -> propose a small item that splits it, first in the chunk. shipit builds two items at the same time only when they change different files (READMEs do not count).
   - Most waves have one item -> tell the user which marks cause it, and what would make the waves wider.
@@ -132,7 +150,7 @@ Pick the scope:
   1. Write notes for the user to `$(git rev-parse --git-common-dir)/waves-notes.md`, in plain words. Say what each wave builds and why; the longest chain of tasks; each fake that a later task replaces; each "Check these" warning and what to do about it. `## ` starts a heading and `- ` a list item.
   2. From the repo root, run `python3 <this skill's dir>/../shipit/waves_html.py --notes <that file>`. It writes `docs/waves.html`: one column per wave, one row per chunk.
   3. Show the waves in one line (for example "wave 1: T-10; wave 2: T-11, T-12"). Tell the user to open the page (`open docs/waves.html`). Ask them to confirm.
-- Architecture page: set the chunk's `Architecture page:` line (rule in plan.md ## Chunks). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`page/instructions.md`, Update with the change); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n. Rules for that item: `page/instructions.md` in this skill's directory.
+- Architecture page: set the chunk's `Architecture page:` line (rule in plan-rules.md). Propose `rework` or `skip: <why>` from the action items; the user confirms. Rework -> last action item `- [ ] T-n: Architecture page and diagram for chunk N (folders: docs/architecture/)`; keep it last. Skip -> no page item; remove one if present. In both cases, each item that changes the architecture updates an existing page in its own PR (`rules/files/page-update.md` of the plugin); the last item then checks the whole page. A `T-n` scope that makes a larger change gets `- [ ] T-m: Architecture page and diagram for T-n (folders: docs/architecture/)` right after T-n.
 - Questions: answered ones leave the chunk (the answer lives in a decision, the description or an action item).
 - Layout decided -> repo-root `AGENTS.md` `## Layout` (create if missing): one line per top-level folder: what it owns. Each folder's `README.md` is written by the action item that creates the folder.
 - Not first time: update the description if the conversation changed what happens; tick `- [x] Architecture session`.

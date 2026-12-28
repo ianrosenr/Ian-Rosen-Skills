@@ -1,6 +1,6 @@
 """Wait for the CI checks of a PR and print one line. Run: python3 checks.py <PR# or URL> [timeout seconds]
 
-Used by shipit build step 7 and by wave.py. It polls `gh pr checks` and uses no model tokens.
+Used by build.py and plan_pr.py. It polls `gh pr checks` and uses no model tokens.
 It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; ...`, `checks: not done after <n> s` or `checks: none (repo has no CI)`.
 """
 

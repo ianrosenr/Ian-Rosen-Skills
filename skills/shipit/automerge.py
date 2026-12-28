@@ -13,19 +13,22 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from run_record import read_json
+
 LIST = ".github/shipit-critical.txt"
 SIZE = 300  # changed code lines. Above it, an agent review finds few real defects
-NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the last review (build step 7). reasons() checks plan.md itself
+NOT_REVIEWED = ("plan.md", "IMPLEMENTME.md")  # shipit changes them after the last review (build.py). reasons() checks plan.md itself
 
 # A changed path that matches makes the PR critical. `*` also matches `/`. A README.md never matches.
 PATHS = {
-    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "*justfile", "bin/*", "*/bin/*", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes"],
+    "deploy or CI": [".github/*", "deploy/*", "*Dockerfile*", "*compose*.y*ml", "*.sh", "*Makefile", "*justfile", "bin/*", "*/bin/*", "terraform/*", "*.tf", "k8s/*", "helm/*", "*.pre-commit-config.yaml", "*.gitmodules", "*.gitattributes", "docs/hosting.md"],
     "test settings": ["*conftest.py", "*pytest.ini", "*tox.ini", "*setup.cfg", "*noxfile.py"],  # they can skip a test, so "CI passed" proves nothing
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
-    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json"],
+    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json",
+                          "docs/outside-systems.md"],  # it holds commands that agents run
     "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*.npmrc", "*go.mod", "*go.sum", "*cargo.toml"],
-    "changed decision": ["docs/adr/*", "docs/decisions-log.md"],
+    "changed decision": ["docs/adr/*", "docs/decisions-log.md", "docs/decisions.md"],
 }
 # An added or removed line of a code file that matches makes the PR critical.
 LINES = {
@@ -39,6 +42,8 @@ COMMENT = re.compile(r"\s*(#([\s!]|$)|//)")  # `#run = ...` is code in JavaScrip
 PY_COMMENT = re.compile(r"\s*#")  # `//` is a division in Python
 TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can be real code
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
+PLAIN = re.compile(r"^(?!docs/(adr/|(decisions|hosting|outside-systems)\.md$))((.*/)?README\.md|CHANGELOG\.md|docs/.*\.(md|html|svg|d2))$")  # text whose fix needs no second review. A decision, a hosting fact and a command that agents run are not plain text
+TEXT_FIX = "clean after round 1 (text fix)"  # the result of a build whose fix needed no second review
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 
 
@@ -127,6 +132,28 @@ def last_review(run_dir):
         return {}
 
 
+def only_docs_findings(review):
+    """True when each finding is about text for people. The reviewer gives the type, and the path must agree: a doubt means one more review."""
+    found = review.get("findings") or []
+    return bool(found) and all(f.get("type") == "docs" and PLAIN.match(re.sub(r":\d+(-\d+)?$", "", str(f.get("where")))) for f in found)
+
+
+def text_fix(review, fix, files):
+    """True when the fix of round 1 needs no second review: only docs findings, nothing disputed, and only plain text changed."""
+    return only_docs_findings(review) and not fix.get("disputed") and bool(files) and all(PLAIN.match(f) for f in files)
+
+
+def text_fix_head(cwd, run_dir, review):
+    """The commit after a text fix that no reviewer read, or "". It checks the rule of the build again, from the reviewed commit."""
+    state = read_json(Path(run_dir) / "state.json") or {}
+    head, seen = str(state.get("built") or ""), str(review.get("head") or "")
+    fix = next((f for name in ("impl-2b", "impl-2") if (f := read_json(Path(run_dir) / f"{name}.json"))), None)
+    if fix is None or not all(re.fullmatch(r"[0-9a-f]{40}", c) for c in (head, seen)) or git(cwd, "merge-base", "--is-ancestor", seen, head) is None:
+        return ""
+    names = git(cwd, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", "-z", seen, head)
+    return head if names is not None and text_fix(review, fix, [n for n in names.split("\0") if n]) else ""
+
+
 def review_reasons(review, result, code):
     """Why the review does not prove that the PR is good. code: the PR changes more than text."""
     out = []
@@ -138,7 +165,7 @@ def review_reasons(review, result, code):
     if not isinstance(owner, dict) or owner.get("needed") != "no" or not owner.get("reason"):
         why = owner.get("reason") if isinstance(owner, dict) else ""
         out.append(f"the reviewer asks for you: {why or 'it gave no answer'}")
-    proof = review.get("proof") or []
+    proof = [p for p in review.get("proof") or [] if not (isinstance(p, dict) and p.get("kind") == "docs")]  # docs: the item changes only text
     if code and not proof:
         out.append("no proof")
     for p in proof:
@@ -147,6 +174,13 @@ def review_reasons(review, result, code):
         elif p.get("kind") not in ("run", "test") or not p.get("output") or not p.get("fails_without"):
             out.append(f"not fully proven: {str(p.get('item'))[:80]}")
     return out
+
+
+def proof_gaps(review):
+    """[[the result, why its proof is not full, the command that the owner can run or ""]] for the terminal of the owner."""
+    return [[str(p.get("item")), str(p.get("why") or "the reviewer gave no reason") if p.get("kind") not in ("run", "test") else "it ran, but no test was shown to fail without the change",
+             str(p.get("command") or "") if p.get("kind") not in ("run", "test") else ""]
+            for p in review.get("proof") or [] if isinstance(p, dict) and p.get("kind") != "docs" and not (p.get("kind") in ("run", "test") and p.get("output") and p.get("fails_without"))]
 
 
 def reasons(cwd, pr, run_dir, result, plan_ok):
@@ -165,8 +199,12 @@ def reasons(cwd, pr, run_dir, result, plan_ok):
     if not plan_ok:
         out.append("plan.md changes more than the check of this item")
     review = last_review(run_dir)
-    out += review_reasons(review, result, not only_text)
     seen = str(review.get("head") or "")
+    if only_text and result == TEXT_FIX and (fixed := text_fix_head(cwd, run_dir, review)):
+        review, result, seen = {**review, "verdict": "clean", "findings": []}, "clean after round 1", fixed
+    out += review_reasons(review, result, not only_text)
+    if not only_text and "verdict" not in (read_json(Path(run_dir) / "security-1.json") or {}):
+        out.append("the security review did not run")
     if not re.fullmatch(r"[0-9a-f]{40}", seen) or not same_code(cwd, seen, head):
         out.append("the code is not the code that the reviewer read")
     if pr.get("isDraft") or pr.get("baseRefName") != "main":

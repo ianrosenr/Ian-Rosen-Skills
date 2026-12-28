@@ -1,5 +1,4 @@
 """Free unit tests for skills/shipit/roles.py. Run: uv run --with pytest pytest tests/test_roles.py"""
-import json
 import re
 import sys
 from pathlib import Path
@@ -9,40 +8,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "shipit"))
 import roles  # noqa: E402
-
-
-def agent_tools(name):
-    text = (ROOT / "agents" / f"{name}.md").read_text()
-    return set(re.search(r"^tools: (.*)$", text, re.M).group(1).split(", "))
-
-
-@pytest.mark.parametrize("role", ["shipit", "wave-shipit"])
-@pytest.mark.parametrize("agent", ["implementer", "reviewer"])
-def test_shipit_has_each_tool_of_its_subagents(role, agent):
-    assert agent_tools(agent) <= set(roles.TOOLS[role])
-
-
-@pytest.mark.parametrize("agent", ["implementer", "reviewer"])
-def test_subagents_do_not_load_instruction_files(agent):
-    assert "\nomitClaudeMd: true\n" in (ROOT / "agents" / f"{agent}.md").read_text()
-
-
-def test_wave_sessions_cannot_ask_the_user():
-    assert "AskUserQuestion" not in roles.TOOLS["wave-implementme"] + roles.TOOLS["wave-shipit"]
-
-
-def test_wave_implementme_keeps_the_project_files():
-    args = roles.claude_args("wave-implementme")
-    assert json.loads(args[args.index("--settings") + 1]) == {"claudeMdExcludes": [roles.USER_FILE]}
-
-
-def test_typed_role_keeps_every_instruction_file():
-    assert "--settings" not in roles.claude_args("grill")
-
-
-@pytest.mark.parametrize("role", ["wave-shipit", "wave-implementme"])
-def test_a_headless_session_waits_longer_than_10_minutes_for_a_subagent(role):
-    assert int(roles.session_env(role)["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]) >= 3600000
 
 
 def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
@@ -56,7 +21,31 @@ def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
     assert env["IRS_ROLE"] == "grill"
 
 
+def test_a_talk_gets_its_rules_and_its_input_in_a_file(monkeypatch):
+    calls = []
+    monkeypatch.setattr(roles, "update_plugin", lambda: None)
+    monkeypatch.setattr(roles.os, "execvpe", lambda name, args, env: calls.append((args, env)))
+    monkeypatch.setattr(sys, "argv", ["roles.py", "retro", "chunk", "3"])
+    roles.main()
+    args, env = calls[0]
+    text = Path(args[args.index("--append-system-prompt-file") + 1]).read_text()
+    assert args[1] == "Start retro. chunk 3" and env["IRS_ROLE"] == "retro" and text.startswith(roles.rules_text("retro")) and "\n# Input\nskills: " in text
+
+
 def test_launcher_refuses_a_wave_role(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["roles.py", "wave-shipit"])
+    monkeypatch.setattr(sys, "argv", ["roles.py", "planner-wave"])
     with pytest.raises(SystemExit):
         roles.main()
+
+
+def test_the_start_command_is_short_only_when_our_command_is_on_the_mac(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert re.fullmatch(r"cd '/my app' && python3 \S+/roles.py shipit 12", roles.start_command("/my app", "shipit", "12"))
+    for name in ("shipit", "irs"):
+        (tmp_path / name).write_text("#!/bin/sh\nanother program\n")
+        (tmp_path / name).chmod(0o755)
+    assert "roles.py" in roles.start_command("/a", "shipit") and "roles.py" in roles.start_command("/a", "grill")
+    for name in ("shipit", "irs"):
+        (tmp_path / name).write_text("#!/bin/sh\nexec python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/roles.py\n")
+    assert roles.start_command("/my app", "shipit", "12") == "cd '/my app' && shipit 12"
+    assert roles.start_command("/a", "grill", "chunk 3") == "cd /a && irs grill 'chunk 3'"

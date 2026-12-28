@@ -1,49 +1,35 @@
-"""What each role of the flow loads at session start: tools, MCP servers and instruction files.
+"""Starts what the owner types: a skill in its own Claude session, the script shipit, or the app home.
 
-wave.py uses the `wave-` roles for its headless sessions. The user starts a typed skill with its role's context:
     python3 roles.py <skill> [args]      (for example: python3 roles.py grill chunk 3)
-The implementer and reviewer set theirs in agents/implementer.md and agents/reviewer.md.
-The measurements are in docs/token-management.md, "Context per role".
+`shipit` is not a session: `python3 roles.py shipit [args]` starts the script ship.py. `python3 roles.py home` starts home/home.py.
+rules/contracts.json has the tools of each skill. contracts.py makes the options of `claude` from it.
 """
 
-import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-FILES = ["Read", "Edit", "Write", "Bash"]
-WEB = ["WebSearch", "WebFetch"]
-ASK = ["AskUserQuestion"]
-# A subagent gets only the tools that its parent session also has. So a role that starts a subagent
-# lists the subagent's tools too: shipit needs FILES for the implementer, grill needs WEB for research.
-TOOLS = {
-    "grill": FILES + WEB + ASK + ["Agent"],
-    "research": FILES + WEB + ASK,
-    "architecture": FILES + WEB + ASK + ["Agent"],
-    "ready": FILES + ASK,
-    "implementme": FILES + ASK,
-    "shipit": FILES + ["Agent", "SendMessage"],
-    "retro": FILES + ASK,
-    "wave-implementme": FILES,
-    "wave-shipit": FILES + ["Agent", "SendMessage"],
-}
-USER_FILE = str(Path.home() / ".claude" / "CLAUDE.md")
-# Instruction files that a headless session does not load. Its skill holds the rules it needs.
-EXCLUDED_FILES = {
-    "wave-implementme": [USER_FILE],  # it keeps the project files: it copies their rules into IMPLEMENTME.md
-    "wave-shipit": [USER_FILE, "**/CLAUDE.md", "**/AGENTS.md"],
-}
-# Nobody talks to a headless session, so it does not load the notes about the user.
-# `claude -p` stops a subagent that runs in the background after 10 minutes of waiting, and its work is lost. One hour instead.
-# wave.SESSION_TIMEOUT still ends a session that hangs.
-WAVE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000"}
-# The advisor (a second model that a session asks) corrected each checked plan, so planning keeps it. In 38 builds it took
-# 0.9 minutes for each build, and no finding came from it.
-BUILD_ENV = {"CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"}
-
+import plan_hand
+from contracts import MODES, ROOT, claude_args, rules_text, session_env
+from shell import Stop
 
 PLUGINS = Path.home() / ".claude" / "plugins"
+CLONE = PLUGINS / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"  # a fixed path: the folder of the plugin has the version in its name
+
+
+def start_command(folder, skill, *args):
+    """What the owner types to start a skill in a folder. The short commands `shipit` and `irs` (docs/shipit.md) are used when this Mac has them."""
+    name = "shipit" if skill == "shipit" else "irs"
+    path = shutil.which(name)
+    if path and b"irskills" in Path(path).read_bytes():  # not another program with this name
+        words = [name] if skill == "shipit" else [name, skill]
+    else:
+        words = ["python3", str(CLONE if CLONE.exists() else Path(__file__).resolve()), skill]
+    return f"cd {shlex.quote(str(folder))} && {shlex.join([*words, *args])}"
 
 
 def update_plugin(cwd=None):
@@ -58,31 +44,41 @@ def update_plugin(cwd=None):
             return None
     r = subprocess.run(["git", "-C", str(PLUGINS / "marketplaces" / "irskills"), "rev-parse", "HEAD"], capture_output=True, text=True)
     folder = PLUGINS / "cache" / "irskills" / "irs" / r.stdout.strip()[:12]
-    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "wave.py").exists() else None
-
-
-def session_env(role):
-    """The environment of a role's session. hooks/role_session.py reads IRS_ROLE."""
-    return {**os.environ, "IRS_ROLE": role, **(WAVE_ENV if role.startswith("wave-") else {}), **(BUILD_ENV if role == "wave-shipit" else {})}
-
-
-def claude_args(role):
-    """The claude options for a role. Without the Skill tool, Claude Code also leaves out the skill list."""
-    args = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(TOOLS[role])]
-    if role in EXCLUDED_FILES:
-        args += ["--settings", json.dumps({"claudeMdExcludes": EXCLUDED_FILES[role]})]
-    return args
+    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "ship.py").exists() else None
 
 
 def main():
-    typed = [r for r in TOOLS if not r.startswith("wave-")]
+    typed = [*dict.fromkeys(c["role"] for c in MODES.values() if c["start"] == "typed"), "shipit"]
     if len(sys.argv) < 2 or sys.argv[1] not in typed:
         sys.exit(f"usage: roles.py <{'|'.join(typed)}> [args]")
     role = sys.argv[1]
-    print("Updating the irs skills...", flush=True)
-    update_plugin()
-    # The prompt comes first: --mcp-config and --tools take all the words that follow them.
-    os.execvpe("claude", ["claude", " ".join([f"/irs:{role}", *sys.argv[2:]]), *claude_args(role)], session_env(role))
+    newest = None
+    if not os.environ.pop("IRS_NEWEST", None):  # set: the older version started this one
+        print("Updating the irs skills...", flush=True)
+        newest = update_plugin()
+    if role in ("shipit", "home"):
+        script = (newest or ROOT) / ("skills/shipit/ship.py" if role == "shipit" else "home/home.py")
+        os.execv(sys.executable, [sys.executable, str(script), *sys.argv[2:]])
+    here = newest / "skills" / "shipit" / "roles.py" if newest else None
+    if here and here != Path(__file__).resolve():  # the rules and the contract come from the newest version too
+        os.execve(sys.executable, [sys.executable, str(here), *sys.argv[1:]], {**os.environ, "IRS_NEWEST": "1"})
+    start_typed(role, sys.argv[2:])
+
+
+def start_typed(role, words):
+    """Replace this process by the Claude session of a skill. The prompt comes first: --mcp-config and --tools take all the words that follow them."""
+    mode, prompt, rules = next(m for m, c in MODES.items() if c["role"] == role and c["start"] == "typed"), " ".join([f"/irs:{role}", *words]), None
+    if MODES[mode]["rules"] != "skill":
+        given, added, prompt = f"skills: {ROOT / 'skills'}\n", (), " ".join([f"Start {role}.", *words])
+        if role == "implementme":
+            try:
+                mode, given, added, prompt = plan_hand.prepare(Path.cwd(), words)
+            except Stop as e:
+                sys.exit(str(e))
+        folder = Path(tempfile.mkdtemp(prefix="irs-"))  # it stays: Claude Code reads the file at the start of the session
+        rules = folder / f"{mode}.md"
+        rules.write_text(f"{rules_text(mode, added)}\n# Input\n{given}")
+    os.execvpe("claude", ["claude", prompt, *claude_args(mode, rules)], session_env(mode))
 
 
 if __name__ == "__main__":

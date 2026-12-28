@@ -5,38 +5,22 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+SHIPIT = Path(__file__).resolve().parents[1] / "skills" / "shipit"
+sys.path.insert(0, str(SHIPIT))
 import roles  # noqa: E402
-import wave  # noqa: E402
 
 
-@pytest.fixture
-def started(monkeypatch, tmp_path):
+@pytest.mark.parametrize("newest", [True, False])
+def test_shipit_starts_as_a_script_with_the_newest_skills(monkeypatch, tmp_path, newest):
+    """No network: the skills beside roles.py are used."""
     calls = []
-    monkeypatch.setattr(wave, "PLUGINS", tmp_path)
-    monkeypatch.setattr(wave, "PLUGIN_ROOT", tmp_path / "cache" / "old")
-    monkeypatch.setattr(wave.os, "execv", lambda exe, args: calls.append(args))
-    return calls
-
-
-def test_wave_continues_with_the_newest_skills(started, monkeypatch, tmp_path):
-    new = tmp_path / "cache" / "new"
-    monkeypatch.setattr(wave, "update_plugin", lambda: new)
-    wave.use_newest_skills()
-    assert started[0][1] == str(new / "skills" / "shipit" / "wave.py")
-
-
-@pytest.mark.parametrize("newest", [None, "old"])
-def test_wave_keeps_its_skills(started, monkeypatch, tmp_path, newest):
-    monkeypatch.setattr(wave, "update_plugin", lambda: newest and tmp_path / "cache" / newest)
-    wave.use_newest_skills()
-    assert started == []
-
-
-def test_a_clone_never_updates(started, monkeypatch, tmp_path):
-    monkeypatch.setattr(wave, "PLUGIN_ROOT", tmp_path / "clone")
-    monkeypatch.setattr(wave, "update_plugin", lambda: pytest.fail("updated"))
-    wave.use_newest_skills()
+    monkeypatch.setattr(roles, "update_plugin", lambda: tmp_path if newest else None)
+    monkeypatch.setattr(roles.os, "execv", lambda exe, args: calls.append(args) or sys.exit())
+    monkeypatch.setattr(roles.os, "execvpe", lambda *a: pytest.fail("a Claude session started"))
+    monkeypatch.setattr(sys, "argv", ["roles.py", "shipit", "12"])
+    with pytest.raises(SystemExit):
+        roles.main()
+    assert calls == [[sys.executable, str((tmp_path / "skills" / "shipit" if newest else SHIPIT) / "ship.py"), "12"]]
 
 
 def test_no_claude_program_keeps_the_installed_version(monkeypatch):
