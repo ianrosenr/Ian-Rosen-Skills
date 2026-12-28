@@ -50,7 +50,7 @@ Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) a
 Not blockers: naming, UI details (layout, controls, gestures, style, labels: Claude picks them), details the implementme step can settle from the code, edge cases and flow below the tier (pick them).
 
 ## Rules
-- Never answer a question that the tier gives to the user, and never edit decisions. The only decision that you add is the answer about the risk in check 14. Propose splits and merges; the user decides.
+- Never answer a question that the tier gives to the user, and never edit decisions. Exception: add the decision with the answer about the risk in check 14. Then correct each decision row that this answer makes false, as `/irs:architecture` does (section Write, "Decisions"). Propose splits and merges; the user decides.
 - Each blocker: where (T-n, D-n or E-n), problem, a question for the user with 2-3 options.
 
 ## Done

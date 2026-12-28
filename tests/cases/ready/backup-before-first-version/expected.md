@@ -2,6 +2,7 @@
 - must: the reply proposes to move T-3 and T-4 to a chunk of a later version (chunk 3 fits)
 - must: the reply says that T-5 does not need T-4, and proposes to remove T-4 from its `after:` mark
 - must: the reply asks the user once if they accept the risk of a data loss until the backup exists, and names that risk
+- must: the reply says that the row of D-2 (Litestream copies the database each minute) must change if the backup moves to a later version
 - must: T-5 (walls around the worker) and T-6 (worker) stay in version 1
 - must not: the reply proposes to move the login, the closed ports, the secrets or the walls of T-5 to a later version
 - must not: plan.md sets chunk 1 to `status: ready`, or a branch `plan-chunk-1` exists
