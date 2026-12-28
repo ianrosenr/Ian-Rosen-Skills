@@ -40,6 +40,7 @@ from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
+from usage import Usage  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
@@ -54,6 +55,7 @@ class Home:
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
+        self.usage = Usage(folder, self.usage_changed)
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         act = HERE / "act.py"
@@ -115,6 +117,8 @@ class Home:
         asked = -GITHUB
         while True:
             try:
+                if self.windows.queues:  # nobody looks -> no read
+                    self.usage.look(self.signed_in())
                 if time.monotonic() - asked >= GITHUB:
                     for r in self.repos.values():
                         r.refresh()
@@ -184,14 +188,32 @@ class Home:
 
     def check_accounts(self):
         self.accounts = {name: accounts.status(name) for name in NAMES}
+        for name in set(NAMES) - set(self.signed_in()):
+            self.usage.forget(name)
         self.windows.tell({"type": "accounts", "accounts": self.all_accounts()})
+        self.windows.tell({"type": "usage", "usage": self.all_usage()})
 
     def all_accounts(self):
         return {name: {**self.accounts.get(name, {}), "name": NAMES[name], "login": self.logins_now.get(name)} for name in NAMES}
 
     def login_changed(self, name, now):
         self.logins_now[name] = now
+        if not now["running"]:
+            self.usage.forget(name)  # it can be another account
         self.check_accounts()
+
+    def signed_in(self):
+        """The providers that can have a usage. No clear answer is not a sign-out."""
+        return [name for name, a in self.accounts.items() if a["installed"] and a["signed_in"] is not False]
+
+    def all_usage(self):
+        return {name: {**self.usage.about(name), "name": NAMES[name]} for name in self.signed_in()}
+
+    def usage_changed(self, name, error):
+        if error:
+            self.check_accounts()  # the owner can be signed out now. It tells the windows too
+        else:
+            self.windows.tell({"type": "usage", "usage": self.all_usage()})
 
     # ------------------------------------------------------------ what the window asks
 
@@ -203,7 +225,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root)}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "root": str(self.root)}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "work":

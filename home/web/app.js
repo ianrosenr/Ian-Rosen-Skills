@@ -1,5 +1,6 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { codeBlock, h, inline, markdown } from "./markdown.js";
+import { takeUsage, usagePanel } from "./usage.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -61,6 +62,7 @@ function drawRail() {
   const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
+    usagePanel, // the same element each time
     ...[
       group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
       group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
@@ -434,7 +436,8 @@ function take(m) {
   } else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
-  } else if (m.type === "entry") {
+  } else if (m.type === "usage") takeUsage(m.usage);
+  else if (m.type === "entry") {
     if (m.entry.role === "agent") {
       s.live.delete(m.chat);
       if (m.chat !== LEAD && s.open?.chat !== m.chat) { s.unread.add(m.chat); drawRail(); }
@@ -469,6 +472,7 @@ function take(m) {
 async function start() {
   const all = await ask("start");
   Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();
   await load(LEAD);
