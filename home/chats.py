@@ -22,14 +22,14 @@ class Chats:
 
     def __init__(self, folder, changed, models, args=(), env=None):
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
-        self.models = models
+        self.models, self.changing = models, threading.Lock()  # changing: one change of a model at a time
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.folder / "chats.json"
         try:
             self.all = json.loads(self.file.read_text())
         except (OSError, ValueError):
             self.all = {}
-        self.live = {}  # chat -> {client, busy, asks, used, model, late}. model: the one that the program reports. late: the turn started before a change of the model
+        self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf}. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
 
     # ------------------------------------------------------------ the list
 
@@ -123,7 +123,12 @@ class Chats:
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
-            live = self.live.get(chat) or self.open(chat)
+            live = self.live.get(chat)
+            if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
+                self.live.pop(chat)
+                live["client"].close()
+                live = None
+            live = live or self.open(chat)
             live["used"] = time.time()
         self.entry(chat, role, text)
         self.busy(chat, True)
@@ -135,37 +140,37 @@ class Chats:
 
     def choose(self, chat, model):
         """The model of this chat from now on. "": the default. The conversation stays."""
-        with self.lock:
-            live, before = self.live.get(chat), self.all[chat].get("model", "")
-            self.update(chat, model=model)
+        with self.changing:
+            with self.lock:
+                live, before = self.live.get(chat), self.all[chat].get("model", "")
+                self.update(chat, model=model)
+                if live:
+                    used, live["late"] = live["model"], live["busy"]
+                    if not live["busy"]:
+                        live["model"] = ""  # no answer of the new one yet
+            problem = None
             if live:
-                used, live["late"] = live["model"], live["busy"]
-                if not live["busy"]:
-                    live["model"] = ""  # no answer of the new one yet
-        problem = None
-        if live:
-            try:
-                live["client"].choose(model or self.default(chat))  # not in the lock: the answer comes in event()
-            except ValueError as e:
-                problem = e
-        with self.lock:
-            same = live and self.live.get(chat) is live  # else the program ended, or the owner cleared or ended the chat. The next program starts with the choice
-            if same and isinstance(problem, Refused):
-                live["late"], live["model"] = False, live["model"] or used
-                self.update(chat, model=before)
-                self.entry(chat, "note", f"The model did not change: {problem}. Select another model.")
-            elif same and problem and not live["busy"]:
-                self.live.pop(chat)  # it does not answer. The next message opens the conversation again, with the choice
-                live["client"].close()
-            if chat in self.all:
-                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+                try:
+                    live["client"].choose(model or self.default(chat))  # not in the lock: the answer comes in event()
+                except ValueError as e:
+                    problem = e
+            with self.lock:
+                same = live and self.live.get(chat) is live  # else the program ended, or the owner cleared or ended the chat. The next program starts with the choice
+                if same and isinstance(problem, Refused):
+                    live["late"], live["model"] = False, live["model"] or used
+                    self.update(chat, model=before)
+                    self.entry(chat, "note", f"The model did not change: {problem}. Select another model.")
+                elif same and problem:
+                    live["deaf"] = True
+                if chat in self.all:
+                    self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def open(self, chat):
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
-        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False}
+        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
         on_event = lambda kind, data: self.event(chat, live, kind, data)  # noqa: E731
         if c["provider"] == "codex":
             live["client"] = CodexClient(c["cwd"], rules, c["session"] or None, on_event, lambda thread: self.update(chat, session=thread), c.get("model") or self.default(chat))

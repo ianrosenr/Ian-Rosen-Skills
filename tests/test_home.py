@@ -699,16 +699,25 @@ def test_codex_goes_back_to_its_default_only_when_the_app_knows_it(h, w):
         until(lambda: model(h, chat)[2] == uses and not h.chats.about(chat)["busy"])
 
 
-@pytest.mark.parametrize("why", ["ended", "silent"])
+@pytest.mark.parametrize("why", ["ended", "silent", "silent in a turn"])
 def test_a_program_that_does_not_answer_the_change_starts_again_with_the_choice(h, w, models, monkeypatch, why):
     h.post("send", {"chat": LEAD, "text": "hello"})
     until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
+    if why == "silent in a turn":
+        h.post("send", {"chat": LEAD, "text": "WAIT"})
+        until(lambda: len(said(h, LEAD, "tool")) == 2)
     client = h.chats.live[LEAD]["client"]
-    monkeypatch.setattr(claude_client, "ANSWER", 0.2 if why == "silent" else 60)
+    monkeypatch.setattr(claude_client, "ANSWER", 60 if why == "ended" else 0.2)
     monkeypatch.setattr(client, "write", lambda data: client.p.kill() if why == "ended" else None)
     h.post("model", {"chat": LEAD, "model": "sonnet"})
-    assert model(h, LEAD) == ("sonnet", "opus", "", False) and not [x for x in said(h, LEAD, "note") if "did not change" in x]
-    until(lambda: LEAD not in h.chats.live)
+    assert not [x for x in said(h, LEAD, "note") if "did not change" in x]
+    if why == "ended":
+        until(lambda: LEAD not in h.chats.live)
+    monkeypatch.undo()
+    for k, v in w.env.items():
+        monkeypatch.setenv(k, v)
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: model(h, LEAD) == ("sonnet", "opus", "", False) and not h.chats.about(LEAD)["busy"])
     h.post("send", {"chat": LEAD, "text": "more"})
     until(lambda: model(h, LEAD)[2] == "claude-sonnet-5-6")
     assert "--resume" in w.calls("claude")[-1]["claude"]
@@ -728,6 +737,21 @@ def test_a_chat_that_the_owner_clears_or_ends_during_a_change_gets_no_note(h, mo
         monkeypatch.setattr(h.chats.live[c]["client"], "choose", choose)
         h.post("model", {"chat": c, "model": "sonnet"})
     assert h.chats.entries(LEAD) == [] and model(h, LEAD) == ("sonnet", "opus", "", False) and chat not in h.chats.all
+
+
+def test_a_late_no_to_one_model_keeps_the_next_choice(h, models, monkeypatch):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
+    client, asked, go = h.chats.live[LEAD]["client"], [], threading.Event()
+    real = client.choose
+    monkeypatch.setattr(client, "choose", lambda name: (asked.append(name), go.wait(10) if name == "gone" else None, real(name)))
+    both = [threading.Thread(target=h.post, args=("model", {"chat": LEAD, "model": m})) for m in ("gone", "sonnet")]
+    both[0].start()
+    until(lambda: asked)
+    both[1].start()
+    go.set()
+    [t.join() for t in both]
+    assert asked == ["gone", "sonnet"] and model(h, LEAD)[0] == "sonnet" and "Model 'gone' not found" in said(h, LEAD, "note")[0]
 
 
 def test_the_list_of_an_old_login_does_not_come_back(h, monkeypatch):
