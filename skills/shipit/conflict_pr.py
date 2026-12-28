@@ -88,7 +88,7 @@ def prompt(folder, pr, main, files, answers, out):
     data = lambda name, text: block(name, text.replace("<", "&lt;").replace(">", "&gt;"))  # noqa: E731  a text of others cannot end its block or make one of the owner
     return message(*project_rules(folder), data("pr", f"{pr['title']}\n\n{(pr['body'] or '')[:20000]}"), data("commits of the PR in these files", log("HEAD")), data("commits of main in these files", log(main)),
                    *([block("answers of the owner", "\n\n".join(f"Question: {a['question']}\nAnswer: {a['answer']}" for a in answers))] if answers else []),
-                   files_with_a_conflict=", ".join(files), start=start, out=out)
+                   data("files with a conflict", "\n".join(files)), start=start, out=out)
 
 
 def ask_agent(folder, run_dir, pr, main, files, answers):
