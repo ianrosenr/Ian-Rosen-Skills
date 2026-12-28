@@ -20,7 +20,7 @@ Why: owner, 2026-12-27: "creating backup passwords and testing them for example 
 - plan-rules 1.1.0: new part `Versions`, the one place of the full rule. A plan is a list of versions, and each one works from start to end. Version 1 is the real infrastructure with the smallest app on it. Backup, restore tests and monitoring come after the core versions. Access security is never late: it is in the same item as the part that it protects, or that part waits for it. An item never waits for a later version. A removed mark leaves its real needs in its place.
 - architecture 2.31.0: the first session agrees on the versions before the chunks. The rule "the first release is one chunk that joins what the earlier chunks built" is gone: it put the first working version last. A chunk session checks the marks against the versions.
 - grill 2.16.0: late work that the user mentions goes to a later chunk. A new feature chunk gets a version and its place, not always the last place.
-- ready 2.25.0: work that comes too early, and a wait for a later version, are blockers. A recorded decision to add the backup later satisfies the data-loss check.
+- ready 2.25.0: work that comes too early, and a wait for a later version, are blockers. A decision where the user accepted the risk satisfies the data-loss check, only for a loss that the missing backup causes.
 - architecture and ready offer versions for an old plan. No chunk or item gets a new number.
 - `plan-template.md`, README, docs/shipit.md: a chunk header ends with `| version: N`. The scripts read it with no change (new `tests/test_plan_versions.py`).
 - New case ready/backup-before-first-version (not run: skill tests are paused).
