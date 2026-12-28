@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: a test container for shipit home
+Why: owner, 2026-12-28: "I need a test version of this image too so that I can see proof in mrs that I know the change is working", and then: one container that is "a replica of the live app", "It never runs when nothing is tested".
+- New `tests/try_home.py` (`start <branch>`, `stop`) and `tests/try_home_app.py`: the page and the app of a branch, with the made-up data of `tests/home_world.py`, next to the real app. A second agent waits. It ends by itself after 60 minutes.
+- The name, the ports and the restart rule of the container come from `IRS_HOME_*`. The values of the real app are the default.
+- CLAUDE.md and docs/home.md: a PR that changes the window has pictures from the test container.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.

@@ -4,6 +4,7 @@
 - `.claude-plugin/plugin.json` has no `version`, so installs track the latest commit on main (repos set `"autoUpdate": true` on the `irskills` marketplace). Never add a plugin `version`: installs would stop updating until it changes.
 - Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
 - Give each Python file one job. Split a file when it has more than one.
+- A change in `home/` that the window shows -> test it in the test container (`tests/try_home.py`), and put pictures of it in the PR. This repo is public: show only the made-up data, never the real app. Steps: docs/home.md, "Test a change of the app".
 - Skill tests are paused (owner). Never run `tests/run.py` or `gh workflow run skill-tests`. Writing a case under `tests/cases/` is fine. CI job `skill-tests` runs no cases and passes.
 - Frontmatter must parse as YAML (quote any description containing `: `). Check (free): `uv run --with pyyaml tests/check_frontmatter.py`.
 - Keep test cost low: a new research-style case uses `offline = true` and a `files/search-results.md`, not live web.
