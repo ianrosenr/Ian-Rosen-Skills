@@ -12,8 +12,10 @@ Outside the sandbox, only home/page.py and compose.yaml of the folder of this fi
 import fcntl
 import json
 import os
+import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -127,9 +129,26 @@ def start(what):
     if p.poll() is not None:
         log.seek(0)
         sys.exit(f"The test container did not start.\n{log.read()[-3000:]}")
-    print(f"The test container runs {what}.\nOpen this link, it works one time: {(DATA / 'ready').read_text()}\n"
+    if not (address := link()):
+        end(p.pid)
+        p.wait()
+        sys.exit("The test container did not start. The app of the branch gave no correct link")
+    print(f"The test container runs {what}.\nOpen this link, it works one time: {address}\n"
           f"Another browser: open {SETTINGS['IRS_HOME_PAGE']} and press \"Let this browser in\".\n"
           f"Shut it down after the test: python3 {Path(__file__).resolve()} stop\nIt ends by itself after {MINUTES} minutes.")
+
+
+def link():
+    """The link to the test page from DATA/ready, or None when it holds something else."""
+    try:
+        fd = os.open(DATA / "ready", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        text = os.read(fd, 200).decode("ascii", "replace") if stat.S_ISREG(os.fstat(fd).st_mode) else ""
+    finally:
+        os.close(fd)
+    return text if re.fullmatch(re.escape(SETTINGS["IRS_HOME_PAGE"]) + r"/enter\?code=[A-Za-z0-9_-]{1,100}", text) else None
 
 
 def sandbox():

@@ -164,3 +164,35 @@ print(can(lambda: open({str(mine / 'data' / 'own')!r}).read()), can(lambda: open
     s.server_close()
     assert r.stdout.split() == ["1", "1", "0", "0", "0", "0"], r.stderr
     assert not {k for k in try_home.app_env() if "TOKEN" in k or "KEY" in k}
+
+
+GOOD = "http://localhost:4757/enter?code=Ab_1-c"
+
+
+@pytest.mark.parametrize("kind, text", [("file", GOOD), ("link", GOOD), ("file", "other words"), ("file", GOOD + "\nmore"), ("file", GOOD + "a" * 500), ("folder", "")])
+def test_start_prints_only_a_link_to_the_test_page(mine, monkeypatch, capsys, kind, text):
+    def holder(*args, **more):
+        ready = try_home.DATA / "ready"
+        if kind == "file":
+            ready.write_text(text)
+        elif kind == "folder":
+            ready.mkdir()
+        else:
+            (mine / "other").write_text(text)
+            ready.symlink_to(mine / "other")
+        return type("Held", (), {"pid": 1, "poll": lambda s: None, "wait": lambda s: None})()
+
+    monkeypatch.setattr(try_home, "get_code", lambda what: None)
+    monkeypatch.setattr(try_home.subprocess, "Popen", holder)
+    monkeypatch.setattr(try_home, "caller", lambda: "/one")
+    ended = []
+    monkeypatch.setattr(try_home, "end", ended.append)
+    try_home.DATA.rmdir()
+    if (kind, text) == ("file", GOOD):
+        try_home.start("a-branch")
+        assert GOOD in capsys.readouterr().out and not ended
+    else:
+        with pytest.raises(SystemExit, match="did not start"):
+            try_home.start("a-branch")
+        assert text not in capsys.readouterr().out or not text
+        assert ended == [1]
