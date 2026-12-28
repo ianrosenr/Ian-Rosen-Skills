@@ -35,7 +35,7 @@ Each PR shows that the change works. The work is not done before the proof is in
 3. Run it yourself on the newest commit. Copy the command and its real output, 15 lines max. Mark each cut with `[...]`. Never write an output that you did not see.
 4. Use only made-up data, in a folder outside the repo. Show no secret, no real chat and no private path. Look at each picture before you upload it: on GitHub, other people can see it.
 5. Write the text of the PR in a file, and put the pictures in the same folder. Then run `python3 <proof script> write <text file> <proof.json>`. It adds the section `## Proof`. Only documentation changed -> give no `proof.json`, and it says so.
-6. Open the PR with `--body-file <text file>`, and `--attach <picture>` for each picture.
+6. Open the PR with `--body-file <text file>`, and `--attach <picture>` one time for each picture file.
 7. Run `python3 <proof script> check <PR number>`. It says `MISSING` -> correct the proof and do it again. Say that the work is done only after it says that the proof is complete.
 
 You push a change after the PR -> prove again what the change touches. Get the newest text of the PR first, write the new proof in it, and use `gh pr edit`. Then do step 7 again.
