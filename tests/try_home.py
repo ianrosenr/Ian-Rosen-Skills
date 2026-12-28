@@ -1,0 +1,205 @@
+"""The test container of shipit home: the page and the app of one branch, with made-up data, next to the real app.
+
+    python3 tests/try_home.py start [branch or folder]   put this code in the test container, and print its address. Nothing typed: the folder of this file
+    python3 tests/try_home.py stop [--force]             shut it down, and remove its container, image and data
+
+There is one test container. It belongs to the folder where you type the command: a start from there replaces it, and a start from another folder waits.
+It ends by itself after 60 minutes. Guide: docs/home.md, "Test a change of the app".
+The app of the branch runs in a sandbox of macOS. It cannot read your home folder, change other files or use the network.
+"""
+
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path.home().resolve() / ".claude" / "shipit" / "home-test"  # the code, the made-up data and the log. It goes away at the end
+LOCK = DATA.with_suffix(".lock")  # who has the test container. A program that ends, also by a crash, frees it
+NAME, PAGE, MINUTES = "shipit-dash-test", 4757, 60
+# localhost, not 127.0.0.1: a browser then never sends the login cookie of the real app to the code of a branch.
+SETTINGS = {"IRS_HOME_NAME": NAME, "IRS_HOME_PAGE": f"http://localhost:{PAGE}", "IRS_HOME_PAGE_PORT": str(PAGE), "IRS_HOME_PORT": "4759", "IRS_HOME_RESTART": "no"}
+APP = Path("tests") / "try_home_app.py"
+
+
+def run(*args, **more):
+    return subprocess.run([str(a) for a in args], stdin=subprocess.DEVNULL, capture_output=True, text=True, **more)
+
+
+def caller():
+    """Who asks: the repo folder where the command was typed. Each agent has its own."""
+    return run("git", "rev-parse", "--show-toplevel").stdout.strip() or os.getcwd()
+
+
+def taken(file):
+    """Take the lock. True when another process has it."""
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+
+
+def record(file):
+    file.seek(0)
+    try:
+        return json.loads(file.read())
+    except ValueError:  # it starts at this moment
+        return {}
+
+
+def write(file, **facts):
+    file.seek(0)
+    file.truncate()
+    file.write(json.dumps(facts))
+    file.flush()
+
+
+def end(pid):
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
+def remove():
+    """Remove all of the test container, also what a crash left."""
+    if shutil.which("docker"):
+        run("docker", "compose", "-p", NAME, "down", "--remove-orphans")
+        if images := run("docker", "images", "-q", NAME).stdout.split():
+            run("docker", "rmi", "-f", *set(images))
+    shutil.rmtree(DATA, ignore_errors=True)
+
+
+def get_code(what):
+    """Copy the code of a branch on GitHub, or of a folder with its changes that are not committed."""
+    code = DATA / "code"
+    if what.startswith(("/", ".", "~")):
+        folder = Path(what).expanduser().resolve()
+        if not (folder / "home").is_dir():
+            sys.exit(f"{folder} is not a folder of this repo")
+        shutil.copytree(folder, code, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", ".env*"))
+    else:
+        r = run("git", "clone", "-q", "--depth", "1", "--branch", what, "--", run("git", "-C", ROOT, "remote", "get-url", "origin").stdout.strip(), code)
+        if r.returncode:
+            sys.exit(f"GitHub gave no branch {what}: {r.stderr.strip()[-300:]}")
+    if not (code / APP).exists():
+        sys.exit(f"{what} is older than the test container. Merge main into it first")
+
+
+def start(what):
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    file, me, told = LOCK.open("a+"), caller(), None
+    while taken(file):
+        now = record(file)
+        if now.get("who") == me:
+            end(now["pid"])
+        elif now and now != told:
+            print(f"The test container is in use: {now['what']}, from {now['who']}. This command waits until it is free.", flush=True)
+            told = now
+        time.sleep(1)
+    write(file, who=me, what=what, pid=os.getpid())
+    remove()
+    DATA.mkdir(mode=0o700)
+    log = tempfile.TemporaryFile("w+")
+    try:
+        get_code(what)
+        p = subprocess.Popen([sys.executable, __file__, "hold", str(file.fileno())], pass_fds=[file.fileno()], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd="/")
+    except BaseException:
+        remove()
+        raise
+    write(file, who=me, what=what, pid=p.pid)
+    while p.poll() is None and not (DATA / "ready").exists():
+        time.sleep(0.2)
+    if p.poll() is not None:
+        log.seek(0)
+        sys.exit(f"The test container did not start.\n{log.read()[-3000:]}")
+    print(f"The test container runs {what}.\nOpen this link, it works one time: {(DATA / 'ready').read_text()}\n"
+          f"Another browser: open {SETTINGS['IRS_HOME_PAGE']} and press \"Let this browser in\".\n"
+          f"Shut it down after the test: python3 {Path(__file__).resolve()} stop\nIt ends by itself after {MINUTES} minutes.")
+
+
+def sandbox():
+    """The rules of macOS for the app of the branch. The last rule that fits counts."""
+    paths = lambda *all_: " ".join(f"(subpath {json.dumps(str(Path(p).resolve()))})" for p in all_)  # noqa: E731
+    return f"""(version 1) (allow default)
+(deny file-read-data {paths(Path.home())}) (allow file-read-data {paths(DATA, sys.prefix, sys.base_prefix)})
+(deny file-write*) (allow file-write* {paths(DATA)} (subpath "/dev"))
+(deny network-outbound) (deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))
+(allow process-exec (literal "/bin/ps") (with no-sandbox))"""
+
+
+def app_env():
+    """Nothing of the owner: no token, no login, no folder and no program of their own."""
+    return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(DATA / "world" / "me"), "TMPDIR": str(DATA / "tmp"), "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", **SETTINGS}
+
+
+def hold(lock):
+    """Runs in the background. It has the lock, the app and the container until a stop signal, and then removes all of it."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    app = None
+    try:
+        (DATA / "tmp").mkdir()
+        app = subprocess.Popen(["sandbox-exec", "-p", sandbox(), sys.executable, str(DATA / "code" / APP), str(DATA)], env=app_env(), cwd=DATA, stdin=subprocess.DEVNULL)
+        # The same code that starts the real container (home/page.py), with the settings of the test.
+        page = run(sys.executable, "-c", "import sys, page; sys.exit(page.start() or None)", cwd=DATA / "code" / "home", env={**os.environ, **SETTINGS, "PYTHONDONTWRITEBYTECODE": "1"})
+        if page.returncode:
+            sys.exit(f"The container: {page.stderr.strip()}")
+        until = time.monotonic() + 30
+        while not (DATA / "link").exists():
+            if app.poll() is not None or time.monotonic() > until:
+                sys.exit("The app of the branch did not start")
+            time.sleep(0.1)
+        (DATA / "link").rename(DATA / "ready")
+        app.wait(MINUTES * 60)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if app:
+            app.kill()
+            app.wait()
+        remove()
+        with os.fdopen(lock, "r+") as file:
+            file.truncate(0)
+
+
+def stop(force):
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    file = LOCK.open("a+")
+    if taken(file):
+        now = record(file)
+        if now.get("who") != caller() and not force:
+            sys.exit(f"The test container is in use: {now.get('what')}, from {now.get('who')}. To stop it anyway: add --force")
+        end(now["pid"])
+        until = time.monotonic() + 60
+        while taken(file):
+            if time.monotonic() > until:
+                sys.exit(f"Process {now['pid']} did not end")
+            time.sleep(0.2)
+    remove()  # also when it does not run: a crash can leave parts
+    file.truncate(0)
+    print("The test container is off. Its container, image and data are removed.")
+
+
+def main():
+    words = sys.argv[1:]
+    if words[:1] == ["start"] and len(words) < 3:
+        start(words[1] if words[1:] else str(ROOT))
+    elif words in (["stop"], ["stop", "--force"]):
+        stop(len(words) == 2)
+    elif words[:1] == ["hold"]:
+        hold(int(words[1]))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
