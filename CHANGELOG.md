@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows every open PR
+Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The app dropped each PR with a branch that is not from an item or a plan chunk.
+- Each open PR of the repos in the app has a card under "Waiting on you", for any branch and also with no plan.md. A draft and the PR of a chat that still works show too.
+- **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
+- The chat of a PR from a work chat uses the folder of that work chat.
+- An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.

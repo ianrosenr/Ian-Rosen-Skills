@@ -28,7 +28,7 @@ irs home
 What an item shows:
 | It waits because | Buttons |
 |---|---|
-| A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it |
+| A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it. The PR is not from an item of a plan -> there is no **Ask for a change**: ask for the change in the chat |
 | An agent has questions | **Answer the questions**: the planning agent asks them in the chat and writes the answers in the plan of the item |
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
@@ -37,7 +37,7 @@ What an item shows:
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
 - The chat shows in the list on the left and opens on the right. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
+- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
 
 ## Clear context
@@ -47,7 +47,16 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## How "Waiting on you" works
-The app reads the list again every 3 seconds, and asks GitHub once a minute. An item leaves the list by itself:
+The app reads the list again every 3 seconds, and asks GitHub once a minute.
+
+Each open PR of your repos is on the list, for any branch and also in a repo with no `plan.md`:
+- An item and its PR have one card together.
+- An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
+- A draft PR shows too. Its card says "Draft", and **Merge** is off.
+- The PR of a work chat shows as soon as it is open, also while the chat works. New code after you opened the card stops the merge.
+- The small PR that checks a finished task does not show while the app merges it.
+
+An item leaves the list by itself:
 | Item | It leaves when |
 |---|---|
 | A PR | It is merged or closed on GitHub |
