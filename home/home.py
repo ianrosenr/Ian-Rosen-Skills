@@ -391,7 +391,6 @@ class Home:
         chat = f"{repo.name}:{folder.name}"
         self.chats.add(chat, title.strip(), folder, WORK, repo=repo.name, given=self.work_given(chat, repo, folder))
         self.chats.send(chat, text)
-        self.windows.tell({"type": "open", "chat": chat})
         return chat
 
     @staticmethod
@@ -499,7 +498,7 @@ class Home:
             self.tick(c)
             return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
-            return f"The chat {self.work(*words)} works now, and the window shows it."
+            return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do in ("build", "continue"):
             self.builds.start(words[0], words[1] if do == "build" else None)
             return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."

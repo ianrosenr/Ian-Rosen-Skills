@@ -53,6 +53,10 @@ Why: owner, 2026-12-28: "you need to be able to steer existing chats in real tim
 - A message to Codex that comes at the end of its turn starts a new turn. Before, it was lost.
 - `act.py chat` also shows the notes of the app, for example an error. `act.py chats` shows which chat asks the owner something.
 - home-lead 1.3.0: it sends a message only when the owner asks for it in the lead chat. home-chat 1.2.0 and home-work 1.1.0: a `[lead agent]` message is a message of the owner.
+## 2026-12-28: a new work chat stays closed
+Why: owner, 2026-12-28: "when a new chat or working item starts, dont automatically open it, keep it closed". Each new work chat took the right side of the window.
+- `act.py new` only puts the chat in the list on the left. The right side of the window does not change. `act.py open` still opens an item.
+- home-lead 1.2.1: it tells the owner that the chat is in the list.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.

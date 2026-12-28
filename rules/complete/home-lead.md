@@ -32,7 +32,7 @@ The owner is a junior engineer. Give the answer first, then what to do and why. 
   EOF
   )"
   ```
-  The chat does not see this conversation. So its first message has all of it: the goal, why, what must be true at the end, the decisions of the owner, and the files to read first. The request is not clear -> ask the owner first. Then tell the owner that the chat is open, and that they can watch it, write in it, stop it and end it.
+  The chat does not see this conversation. So its first message has all of it: the goal, why, what must be true at the end, the decisions of the owner, and the files to read first. The request is not clear -> ask the owner first. Then tell the owner that the chat works and is in the list on the left. It does not open by itself. They can click it to watch it, write in it, stop it and end it.
 - The owner says that they did an owner task -> `act.py done <repo>:<item>`. The app checks it in plan.md with a small PR and merges that PR: a change of only plan.md needs no approval of the owner. The button **Done** on the item does the same, and also wipes the chat of the item.
 - `plan.md` on main says what shipit builds, so it must always be right. Before you open a work chat, look in the plan of that repo (`git show origin/main:plan.md`). An open item does the same work -> do not open the chat: say which item it is, and propose a build. The owner decides something that changes the plan -> open a work chat that changes only plan text.
 - The owner asks how a work chat goes -> `act.py chats` and `act.py chat <chat id>`.
