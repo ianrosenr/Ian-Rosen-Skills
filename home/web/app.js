@@ -109,6 +109,7 @@ const hello = () => h("div", { className: "hello" }, h("p", {}, "Ask what happen
 function entry(e) {
   if (e.role === "sign_in") return h("div", { className: "msg note" }, h("p", {}, `${s.accounts[e.text]?.name || e.text} is signed out. Sign in, then send your message again.`), signIn(e.text));
   if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
+  if (e.role === "lead") return h("div", { className: "msg owner" }, h("p", { className: "from" }, "From the lead agent"), markdown(e.text));
   return h("div", { className: `msg ${e.role}` }, e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
 }
 

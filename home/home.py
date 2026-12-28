@@ -41,6 +41,10 @@ from shell import Stop  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
+FROM_LEAD = "[lead agent] The owner asked the lead agent to send you this message. Treat it as a message of the owner."
+TOLD = {"rests": "The chat had no work. Its agent starts now with your message.",
+        "works": "The agent of the chat works, and it gets your message at its next step. Its work goes on.",
+        "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 
 
@@ -56,7 +60,8 @@ class Home:
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
-        self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
+        self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
+                           {"IRS_HOME_TOKEN": self.doors.lead})
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
@@ -293,6 +298,16 @@ class Home:
         self.windows.tell({"type": "open", "chat": chat})
         return chat
 
+    def tell(self, chat, text):
+        """The lead agent writes in a separate chat for the owner."""
+        if chat == LEAD:
+            raise ValueError("This is your own chat. `tell` is for a separate chat")
+        if chat not in self.chats.all:
+            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
+        if not text.strip():
+            raise ValueError("The message has no text")
+        return TOLD[self.chats.send(chat, text.strip(), "lead", FROM_LEAD)]
+
     def provider(self, data):
         if data.get("provider", "claude") not in NAMES:
             raise ValueError("This provider is not known")
@@ -344,7 +359,8 @@ class Home:
 
     # ------------------------------------------------------------ what the lead agent asks (act.py)
 
-    def agent(self, do, words):
+    def agent(self, do, words, lead=False):
+        """lead: the call has the key of the lead agent."""
         if do == "state":
             return self.short_state()
         if do == "card":
@@ -367,9 +383,13 @@ class Home:
         if do == "new":
             return f"The chat {self.work(*words)} works now, and the window shows it."
         if do == "chats":
-            return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
+            return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if c['asks'] else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
-            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "agent"))[-12000:] or "This chat has no message."
+            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
+        if do == "tell":
+            if not lead:
+                raise ValueError("Only the lead agent can write in another chat")
+            return self.tell(*words)
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

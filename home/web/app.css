@@ -63,6 +63,7 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .msg li + li, .body li + li { margin-top: 4px; }
 .msg h3, .msg h4, .msg h5, .msg h6, .body h3, .body h4, .body h5, .body h6 { font-size: 15px; font-weight: 650; }
 .msg.owner { align-self: flex-end; max-width: 85%; background: var(--mine); padding: 9px 13px; border-radius: 14px 14px 4px 14px; }
+.msg .from { color: var(--soft); font-size: 13px; }
 .msg.tool { color: var(--soft); font-size: 13px; }
 .msg.event, .msg.note { color: var(--soft); font-size: 13.5px; border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .msg.note { color: var(--bad); }
