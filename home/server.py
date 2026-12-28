@@ -22,6 +22,7 @@ SAFE = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; fr
 COOKIE = "shipit_home"
 YEAR = 365 * 24 * 3600
 LIMIT = 1_000_000  # bytes of one request
+SEND_LIMIT = 28_000_000  # a message with images: 20 MB of images (pictures.py) as base64, and its text. nginx.conf has the same limit
 
 
 class Windows:
@@ -98,7 +99,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), post(path, data) and agent(do, words)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -137,6 +138,8 @@ def make_server(home, port=0):
                 return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
                 return self.events()
+            if url.path == "/api/image":
+                return self.image(query)
             if url.path.startswith("/api/"):
                 return self.answer(lambda: home.get(url.path[5:], query))
             file = WEB / (url.path.lstrip("/") or "index.html")
@@ -148,8 +151,8 @@ def make_server(home, port=0):
             if not self.here() or self.headers.get("Content-Type") != "application/json":
                 return self.reply(403, {"error": "wrong address"}, Connection="close")
             size = int(self.headers.get("Content-Length") or 0)
-            if size > LIMIT:
-                return self.reply(413, {"error": "The text is too long"}, Connection="close")
+            if size > (SEND_LIMIT if self.path == "/api/send" and self.owner() else LIMIT):  # only the owner can send much
+                return self.reply(413, {"error": "The message is too large"}, Connection="close")
             try:
                 data = json.loads(self.rfile.read(size) or b"{}")
             except ValueError:
@@ -165,6 +168,12 @@ def make_server(home, port=0):
             if not self.owner() or not self.path.startswith("/api/"):
                 return self.reply(403, {"error": "This browser is not logged in."})
             self.answer(lambda: home.post(self.path[5:], data) or {})
+
+        def image(self, query):
+            try:
+                self.reply(200, *home.image(query))
+            except (KeyError, ValueError, OSError):
+                self.reply(404, {"error": "not found"})
 
         def answer(self, work):
             try:

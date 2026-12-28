@@ -20,7 +20,7 @@ class CodexClient:
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
-        self.on_event, self.on_thread, self.thread, self.turn = on_event, on_thread, None, None
+        self.on_event, self.on_thread, self.thread, self.turn, self.model, self.sees = on_event, on_thread, None, None, "", None  # sees: if the model can see images
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
@@ -45,18 +45,30 @@ class CodexClient:
 
     def opened(self, result):
         with self.lock:
-            self.thread = result["thread"]["id"]
+            self.thread, self.model = result["thread"]["id"], result.get("model", "")
             texts, self.starting = self.starting, []
         self.on_thread(self.thread)
-        for text in texts:
-            self.send(text)
+        for text, images in texts:
+            self.send(text, images)
 
-    def send(self, text):
+    def listed(self, result):
+        """The models that Codex knows. A model with no inputModalities can see images (documentation of the app-server)."""
+        self.sees = all("image" in (m.get("inputModalities") or ["image"]) for m in result.get("data", []) if m.get("model") == self.model)
+
+    def send(self, text, images=()):
+        """images: files."""
         with self.lock:
             if not self.thread:
-                self.starting.append(text)
+                self.starting.append((text, images))
                 return
-        given = {"threadId": self.thread, "input": [{"type": "text", "text": text, "text_elements": []}]}
+        if images and self.sees is None:
+            self.request("model/list", {"includeHidden": True}, lambda r: (self.listed(r), self.send(text, images)))
+            return
+        if images and not self.sees:  # Codex would leave the images out and say nothing
+            self.on_event("error", f"The Codex model {self.model} cannot see images, so Codex did not get this message. Send it with no image, choose another model in ~/.codex/config.toml, or use a Claude chat.")
+            self.on_event("busy", bool(self.turn))
+            return
+        given = {"threadId": self.thread, "input": [*({"type": "localImage", "path": str(f)} for f in images), *([{"type": "text", "text": text, "text_elements": []}] if text else [])]}
         if self.turn:
             self.request("turn/steer", {**given, "expectedTurnId": self.turn}, lambda r: None)
         else:

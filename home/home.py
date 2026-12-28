@@ -25,6 +25,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import page  # noqa: E402
+import pictures  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import repos  # noqa: E402
@@ -185,10 +186,14 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root)}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         raise ValueError(f"not known: {path}")
+
+    def image(self, query):
+        """The bytes and the type of an image of a chat."""
+        return self.chats.image(query["chat"], query["name"])
 
     def post(self, path, data):
         work = getattr(self, f"do_{path}", None)
@@ -197,9 +202,9 @@ class Home:
         return work(data)
 
     def do_send(self, data):
-        text = data["text"].strip()
-        if text:
-            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+        text, images = data["text"].strip(), pictures.read(data.get("images", []))
+        if text or images:
+            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "", images=images)
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])
@@ -369,7 +374,7 @@ class Home:
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
-            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "agent"))[-12000:] or "This chat has no message."
+            return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "agent"))[-12000:] or "This chat has no message."
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

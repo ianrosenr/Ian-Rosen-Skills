@@ -7,6 +7,7 @@ import time
 import uuid
 from pathlib import Path
 
+import pictures
 from claude_client import ClaudeClient
 from codex_client import CodexClient
 from contracts import claude_args, rules_text, session_env
@@ -61,13 +62,14 @@ class Chats:
             return [self.about(c) for c in self.all]
 
     def remove(self, chat, wipe=False):
-        """Take a chat off the list. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
+        """Take a chat off the list, and delete its images. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
         if chat == LEAD:
             raise ValueError("The lead chat stays")
         with self.lock:
             live = self.live.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
+            pictures.delete(self.images(chat))
             if wipe:
                 self.put_away(chat)
         if live:
@@ -84,6 +86,7 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.put_away(chat)
+            pictures.delete(self.images(chat))
             self.update(chat, session=str(uuid.uuid4()), started=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
@@ -94,6 +97,15 @@ class Chats:
     def path(self, chat):
         return self.folder / f"{re.sub(r'[^A-Za-z0-9._-]', '_', chat)}.jsonl"
 
+    def images(self, chat):
+        """The folder with the images of a chat."""
+        return self.folder / "images" / self.path(chat).stem
+
+    def image(self, chat, name):
+        if chat not in self.all:
+            raise ValueError("This chat is not there any more")
+        return pictures.load(self.images(chat), name)
+
     def entries(self, chat, limit=SHOWN):
         try:
             lines = self.path(chat).read_text().splitlines()[-limit:]
@@ -101,9 +113,9 @@ class Chats:
             return []
         return [json.loads(x) for x in lines if x.strip()]
 
-    def entry(self, chat, role, text):
-        """role: owner, agent, tool, event (from shipit), note (from the app) or sign_in."""
-        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time()}
+    def entry(self, chat, role, text, images=()):
+        """role: owner, agent, tool, event (from shipit), note (from the app) or sign_in. images: the names of the files."""
+        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **({"images": list(images)} if images else {})}
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
@@ -111,17 +123,18 @@ class Chats:
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context=""):
-        """context: facts for the agent that the owner does not see in the chat."""
+    def send(self, chat, text, role="owner", context="", images=()):
+        """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
             live = self.live.get(chat) or self.open(chat)
             live["used"] = time.time()
-        self.entry(chat, role, text)
+            files = pictures.save(self.images(chat), images) if images else []
+        self.entry(chat, role, text, [f.name for f in files])
         self.busy(chat, True)
         try:
-            live["client"].send(f"{context}\n\n{text}" if context else text)
+            live["client"].send("\n\n".join(x for x in (context, text) if x), files)
         except ValueError:
             self.busy(chat, False)
             raise

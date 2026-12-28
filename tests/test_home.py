@@ -1,4 +1,5 @@
 """Free tests of the app home/, with a false claude, codex and gh. Run: uv run --with pytest pytest tests/test_home.py"""
+import base64
 import http.client
 import json
 import os
@@ -18,6 +19,7 @@ import actions  # noqa: E402
 import auto_start  # noqa: E402
 import home as app  # noqa: E402
 import plan_tick  # noqa: E402
+import pictures  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
 from chats import LEAD  # noqa: E402
@@ -395,6 +397,124 @@ def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):
     os.utime(file, (time.time() + 60,) * 2)
     h.look()
     assert "app:T-2" in cards(h)
+
+
+# ---------------------------------------------------------------- the images in a message
+
+PNG, JPG, GIF, WEBP = b"\x89PNG\r\n\x1a\n1", b"\xff\xd8\xff2", b"GIF89a3", b"RIFF0000WEBP4"
+
+
+def b64(*images):
+    return [base64.b64encode(x).decode() for x in images]
+
+
+def files(h):
+    return sorted(f.read_bytes() for f in (h.chats.folder / "images").rglob("*") if f.is_file())
+
+
+@pytest.mark.parametrize("text", ["what is it?", ""])
+def test_claude_gets_the_images_with_and_without_a_text(h, text):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": text, "images": b64(PNG, JPG, GIF, WEBP)})
+    parts = [f"<image/{t} {x}>" for t, x in zip(("png", "jpeg", "gif", "webp"), b64(PNG, JPG, GIF, WEBP), strict=True)]
+    assert until(lambda: said(h, chat)) == [" ".join(["You said:", *parts, *([text] if text else [])])]
+    entry = h.get("chat", {"id": chat})["entries"][0]
+    assert entry["text"] == text and [h.image({"chat": chat, "name": n}) for n in entry["images"]] == [(PNG, "image/png"), (JPG, "image/jpeg"), (GIF, "image/gif"), (WEBP, "image/webp")]
+    assert "owner: " in h.agent("chat", [chat]) and "[with an image]" in h.agent("chat", [chat])
+
+
+def test_the_lead_agent_gets_its_state_with_an_image(h):
+    h.post("send", {"chat": LEAD, "text": "", "images": b64(PNG)})
+    assert "image/png" in until(lambda: said(h, LEAD))[0] and "<state>" in said(h, LEAD)[0]
+
+
+def test_an_image_goes_to_an_agent_that_works(h, w):
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    h.post("send", {"chat": LEAD, "text": "look", "images": b64(PNG)})
+    assert until(lambda: said(h, LEAD)) == [f"You said: <image/png {b64(PNG)[0]}> look"] and len(w.calls("claude")) == 1
+
+
+def test_codex_gets_the_images_as_files(h, w):
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi", "images": b64(PNG, JPG)})  # it waits for the start of the thread
+    until(lambda: said(h, chat) and not h.chats.about(chat)["busy"])
+    h.post("send", {"chat": chat, "text": "", "images": b64(GIF)})
+    until(lambda: len(said(h, chat)) == 2 and not h.chats.about(chat)["busy"])
+    h.post("send", {"chat": chat, "text": "RUN"})  # now it works
+    until(lambda: h.chats.about(chat)["asks"])
+    h.post("send", {"chat": chat, "text": "more", "images": b64(WEBP)})
+    until(lambda: [m for m in w.calls("codex") if m.get("method") == "turn/steer"])
+    given = [m["params"]["input"] for m in w.calls("codex") if m.get("method") in ("turn/start", "turn/steer")]
+    assert [[p.get("text") if p["type"] == "text" else home_world.Path(p["path"]).read_bytes() for p in x] for x in given] == [[PNG, JPG, "hi"], [GIF], ["RUN"], [WEBP, "more"]]
+
+
+def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
+    monkeypatch.setenv("BLIND", "1")
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi", "images": b64(PNG)})
+    assert "gpt-x cannot see images" in until(lambda: said(h, chat, "note"))[0]
+    until(lambda: not h.chats.about(chat)["busy"])
+    assert not [m for m in w.calls("codex") if m.get("method") == "turn/start"]
+    h.post("send", {"chat": chat, "text": "hi"})
+    until(lambda: said(h, chat))
+
+
+BIG = PNG + bytes(pictures.LIMITS["one"] - len(PNG))
+
+
+@pytest.mark.parametrize("images, problem", [([PNG, b"%PDF-1.7"], "not a PNG"), ([b""], "not a PNG"), ([b"<svg/>"], "not a PNG"), ([BIG + b"1"], "too large. The limit is 7.5 MB"),
+                                             ([BIG] * 3, "20 MB for all"), ([PNG] * 21, "at most 20")], ids=["pdf", "empty", "svg", "large", "all", "many"])
+def test_a_wrong_image_goes_nowhere(h, images, problem):
+    with pytest.raises(ValueError, match=problem):
+        h.post("send", {"chat": LEAD, "text": "hi", "images": b64(*images)})
+    assert not h.chats.entries(LEAD) and not files(h) and not h.chats.live
+
+
+def test_the_images_go_away_with_their_chat_only(h):
+    one, two, three = (h.post(*x)["chat"] for x in (("talk", {"card": "app:T-1"}), ("talk", {"card": "app:T-2"}), ("new", {"repo": "app"})))
+    for chat, image in ((LEAD, PNG), (one, JPG), (two, GIF), (three, WEBP)):
+        h.post("send", {"chat": chat, "text": "", "images": b64(image)})
+    name = h.chats.entries(three)[0]["images"][0]
+    assert files(h) == sorted([PNG, JPG, GIF, WEBP])
+    h.post("remove", {"chat": three})
+    assert files(h) == sorted([PNG, JPG, GIF])
+    with pytest.raises(ValueError):
+        h.image({"chat": three, "name": name})
+    h.post("done", {"card": "app:T-2"})
+    assert files(h) == sorted([PNG, JPG])
+    h.post("clear", {})
+    assert files(h) == [JPG]
+
+
+def test_the_server_gives_an_image_only_to_the_owner_also_after_a_restart(h, w, tmp_path):
+    cookie = f"shipit_home={h.doors.new_cookie()}"
+    assert call(h, "POST", "/api/send", {"chat": LEAD, "text": "", "images": b64(BIG, BIG)}, Cookie=cookie)[0] == 200  # more than the limit of the other requests
+    name = h.chats.entries(LEAD)[0]["images"][0]
+    path = f"/api/image?chat={LEAD}&name={name}"
+    assert call(h, "GET", path)[0] == call(h, "GET", path, Cookie=cookie, Host="evil.com")[0] == call(h, "GET", path, Cookie=cookie, Origin="https://evil.com")[0] == 403
+    for wrong in (f"chat={LEAD}&name=../../chats.json", f"chat={LEAD}&name={name[:-3]}gif", f"chat=../images/{LEAD}&name={name}", f"chat={LEAD}"):
+        assert call(h, "GET", f"/api/image?{wrong}", Cookie=cookie)[0] == 404
+    again = app.Home(tmp_path / "home", w.root)
+    threading.Thread(target=again.server.serve_forever, daemon=True).start()
+    c = http.client.HTTPConnection("127.0.0.1", again.server.server_port, timeout=5)
+    c.request("GET", path, headers={"Cookie": cookie})
+    r = c.getresponse()
+    assert (r.status, r.read(), r.getheader("Content-Type")) == (200, BIG, "image/png; charset=utf-8") and "img-src 'self' data:;" in r.getheader("Content-Security-Policy")
+    again.server.shutdown()
+    again.server.server_close()
+
+
+def test_only_the_owner_can_send_much(h):
+    def status(path, size, **headers):  # the server answers before it reads the text
+        c = http.client.HTTPConnection("127.0.0.1", h.server.server_port, timeout=5)
+        c.putrequest("POST", path)
+        for k, v in {"Content-Type": "application/json", "Content-Length": str(size), **headers}.items():
+            c.putheader(k, v)
+        c.endheaders()
+        return c.getresponse().status
+    cookie = {"Cookie": f"shipit_home={h.doors.new_cookie()}"}
+    assert status("/api/send", 28_000_001, **cookie) == status("/api/send", 1_000_001) == status("/api/change", 1_000_001, **cookie) == status("/agent", 1_000_001, **cookie) == 413
+    assert "client_max_body_size 28m;" in (app.page.COMPOSE.parent / "nginx.conf").read_text() and pictures.LIMITS["all"] * 4 / 3 + 1_000_000 < app.make_server.__globals__["SEND_LIMIT"]
 
 
 # ---------------------------------------------------------------- the work chats

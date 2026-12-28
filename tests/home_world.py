@@ -39,6 +39,8 @@ for line in sys.stdin:
     m = json.loads(line)
     if m["type"] == "user":
         t = m["message"]["content"]
+        if isinstance(t, list):  # images
+            t = " ".join(p["text"] if p["type"] == "text" else f"<{p['source']['media_type']} {p['source']['data']}>" for p in t)
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         if "ASK" in t:
             say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
@@ -68,8 +70,12 @@ for line in sys.stdin:
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"codex": m}) + "\n")
     how = m.get("method")
+    if how in ("turn/start", "turn/steer"):  # images
+        m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
+    if how == "model/list":
+        say({"id": m["id"], "result": {"data": [{"model": "other", "inputModalities": ["text"]}, {"model": "gpt-x", "inputModalities": ["text"] if os.environ.get("BLIND") else ["text", "image"]}]}}); continue
     if how in ("thread/start", "thread/resume"):
-        say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
+        say({"id": m["id"], "result": {"thread": {"id": "th-1"}, "model": "gpt-x"}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
         if "RUN" in m["params"]["input"][0]["text"]:
