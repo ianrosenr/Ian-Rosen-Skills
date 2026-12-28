@@ -10,6 +10,8 @@ Why: owner, 2026-12-28: "I want to make sure changes you are making in these cha
 - New texts `implementer-work` and `reviewer-work`, only for a work chat: implementer-build 1.2.0, implementer-fix 1.3.0, reviewer-round1 1.5.0, reviewer-round1-docs 1.3.0, reviewer-later 1.6.0. An item of a plan gets the same texts as before.
 - home-chat 1.2.0: a change of a PR with no item goes through a work chat. The card of the PR of a work chat opens that chat.
 - `build.py`, `run_lock.py`: the push, the PR, the end of a run and its stop are shared steps. An item builds as before.
+- `worktrees.py`: half-done work in the middle of a merge conflict is kept too. Before, git refused and the build could not go on.
+- `security_review.py`: a review that was not necessary shows `not needed`, not `clean`.
 - CLAUDE.md: shipit home is only a layer on top of shipit. Why: owner, 2026-12-28.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves

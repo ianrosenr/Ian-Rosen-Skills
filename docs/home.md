@@ -70,7 +70,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
 - An agent has a question that only you can decide -> the agent of the chat asks you.
 - You want a change after the PR is open -> write it in the same chat. It gets the same review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
-- A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again.
+- A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again. The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
