@@ -1,7 +1,10 @@
 """Free tests of the app home/, with a false claude, codex and gh. Run: uv run --with pytest pytest tests/test_home.py"""
 import http.client
 import json
+import os
 import shutil
+import subprocess
+import sys
 import threading
 import time
 
@@ -13,6 +16,7 @@ from home_world import PR, RESULT, URL, World
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import home as app  # noqa: E402
+import plan_tick  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
 from chats import LEAD  # noqa: E402
@@ -238,6 +242,240 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
     until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
     h.run_ended("app", "", 1, "no network")
     assert until(lambda: said(h, LEAD, "event"))[0].startswith("[shipit] The run in app ended with an error (exit code 1).") and "no network" in until(lambda: said(h, LEAD)[1:])[0]
+
+
+def test_clear_context_starts_the_lead_chat_from_zero_and_keeps_the_old_messages(h, w):
+    other = h.post("talk", {"card": "app:T-1"})["chat"]
+    for chat in (LEAD, other):
+        h.post("send", {"chat": chat, "text": "hello"})
+        until(lambda: said(h, chat) and not h.chats.about(chat)["busy"])
+    old, program = h.chats.all[LEAD]["session"], h.chats.live[LEAD]["client"]
+    h.post("clear", {})
+    assert program.p.wait(5) is not None and LEAD not in h.chats.live and other in h.chats.live
+    assert h.chats.all[LEAD]["session"] != old and h.chats.all[LEAD]["started"] is False and h.events[-1]["type"] == "clear"
+    assert h.get("chat", {"id": LEAD}) == {"entries": []} and said(h, other)
+    kept = [f for f in h.chats.folder.glob("lead-*.jsonl")]
+    assert len(kept) == 1 and "hello" in kept[0].read_text()
+    h.post("send", {"chat": LEAD, "text": "new"})
+    assert "<state>" in until(lambda: said(h, LEAD))[0]  # the new conversation gets the state again
+    start = w.calls("claude")[-1]["claude"]
+    assert start[start.index("--session-id") + 1] == h.chats.all[LEAD]["session"] and "--resume" not in start
+
+
+def test_clear_context_stops_the_work_and_its_open_question(h):
+    h.post("send", {"chat": LEAD, "text": "ASK"})
+    until(lambda: h.chats.about(LEAD)["asks"])
+    old = h.chats.live[LEAD]
+    h.post("clear", {})
+    assert not h.chats.about(LEAD)["busy"] and not h.chats.about(LEAD)["asks"]
+    h.chats.event(LEAD, old, "text", "late words of the old program")
+    assert not h.chats.entries(LEAD) and h.chats.all[LEAD]["started"] is False
+
+
+def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path, monkeypatch):
+    go = threading.Event()
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: go.wait(10) and "GitHub is away.")
+    chat, other = h.post("talk", {"card": "app:T-3"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "my secret plan"})
+    until(lambda: said(h, chat))
+    h.post("done", {"card": "app:T-3"})
+    assert "app:T-3" not in cards(h) and h.state[0]["checked"] == [{"id": "app:T-3", "name": "Make an account"}] and "T-3" not in h.agent("state", [])
+    assert chat not in h.chats.all and chat not in h.chats.live and other in h.chats.all
+    assert "my secret plan" in next(h.chats.folder.glob("app_T-3-*.jsonl")).read_text()
+    again = app.Home(tmp_path / "home", w.root)  # it stays off after a restart
+    again.look()
+    again.server.server_close()
+    assert "app:T-3" not in cards(again)
+    assert not h.quiet()  # no new version starts in the middle of it
+    go.set()
+    assert "GitHub is away." in until(lambda: said(h, LEAD, "note"))[0]  # the plan is not changed, so the item comes back
+    until(lambda: "app:T-3" in cards(h))
+    assert h.state[0]["checked"] == [] and h.chats.entries(h.post("talk", {"card": "app:T-3"})["chat"]) == []
+
+
+def test_the_owner_puts_an_item_back(h):
+    h.post("done", {"card": "app:T-1"})
+    assert "app:T-1" not in cards(h) and not h.ticks  # a PR changes no plan
+    h.post("not_done", {"card": "app:T-1"})
+    assert "app:T-1" in cards(h)
+
+
+def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
+    done = []
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: done.append(tid) or "")
+    assert "small PR" in h.agent("done", ["app:T-3"])
+    until(lambda: done == ["T-3"] and not h.ticks)
+    for card in ("app:T-1", "app:T-2"):
+        with pytest.raises(ValueError, match="not a task of the owner"):
+            h.agent("done", [card])
+
+
+def test_the_merge_button_makes_sure_that_the_item_is_checked(h, monkeypatch):
+    done = []
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: done.append(tid) or "")
+    h.post("merge", {"card": "app:T-1", "sha": "abc123"})
+    until(lambda: done == ["T-1"])
+
+
+def merging_gh(monkeypatch, hub):
+    """The false gh merges nothing. This one puts the branch of the PR on main."""
+    real = plan_tick.plan_pr.merge
+    monkeypatch.setattr(plan_tick.plan_pr, "merge", lambda pr, top: (git(hub, "update-ref", "refs/heads/main", pr["headRefOid"]), real(pr, top))[1])
+
+
+def on_github(w, tmp_path):
+    """The repo of the world, with a GitHub (a folder) that has its plan."""
+    hub = tmp_path / "hub.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(hub))
+    git(w.app, "remote", "set-url", "origin", str(hub))
+    for k, v in (("user.name", "t"), ("user.email", "t@t")):
+        git(w.app, "config", k, v)
+    git(w.app, "add", "plan.md")
+    git(w.app, "commit", "-qm", "plan")
+    git(w.app, "push", "-q", "origin", "main")
+    return hub
+
+
+def test_a_finished_task_is_checked_in_plan_md_with_a_pr_that_changes_only_that(w, tmp_path, monkeypatch):
+    hub = on_github(w, tmp_path)
+    assert "main does not show" in plan_tick.tick(w.app, "T-3")  # GitHub said yes, but main says no
+    w.log.write_text("")
+    old = git(hub, "rev-parse", "main")
+    merging_gh(monkeypatch, hub)
+    (w.app / "plan.md").write_text("the owner works here")
+    assert plan_tick.tick(w.app, "T-3") == ""
+    diff = [x for x in git(hub, "diff", "-U0", old, "main").splitlines() if x[0] in "+-"]
+    assert diff == ["--- a/plan.md", "+++ b/plan.md", "-- [ ] T-3: Make an account (owner task) | done: it is there (after: none)", "+- [x] T-3: Make an account (owner task) | done: it is there (after: none)"]
+    merge = next(c for c in w.calls("gh") if "merge" in c)
+    assert merge[merge.index("--match-head-commit") + 1] == git(hub, "rev-parse", "done-t-3") and "--admin" not in merge
+    assert (w.app / "plan.md").read_text() == "the owner works here" and not (tmp_path / "w" / "app-worktrees" / "done-t-3").exists()
+
+
+def test_the_pr_that_a_chat_opened_for_the_task_is_used(w, tmp_path, monkeypatch):
+    hub = on_github(w, tmp_path)
+    merging_gh(monkeypatch, hub)
+    git(w.app, "checkout", "-qb", "chat")
+    file = w.app / "plan.md"
+    file.write_text(file.read_text().replace("[ ] T-3", "[x] T-3"))
+    git(w.app, "commit", "-qam", "tick")
+    git(w.app, "push", "-q", "origin", "HEAD:refs/heads/chat")
+    sha = git(w.app, "rev-parse", "HEAD")
+    w.set_prs([{"number": 5, "url": "u5", "headRefOid": sha, "files": [{"path": "plan.md"}, {"path": "a.py"}]}, {"number": 6, "url": "u6", "headRefOid": sha, "files": [{"path": "plan.md"}]}])
+    assert plan_tick.tick(w.app, "T-3") == "" and [c[2] for c in w.calls("gh") if "merge" in c] == ["6"]
+    assert not git(hub, "branch", "--list", "done-*")
+
+
+def test_two_tasks_at_the_same_time_keep_both_checks_and_the_line_ends(w, tmp_path, monkeypatch):
+    file = w.app / "plan.md"
+    file.write_bytes(file.read_bytes().replace(b"\n", b"\r\n") + b"\r\n")
+    hub = on_github(w, tmp_path)
+    merging_gh(monkeypatch, hub)
+    old, out = file.read_bytes(), []
+    both = [threading.Thread(target=lambda t=t: out.append(plan_tick.tick(w.app, t))) for t in ("T-3", "T-4")]
+    [t.start() for t in both]
+    [t.join() for t in both]
+    new = subprocess.run(["git", "show", "main:plan.md"], cwd=hub, capture_output=True).stdout
+    assert out == ["", ""] and new == old.replace(b"[ ] T-3", b"[x] T-3").replace(b"[ ] T-4", b"[x] T-4")
+
+
+def test_auto_merge_is_off_or_the_task_is_checked_already(w, tmp_path):
+    on_github(w, tmp_path)
+    (w.app / ".git" / "irs-owner-merges").touch()
+    assert "auto-merge is off" in plan_tick.tick(w.app, "T-3") and not [c for c in w.calls("gh") if "merge" in c]
+    assert plan_tick.tick(w.app, "T-99") == ""
+
+
+def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):
+    h.post("done", {"card": "app:T-2"})
+    h.look()
+    assert "app:T-2" not in cards(h)
+    w.set_result(RESULT)
+    file = w.app / ".git" / "shipit" / "wave-result.json"
+    os.utime(file, (time.time() + 60,) * 2)
+    h.look()
+    assert "app:T-2" in cards(h)
+
+
+# ---------------------------------------------------------------- the work chats
+
+
+def git(folder, *args):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def skills(h, w, tmp_path):
+    """A repo with no plan.md, with a GitHub (a folder) that has a newer main, and with a change of the owner that is not committed."""
+    hub, folder = tmp_path / "hub", tmp_path / "elsewhere" / "Skills"
+    hub.mkdir()
+    git(hub, "init", "-q", "-b", "main")
+    (hub / "a.md").write_text("one")
+    git(hub, "add", ".")
+    git(hub, "commit", "-qm", "one")
+    git(tmp_path, "clone", "-q", str(hub), str(folder))
+    (hub / "a.md").write_text("two")
+    git(hub, "commit", "-qam", "two")
+    (folder / "a.md").write_text("the owner works here")
+    h.repos["Skills"] = repos.Repo(folder)
+    h.look()
+    return folder
+
+
+def test_a_repo_on_the_list_of_the_owner_needs_no_plan(w, tmp_path, skills):
+    file = tmp_path / "repos.txt"
+    file.write_text(f"# my repos\n\n{skills}\n{w.app}\n{tmp_path / 'gone'}\n")
+    assert {f.name for f in repos.find_repos(w.root, file)} == {"app", "Skills"} and [f.name for f in repos.find_repos(w.root, tmp_path / "none")] == ["app"]
+    (skills / "PLAN.md").write_text("x")
+    assert repos.Repo(skills).plan() == ""
+
+
+def test_shipit_does_not_start_in_a_repo_with_no_plan(h, skills):
+    assert [(r["name"], r["plan"]) for r in h.state] == [("app", True), ("Skills", False)] and "Skills: shipit cannot build here" in h.agent("state", [])
+    with pytest.raises(ValueError, match="no plan.md"):
+        h.agent("start", ["Skills"])
+
+
+def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, skills):
+    r = subprocess.run([sys.executable, app.HERE / "act.py", "new", "Skills", "Fix: the Login!", "Do the work"], env={**os.environ, **h.chats.env}, capture_output=True, text=True)
+    chat = next(c for c in h.chats.all if c.startswith("Skills:"))
+    assert r.returncode == 0 and chat in r.stdout and until(lambda: said(h, chat)) == ["You said: Do the work"]
+    about, folder = h.chats.about(chat), h.chats.all[chat]["cwd"]
+    assert about["title"] == "Fix: the Login!" and about["repo"] == "Skills"
+    assert folder.startswith(f"{skills}-worktrees/work-fix-the-login-") and git(folder, "branch", "--show-current") == folder.rsplit("/", 1)[1]
+    assert git(folder, "show", "HEAD:a.md") == "two" and (skills / "a.md").read_text() == "the owner works here" and git(skills, "branch", "--show-current") == "main"
+    start = next(c for c in w.calls("claude") if c["cwd"] == str(home_world.Path(folder).resolve()))
+    assert start["role"] == "home" and "Read,Edit,Write,Bash,AskUserQuestion" in start["claude"]  # hooks/agent_guard.py: this role never merges
+    assert "# home-work" in (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text() and folder in h.chats.all[chat]["given"]
+
+
+def test_the_owner_writes_in_a_work_chat_stops_it_and_ends_it(h, skills):
+    windows = h.windows.add()
+    chat = h.work("Skills", "Fix", "WAIT")
+    assert h.chats.about(chat)["busy"] and {"type": "open", "chat": chat} in [windows.get_nowait() for _ in range(windows.qsize())]
+    h.post("interrupt", {"chat": chat})
+    until(lambda: not h.chats.about(chat)["busy"])
+    h.post("send", {"chat": chat, "text": "go on"})
+    assert until(lambda: said(h, chat)) == ["You said: go on"]
+    folder = home_world.Path(h.chats.all[chat]["cwd"])
+    h.post("remove", {"chat": chat})
+    assert chat not in h.chats.all and chat not in h.chats.live and folder.is_dir()
+
+
+@pytest.mark.parametrize("words, problem", [(["none", "a", "b"], "No repo none"), (["Skills", " ", "b"], "needs a title"), (["Skills", "a", " "], "needs a title")])
+def test_a_wrong_work_chat_makes_no_folder(h, skills, words, problem):
+    with pytest.raises(ValueError, match=problem):
+        h.agent("new", words)
+    assert not (skills.parent / "Skills-worktrees").exists()
+
+
+def test_a_work_chat_works_in_a_repo_with_no_github(h, tmp_path):
+    folder = tmp_path / "alone"
+    folder.mkdir()
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "commit", "-q", "--allow-empty", "-m", "a")
+    h.repos["alone"] = repos.Repo(folder)
+    chat = h.work("alone", "???", "hi")
+    assert until(lambda: said(h, chat)) and "/work-1" in h.chats.all[chat]["cwd"] and "GitHub: none" in h.chats.all[chat]["given"]
 
 
 # ---------------------------------------------------------------- what the owner does

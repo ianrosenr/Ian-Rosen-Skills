@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import owner_guides
@@ -22,9 +23,16 @@ ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft"
 
 
-def find_repos(root):
-    """The repos in the folder that have a plan.md. A worktree has no .git folder, so it does not count. A Mac also finds a PLAN.md, which is another file."""
-    return sorted(p for p in Path(root).iterdir() if (p / ".git").is_dir() and "plan.md" in (f.name for f in p.iterdir()))
+def has_plan(folder):
+    """A Mac also finds a PLAN.md, which is another file."""
+    return "plan.md" in (f.name for f in folder.iterdir())
+
+
+def find_repos(root, file=None):
+    """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count."""
+    lines = file.read_text().splitlines() if file and file.exists() else []
+    typed = {Path(x.strip()).expanduser().resolve() for x in lines if x.strip() and not x.strip().startswith("#")}
+    return sorted({p for p in Path(root).resolve().iterdir() if (p / ".git").is_dir() and has_plan(p)} | {p for p in typed if (p / ".git").is_dir()})
 
 
 def git(folder, *args):
@@ -94,16 +102,18 @@ class Repo:
         self.common = self.folder / ".git"
 
     def plan(self):
-        """plan.md of main: the owner can have another branch open."""
-        return git(self.folder, "show", "origin/main:plan.md") or (self.folder / "plan.md").read_text()
+        """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
+        return git(self.folder, "show", "origin/main:plan.md") or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
 
     def refresh(self):
-        """Ask GitHub. No answer -> keep what we know."""
+        """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
+        with suppress(subprocess.TimeoutExpired):
+            git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             self.prs = prs
 
     def look(self):
-        """{name, folder, running, rows, cards}: rows are the items that work, wait, can start or are done."""
+        """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""
         plan = self.plan()
         items = {i["id"]: i for c in parse_plan(plan) for i in c["items"]}
         record = running(self.github)
@@ -133,7 +143,7 @@ class Repo:
         if not record:
             seen = {r["item"] for r in rows} | {c["item"] for c in cards}
             rows += [{"item": t, "name": items[t]["name"], "group": "next", "word": "can start"} for t in find_wave(parse_plan(plan))[0] if t not in seen]
-        return {"name": self.name, "folder": str(self.folder), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
+        return {"name": self.name, "folder": str(self.folder), "plan": bool(plan), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
                 "cards": [c for c in cards if c["item"] not in busy]}
 
     def card(self, tid, name, s):
