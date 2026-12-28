@@ -27,8 +27,14 @@ export class Terminal {
     this.waiting = null; // the commands that come while the app gives the list
     this.none = h("p", { className: "empty" }, "No command is kept for this chat. A new one shows here when the agent runs it.");
     this.list = h("div", {}, this.none);
-    this.el = h("section", { className: "term", tabIndex: 0, "aria-label": "Commands of the agent" }, this.list);
+    this.el = h("section", { className: "term", tabIndex: 0, "aria-label": "Commands of the agent", onscroll: () => { this.place = this.atEnd() ? null : this.el.scrollTop; } }, this.list);
+    this.place = null; // what the owner reads. null: the end
   }
+
+  atEnd() { return this.el.scrollHeight - this.el.scrollTop - this.el.clientHeight < 60; }
+
+  // An element that comes back in the page starts at its top.
+  shown() { this.el.scrollTop = this.place ?? this.el.scrollHeight; }
 
   async load() {
     this.waiting = [];
@@ -67,7 +73,7 @@ export class Terminal {
   }
 
   keep(work) {
-    const { el } = this, end = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    const { el } = this, end = el.isConnected ? this.atEnd() : this.place === null;
     work();
     if (!end) return;
     for (const [id, row] of [...this.rows].slice(0, -SHOWN)) { row.el.remove(); this.rows.delete(id); }
