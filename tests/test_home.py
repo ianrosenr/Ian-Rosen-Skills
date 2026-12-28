@@ -3,11 +3,13 @@ import base64
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -119,7 +121,7 @@ def test_the_log_of_the_run_that_goes_now_counts_and_older_lines_do_not():
     text = ("2026-12-27 01:00:00 -0500 T-1: failed: old\n2026-12-27 02:00:01 -0500 T-1: started: planning\n"
             "2026-12-27 02:00:02 -0500 T-2: needs you: line one\nline two: more\n2026-12-27 02:00:03 -0500 T-1: runs: review-1\n")
     states = repos.log_states(text, repos.seconds("2026-12-27 02:00 -0500"))
-    assert states == {"T-1": ("runs", "review-1"), "T-2": ("needs you", "line one\nline two: more")}
+    assert states == {"T-1": ("runs", "review-1", repos.seconds("2026-12-27 02:00:03 -0500")), "T-2": ("needs you", "line one\nline two: more", repos.seconds("2026-12-27 02:00:02 -0500"))}
 
 
 def test_a_running_wave_shows_its_items_and_a_dead_one_does_not(h, w, monkeypatch):
@@ -131,6 +133,86 @@ def test_a_running_wave_shows_its_items_and_a_dead_one_does_not(h, w, monkeypatc
     w.lock.write_text(json.dumps({"pid": 1, "started": "x"}))  # process 1 is not shipit
     monkeypatch.setattr(repos, "lock_path", lambda repo: w.lock)
     assert repos.running("me/app") is None
+
+
+# ---------------------------------------------------------------- an item that agents work on now
+
+
+def session_file(folder, name, *parts, at="2026-12-27T02:02:00.000Z", entrypoint="sdk-cli"):
+    """A session file of Claude Code, as it is in ~/.claude/projects."""
+    file = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder)) / f"{name}.jsonl"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    lines = [{"type": "user", "timestamp": at, "message": {"content": "the \"assistant\" prompt"}}, *({"type": "assistant", "uuid": f"{name}-{n}", "timestamp": at, "entrypoint": entrypoint, "message": {"content": [p]}} for n, p in enumerate(parts))]
+    file.write_text("".join(json.dumps(x) + "\n" for x in lines) + '{"type": "assistant", "mess')  # the session writes the last line now
+
+
+def tool(name, **given):
+    return {"type": "tool_use", "name": name, "input": given}
+
+
+@pytest.fixture
+def wave(h, w, monkeypatch):
+    monkeypatch.setattr(repos, "running", lambda repo: {"pid": 1, "started": "2026-12-27 02:00 +0000"})
+
+    def log(*lines):
+        (w.app / ".git" / "shipit" / "wave.log").write_text("".join(f"2026-12-27 02:01:00 +0000 {x}\n" for x in lines))
+        h.look()
+
+    return log
+
+
+def test_an_item_that_works_shows_its_facts_and_the_actions_of_its_agents(h, w, wave):
+    wave("T-2: runs: impl-1")
+    wt = w.root.resolve() / "app-worktrees" / "T-2"
+    session_file(wt, "s1", tool("Read", file_path=f"{wt}/src/a.py"), tool("Edit", file_path="/else/where/b.py"), tool("Bash", command="cd web; KEY=hunter2 x; uv run pytest -q | tail"), tool("Bash", command="cat /etc/x"),
+                 tool("Grep", pattern="hunter2"), {"type": "thinking", "thinking": "hunter2"}, {"type": "text", "text": "The tests pass."}, {"type": "text", "text": '{"status": "done"}'})
+    facts = h.get("work", {"repo": "app", "item": "T-2"})
+    assert [x["text"] for x in facts["lines"]] == ["Reads src/a.py", "Changes b.py", "Runs pytest, tail", "Reads files", "Searches the code", "The tests pass."]
+    assert (facts["works"], facts["word"], facts["name"], facts["task"], facts["done"], facts["url"]) == (True, "building", "Delete old files", "Delete old files", "gone (after: none)", "")
+    assert facts["since"] == repos.seconds("2026-12-27 02:01:00 +0000") and "hunter2" not in json.dumps(facts)
+
+
+def test_only_the_agents_of_this_run_count(h, w, wave):
+    wave("T-2: runs: impl-1")
+    wt, said = w.root.resolve() / "app-worktrees" / "T-2", {"type": "text", "text": "x"}
+    session_file(wt, "old", said, at="2026-12-26T02:02:00.000Z")
+    session_file(wt, "terminal", said, entrypoint="cli")
+    session_file(wt, h.chats.all[LEAD]["session"], said)
+    assert h.get("work", {"repo": "app", "item": "T-2"})["lines"] == []
+
+
+@pytest.mark.parametrize("secret", ["sk-ant-api03-abc_def", "ghp_aaaa", "API_KEY=abc", "password: abc", "Bearer abc.def", "0123456789abcdef0123456789abcdef"])
+def test_a_secret_in_the_words_of_an_agent_is_hidden(h, w, wave, secret):
+    wave("T-2: runs: impl-1")
+    session_file(w.root.resolve() / "app-worktrees" / "T-2", "s1", {"type": "text", "text": f"I use {secret} here"})
+    assert h.get("work", {"repo": "app", "item": "T-2"})["lines"][0]["text"] == "I use (hidden) here"
+
+
+def test_an_item_that_just_started_has_no_action_and_one_that_ended_says_so(h, w, wave):
+    wave("T-4: started: planning")
+    facts = h.get("work", {"repo": "app", "item": "T-4"})
+    assert (facts["works"], facts["word"], facts["lines"], facts["url"]) == (True, "planning", [], "")
+    wave("T-4: PR: https://github.com/me/app/pull/8 | the checks run")
+    assert h.get("work", {"repo": "app", "item": "T-4"})["url"] == "https://github.com/me/app/pull/8"
+    wave("T-4: merged: https://github.com/me/app/pull/8")
+    facts = h.get("work", {"repo": "app", "item": "T-4"})
+    assert (facts["works"], facts["word"]) == (False, "merged")
+    with pytest.raises(ValueError, match="T-99 is not in app"):
+        h.get("work", {"repo": "app", "item": "T-99"})
+
+
+def test_the_agents_that_correct_a_pr_show_their_facts(h, w):
+    start = int(time.time()) - 5
+    h.runs.now[("app", "7")] = start
+    facts = h.get("work", {"repo": "app", "item": "pr-7"})
+    assert (facts["works"], facts["word"], facts["item"], facts["url"], facts["run"], facts["lines"]) == (True, "starts", "T-1", URL, start, [])
+    folder = w.app / ".git" / "shipit" / "T-1" / "comments-1"
+    folder.mkdir(parents=True)
+    for steps, word in (({"impl-1": {}}, "corrects the PR"), ({"impl-1": {}, "review-1": {}}, "review 1")):
+        (folder / "state.json").write_text(json.dumps({"agents": steps}))
+        assert h.get("work", {"repo": "app", "item": "pr-7"})["word"] == word
+    h.runs.now.clear()
+    assert h.get("work", {"repo": "app", "item": "pr-7"})["word"] == "ended"
 
 
 @pytest.mark.parametrize("rows, word", [([], "none"), ([{"status": "IN_PROGRESS", "conclusion": ""}], "running"), ([{"state": "PENDING"}], "running"), ([{"state": "SUCCESS"}], "passed"),
