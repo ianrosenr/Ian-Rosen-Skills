@@ -70,9 +70,9 @@ class Home:
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        all_repos, chats = list(self.repos.values()), [{**self.chats.all[c["id"]]} for c in self.chats.list() if c["busy"] and c["id"] in self.chats.all]
+        all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
-        self.free = self.conflicts.show(looks, all_repos, chats, {(a["repo"], a["pr"]) for a in self.runs.active()})
+        self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
@@ -84,6 +84,12 @@ class Home:
         if looks != self.state:
             self.state = looks
             self.windows.tell({"type": "state", **self.about()})
+
+    def busy_chats(self):
+        return [{**self.chats.all[c["id"]]} for c in self.chats.list() if c["busy"] and c["id"] in self.chats.all]
+
+    def pr_runs(self):
+        return {(a["repo"], a["pr"]) for a in self.runs.active()}
 
     def about(self):
         return {"repos": self.state, "runs": self.runs.active()}
@@ -106,8 +112,9 @@ class Home:
     def start_corrections(self):
         """Correct the conflict of each PR that no other agent and not the owner works on."""
         for name, number in self.conflicts.due(self.free):
-            self.conflicts.start(self.repos[name], number)
-            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
+            with suppress(ValueError):  # an answer of the owner was first
+                self.conflicts.start(self.repos[name], number)
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
 
     def conflict_ended(self, repo, number):
         self.wake.set()  # ask GitHub at once: the PR comes back, or its question comes
@@ -389,7 +396,8 @@ class Home:
         c = self.find_card(data["card"])
         if c.get("conflict", {}).get("kind") not in (("question",) if data["answer"].strip() else ("failed",)):
             raise ValueError("This conflict has no open question any more")
-        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip())
+        rows = next(look["rows"] for look in self.state if look["name"] == c["repo"])
+        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), rows, self.busy_chats(), self.pr_runs())
         self.look()
 
     def do_change(self, data):
