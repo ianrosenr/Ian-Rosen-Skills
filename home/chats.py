@@ -54,7 +54,12 @@ class Chats:
 
     def about(self, chat):
         c, live = self.all[chat], self.live.get(chat, {})
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values())}
+        build = c.get("build")  # builds.py: the agents that build the work of this chat
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False) or bool(build), "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values())}
+
+    def tell_about(self, chat):
+        if chat in self.all:
+            self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def list(self):
         with self.lock:

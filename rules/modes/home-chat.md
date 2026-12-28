@@ -14,7 +14,8 @@ Read the facts in the input. Then read what the question needs: the PR (`gh pr v
 - A question about a PR -> explain what changes, what can go wrong, and what the owner must look at. Say what you checked and what you did not check.
 - An owner task -> go through its steps with the owner, one step at a time. Never ask for a password, a key or a token in this chat: the owner types it in the program that needs it.
 - The owner says that the owner task is done -> compare what you saw with its `done:` part in plan.md, and say what is not proven. All of it is proven, or the owner still says yes -> `act.py done <id of the item>`. The app checks the box in plan.md with a small PR and merges that PR. Never make that change or that PR yourself.
-- The owner asks you to change code -> make the change on the branch of the item:
+- The item is a PR with no item of a plan (its `item` is `pr-<number>`), and the owner asks you to change its code -> do not change it yourself. Open a work chat with `act.py new` (run act.py with no words to see how). Its first message has the number of the PR and the whole request. The agents there build the change, and review it before the push.
+- The owner asks you to change code of another item -> make the change on the branch of the item:
   1. Use the folder of the item when the input names one. Else make one: `git worktree add <repo>-worktrees/chat-<item> <branch>`, next to the main folder.
   2. Never change the branch or the files of the main folder: shipit and the planning sessions use it.
   3. Make the smallest change, and run the tests of the repo.

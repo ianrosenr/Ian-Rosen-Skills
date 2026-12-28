@@ -52,10 +52,29 @@ Click an item under "Working" to see what the agents do on it now. The pane only
 
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, and under "Chats" when the agent stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
+- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent or its build works, and under "Chats" when it stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. It shows under "Waiting on you", with **Merge**.
+- Its agent talks with you and writes the instructions. It changes no code. Other agents build and review the work, and then the PR opens (see the next part). It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
+
+### How the work is built and reviewed
+The app starts the script `skills/shipit/work.py`, which uses the steps, the agents and the limits of shipit. Each agent is a new session. It gets the instructions, and not the conversation of the chat.
+1. The agent of the chat writes the instructions: goal, why, results, your decisions, limits and files to read first.
+2. An implementer builds the change, with tests, and commits it.
+3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
+4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
+5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof. It never describes a security finding.
+6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
+
+- The chat shows each step, for example "Review 1: started".
+- Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
+- An agent has a question that only you can decide -> the agent of the chat asks you.
+- You want a change after the PR is open -> write it in the same chat. It gets the same review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
+- A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again. The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
+- A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
+- After **Stop**, write "go on" to continue. An agent that was ready does not run again.
+- Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
+- Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ## Clear context
 A long conversation makes each answer of the lead agent slower and costs more of your plan. Press **Clear context** at the top of the lead chat, then **Yes, clear it**.
@@ -127,6 +146,7 @@ The app starts the `claude` and `codex` programs of your Mac, with the login tha
 The lead agent is Claude. For a new item chat you choose Claude or Codex next to "Talk with".
 
 ## What can happen without your yes
+- **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review. A hook and a false push address stop a push by the agent of the chat.
 - **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
 - **Merge of a finished task:** a PR that only checks your task in `plan.md` merges by itself. To turn that off in a repo: `touch .git/irs-owner-merges`.
 - **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.
@@ -145,10 +165,12 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
 | The repos that you added | `~/.claude/shipit/repos.txt` |
 | Output of the runs that the app started | `~/.claude/shipit/home/runs/` |
+| The build of a work chat: its instructions, steps and results | `.git/shipit/work/<name of the folder of the chat>/` in the repo |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

@@ -36,9 +36,9 @@ def test_a_headless_session_has_limits_and_loads_no_instruction_file(mode):
 
 
 @pytest.mark.parametrize("mode", TYPED)
-def test_a_typed_session_keeps_the_instruction_files_and_can_push(mode):
+def test_a_typed_session_keeps_the_instruction_files_and_only_a_work_chat_cannot_push(mode):
     assert "--settings" not in claude_args(mode) and "--max-budget-usd" not in claude_args(mode)
-    assert not {k for k in session_env(mode) if k.startswith("GIT_CONFIG") and k not in contracts.os.environ}
+    assert bool({k for k in session_env(mode) if k.startswith("GIT_CONFIG") and k not in contracts.os.environ}) == (mode == "home-work")
 
 
 def test_grill_and_architecture_have_no_web_tools():

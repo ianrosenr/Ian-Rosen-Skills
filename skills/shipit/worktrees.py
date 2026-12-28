@@ -134,6 +134,8 @@ def save_partial(wt, before, name):
     file = wt / "IMPLEMENTME.md"
     text = file.read_text() if file.exists() else None
     old = f"old/{branch}-{name}-{head[:7]}-{time.strftime('%H%M%S')}"
+    if run("git", "diff", "--name-only", "--diff-filter=U", cwd=wt):  # a merge stopped at a conflict: git makes no branch before each file is added
+        run("git", "add", "-A", "--", ":/", ":(top,exclude)IMPLEMENTME.md", cwd=wt)
     run("git", "checkout", "-q", "-b", old, cwd=wt)
     if dirty:
         try:

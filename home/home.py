@@ -32,6 +32,8 @@ import repos  # noqa: E402
 import service  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
+from builds import MODE as WORK  # noqa: E402
+from builds import Builds  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
@@ -62,6 +64,10 @@ class Home:
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
+        self.builds = Builds(self.chats)
+        for chat, c in list(self.chats.all.items()):
+            if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
+                self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
@@ -125,6 +131,7 @@ class Home:
                     self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
+                self.builds.look()
                 self.start_builds()
                 self.start_corrections()
                 self.chats.rest()
@@ -251,10 +258,13 @@ class Home:
     def do_send(self, data):
         text = data["text"].strip()
         if text:
-            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+            context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
+            self.chats.send(data["chat"], text, context=context)
+            self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])
+        self.builds.stop(data["chat"])
 
     def do_answer(self, data):
         self.chats.answer(data["chat"], data["ask"], data["reply"])
@@ -305,12 +315,15 @@ class Home:
         self.look()
 
     def do_remove(self, data):
+        self.builds.stop(data["chat"])
         self.chats.remove(data["chat"])
 
     def do_talk(self, data):
         """Open the chat of an item."""
         c = self.find_card(data["card"])
         repo, provider = self.repos[c["repo"]], self.provider(data)
+        if c["pr"] and (work := f"{repo.name}:{c['pr']['branch']}") in self.chats.all:  # the PR of a work chat: a change there gets a review
+            return {"chat": work}
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (c["pr"]["branch"] if c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
@@ -345,11 +358,15 @@ class Home:
             raise ValueError("A work chat needs a title and a first message")
         repo = self.repos[self.known(name)]
         folder = work_folder.make(repo.folder, title)
-        chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
-                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
+        chat = f"{repo.name}:{folder.name}"
+        self.chats.add(chat, title.strip(), folder, WORK, repo=repo.name, given=self.work_given(chat, repo, folder))
         self.chats.send(chat, text)
         self.windows.tell({"type": "open", "chat": chat})
         return chat
+
+    @staticmethod
+    def work_given(chat, repo, folder):
+        return f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}\nact.py: python3 {HERE / 'act.py'}\nThe id of this chat: {chat}"
 
     def provider(self, data):
         if data.get("provider", "claude") not in NAMES:
@@ -439,6 +456,9 @@ class Home:
             return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now, and the window shows it."
+        if do in ("build", "continue"):
+            self.builds.start(words[0], words[1] if do == "build" else None)
+            return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":

@@ -80,7 +80,7 @@ class SecurityReview:
             self.agents.note(f"the security review did not run, so shipit does not merge the PR alone: {answer['reason']}")
         if answer.get("partly"):
             self.agents.note("the change is too large for the prompt of the security review: it had to find a part of the change itself")
-        self.agents.say(f"{LABEL}: {answer.get('verdict') or answer['status']}")
+        self.agents.say(f"{LABEL}: {'not needed' if answer.get('skipped') else answer.get('verdict') or answer['status']}")
 
     def end(self):
         """Wait for the agent, and keep its cost and its answer."""
@@ -89,6 +89,16 @@ class SecurityReview:
             self.future = None
             self.agents.state["sessions"] += costs
             self.save(answer)
+
+    def failed(self):
+        """Why the review did not run, or None."""
+        answer = read_json(self.out) or {}
+        return answer.get("reason") if answer.get("status") == "failed" else None
+
+    def forget(self):
+        """The next start of this build runs the review again."""
+        self.steps.pop(LABEL, None)
+        self.agents.state.save()
 
     def add_to(self, review, path):
         """The first review with the security findings in it. path: its file, which gets them too."""
