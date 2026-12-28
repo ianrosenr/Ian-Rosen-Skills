@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: a new work chat stays closed
+Why: owner, 2026-12-28: "when a new chat or working item starts, dont automatically open it, keep it closed". Each new work chat took the right side of the window.
+- `act.py new` only puts the chat in the list on the left. The right side of the window does not change. `act.py open` still opens an item.
+- home-lead 1.2.1: it tells the owner that the chat is in the list.
+
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
 - New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.
