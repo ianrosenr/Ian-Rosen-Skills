@@ -16,7 +16,7 @@ ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # the last two groups change the order of the letters on the screen
 UNSEEN = re.compile(CONTROL.pattern[:-1] + r"\u061c\u200e\u200f]")  # CONTROL, and the three marks that also change the order
 # Escape codes and unseen characters: they can cut a secret in two. Title codes (ESC ]) are not here on purpose: their text can hold a real command.
-SKIPPED = re.compile(r"\x1b(?:\[[0-9;:?]*[A-Za-z]|[()*+#%][0-9A-Za-z]|[0-9=>M])|" + UNSEEN.pattern)
+SKIPPED = re.compile(r"\x1b(?:\[[0-?]*[ !#$*]?[@-Z^-~]|[()*+#%][0-9A-Za-z]|[0-Z^-~])|" + UNSEEN.pattern)
 KEYWORD = r"(?:token|secret|passw(?:or)?d|(?<=[_-])pass(?![a-z])|api[_-]?key|access[_-]?key)"  # pass: only as in DB_PASS, not "70 passed"
 KEY = r"-----BEGIN[ A-Z]{0,40}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{0,40}PRIVATE\ KEY-----|\Z)"
 PRIVATE_KEY = re.compile(KEY, re.VERBOSE)  # hidden before SECRET: a name with a value must not take the first line of a key away

