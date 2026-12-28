@@ -32,6 +32,14 @@ Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The 
 - **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
 - The chat of a PR from a work chat uses the folder of that work chat.
 - An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+## 2026-12-28: the lead agent writes in a chat that is open
+Why: owner, 2026-12-28: "you need to be able to steer existing chats in real time". The lead agent could open and read a chat, but not write in it, so the owner copied text by hand.
+- New command `act.py tell <chat id> <text>`. An agent that works gets the text at its next step. The command says if the chat works, starts now, or waits for an answer of the owner.
+- The chat shows "From the lead agent" above the message.
+- Only the lead agent can use it: it has its own key now. Before, each Claude chat had the same key.
+- A message to Codex that comes at the end of its turn starts a new turn. Before, it was lost.
+- `act.py chat` also shows the notes of the app, for example an error. `act.py chats` shows which chat asks the owner something.
+- home-lead 1.3.0: it sends a message only when the owner asks for it in the lead chat. home-chat 1.2.0 and home-work 1.1.0: a `[lead agent]` message is a message of the owner.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.

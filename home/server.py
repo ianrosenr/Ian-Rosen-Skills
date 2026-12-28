@@ -2,7 +2,8 @@
 
 Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
-The lead agent has its own key, which opens only `/agent`: it cannot merge.
+The agents have two keys, which open only `/agent`: they cannot merge. Each Claude chat gets the key `agent`.
+Only the lead agent gets the key `lead`, which can also write in another chat. It is in no file.
 """
 
 import hashlib
@@ -57,7 +58,7 @@ class Doors:
     """Who can get in. file: the hashes of the cookies."""
 
     def __init__(self, file):
-        self.file, self.agent, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), set(), threading.Lock()
+        self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
         try:
             self.windows = set(json.loads(self.file.read_text()))
         except (OSError, ValueError):
@@ -98,7 +99,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), post(path, data) and agent(do, words)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), post(path, data) and agent(do, words, lead)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -155,9 +156,11 @@ def make_server(home, port=0):
             except ValueError:
                 return self.reply(400, {"error": "no JSON"})
             if self.path == "/agent":
-                if not secrets.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {home.doors.agent}".encode()):
+                has = lambda key: secrets.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {key}".encode())  # noqa: E731
+                lead = has(home.doors.lead)
+                if not lead and not has(home.doors.agent):
                     return self.reply(403, {"error": "wrong key"})
-                return self.answer(lambda: {"said": home.agent(data["do"], data["words"])})
+                return self.answer(lambda: {"said": home.agent(data["do"], data["words"], lead)})
             if self.path == "/api/knock":  # a browser with no cookie. Origin is there in each POST of a browser
                 if self.headers.get("Origin") and home.allow():
                     return self.reply(200, {}, Set_Cookie=cookie_line(home.doors.new_cookie()))

@@ -18,10 +18,11 @@ SHOWN = 400  # the newest messages that the window gets
 
 class Chats:
     """changed: called with an event for the window: {"type": "entry"|"delta"|"chat"|"gone", "chat": id, ...}.
-    args, env: what each Claude session gets, on top of its contract."""
+    args, env: what each Claude session gets, on top of its contract. lead_env: what only the lead chat gets, on top of env."""
 
-    def __init__(self, folder, changed, args=(), env=None):
+    def __init__(self, folder, changed, args=(), env=None, lead_env=None):
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
+        self.lead_env = lead_env or {}
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.folder / "chats.json"
         try:
@@ -107,7 +108,7 @@ class Chats:
         return [json.loads(x) for x in lines if x.strip()]
 
     def entry(self, chat, role, text):
-        """role: owner, agent, tool, event (from shipit), note (from the app) or sign_in."""
+        """role: owner, lead (the lead agent wrote it for the owner), agent, tool, event (from shipit), note (from the app) or sign_in."""
         data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time()}
         with self.lock:
             with self.path(chat).open("a") as f:
@@ -117,12 +118,13 @@ class Chats:
     # ------------------------------------------------------------ the conversation
 
     def send(self, chat, text, role="owner", context=""):
-        """context: facts for the agent that the owner does not see in the chat."""
+        """context: facts for the agent that the owner does not see in the chat. Return what the chat did before: "asks", "works" or "rests"."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
             live = self.live.get(chat) or self.open(chat)
             live["used"] = time.time()
+            before = "asks" if live["asks"] else "works" if live["busy"] else "rests"
         self.entry(chat, role, text)
         self.busy(chat, True)
         try:
@@ -130,6 +132,7 @@ class Chats:
         except ValueError:
             self.busy(chat, False)
             raise
+        return before
 
     def open(self, chat):
         c = self.all[chat]
@@ -143,7 +146,7 @@ class Chats:
         else:
             file = self.folder / f"{self.path(chat).stem}-rules.md"
             file.write_text(rules)
-            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args], {**session_env(c["mode"]), **self.env}, c["session"], c["started"], on_event)
+            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {})}, c["session"], c["started"], on_event)
         self.live[chat] = live
         return live
 

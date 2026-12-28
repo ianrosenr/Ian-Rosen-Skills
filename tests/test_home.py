@@ -650,6 +650,70 @@ def test_a_work_chat_works_in_a_repo_with_no_github(h, tmp_path):
     assert until(lambda: said(h, chat)) and "/work-1" in h.chats.all[chat]["cwd"] and "GitHub: none" in h.chats.all[chat]["given"]
 
 
+# ---------------------------------------------------------------- a message of the lead agent to another chat
+
+
+def tell(h, *words, env=None):
+    return subprocess.run([sys.executable, app.HERE / "act.py", "tell", *words], env={**os.environ, **h.chats.env, **(h.chats.lead_env if env is None else env)}, capture_output=True, text=True)
+
+
+def test_the_lead_agent_writes_in_a_chat_that_rests(h):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    r = tell(h, chat, " Use a blue button ")
+    assert r.returncode == 0 and "starts now" in r.stdout
+    got = until(lambda: said(h, chat))[0]
+    assert got.startswith("You said: [lead agent] The owner asked") and got.endswith("Use a blue button")
+    assert said(h, chat, "lead") == ["Use a blue button"] and not said(h, chat, "owner") and "lead: Use a blue button" in h.agent("chat", [chat])
+
+
+def test_a_message_of_the_lead_agent_does_not_stop_the_work(h, w):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert f"{chat}: Login page (works now)" in h.agent("chats", [])
+    r = tell(h, chat, "more")
+    assert r.returncode == 0 and "next step" in r.stdout
+    assert until(lambda: said(h, chat))[0].endswith("more") and len(w.calls("claude")) == 1 and not said(h, chat, "note")  # the same program
+
+
+def test_a_message_of_the_lead_agent_does_not_answer_an_open_question(h):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "RUN"})
+    until(lambda: h.chats.about(chat)["asks"])
+    assert "(asks the owner)" in h.agent("chats", [])
+    assert "does not answer it" in tell(h, chat, "WAIT").stdout and len(h.chats.about(chat)["asks"]) == 1
+
+
+def test_codex_gets_the_message_in_its_turn_or_in_a_new_one(h, w):
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    until(lambda: chat in h.chats.live and h.chats.live[chat]["client"].turn)
+    assert "next step" in tell(h, chat, "more").stdout
+    steer = until(lambda: [m for m in w.calls("codex") if m.get("method") == "turn/steer"])[0]["params"]
+    assert steer["expectedTurnId"] == "tu-1" and steer["input"][0]["text"].endswith("more")
+    tell(h, chat, "LATE")
+    assert until(lambda: said(h, chat)) == ["Hello"] and not said(h, chat, "note")
+    assert [m for m in w.calls("codex") if m.get("method") == "turn/start"][-1]["params"]["input"][0]["text"].endswith("LATE")
+
+
+@pytest.mark.parametrize("chat, text, problem", [(LEAD, "hi", "your own chat"), ("app:T-99", "hi", "No chat app:T-99"), ("app:T-1", "  ", "no text")])
+def test_a_wrong_message_goes_nowhere(h, w, chat, text, problem):
+    h.post("talk", {"card": "app:T-1"})
+    r = tell(h, chat, text)
+    assert r.returncode == 1 and problem in r.stderr and not h.chats.live and not said(h, "app:T-1", "lead")
+
+
+def test_only_the_lead_agent_has_the_key_to_write_in_another_chat(h, w, monkeypatch):
+    envs = []
+    real = app.Chats.open.__globals__["ClaudeClient"]
+    monkeypatch.setitem(app.Chats.open.__globals__, "ClaudeClient", lambda cwd, args, env, *rest: envs.append(env) or real(cwd, args, env, *rest))
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    for c in (LEAD, chat):
+        h.post("send", {"chat": c, "text": "hi"})
+    assert [e["IRS_HOME_TOKEN"] for e in envs] == [h.doors.lead, h.doors.agent] and h.doors.lead != h.doors.agent
+    r = tell(h, chat, "hi", env={})  # the key of a separate chat
+    assert r.returncode == 1 and "Only the lead agent" in r.stderr and not said(h, chat, "lead")
+
+
 # ---------------------------------------------------------------- what the owner does
 
 

@@ -67,6 +67,7 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .msg.tool { color: var(--soft); font-size: 13px; }
 .msg.event, .msg.note { color: var(--soft); font-size: 13.5px; border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .msg.note { color: var(--bad); }
+.msg .from { color: var(--soft); font-size: 13px; }
 .steps summary { cursor: pointer; color: var(--soft); font-size: 13px; }
 .steps p { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; margin-top: 3px; padding-left: 14px; }
 .works-line { color: var(--soft); font-size: 13.5px; display: flex; align-items: center; gap: var(--s2); }

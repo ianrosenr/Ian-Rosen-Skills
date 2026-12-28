@@ -38,9 +38,10 @@ class CodexClient:
             except (OSError, ValueError) as e:
                 raise ValueError("The Codex session ended. Send the message again.") from e
 
-    def request(self, method, params, done):
+    def request(self, method, params, done, refused=None):
+        """refused: runs when Codex answers with an error. None: the owner sees the error."""
         n = next(self.ids)
-        self.waiting[n] = done
+        self.waiting[n] = done, refused
         self.write({"id": n, "method": method, "params": params})
 
     def opened(self, result):
@@ -52,15 +53,17 @@ class CodexClient:
             self.send(text)
 
     def send(self, text):
+        """A message while Codex works goes into its turn. The turn ended in that moment -> the message starts a new turn."""
         with self.lock:
             if not self.thread:
                 self.starting.append(text)
                 return
         given = {"threadId": self.thread, "input": [{"type": "text", "text": text, "text_elements": []}]}
-        if self.turn:
-            self.request("turn/steer", {**given, "expectedTurnId": self.turn}, lambda r: None)
+        start = lambda: self.request("turn/start", given, lambda r: None)  # noqa: E731
+        if turn := self.turn:
+            self.request("turn/steer", {**given, "expectedTurnId": turn}, lambda r: None, start)
         else:
-            self.request("turn/start", given, lambda r: None)
+            start()
 
     def interrupt(self):
         if self.thread and self.turn:
@@ -97,8 +100,10 @@ class CodexClient:
     def take(self, m):
         method, params = m.get("method"), m.get("params") or {}
         if not method:
-            done = self.waiting.pop(m.get("id"), None)
-            if m.get("error"):
+            done, refused = self.waiting.pop(m.get("id"), (None, None))
+            if m.get("error") and refused:
+                refused()
+            elif m.get("error"):
                 self.on_event("error", f"Codex: {m['error'].get('message', 'error')}")
                 self.on_event("busy", bool(self.turn))
             elif done:

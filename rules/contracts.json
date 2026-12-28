@@ -329,7 +329,7 @@
    "version": "1.3.0",
    "role": "home",
    "start": "typed",
-   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, and open a work chat",
+   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
    "model": "opus",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
