@@ -100,7 +100,7 @@ Pick the scope:
 - The chunk's `- [ ] Grill session` is unchecked -> reply: run `/irs:grill chunk N` first. Stop.
 
 ### The loop
-- An old plan with no versions -> follow `Old plan` in plan-rules.md first, before the questions of the chunk.
+- An old plan, as `Old plan` in plan-rules.md says -> follow that part first, before the questions of the chunk.
 - First sort the chunk's Questions with the question tiers. Pick each one below the tier.
 - Ask only what blocks this chunk's action items. The options include the simplest one.
 - Edge cases of this chunk: the `edge-cases` tier says which ones you ask about. You pick the rest.

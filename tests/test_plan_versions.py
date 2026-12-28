@@ -41,8 +41,9 @@ Questions (for this chunk's sessions; none left before /irs:ready):
 - [ ] T-4: Copy the database: a | done: b (rests on T-2: the server has a disk)
 """
 OLD = re.sub(r" \| version: \d+|(?m:^- Version .*\n)", "", WITH_VERSIONS)
+NONE = OLD.replace("## Chunks\n", "## Chunks\n- Versions: none (2026-12-28, the user's choice)\n")
 
-both = pytest.mark.parametrize("plan", [WITH_VERSIONS, OLD], ids=["versions", "old"])
+both = pytest.mark.parametrize("plan", [WITH_VERSIONS, OLD, NONE], ids=["versions", "old", "none"])
 
 
 def test_the_old_plan_of_this_test_has_no_versions():

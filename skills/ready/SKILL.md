@@ -25,7 +25,7 @@ Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 
 Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. A gap below the tier is never a blocker: pick it (section Picks) and continue. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
 
 ## Checks (obvious gaps only)
-Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) and `docs/decisions.md` first. An old plan with no versions -> follow its part `Old plan` before the checks.
+Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) and `docs/decisions.md` first. An old plan, as its part `Old plan` says -> follow that part before the checks.
 1. `- [x] Grill session` and `- [x] Architecture session` are both ticked. Else stop: run those sessions first.
 2. The chunk's Questions list is empty. Turn each one below the tier into a pick. Each one left is a blocker.
 3. Security and money: untrusted input, auth, secrets, PII, a payment or a possible bill touched by an action item with no decision.
@@ -41,7 +41,7 @@ Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) a
 12. Early answers: run `python3 <this skill's dir>/../shipit/ahead.py --chunk N` from the repo root. Each line under `Problems` is a blocker. A line says that an item is merged -> read the code now. The fact is true -> remove the mark `(rests on T-x: ...)` and continue. The fact is not true -> ask the question again, with what the code does.
 
 13. Old notes of the builds: run `grep -hE "false text:|outside fact:" "$(git rev-parse --git-common-dir)"/shipit/T-*/report.md "$(git rev-parse --git-common-dir)"/shipit/T-*/IMPLEMENTME.md "$(git rev-parse --git-common-dir)"/shipit/T-*/plan-notes.json | sort -u`. A false text whose exact words are still in the file -> check it, and correct it in this plan commit (a code comment: propose an item). An outside fact that no file holds -> add it to `docs/outside-systems.md`. Not a blocker.
-14. Versions (plan-rules.md, `Versions`). Each of these is a blocker:
+14. Versions (plan-rules.md, `Versions`). Each of these is a blocker. In a plan with the line `Versions: none`, check only the order of access security (rule 4).
    - Late work is in version 1 or in a core version, and no decision moves it earlier. Propose the later chunk that it goes to.
    - An item waits for an item of a later version, or for late work that must move. Propose to remove the mark (`Versions`, rule 5: keep the real needs) or to split the item.
    - Access security comes in a later version than the part that it protects, or the part does not wait for it (`Versions`, rule 4). Never propose to move access security later.
