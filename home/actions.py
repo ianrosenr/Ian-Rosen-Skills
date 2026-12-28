@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from contracts import ROOT
@@ -37,7 +38,7 @@ class Runs:
             env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
             with log.open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-            self.now[key] = p
+            self.now[key] = int(time.time())
         threading.Thread(target=self.follow, args=(key, p, log), daemon=True).start()
 
     def follow(self, key, p, log):
@@ -48,15 +49,15 @@ class Runs:
 
     def active(self):
         with self.lock:
-            return [{"repo": name, "pr": pr} for name, pr in self.now]
+            return [{"repo": name, "pr": pr, "since": since} for (name, pr), since in self.now.items()]
 
 
 def stop(repo):
-    """No new agent starts, and the agents that run come to their end. It is the same as one Ctrl+C."""
+    """No new agent starts, and the agents that run come to their end. It is the same as one Ctrl+C. The next start of the owner removes the file."""
     record = running(repo.github)
-    if not record or not record.get("stop"):
-        raise ValueError(f"No run of shipit goes in {repo.name}")
-    Path(record["stop"]).touch()
+    file = Path(record["stop"]) if record and record.get("stop") else repo.common / "shipit" / "wave-stop"  # no run: the app then starts none by itself
+    file.parent.mkdir(exist_ok=True)
+    file.touch()
 
 
 def merge(url, sha):

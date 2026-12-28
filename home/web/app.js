@@ -5,7 +5,8 @@ const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
 const s = {
   repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
-  open: null, // what the pane shows: {card: id} or {chat: id}
+  open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
+  work: null, // the elements of the open item that agents work on
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
@@ -52,22 +53,25 @@ function group(title, rows, empty) {
 }
 
 function drawRail() {
-  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name })));
+  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
   const isOpen = (id) => s.open?.card === id;
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
-  const line = (dot) => (x) => row(dot, x.name, `${x.word} · ${x.repo}`);
+  const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
+  const works = (c) => c.busy && !c.asks.length; // a chat that asks something waits for the owner
+  const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     ...[
       group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
-      group("Working", [...rows("works").map(line("works")), ...s.runs.filter((r) => r.pr).map((r) => row("works", `Your comments on PR ${r.pr}`, r.repo))]),
-      group("Can start", rows("next").map((x) => row("", x.name, x.repo))),
+      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
+      group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.map((c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? "works" : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id })))),
+      group("Chats", chats.filter((c) => !works(c)).map(chatRow)),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? null : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
-          : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"))),
+          : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
+        !r.plan || r.running || r.hold || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`shipit starts nothing by itself in ${r.name}. Build turns it on again.`); }) }, "Stop"))),
       `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
@@ -266,6 +270,69 @@ async function done(c) {
   toast(c.state === "owner task" ? `Off your list. The app checks ${c.item} in plan.md with a small PR, and merges it.` : c.url ? "Off your list. The PR stays open on GitHub." : "Off your list. It comes back if the next run still needs you.");
 }
 
+// ---------------------------------------------------------------- an item that agents work on now
+
+const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function began(d) {
+  const at = d.since || d.run, minutes = Math.max(0, Math.floor((Date.now() / 1000 - at) / 60));
+  if (!d.works) return "No agent works on it now";
+  return at ? `${d.since ? "This step" : "The run"} started at ${clock(at)}, ${minutes < 1 ? "less than one minute" : minutes === 1 ? "1 minute" : `${minutes} minutes`} ago` : "The start time is not known yet";
+}
+
+function drawWork() {
+  // The elements stay, and only what is new changes. So the scroll position, the focus and a marked text stay.
+  const { repo, item } = s.open.work;
+  if (s.work?.of !== s.open.work) {
+    const head = h("div", {}, h("h2", {}, "Opens…"), h("p", {}, repo)), card = h("div", { className: "card" }), time = h("span"), inner = h("div", {});
+    s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
+    views.delete("pane");
+    paneDrawn = "";
+    $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, s.work.log);
+  }
+  const w = s.work, d = w.data;
+  if (!d) return;
+  w.time.textContent = began(d);
+  const { lines, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
+  if (now !== w.drawn) {
+    const top = w.card.scrollTop, had = w.card.contains(document.activeElement);
+    w.drawn = now;
+    w.head.replaceChildren(h("h2", {}, d.name), h("p", {}, [d.word, repo, d.item || item].join(" · ")));
+    w.card.replaceChildren(...[
+      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
+      h("p", {}, h("strong", {}, "What it must do: "), d.task ? inline(d.task) : "not known yet"),
+      d.done ? h("p", {}, h("strong", {}, "Done when: "), inline(d.done)) : null].filter(Boolean));
+    if (had) w.card.querySelector("a")?.focus();
+    w.card.scrollTop = top;
+  }
+  const fresh = lines.filter((x) => !w.seen.has(x.id));
+  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  for (const x of fresh) {
+    w.seen.add(x.id);
+    w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
+  }
+  if (fresh.length && end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
+}
+
+async function loadWork() {
+  const of = s.open?.work;
+  if (!of) return;
+  const data = await ask(`work?${new URLSearchParams(of)}`);
+  if (s.open?.work !== of || s.work?.of !== of) return; // the owner opened another item in the meantime
+  s.work.data = data;
+  drawWork();
+}
+
+function followWork() {
+  // The agents ended and the item waits for the owner: its card comes. It takes no focus, because the owner can write to the lead agent now.
+  const { repo, item } = s.open.work, pr = item.startsWith("pr-") ? item.slice(3) : null;
+  if (pr ? s.runs.some((r) => r.repo === repo && r.pr === pr) : s.repos.some((r) => r.name === repo && r.rows.some((x) => x.item === item && x.group === "works"))) return;
+  const c = cards().find((x) => x.repo === repo && (pr ? x.url.endsWith(`/pull/${pr}`) : x.item === item));
+  if (c) openPane({ card: c.id }, true);
+}
+
+setInterval(() => { if (!document.hidden) loadWork().catch(() => {}); }, 3000); // no answer: the last facts stay, and the list on the left says it
+
 let paneDrawn = "";
 function drawPane(force = true) {
   const o = s.open, app = $("app");
@@ -274,6 +341,7 @@ function drawPane(force = true) {
   drawTabs();
   if (force) drawLeadHead(); // it shows a second step too, and only one can be open
   if (!o) { views.delete("pane"); $("pane").replaceChildren(); paneDrawn = ""; return; }
+  if (o.work) return drawWork();
   const c = o.card && card(o.card), chat = o.chat && s.chats.get(o.chat);
   const now = JSON.stringify([o, c, s.repos.find((r) => r.name === c?.repo)?.running]);
   if (!force && now === paneDrawn) return; // nothing changed: a half text and the focus stay
@@ -297,7 +365,7 @@ function drawPane(force = true) {
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
 }
 
-async function openPane(what) {
+async function openPane(what, quiet = false) { // quiet: the app opens it, not the owner
   if (what?.card && !what.chat) { // the newest chat of this item
     const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`)).sort((a, b) => b.at - a.at)[0];
     if (mine) what = { ...what, chat: mine.id };
@@ -310,11 +378,13 @@ async function openPane(what) {
   s.sure = null;
   s.changing = false;
   s.unread.delete(what?.chat);
-  s.view = what ? "pane" : "lead";
+  if (!quiet) s.view = what ? "pane" : "lead";
+  s.work = null;
   $("app").dataset.view = s.view;
   drawPane();
   drawRail();
-  views.get(what ? "pane" : "lead")?.box.focus({ preventScroll: true });
+  if (what?.work) loadWork().catch((error) => toast(error.message));
+  if (!quiet) (s.work?.log || views.get(what ? "pane" : "lead")?.box)?.focus({ preventScroll: true });
 }
 
 function drawTabs() {
@@ -348,6 +418,7 @@ function take(m) {
     s.runs = m.runs;
     news();
     drawRail();
+    if (s.open?.work) followWork();
     if (s.open) drawPane(false);
     drawTabs();
   } else if (m.type === "accounts") {
