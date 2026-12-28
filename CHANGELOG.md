@@ -4,6 +4,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 
 ## 2026-12-28: shipit home shows the questions of chats under "Waiting on you"
 Why: owner, 2026-12-28: "this is in a chat section, this is a question, this needs to be in waiting for you". A chat that ended its message with a question stayed under "Chats", so nothing showed that it waits.
+- A PR that an agent works on moves to "Working", and the PR and its chat are one row. It comes back when the agent stops. New `home/waiting.py` makes the state of the lead agent say the same. Why: owner, 2026-12-28: "it should move it back to working".
 - New `home/question.py`: a chat waits when the last paragraph of its last message has a question. It reads the saved messages, so it also works for older chats and after a restart.
 - "Waiting on you" has three parts, each with its count: PRs, Questions and Tasks (new `home/web/waiting.js`). An item shows one time: its chat asks something -> it is under Questions.
 - The state of the lead agent names the chats that ask.

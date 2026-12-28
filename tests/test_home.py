@@ -589,12 +589,17 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h):
-    """The subsections of "Waiting on you", from the code of the window."""
-    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD]])
-    code = f"import {{ waiting }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())}; console.log(JSON.stringify(waiting(...{given})))"
+def lists(h, with_working=False):
+    """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD], h.runs.active()])
+    code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
+            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
-    return {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in json.loads(r.stdout)}
+    parts, now = json.loads(r.stdout)
+    found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
+    if with_working:
+        found["Working"] = [i["card"]["id"] for i in now["rows"]] + [c["id"] for c in now["others"]]
+    return found
 
 
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
@@ -679,6 +684,75 @@ def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
 def test_each_state_of_a_card_has_one_part(h, state, questions, part):
     h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
     assert lists(h) == {part: ["app:T-1"]}
+
+
+def works_on(h, chat):
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    until(lambda: h.chats.about(chat)["busy"])
+
+
+def stops(h, chat):
+    h.post("interrupt", {"chat": chat})
+    rests(h, chat)
+
+
+@needs_node
+@pytest.mark.parametrize("kind", ["chat of the card", "work chat"])
+def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
+    if kind == "chat of the card":
+        chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    else:
+        chat = h.chats.add(f"app:{PR['headRefName']}", "Fix", h.repos["app"].folder, "home-work", repo="app")
+    rest = {"Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    head = f"app:T-1 Login page [PR] {URL}"
+
+    def check(parts, line):
+        assert lists(h, with_working=True) == {**rest, **parts}  # one row for the PR and its chat
+        state = h.agent("state", []).splitlines()
+        assert [x for x in state if "app:T-1 " in x or chat in x and "T-1" not in x] == [line]
+
+    waits = ({"PRs": ["app:T-1"], "Working": []}, f"  waits for the owner: {head} checks passed")
+    busy = ({"Working": ["app:T-1"]}, f"  works: {head} the chat {chat} works on it")
+    asks = ({"Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
+    check(*waits)
+    works_on(h, chat)
+    check(*busy)
+    stops(h, chat)
+    check(*waits)
+    works_on(h, chat)
+    check(*busy)
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    until(lambda: h.chats.about(chat)["question"])
+    check(*asks)
+    works_on(h, chat)
+    check(*busy)
+    stops(h, chat)
+    check(*waits)
+
+
+@needs_node
+def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
+    works_on(h, h.post("talk", {"card": "app:T-3"})["chat"])
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}
+    assert "  waits for the owner: app:T-3 " in h.agent("state", [])
+
+
+@needs_node
+def test_a_pr_that_a_run_of_comments_corrects_does_not_wait(h):
+    h.runs.now[("app", "7")] = time.time()
+    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
+    assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
+
+
+@needs_node
+def test_a_chat_of_another_branch_or_repo_does_not_move_a_card(h):
+    others = [h.chats.add("app:other-branch", "A", h.repos["app"].folder, "home-work", repo="app"),
+              h.chats.add(f"bare:{PR['headRefName']}", "B", h.repos["app"].folder, "home-work", repo="bare"),
+              h.chats.add("bare:T-1", "C", h.repos["app"].folder, repo="bare", item="T-1")]
+    for chat in others:
+        works_on(h, chat)
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": others}
+    assert "  works:" not in h.agent("state", [])
 
 
 # ---------------------------------------------------------------- the work chats

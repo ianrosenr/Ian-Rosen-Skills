@@ -43,7 +43,7 @@ The top left corner shows each limit of each provider that you are signed in to:
 - An older Claude Code that gives no structured answer shows "Not known". Update it.
 
 ## An item that agents work on
-Click an item under "Working" to see what the agents do on it now. The pane only shows facts: it has no button that changes the build, and no chat.
+Click an item of a run of shipit under "Working" to see what the agents do on it now. The pane only shows facts: it has no button that changes the build, and no chat. A PR that a chat works on opens its card and that chat.
 - It shows the step now, when the step started, what the item must do, the link of the PR, and the newest actions of the agents. It reads them again every 3 seconds.
 - "Your comments on PR ..." opens too. There you see the start of the run, because shipit does not write the start of each step.
 - The item now waits for you -> its card opens in the same place. It ended in another way -> the pane shows the new state.
@@ -52,7 +52,7 @@ Click an item under "Working" to see what the agents do on it now. The pane only
 
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
+- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat. While it works on its open PR, the chat and the PR are one row under "Working". Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
 - It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
@@ -77,13 +77,17 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - The app finds the last one in the text: the last paragraph has a sentence that ends with `?`. Code, tables and quoted text do not count. The rules of the agents say to put a question there. A question in another place does not show.
 - Your answer takes the chat off the list, and **End chat** does too. A question in the text stays after a restart of the app. A question with choices, and a yes for a command, do not: write in the chat to go on.
 - An item shows one time. Its chat asks something -> the item is under "Questions" and says "asks you", also when it has a PR. After your answer it goes back to its part.
+- An agent starts to work on a PR -> the PR moves to "Working" at once, and it does not count under "Waiting on you". The row says "an agent works on the PR". Click it to see the PR and the chat. The agent stops -> the PR goes back to "PRs".
+- This is true for the chat of the item, and for the work chat that has the branch of the PR. An item that is not a PR does not move.
+- The agents that correct a PR after your comments also take it off "Waiting on you". Its row under "Working" is "Your comments on PR ...".
+- Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not move.
 - The lead chat is always on the screen, so its questions are not on the list.
 
 Each open PR of your repos is on the list, for any branch and also in a repo with no `plan.md`:
 - An item and its PR have one card together.
 - An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
 - A draft PR shows too. Its card says "Draft", and **Merge** is off.
-- The PR of a work chat shows as soon as it is open, also while the chat works. New code after you opened the card stops the merge.
+- The PR of a work chat shows as soon as it is open. It is under "Working" while the chat works. New code after you opened the card stops the merge.
 - The small PR that checks a finished task does not show while the app merges it.
 
 An item leaves the list by itself:
@@ -145,7 +149,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `question.py` (finds a question at the end of a message), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

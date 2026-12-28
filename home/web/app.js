@@ -1,7 +1,7 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, waiting } from "./waiting.js";
+import { asks, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,7 @@ const act = (work) => async (e) => {
 
 const cards = () => s.repos.flatMap((r) => r.cards);
 const card = (id) => cards().find((c) => c.id === id);
-const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD));
+const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs);
 const waitCount = () => waits().reduce((sum, g) => sum + g.items.length, 0);
 const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 
@@ -59,20 +59,22 @@ function group(title, rows, empty) {
 function drawRail() {
   const count = waitCount(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
-  const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
+  const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
   const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat) => {
+  const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
-    return row("you", c.name, `${chat ? "asks you · " : ""}${state} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    const word = busy ? "an agent works on the PR" : `${chat ? "asks you · " : ""}${state}`;
+    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
+  const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     usagePanel, // the same element each time
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
+      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
@@ -409,10 +411,12 @@ function notify(text) {
   if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("shipit home", { body: text });
 }
 
+const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // the cards under "Waiting on you"
+const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
-  const now = new Set(cards().map((c) => c.id));
-  if (s.seen) for (const c of cards()) if (!s.seen.has(c.id)) notify(`${c.name}: ${STATE[c.state] || c.state}`);
-  s.seen = now;
+  const now = shown();
+  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !chat) notify(`${c.name}: ${STATE[c.state] || c.state}`); // a chat that asks gave its own notification
+  s.seen = ids(now);
 }
 
 const redraw = (chat) => { for (const [where, v] of views) if (v.chat === chat) drawChat(where); };
@@ -450,6 +454,7 @@ function take(m) {
     s.chats.set(m.chat, m.about);
     if (!m.about.busy) s.live.delete(m.chat);
     if (m.about.asks.length > (before?.asks.length || 0) || (m.about.question && !before?.question)) notify(`${m.about.title}: a question for you`);
+    news();
     drawRail();
     drawTabs();
     soon(m.chat);
@@ -457,6 +462,7 @@ function take(m) {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
+    news();
     drawRail();
     drawTabs();
   } else if (m.type === "said") toast(m.text);
@@ -477,7 +483,7 @@ async function start() {
   s.live.clear();
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
-  s.seen = new Set(cards().map((c) => c.id));
+  s.seen = ids(shown());
   drawRail();
   if (!views.has("lead")) drawLead(); else drawChat("lead");
   drawPane();
