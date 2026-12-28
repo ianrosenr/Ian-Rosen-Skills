@@ -147,19 +147,30 @@ def test_the_stop_file_of_the_false_shipit_works_from_another_folder(tmp_path, m
     log = tmp_path / "app" / ".git" / "shipit" / "wave.log"  # the false shipit writes it after the lock
     log.parent.mkdir(parents=True)
     (tmp_path / "other").mkdir()
-    run = subprocess.Popen([sys.executable, "-c", try_home_app.SHIPIT], cwd=tmp_path / "app", env={**os.environ, "HOME": str(tmp_path)})
-    try:
-        end = time.time() + 5
-        while not (log.exists() and log.stat().st_size) and time.time() < end:
+
+    def start():
+        log.unlink(missing_ok=True)
+        run = subprocess.Popen([sys.executable, "-c", try_home_app.SHIPIT], cwd=tmp_path / "app", env={**os.environ, "HOME": str(tmp_path)})
+        limit = time.time() + 5
+        while not (log.exists() and log.stat().st_size) and time.time() < limit:
             time.sleep(0.05)
+        return run
+
+    runs = [start()]
+    try:
         monkeypatch.chdir(tmp_path / "other")  # the app runs in another folder
         stop = Path(json.loads((tmp_path / ".claude/shipit/waves/me--app.lock").read_text())["stop"])
         stop.parent.mkdir(exist_ok=True)  # as home/actions.py does
         stop.touch()
-        assert run.wait(timeout=5) == 0
+        assert runs[0].wait(timeout=5) == 0
+        runs.append(start())  # a new start removes the old stop file
+        assert not stop.exists()
+        with pytest.raises(subprocess.TimeoutExpired):
+            runs[1].wait(timeout=2)  # it continues to run
     finally:
-        run.kill()
-        run.wait()
+        for run in runs:
+            run.kill()
+            run.wait()
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="only macOS has this sandbox")

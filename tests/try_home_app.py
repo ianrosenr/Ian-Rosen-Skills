@@ -18,6 +18,7 @@ import json, os, pathlib, sys, time
 parent = os.getppid()
 lock = pathlib.Path.home() / ".claude/shipit/waves/me--app.lock"
 if not sys.argv[2:]:  # with a number: it corrects a PR
+    pathlib.Path(".git/shipit/wave-stop").unlink(missing_ok=True)  # an old stop, as wave.py does
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": os.path.abspath(".git/shipit/wave-stop")}))
     pathlib.Path(".git/shipit/wave.log").write_text(time.strftime("%Y-%m-%d %H:%M:%S %z") + " T-4: runs: impl-1\n")
