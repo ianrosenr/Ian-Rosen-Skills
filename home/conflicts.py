@@ -87,7 +87,7 @@ class Conflicts:
         folders = {str(Path(f).resolve()) for f in conflict_pr.folders(repo.folder, branch)}
         if any(r["item"] == tid and r["group"] == "works" for r in look["rows"]):
             return USED, tid
-        if (repo.name, str(number)) in runs or any(str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in ({tid, f"pr-{number}"} - {None}) for c in chats):
+        if (repo.name, str(number)) in runs or any(str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in ({tid, f"pr-{number}", *(x["item"] for x in look["cards"] if x["url"].lower() == p["url"].lower())} - {None}) for c in chats):
             return USED, ""
         if reason := in_use(repo.folder, branch):
             return OFF, f"The app does not correct it now: {reason}."
