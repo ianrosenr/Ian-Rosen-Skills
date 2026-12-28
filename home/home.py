@@ -71,7 +71,7 @@ class Home:
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        all_repos, chats = list(self.repos.values()), [{**self.chats.all[c["id"]]} for c in self.chats.list() if c["busy"] and c["id"] in self.chats.all]
+        all_repos, chats = list(self.repos.values()), [{**self.chats.all[c["id"]]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, {(a["repo"], a["pr"]) for a in self.runs.active()})
         looks = [self.checked.split(x) for x in looks]

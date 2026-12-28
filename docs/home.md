@@ -81,6 +81,7 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - An agent starts to work on a PR -> the PR moves to "Working" at once, and it does not count under "Waiting on you". The row says "an agent works on the PR". Click it to see the PR and the chat. The agent stops -> the PR goes back to "PRs".
 - This is true for the chat of the item, and for the work chat that has the branch of the PR. An item that is not a PR does not move.
 - A chat goes with one card only. First the app looks for the card where the chat started, then the PR of its branch, then a card of its item.
+- A PR from a fork does not get the chat of its branch or its item.
 - The agents that correct a PR after your comments also take it off "Waiting on you". Its row under "Working" is "Your comments on PR ...".
 - Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not move.
 - The lead chat is always on the screen, so its questions are not on the list.
@@ -127,7 +128,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
 - **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
 - **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**.
-- **Somebody works on the branch:** the app waits. A chat or a run that works on it -> a chat of the PR and the PR are one row under "Working". Changes or commits on your Mac that are not on GitHub -> the card names the folder.
+- **Somebody works on the branch:** the app waits. A chat or a run that works on it -> a chat of the PR and the PR are one row under "Working", else the PR keeps its card. The app also waits for a chat of the PR with an open question. Changes or commits on your Mac that are not on GitHub -> the card names the folder.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
 - **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo with no `plan.md`. A correction that runs comes to its end.
 - **Cost:** an agent uses your plan, at most $4 for each try. One agent works in a repo at a time.

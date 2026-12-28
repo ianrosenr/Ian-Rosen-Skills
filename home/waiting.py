@@ -9,8 +9,9 @@ def asks(chat):
 
 
 def card_of(chat, cards):
-    """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card."""
-    same = [c for c in cards if c["repo"] == chat["repo"]]
+    """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card.
+    A PR from a fork gets a chat only by the card id."""
+    same = [c for c in cards if c["repo"] == chat["repo"] and not (c["pr"] and c["pr"]["fork"])]
     return (next((c for c in cards if chat["id"] == c["id"] or chat["id"].startswith(f"{c['id']}:")), None)
             or next((c for c in same if c["pr"] and chat["id"] == f"{c['repo']}:{c['pr']['branch']}"), None)
             or next((c for c in same if chat["item"] and chat["item"] == c["item"]), None))

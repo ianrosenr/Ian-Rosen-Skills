@@ -19,7 +19,7 @@ PLAN = """# Plan
 """
 URL = "https://github.com/me/app/pull/7"
 PR = {"number": 7, "title": "T-1: Login page", "url": URL, "headRefName": "t-1-login", "headRefOid": "abc123", "additions": 40, "deletions": 3, "changedFiles": 2, "mergeable": "MERGEABLE",
-      "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}], "body": "## Summary\nA **form** for the login.\n\n| Result | Proof |\n|---|---|\n| It opens | `pytest` |\n\n<img src=x onerror=alert(1)>", "isDraft": False}
+      "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}], "body": "## Summary\nA **form** for the login.\n\n| Result | Proof |\n|---|---|\n| It opens | `pytest` |\n\n<img src=x onerror=alert(1)>", "isDraft": False, "isCrossRepository": False}
 RESULT = {"repo": "me/app", "titles": {"T-1": "Login page", "T-2": "Delete old files"}, "items": [
     {"item": "T-1", "state": "PR", "detail": f"{URL} | you review it: large: 433 changed code lines", "why": ["large: 433 changed code lines"], "gaps": []},
     {"item": "T-2", "state": "needs you", "detail": "answer the questions: run /irs:implementme T-2 in /w/app-worktrees/T-2; then /irs:shipit in /w/app. Found under Questions: Which files?"}]}

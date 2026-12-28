@@ -7,10 +7,11 @@ const isPr = (c) => /^(PR(?! closed)|plan PR|docs PR)/.test(c.state);
 const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question";
 
 // One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item.
+// A PR from a fork gets a chat only by the card id.
 function cardOf(chat, cards) {
   return cards.find((c) => chat.id === c.id || chat.id.startsWith(`${c.id}:`))
-    || cards.find((c) => c.pr && chat.repo === c.repo && chat.id === `${c.repo}:${c.pr.branch}`)
-    || cards.find((c) => chat.item && chat.repo === c.repo && chat.item === c.item);
+    || cards.find((c) => c.pr && !c.pr.fork && chat.repo === c.repo && chat.id === `${c.repo}:${c.pr.branch}`)
+    || cards.find((c) => !c.pr?.fork && chat.item && chat.repo === c.repo && chat.item === c.item);
 }
 
 function place(card, cards, chats, runs) {

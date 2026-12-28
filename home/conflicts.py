@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 import conflict_pr
-import waiting
 from actions import gh
 from conflict_pr import CORRECTED, FAILED, QUESTION, WORKS, automatic, in_use, state_file
 from contracts import ROOT
@@ -68,7 +67,7 @@ class Conflicts:
         return self.same[key][1] == state.get("same")
 
     def about(self, repo, look, p, chats, runs):
-        """(kind, why) of a PR with a conflict. chats: the chats of the app that work now. runs: the runs of shipit for one PR."""
+        """(kind, why) of a PR with a conflict. chats: the chats of the app that work now, or that ended with a question. runs: the runs of shipit for one PR."""
         number, branch = p["number"], p["headRefName"]
         state, main = read_json(state_file(repo.common, number)) or {}, git(repo.folder, "rev-parse", "-q", "--verify", "origin/main")
         if self.works(repo, number, state):
@@ -86,7 +85,9 @@ class Conflicts:
         item = ITEM_BRANCH.match(branch)
         tid = f"T-{item[1]}" if item and item[1] else None
         folders = {str(Path(f).resolve()) for f in conflict_pr.folders(repo.folder, branch)}
-        if (repo.name, str(number)) in runs or any(r["item"] == tid and r["group"] == "works" for r in look["rows"]) or any(str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in ({tid, f"pr-{number}"} - {None}) for c in chats):
+        if any(r["item"] == tid and r["group"] == "works" for r in look["rows"]):
+            return USED, tid
+        if (repo.name, str(number)) in runs or any(str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in ({tid, f"pr-{number}"} - {None}) for c in chats):
             return USED, ""
         if reason := in_use(repo.folder, branch):
             return OFF, f"The app does not correct it now: {reason}."
@@ -109,8 +110,8 @@ class Conflicts:
                         card["corrected"] = {"files": files, "code": state.get("code", [])}
                     continue
                 kind, why = self.about(repo, look, p, chats, runs)
-                if kind == USED:  # the window shows the card and its chat or run as one row under Working, so that card stays
-                    if not (card and ((repo.name, str(p["number"])) in runs or any(waiting.card_of(c, look["cards"]) is card for c in chats))):
+                if kind == USED:  # the card stays, so the PR is in the window. why: the item of a row of shipit, which names it in place of the card
+                    if why:
                         look["cards"] = [c for c in look["cards"] if c is not card]
                     continue
                 if kind in WORDS:

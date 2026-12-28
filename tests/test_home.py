@@ -736,6 +736,16 @@ def test_a_chat_goes_with_one_card_when_two_cards_have_its_item(h, chat, card, a
 
 
 @needs_node
+@pytest.mark.parametrize("chat, item", [("app:t-1-login", ""), ("app:c", "T-1")])
+def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
+    cards = [{"id": f"app:pr-{n}", "repo": "app", "item": "T-1", "state": "PR open", "name": "n", "url": "", "pr": repos.facts({**PR, "number": n, "isCrossRepository": n == 8})} for n in (8, 7)]
+    h.state = [{"cards": cards}]
+    chats = [{"id": chat, "repo": "app", "item": item, "asks": [], "question": True, "busy": False}]
+    assert waiting.card_of(chats[0], cards) is cards[1]
+    assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
+
+
+@needs_node
 def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
     h.state = [{"cards": [{"id": f"app:pr-{n}", "repo": "app", "item": f"pr-{n}", "state": "PR, conflict", "conflict": {"kind": kind}} for n, kind in ((1, "question"), (2, "failed"))]}]
     assert lists(h, []) == {"PRs": ["app:pr-2"], "Questions": ["app:pr-1"]}
