@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: drag the borders in shipit home
+Why: owner, 2026-12-28: "I want this to have sort of a tmux feel to it where I can resize and drag the windows out to different widths and lengths".
+- New `home/web/layout.js` and `layout.css`: drag the border between two panels, or focus it and press the arrow keys. A double click gives the normal size.
+- You set the size of the list, the open item, and the facts of the item. The sizes stay after a reload. No panel becomes too small to use.
+- A window of 1080px or less has no borders, as before.
+
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
 - New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
