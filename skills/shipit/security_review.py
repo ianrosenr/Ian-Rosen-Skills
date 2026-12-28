@@ -80,7 +80,7 @@ class SecurityReview:
             self.agents.note(f"the security review did not run, so shipit does not merge the PR alone: {answer['reason']}")
         if answer.get("partly"):
             self.agents.note("the change is too large for the prompt of the security review: it had to find a part of the change itself")
-        self.agents.say(f"{LABEL}: {answer.get('verdict') or answer['status']}")
+        self.agents.say(f"{LABEL}: {'not needed' if answer.get('skipped') else answer.get('verdict') or answer['status']}")
 
     def end(self):
         """Wait for the agent, and keep its cost and its answer."""
