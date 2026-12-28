@@ -1003,6 +1003,33 @@ def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
     until(lambda: said(h, chat))
 
 
+@pytest.mark.parametrize("old, new, sent", [("", "gpt-a", False), ("gpt-a", "gpt-x", True)], ids=["the old one is blind", "the old one sees"])
+def test_an_image_in_a_codex_turn_needs_the_model_of_that_turn(h, w, monkeypatch, old, new, sent):
+    monkeypatch.setenv("BLIND", "1")  # gpt-x, the model of the thread, cannot see images
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.chats.open(chat)["client"].choose(old)
+    h.chats.send(chat, "WAIT")
+    client = h.chats.live[chat]["client"]
+    until(lambda: client.turn)
+    client.choose(new)
+    h.chats.send(chat, "look", images=pictures.read(b64(PNG)))
+    until(lambda: said(h, chat, "note") or [m for m in w.calls("codex") if m.get("method") == "turn/steer"])
+    assert bool([m for m in w.calls("codex") if m.get("method") == "turn/steer"]) == sent and bool(said(h, chat, "note")) != sent
+
+
+def test_an_image_that_misses_its_codex_turn_needs_the_new_model(h, w, monkeypatch):
+    monkeypatch.setenv("BLIND", "1")
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.chats.open(chat)["client"].choose("gpt-a")
+    h.chats.send(chat, "WAIT")
+    client = h.chats.live[chat]["client"]
+    until(lambda: client.turn)
+    client.choose("gpt-x")
+    h.chats.send(chat, "LATE", images=pictures.read(b64(PNG)))
+    assert "gpt-x cannot see images" in until(lambda: said(h, chat, "note"))[0]
+    assert len([m for m in w.calls("codex") if m.get("method") == "turn/start"]) == 1
+
+
 def codex_texts(w):
     return [[p["text"] for p in m["params"]["input"] if p["type"] == "text"] for m in w.calls("codex") if m.get("method") in ("turn/start", "turn/steer")]
 
@@ -1516,6 +1543,26 @@ def test_a_message_of_the_lead_agent_does_not_answer_an_open_question(h):
     assert "does not answer it" in tell(h, chat, "WAIT").stdout and len(h.chats.about(chat)["asks"]) == 1
 
 
+def test_tell_says_that_the_question_in_the_text_is_no_longer_open(h):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    assert "(asks the owner)" in h.agent("chats", [])
+    r = tell(h, chat, "more")
+    assert r.returncode == 0 and "a question in its text" in r.stdout and "no longer open" in r.stdout
+
+
+def test_tell_says_that_the_message_waits_for_the_compaction(h, monkeypatch):
+    monkeypatch.setenv("COMPACT", "wait")
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    for text in ("one", "two"):
+        h.post("send", {"chat": chat, "text": text})
+        rests(h, chat)
+    h.post("compact", {"chat": chat})
+    r = tell(h, chat, "more")
+    assert r.returncode == 0 and "after the compaction" in r.stdout
+
+
 def test_codex_gets_the_message_in_its_turn_or_in_a_new_one(h, w):
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.post("send", {"chat": chat, "text": "WAIT"})
@@ -1542,9 +1589,19 @@ def test_only_the_lead_agent_has_the_key_to_write_in_another_chat(h, w, monkeypa
     chat = h.post("talk", {"card": "app:T-1"})["chat"]
     for c in (LEAD, chat):
         h.post("send", {"chat": c, "text": "hi"})
-    assert [e["IRS_HOME_TOKEN"] for e in envs] == [h.doors.lead, h.doors.agent] and h.doors.lead != h.doors.agent
-    r = tell(h, chat, "hi", env={})  # the key of a separate chat
-    assert r.returncode == 1 and "Only the lead agent" in r.stderr and not said(h, chat, "lead")
+    assert [e["IRS_HOME_TOKEN"] for e in envs] == [h.doors.lead, h.doors.key(chat)] and len({h.doors.lead, h.doors.agent, h.doors.key(chat)}) == 3
+    for env in ({"IRS_HOME_TOKEN": h.doors.key(chat)}, {"IRS_HOME_TOKEN": h.doors.agent}):
+        r = tell(h, chat, "hi", env=env)
+        assert r.returncode == 1 and "Only the lead agent" in r.stderr and not said(h, chat, "lead")
+
+
+def test_the_key_of_a_chat_names_only_that_chat(h):
+    key, other = h.doors.key("app:T-1"), h.doors.key("app:T-2")
+    assert h.doors.caller(key) == "app:T-1" and h.doors.caller(h.doors.lead) == LEAD and h.doors.caller(h.doors.agent) == ""
+    forged = f"{key.partition('.')[0]}.{other.partition('.')[2]}"
+    for wrong in ("", "no", forged, f"{key}x", "a.b", "\xe9.\xe9"):
+        assert h.doors.caller(wrong) is None
+    assert app.Doors(h.doors.file).key("app:T-1") != key  # the secret is only in memory
 
 
 # ---------------------------------------------------------------- what the owner does

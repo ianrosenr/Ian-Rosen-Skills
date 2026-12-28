@@ -26,11 +26,11 @@ SHOWN = 400  # the newest messages that the window gets
 
 class Chats:
     """changed: called with an event for the window: {"type": "entry"|"command"|"delta"|"chat"|"gone", "chat": id, ...}.
-    models: a Models. args, env: what each Claude session gets, on top of its contract. lead_env: what only the lead chat gets, on top of env."""
+    models: a Models. args, env: what each Claude session gets, on top of its contract. lead_env: what only the lead chat gets, on top of env. key: gives the key of another chat."""
 
-    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None):
+    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None):
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
-        self.lead_env = lead_env or {}
+        self.lead_env, self.key = lead_env or {}, key
         self.models, self.changing = models, threading.Lock()  # changing: one change of a model at a time
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.folder / "chats.json"
@@ -69,7 +69,7 @@ class Chats:
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
-                "question": not busy and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
+                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
@@ -91,7 +91,7 @@ class Chats:
                     said = self.entries(chat)
                 except ValueError:  # a damaged file, for example half a line after a crash: the other chats must stay
                     said = []
-                last = next((e for e in reversed(said) if e["role"] not in ("note", "sign_in", "compact")), None)
+                last = next((e for e in reversed(said) if e["role"] not in ("note", "sign_in", "compact", "event")), None)
                 self.questions[chat] = bool(last) and last["role"] == "agent" and asks_owner(last["text"])
             return self.questions[chat]
 
@@ -236,7 +236,7 @@ class Chats:
 
     def send(self, chat, text, role="owner", context="", images=(), **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
-        Return what the chat did before: "asks", "works" or "rests"."""
+        Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests"."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
@@ -248,7 +248,7 @@ class Chats:
                 live = None
             live = live or self.open(chat)
             live["used"] = time.time()
-            before = "asks" if live["asks"] else "works" if live["busy"] else "rests"
+            before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
             files = pictures.save(self.images(chat), images) if images else []
             full = "\n\n".join(x for x in (context, text) if x)
             self.entry(chat, role, text, [f.name for f in files], **more)
@@ -318,7 +318,7 @@ class Chats:
         file.write_text(rules)
         if fresh:
             on_session(session)
-        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {})}, session, c["started"] and not fresh, on_event)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:

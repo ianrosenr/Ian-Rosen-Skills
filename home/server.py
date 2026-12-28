@@ -2,11 +2,14 @@
 
 Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
-The agents have two keys, which open only `/agent`: they cannot merge. Each Claude chat gets the key `agent`.
-Only the lead agent gets the key `lead`, which can also write in another chat. It is in no file.
+The keys of the agents open only `/agent`: they cannot merge. Each Claude chat gets its own key, which names the chat: a chat starts only its own build.
+The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
+The key `lead`, the keys of the chats and their secret are in no file.
 """
 
+import base64
 import hashlib
+import hmac
 import json
 import queue
 import secrets
@@ -17,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import page
+from chats import LEAD
 
 WEB = Path(__file__).resolve().parent / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
@@ -62,10 +66,28 @@ class Doors:
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
+        self.secret = secrets.token_bytes(32)  # for the keys of the chats
         try:
             self.windows = set(json.loads(self.file.read_text()))
         except (OSError, ValueError):
             self.windows = set()
+
+    def key(self, chat):
+        """The key of one chat."""
+        return f"{base64.urlsafe_b64encode(chat.encode()).decode()}.{hmac.new(self.secret, chat.encode(), hashlib.sha256).hexdigest()}"
+
+    def caller(self, key):
+        """The id of the chat of this key, "" for the shared key, or None for a wrong key."""
+        same = lambda other: secrets.compare_digest(key.encode(), other.encode())  # noqa: E731
+        if same(self.lead):
+            return LEAD
+        if same(self.agent):
+            return ""
+        try:
+            chat = base64.urlsafe_b64decode(key.partition(".")[0]).decode()
+        except ValueError:
+            return None
+        return chat if same(self.key(chat)) else None
 
     @staticmethod
     def mark(cookie):
@@ -102,7 +124,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, lead)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -161,11 +183,11 @@ def make_server(home, port=0):
             except ValueError:
                 return self.reply(400, {"error": "no JSON"})
             if self.path == "/agent":
-                has = lambda key: secrets.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {key}".encode())  # noqa: E731
-                lead = has(home.doors.lead)
-                if not lead and not has(home.doors.agent):
+                scheme, _, key = self.headers.get("Authorization", "").partition(" ")
+                caller = home.doors.caller(key) if scheme == "Bearer" else None
+                if caller is None:
                     return self.reply(403, {"error": "wrong key"})
-                return self.answer(lambda: {"said": home.agent(data["do"], data["words"], lead)})
+                return self.answer(lambda: {"said": home.agent(data["do"], data["words"], caller)})
             if self.path == "/api/knock":  # a browser with no cookie. Origin is there in each POST of a browser
                 if self.headers.get("Origin") and home.allow():
                     return self.reply(200, {}, Set_Cookie=cookie_line(home.doors.new_cookie()))

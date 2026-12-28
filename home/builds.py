@@ -34,6 +34,11 @@ def words(line):
     return f"{name[:1].upper()}{name[1:]}{mark}{said}"
 
 
+def inside(text):
+    """A text for a <build> block. It has no tag, so it cannot close the block."""
+    return text.replace("<", "\\u003c")
+
+
 class Builds:
     def __init__(self, chats):
         self.chats, self.mine, self.lock = chats, {}, threading.RLock()  # mine: chat -> the process, when this app started it
@@ -118,7 +123,7 @@ class Builds:
 
     def tell(self, chat, result):
         """Give the result to the agent of the chat. After Stop it waits for the next message of the owner."""
-        said, facts = f"[shipit] {ENDS.get(result['state'], result['state'])}.", f"<build>\n{json.dumps(result, indent=1)}\n</build>"
+        said, facts = f"[shipit] {ENDS.get(result['state'], result['state'])}.", f"<build>\n{inside(json.dumps(result, indent=1))}\n</build>"
         self.mine.pop(chat, None)
         self.chats.update(chat, build=None, facts=facts if result["state"] == PAUSED else "")
         if result["state"] == PAUSED:
@@ -135,7 +140,7 @@ class Builds:
         """What the agent of the chat must know with the next message of the owner."""
         c = self.chats.all.get(chat, {})
         if build := c.get("build"):
-            return f"<build>\nA build runs now. {build['step']}\n</build>"
+            return f"<build>\nA build runs now. {inside(build['step'])}\n</build>"
         return c.get("facts", "")
 
     def given(self, chat, context):

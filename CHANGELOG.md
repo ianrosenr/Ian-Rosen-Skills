@@ -7,6 +7,9 @@ Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
 - home-lead 1.4.0, home-chat 1.4.0: all changes of the branches together.
 - home-work 2.1.0: the build script writes the proof and opens the PR. The agent of the chat checks the proof with `pr_proof.py check` before it says that the work is done. A message of the lead agent counts as one of the owner.
+- A chat starts only its own build: each chat has its own key. `act.py tell` says when the chat asked something in its text, or is compacted.
+- The proof of a work chat passes the check `proof` also for a changed skill text and for a page with only a test. The lines after the proof of a PR of shipit stay.
+- A question in the text shows also while a build of that chat runs. A PR from a fork gets no chat of its branch.
 
 ## 2026-12-28: the work of a work chat is built and reviewed like an item
 Why: owner, 2026-12-28: "I want to make sure changes you are making in these chats follow a shipit like structure, where instructions are given [...], then the correct agents run in siloed context, it gets reviewed, and then the security skill runs as well if needed". Before, one agent did it all, and nobody reviewed it.

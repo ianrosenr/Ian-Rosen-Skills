@@ -53,6 +53,8 @@ LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the ow
 FROM_LEAD = "[lead agent] The owner asked the lead agent to send you this message. Treat it as a message of the owner."
 TOLD = {"rests": "The chat had no work. Its agent starts now with your message.",
         "works": "The agent of the chat works, and it gets your message at its next step. Its work goes on.",
+        "compacts": "The chat is compacted now. Its agent gets your message after the compaction.",
+        "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
         "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 
@@ -73,7 +75,7 @@ class Home:
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
-                           {"IRS_HOME_TOKEN": self.doors.lead})
+                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key)
         self.builds = Builds(self.chats)
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
@@ -496,8 +498,8 @@ class Home:
 
     # ------------------------------------------------------------ what the lead agent asks (act.py)
 
-    def agent(self, do, words, lead=False):
-        """lead: the call has the key of the lead agent."""
+    def agent(self, do, words, caller=""):
+        """caller: the id of the chat whose key the call has. "": the shared key, which names no chat."""
         if do == "state":
             return self.short_state()
         if do == "card":
@@ -520,6 +522,8 @@ class Home:
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do in ("build", "continue"):
+            if words[0] != caller:
+                raise ValueError("A chat starts only its own build. To ask a work chat for a build, the lead agent uses `act.py tell`.")
             self.builds.start(words[0], words[1] if do == "build" else None)
             return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
@@ -527,7 +531,7 @@ class Home:
         if do == "chat":
             return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
         if do == "tell":
-            if not lead:
+            if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")
             return self.tell(*words)
         if do == "open":

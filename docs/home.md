@@ -83,6 +83,8 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
+A chat starts only its own build. Each chat has its own key, and `act.py build` and `continue` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
+
 - The chat shows each step, for example "Review 1: started".
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
 - An agent has a question that only you can decide -> the agent of the chat asks you.
@@ -110,7 +112,9 @@ A PR of a work chat has the same section `## Proof` as a PR of shipit. For each 
 You can write in a chat yourself, or ask the lead agent, for example "tell the login chat to also change the title". The lead agent sends it with `act.py tell`.
 - The chat shows the message with "From the lead agent" above it. Its agent treats it as your message.
 - An agent that works gets it at its next step, and its work goes on. An agent that rests starts.
-- An open question in the chat stays open: only you answer it, in the window. The agent reads the message after your answer.
+- A chat that is compacted gets it after the compaction.
+- A question with choices, or a yes for a command, stays open: only you answer it, in the window. The agent reads the message after your answer.
+- A question in the text does not stay open: the message takes the chat off "Waiting on you". `act.py tell` says this to the lead agent.
 
 ## Images in a message
 Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in the text box of a chat with `Cmd+V`. A small preview shows above the text. The **×** on it removes it.
@@ -250,7 +254,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 - **Claude chats** run in auto mode: a check allows normal work and blocks risky actions. A question about a command shows in the chat.
 - **Codex chats** can change files in their folder. For the network or another folder, Codex asks you in the chat.
 - **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask. That is a rule in its text, not a lock.
-- **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key.
+- **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key. A chat starts only its own build.
 - **Cost:** each message uses your plan. When a run of shipit ends, the lead agent gets one message about it, but only after you used the lead chat one time. After **Clear context** it is quiet until you write again. A work chat uses your plan from its start.
 
 ## Where things are

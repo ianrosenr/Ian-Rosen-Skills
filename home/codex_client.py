@@ -24,6 +24,7 @@ class CodexClient:
             raise ValueError("Codex is not installed on this Mac")
         self.on_event, self.on_thread, self.thread, self.turn, self.choice = on_event, on_thread, None, None, choice
         self.reported, self.known = "", None  # reported: the model of the thread. known: the models that Codex listed
+        self.sent = ""  # the model of the last turn/start
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
         self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
@@ -107,17 +108,26 @@ class CodexClient:
                 self.starting.pop(0)
                 self.give(text, images)
 
-    def give(self, text, images):
-        name = self.model().get("model") or self.reported
+    def give(self, text, images, new=False):
+        """new: start a new turn, also when a turn seems to run."""
+        turn = None if new else self.turn
+        name = (turn and self.sent) or self.model().get("model") or self.reported  # a turn that runs keeps its model
         sees = all("image" in (m.get("inputModalities") or ["image"]) for m in self.known or [] if m.get("model") == name)  # a model with no inputModalities can see images (documentation of the app-server)
         if images and not sees:  # no image gets lost without a message
             self.on_event("error", f"The Codex model {name} cannot see images, so Codex did not get this message. Send it with no image, or use a Claude chat.")
             self.on_event("busy", bool(self.turn))
             return
         given = {"threadId": self.thread, "input": [*({"type": "localImage", "path": str(f)} for f in images), *([{"type": "text", "text": text, "text_elements": []}] if text else [])]}
-        start = lambda: self.request("turn/start", {**given, **self.model()}, lambda r: None)  # noqa: E731
-        if turn := self.turn:
-            self.request("turn/steer", {**given, "expectedTurnId": turn}, lambda r: None, start)
+
+        def start():
+            self.sent = self.model().get("model") or self.reported
+            self.request("turn/start", {**given, **self.model()}, lambda r: None)
+
+        def missed():  # the turn ended before the message came. The new turn can have another model, so look at the images again
+            self.give(text, images, new=True)
+
+        if turn:
+            self.request("turn/steer", {**given, "expectedTurnId": turn}, lambda r: None, missed)
         else:
             start()
 
