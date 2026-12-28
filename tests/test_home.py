@@ -630,6 +630,7 @@ def test_only_the_owner_can_send_much(h):
     conf = (app.page.COMPOSE.parent / "nginx.conf").read_text()
     large = re.search(r"location = /api/send \{[^}]*\}", conf)[0]  # no other path lets a large request through
     assert "client_max_body_size 28m;" in large and "proxy_pass http://$app;" in large and conf.count("client_max_body_size") == 1
+    assert "proxy_request_buffering off;" in large  # the app gets the request at once, and nginx does not keep it first
     assert pictures.LIMITS["all"] * 4 / 3 + 1_000_000 < app.make_server.__globals__["SEND_LIMIT"]
 
 
