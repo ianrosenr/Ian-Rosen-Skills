@@ -90,20 +90,20 @@ class Build:
         self.push_to(branch)
         return branch
 
-    def push_to(self, branch):
+    def push_to(self, branch, commit="HEAD"):
         there = run("git", "ls-remote", "origin", f"refs/heads/{branch}", cwd=self.wt)
-        if there.split("\t")[0] != self.head():
-            run("git", "push", "-q", "-u", "origin", f"HEAD:refs/heads/{branch}", cwd=self.wt)
+        if there.split("\t")[0] != run("git", "rev-parse", commit, cwd=self.wt):
+            run("git", "push", "-q", "-u", "origin", f"{commit}:refs/heads/{branch}", cwd=self.wt)
+
+    def find_pr(self, branch):
+        """The open PR of a branch of this repo, or None. A PR from a fork can have a branch with the same name: it is never ours."""
+        found = json.loads(run("gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,url,body,isCrossRepository", cwd=self.wt) or "[]")
+        return next((p for p in found if not p.get("isCrossRepository")), None)
 
     def open_pr(self, branch, title, body, images, base="main"):
         """Open the PR one time. GitHub does not take the screenshots -> the PR opens without them."""
         file = self.run_dir / "pr-body.md"
-
-        def find():
-            found = json.loads(run("gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,url", cwd=self.wt) or "[]")
-            return found[0] if found else None
-
-        pr = find()
+        pr = self.find_pr(branch)
         for with_images in ([True, False] if images else [True]) if not pr else []:
             file.write_text(body(with_images))
             more = [x for p in images for x in ("--attach", p)] if with_images else []
@@ -113,7 +113,7 @@ class Build:
                 if not with_images or not images:
                     raise
                 self.agents.note(f"the screenshots are not in the PR: {e}")
-            if pr := find():
+            if pr := self.find_pr(branch):
                 break
         if not pr:
             raise Stop("gh pr create gave no error, but GitHub shows no open PR")
