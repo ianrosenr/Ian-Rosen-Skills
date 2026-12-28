@@ -336,8 +336,16 @@ def test_large_facts_leave_room_for_the_terminal(h, window):
     window.open()
     window.drag("card", 3000)
     terminal_of_the_item(h, window)
-    assert window.box("#pane .term-place")["height"] >= 120
+    assert window.box("#pane .term-place")["height"] > 119  # the browser divides the space in parts of a pixel
     assert_all_inside(window, 1400)
+
+
+def test_a_long_draft_in_a_low_window_stays_inside_with_the_terminal_open(h, window):
+    window.open()
+    terminal_of_the_item(h, window)
+    window.page.set_viewport_size({"width": 1400, "height": 600})
+    window.page.fill("#pane textarea", "\n".join(["a line"] * 10))
+    assert_all_inside(window, 1400, 600)
 
 
 def test_a_terminal_at_its_end_stays_at_its_end(h, window):
