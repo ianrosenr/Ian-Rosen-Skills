@@ -494,6 +494,15 @@ def test_a_command_shows_each_character_that_could_hide_a_part_of_it(h, tmp_path
     assert all_.start("c", "1", "a\x1b]0;\nrm x\x07\n\tb\x08\u202e\u200f\r\nc")["command"] == "a\\x1b]0;\nrm x\\x07\n\tb\\x08\\u202e\\u200f\\r\nc"
     for key, (text, shown) in enumerate([("echo \rsk-ant-api03-abcdefgh_ij", r"echo \r(hidden)"), ("echo \x1bsk-ant-api03-abcdefgh_ij", r"echo \x1b(hidden)"), ("x\r--token hunter2", r"x\r--token (hidden)")]):
         assert all_.start("c", f"key{key}", text)["command"] == shown
+    begin = "-----BEGIN RSA " + "PRIVATE KEY-----"
+    long = r"MIIEabc\n" * 356
+    for key, (text, shown) in enumerate([
+            ("echo \x1b[31msk-ant-api03-abcdefgh_ij", r"echo \x1b[31m(hidden)"), ("--token\x1b[0m hunter2zz", r"--token\x1b[0m (hidden)"),
+            ("export TOKEN=\x1fhunter2zz", r"export TOKEN=\x1f(hidden)"), ("echo sk-ant-\x08api03-abcdefgh_ij", "echo (hidden)"),
+            ('printf "\x1b[1mpassword:\x1b[0m hunter2zz"', r'printf "\x1b[1mpassword:\x1b[0m (hidden)'),
+            (begin.replace(" PRIVATE", "\x1b[0m PRIVATE") + "\nMIIEabc\n-----END RSA PRIVATE KEY-----\nok", "(hidden)\nok"),
+            (r'{\"secret\": \"' + begin + long + r'-----END RSA PRIVATE KEY-----\"} x', r'{\"secret\": (hidden)} x'), ("", "")]):
+        assert all_.start("c", f"code{key}", text)["command"] == shown
 
 
 @pytest.mark.parametrize("text, shown", [
@@ -515,9 +524,10 @@ def test_text_that_looks_like_a_key_is_hidden(text, shown):
 
 @pytest.mark.parametrize("text", ["-" * 200_000, "--a" * 66_000, "a-" * 100_000, "token" + " " * 190_000, "://" * 66_000, "-----BEGIN" + " A" * 95_000, "\x1b[" + "0;" * 99_000])
 def test_no_output_makes_the_app_slow(text):
-    start = time.process_time()
-    commands.safe(text)
-    assert time.process_time() - start < 2
+    for command in (False, True):
+        start = time.process_time()
+        commands.safe(text, command=command)
+        assert time.process_time() - start < 2
 
 
 def test_the_commands_stay_after_a_restart_and_go_away_with_the_chat(h, w, tmp_path):

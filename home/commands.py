@@ -15,6 +15,7 @@ FILE = 20_000_000  # bytes. A longer file loses its older commands
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()*+#%][0-9A-Za-z]|[0-Z\\^-~])")  # colors, the place of the cursor, titles
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # the last two groups change the order of the letters on the screen
 UNSEEN = re.compile(CONTROL.pattern[:-1] + r"\u061c\u200e\u200f]")  # CONTROL, and the three marks that also change the order
+SKIPPED = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|" + UNSEEN.pattern)  # color codes and unseen characters: they can cut a secret in two
 KEYWORD = r"(?:token|secret|passw(?:or)?d|(?<=[_-])pass(?![a-z])|api[_-]?key|access[_-]?key)"  # pass: only as in DB_PASS, not "70 passed"
 KEY = r"-----BEGIN[ A-Z]{0,40}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{0,40}PRIVATE\ KEY-----|\Z)"
 PRIVATE_KEY = re.compile(KEY, re.VERBOSE)  # hidden before SECRET: a name with a value must not take the first line of a key away
@@ -24,7 +25,7 @@ SECRET = re.compile(rf"""\b(?:sk-|gh[a-z]_|github_pat_|xox[a-z]-|AKIA|AIza|eyJ)[
     | (?<=://)[^\s/@:"'\[]{{1,100}}:(?!\d{{1,5}}[/?#])[^\s@"']{{1,200}}(?=@)  # a password with a / in it. Digits before a / are a port
     | (?i:(?<=bearer\ )|(?<=basic\ ))[\w.~+/=-]{{8,}}
     | (?P<name>(?i:(?<![\w-])--?[\w-]{{0,40}}{KEYWORD}[\w-]{{0,40}}[\ \t]{{1,9}}|\b[\w-]{{0,60}}{KEYWORD}[\w-]{{0,40}}(?:\\?["'])?[\ \t]{{0,9}}[=:][\ \t]{{0,9}}))
-      (?: \\"[^\n]{{0,2000}}?\\"                      # in a quoted JSON text: \"value\"
+      (?: \\"[^\n]{{0,4000}}?\\"                      # in a quoted JSON text: \"value\"
         | "(?:\\.|[^"\\\n]){{0,4000}}"
         | '[^'\n]{{0,4000}}'
         | "(?![\s;,)\]}}])(?:\\[\s\S]|[^"\\]){{0,4000}}"  # a value that ends on a later line
@@ -49,6 +50,30 @@ def hide(text):
     return SECRET.sub(lambda m: f"{m['name'] or ''}(hidden)", PRIVATE_KEY.sub("(hidden)", text))
 
 
+def places(text):
+    """(start, end) of each secret in the text."""
+    blank = PRIVATE_KEY.sub(lambda m: "X" * len(m[0]), text)  # the same length, so that the places stay true
+    return [m.span() for m in PRIVATE_KEY.finditer(text)] + [(m.end("name") if m["name"] else m.start(), m.end()) for m in SECRET.finditer(blank)]
+
+
+def hide_command(text):
+    """A command with each secret hidden, and all other characters as they are."""
+    skipped = {i for m in SKIPPED.finditer(text) for i in range(*m.span())}
+    at = [i for i in range(len(text)) if i not in skipped]  # where each character of the copy is in the text
+    found = places(text) + [(at[a], at[b - 1] + 1) for a, b in places("".join(text[i] for i in at))]
+    merged = []
+    for a, b in sorted(found):
+        if not SKIPPED.sub("", text[a:b]):  # only a color code, as after "password:": not a secret
+            continue
+        if merged and a < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    for a, b in reversed(merged):
+        text = f"{text[:a]}(hidden){text[b:]}"
+    return text
+
+
 def safe(text, lost=0, command=False):
     """What the window can show and the app can keep, and how many characters are cut. lost: cut before this call. The cut comes last: a half key would not look like a key."""
     if len(text) > 2 * READ:
@@ -57,7 +82,7 @@ def safe(text, lost=0, command=False):
     if len(text) > 2 * READ:
         text = text[:READ] + text[-READ:]
     # A command: hide first. The letter of a code, as in \r, before a key would keep the key readable.
-    text = (visible(hide(text)) if command else hide(clean(text))).strip("\n")
+    text = (visible(hide_command(text)) if command else hide(clean(text))).strip("\n")
     if len(text) > FIRST + LAST:
         gone += len(text) - FIRST - LAST
         text = f"{text[:FIRST]}\n[… {gone} characters are cut here …]\n{text[-LAST:]}"
