@@ -98,7 +98,6 @@ def log_states(text, since):
 class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
-        self.open = None  # each open PR. prs: only those of shipit (items and plans)
         self.common = self.folder / ".git"
 
     def plan(self):
@@ -110,7 +109,7 @@ class Repo:
         with suppress(subprocess.TimeoutExpired):
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
-            self.open, self.prs = prs, [p for p in prs if ITEM_BRANCH.match(p["headRefName"])]
+            self.prs = prs
 
     def look(self):
         """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""
@@ -157,7 +156,7 @@ class Repo:
 
 
 def join_prs(looks, repos):
-    """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR."""
+    """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR of shipit (items and plans)."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
     used = set()
@@ -176,6 +175,8 @@ def join_prs(looks, repos):
         busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
         for p in repo.prs or []:
             m = ITEM_BRANCH.match(p["headRefName"])
+            if not m:  # not a PR of shipit
+                continue
             tid = f"T-{m[1]}" if m[1] else m[2]
             if p["url"].lower() in used or tid in busy:
                 continue

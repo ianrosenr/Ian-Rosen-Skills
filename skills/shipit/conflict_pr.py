@@ -169,7 +169,7 @@ def main(number):
     file = state_file(common, number)
     run_lock.take(file.with_suffix(".lock"), lambda other: f"An agent already corrects PR {number}", folder=str(top))
     state = State(file)
-    state.save(state=WORKS, pid=os.getpid(), text="", options=[])
+    state.save(state=WORKS, pid=os.getpid(), at=int(time.time()), text="", options=[])
     try:
         correct(top, common, number, state)
     except End as e:

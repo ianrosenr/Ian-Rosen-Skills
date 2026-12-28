@@ -21,7 +21,7 @@ from shell import Stop
 SCRIPT = ROOT / "skills" / "shipit" / "conflict_pr.py"
 CALM = 60  # seconds that a conflict stays the same before a start: the owner can merge more, or press Stop
 SOON, OFF, USED = "soon", "off", "used"
-WORDS = {WORKS: "an agent corrects its conflict with main", SOON: "its conflict with main is corrected soon", USED: "an agent works on its branch"}  # the rows under Working
+WORDS = {WORKS: "an agent corrects its conflict with main", SOON: "its conflict with main is corrected soon"}  # the rows under Working
 
 
 class Conflicts:
@@ -45,7 +45,7 @@ class Conflicts:
         """The open PRs that this app can correct."""
         if not self.me or repo.github.split("/")[0].lower() != self.me:
             return []
-        return [p for p in repo.open or [] if not p.get("isCrossRepository", True) and p.get("baseRefName") == "main" and ((p.get("author") or {}).get("login") or "").lower() == self.me]
+        return [p for p in repo.prs or [] if not p.get("isCrossRepository", True) and p.get("baseRefName") == "main" and ((p.get("author") or {}).get("login") or "").lower() == self.me]
 
     def works(self, repo, number, state):
         with self.lock:
@@ -98,7 +98,7 @@ class Conflicts:
         free = {}
         for look, repo in zip(looks, repos):
             cards = {c["url"].lower(): c for c in look["cards"] if c["url"]}
-            for p in repo.open or []:  # a run of shipit saw a conflict that is not there any more
+            for p in repo.prs or []:  # a run of shipit saw a conflict that is not there any more
                 if (c := cards.get(p["url"].lower())) and c["state"] == "PR, conflict" and p["mergeable"] != "CONFLICTING":
                     c.update(state="PR open", step="")
             for p in self.mine(repo):
@@ -108,6 +108,9 @@ class Conflicts:
                         card["corrected"] = {"files": files, "code": state.get("code", [])}
                     continue
                 kind, why = self.about(repo, look, p, chats, runs)
+                if kind == USED:  # the chat or the run that works on the branch has its own row
+                    look["cards"] = [c for c in look["cards"] if c is not card]
+                    continue
                 if kind in WORDS:
                     look["cards"] = [c for c in look["cards"] if c is not card]
                     look["rows"].append({"item": f"pr-{p['number']}", "name": p["title"], "group": "works", "word": WORDS[kind]})
@@ -115,7 +118,7 @@ class Conflicts:
                         free[(repo.name, p["number"])] = [p["headRefOid"], git(repo.folder, "rev-parse", "-q", "--verify", "origin/main")]
                     continue
                 if not card:
-                    card = {**repo.card(f"PR {p['number']}", p["title"], {"state": "PR, conflict", "detail": p["url"]}), "id": f"{repo.name}:pr-{p['number']}", "pr": facts(p)}
+                    card = {**repo.card(f"pr-{p['number']}", p["title"], {"state": "PR, conflict", "detail": p["url"]}), "id": f"{repo.name}:pr-{p['number']}", "pr": facts(p)}
                     look["cards"].append(card)
                 options = (read_json(state_file(repo.common, p["number"])) or {}).get("options", []) if kind == QUESTION else []
                 card.update(state="PR, conflict", step="", conflict={"kind": kind, "text": why, "options": options})

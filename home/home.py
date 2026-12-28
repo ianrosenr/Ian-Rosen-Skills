@@ -215,6 +215,8 @@ class Home:
         repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
+            if row := next((r for x in self.state if x["name"] == name for r in x["rows"] if r["item"] == item), None):
+                return progress.of_conflict(repo, number, row, chats)
             return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
         return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
 
