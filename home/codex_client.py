@@ -64,7 +64,7 @@ class CodexClient:
         if images and self.sees is None:
             self.request("model/list", {"includeHidden": True}, lambda r: (self.listed(r), self.send(text, images)))
             return
-        if images and not self.sees:  # Codex would leave the images out and say nothing
+        if images and not self.sees:  # no image gets lost without a message
             self.on_event("error", f"The Codex model {self.model} cannot see images, so Codex did not get this message. Send it with no image, choose another model in ~/.codex/config.toml, or use a Claude chat.")
             self.on_event("busy", bool(self.turn))
             return
