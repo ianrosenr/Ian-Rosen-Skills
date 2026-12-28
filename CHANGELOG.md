@@ -2,6 +2,42 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows what the agents do on an item
+Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
+- New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.
+- A row under "Working", also "Your comments on PR ...", opens a pane that only shows facts and updates every 3 seconds. The item waits for the owner -> its card comes in the pane.
+- A separate chat is under "Working" while its agent works, and under "Chats" when it stops or asks the owner something. Why: owner, 2026-12-28.
+
+## 2026-12-27: shipit home starts the builds by itself
+Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
+- New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
+- It does not start after Stop, with `approve-plans on`, after the owner closed a PR, or when 4 PRs wait for the owner. The list shows the reason.
+- **Stop** also works when no run goes: the app then starts nothing in that repo until the owner presses Build.
+- home-lead 1.2.0: it does not ask the owner to start a build any more. A message of the app is still no request to start one.
+
+## 2026-12-27: the lead agent opens work chats, and can start from zero
+Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
+- home-lead 1.1.0, new mode home-work 1.0.0, new `home/work_folder.py`: `act.py new` opens a chat that starts to work at once, in its own worktree. It opens a PR and never merges. The lead agent opens one only when the owner asks for work.
+- The app also shows the repos in `~/.claude/shipit/repos.txt`, with or without a `plan.md`.
+- New button **Done** on each item that waits: it leaves the list, and its chats are wiped from the window (new `home/checked.py`). For an owner task, the app also checks its box in plan.md with a small PR and merges that PR (new `home/plan_tick.py`). Why: owner, 2026-12-27: "there should be a way to manually check it and have the conversation wiped", and "merges that just change the plan are always allowed to go without my approval".
+- After the Merge button, the app makes sure that main has the item checked in plan.md. The rules of the three chats say who can change plan.md. Why: owner, 2026-12-27: "I really want to ensure that with the new frontend changes, the state of plan.md is always taken care of".
+- home-chat 1.1.0: the owner says that a task is done -> the chat starts the same step with `act.py done`. Before, no chat could finish a task, because an agent never merges.
+- The app fetches main once a minute, so a task that is checked on GitHub leaves the list.
+- New button **Clear context** on the lead chat. The old messages stay in a file.
+
+## 2026-12-27: shipit home is always ready
+Why: owner, 2026-12-27: "i just want it to always be ready, i dont want to have to start a terminal. once i go to the webpage, it should be good to go".
+- `irs home` makes macOS start the app at each login and after a crash (new `home/service.py`). `irs home stop` ends that. The app also opens Docker Desktop, and starts again for a new version of the skills when nothing works.
+- A browser stays logged in for one year. A new browser gets in when the owner presses Allow in a dialog of the Mac.
+
+## 2026-12-27: an app to talk to shipit
+Why: owner, 2026-12-27: "in the your turn section of shipit, I need to be able to talk to claude", and "an agent I can talk to at all times as kind of a home screen". The example is Infinitary.
+- New `irs home` (`home/`, guide: docs/home.md): one window with a lead agent for all repos, a card for each item of `YOUR TURN`, and a separate chat for each item, with Claude or Codex. It uses only Python and a browser. The start of the two programs follows Infinitary (MIT, `home/LICENSE-infinitary`): the app never reads a login.
+- The container `shipit-dash` on port 4747 serves the page of the app (`home/container/`). It replaces the page of the branch `shipit-ui`.
+- New modes home-lead 1.0.0 and home-chat 1.0.0.
+- shipit 2.13.0: the end of a wave also writes `.git/shipit/wave-result.json`, and `YOUR TURN` names `irs home`.
+- `hooks/agent_guard.py`: an agent of the app can push a branch, but it never merges and never pushes to main.
+
 ## 2026-12-27: the implementer keeps a Bash output short
 Why: daily report review of reports 0123 to 0128. In 2 of the 6 reports, the first build session printed many files in one Bash call. The output was too long and went to a file, and the session paid one more model call for each such file to read it: 4 calls in total. The reviewer has this limit since reviewer 1.18.0, and no review of these 6 reports had the problem.
 - implementer-build 1.2.0, implementer-fix 1.3.0, implementer-comments 1.2.0, implementer-fix-comments 1.3.0 (`rules/parts/implementer-common-rules.md`): a Bash output stays below about 25,000 characters. Many large files -> two or more Bash calls in the same reply.

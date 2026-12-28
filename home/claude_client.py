@@ -1,0 +1,132 @@
+"""One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
+
+The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("ask", ask) ("ask_gone", id)
+("busy", bool) ("error", text) ("sign_in", "") ("closed", "").
+"""
+
+import json
+import subprocess
+import threading
+import uuid
+from contextlib import suppress
+
+from programs import clean_env, find
+
+
+def tool_line(name, given):
+    """What a tool does, as one short line."""
+    what = next((str(given[k]) for k in ("description", "command", "file_path", "pattern", "query", "url") if given.get(k)), "")
+    return f"{name}: {' '.join(what.split())[:160]}" if what else name
+
+
+class ClaudeClient:
+    def __init__(self, cwd, args, env, session, resume, on_event):
+        path = find("claude")
+        if not path:
+            raise ValueError("Claude Code is not installed on this Mac")
+        self.on_event, self.asks, self.lock, self.closing, self.stderr = on_event, {}, threading.Lock(), False, ""
+        command = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                   "--permission-mode", "auto", "--permission-prompt-tool", "stdio", *(["--resume", session] if resume else ["--session-id", session]), *args]
+        self.p = subprocess.Popen(command, cwd=cwd, env={**clean_env(env), "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"},
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        self.write({"type": "control_request", "request_id": "start", "request": {"subtype": "initialize", "hooks": None}})
+        threading.Thread(target=self.read, daemon=True).start()
+        self.errors = threading.Thread(target=self.read_errors, daemon=True)
+        self.errors.start()
+
+    def write(self, data):
+        with self.lock:
+            try:
+                self.p.stdin.write(json.dumps(data) + "\n")
+                self.p.stdin.flush()
+            except (OSError, ValueError) as e:
+                raise ValueError("The Claude session ended. Send the message again.") from e
+
+    def send(self, text):
+        """A message while Claude works goes into the work at its next step."""
+        self.write({"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None, "session_id": "", "priority": "next"})
+
+    def interrupt(self):
+        self.write({"type": "control_request", "request_id": str(uuid.uuid4()), "request": {"subtype": "interrupt"}})
+
+    def answer(self, ask, reply):
+        """reply: {"answers": {question: answer}} for questions, {"allow": bool} for a permission."""
+        given = self.asks.pop(ask, None)
+        if given is None:
+            raise ValueError("This question is not open any more")
+        if "answers" in reply:
+            result = {"behavior": "allow", "updatedInput": {**given, "answers": reply["answers"]}}
+        elif reply.get("allow"):
+            result = {"behavior": "allow", "updatedInput": given}
+        else:
+            result = {"behavior": "deny", "message": "The owner said no. Do not do it another way. Ask the owner what to do."}
+        self.write({"type": "control_response", "response": {"subtype": "success", "request_id": ask, "response": result}})
+
+    def close(self):
+        self.closing = True
+        with suppress(OSError):
+            self.p.terminate()
+
+    def read_errors(self):
+        for line in self.p.stderr:
+            self.stderr = (self.stderr + line)[-600:]
+
+    def read(self):
+        for line in self.p.stdout:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(data, dict):
+                self.take(data)
+        self.p.wait()
+        self.errors.join(2)
+        if not self.closing and self.p.returncode:
+            self.on_event("error", f"The Claude session ended. {self.stderr.strip()[-300:]}".strip())
+        self.on_event("closed", "")
+
+    def take(self, m):
+        kind = m.get("type")
+        if m.get("parent_tool_use_id"):  # a helper of the agent. Only its result counts
+            return
+        if kind == "stream_event":
+            delta = m.get("event", {}).get("delta") or {}
+            if delta.get("type") == "text_delta":
+                self.on_event("delta", delta.get("text", ""))
+        elif kind == "assistant":
+            if m.get("error") == "authentication_failed":
+                self.on_event("sign_in", "")
+                return
+            for part in m.get("message", {}).get("content") or []:
+                if part.get("type") == "text" and part.get("text", "").strip():
+                    self.on_event("text", part["text"])
+                elif part.get("type") == "tool_use" and part.get("name") != "AskUserQuestion":
+                    self.on_event("tool", tool_line(part.get("name", "tool"), part.get("input") or {}))
+        elif kind == "control_request":
+            self.request(m)
+        elif kind == "control_cancel_request":
+            self.asks.pop(m.get("request_id"), None)
+            self.on_event("ask_gone", m.get("request_id"))
+        elif kind == "system" and m.get("subtype") == "session_state_changed":
+            self.on_event("busy", m.get("state") != "idle")
+        elif kind == "result":
+            if m.get("api_error_status") == 401:
+                self.on_event("sign_in", "")
+            elif m.get("is_error") and m.get("subtype") == "success":  # for example a usage limit
+                self.on_event("error", str(m.get("result") or "The turn ended with an error."))
+            elif m.get("subtype") not in ("success", "error_during_execution"):  # error_during_execution: the owner stopped it
+                self.on_event("error", f"The turn ended early: {m.get('subtype')}")
+            self.on_event("busy", False)
+
+    def request(self, m):
+        r, ask = m.get("request", {}), m.get("request_id")
+        if r.get("subtype") != "can_use_tool":
+            self.write({"type": "control_response", "response": {"subtype": "error", "request_id": ask, "error": "not supported"}})
+            return
+        given = self.asks[ask] = r.get("input") or {}
+        if r.get("tool_name") == "AskUserQuestion":
+            self.on_event("ask", {"id": ask, "kind": "questions", "questions": [
+                {"id": q.get("question", ""), "question": q.get("question", ""), "many": bool(q.get("multiSelect")), "options": q.get("options") or []} for q in given.get("questions") or []]})
+        else:
+            self.on_event("ask", {"id": ask, "kind": "permission", "title": f"Claude wants to use {r.get('tool_name')}",
+                                  "text": str(given.get("command") or json.dumps(given, indent=1))[:4000], "why": str(r.get("decision_reason") or given.get("description") or "")})

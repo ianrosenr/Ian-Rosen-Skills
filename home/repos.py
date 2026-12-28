@@ -1,0 +1,190 @@
+"""What shipit does in each repo, and what waits for the owner. It only reads: files of the repo, and the open PRs on GitHub."""
+
+import calendar
+import json
+import re
+import subprocess
+import time
+from contextlib import suppress
+from pathlib import Path
+
+import owner_guides
+from ahead import owner_tasks
+from board import YOURS, BAD, stage
+from plan_md import find_wave, parse_plan
+from run_lock import lock_path
+from run_record import read_json
+from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
+
+LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
+STATE = re.compile(r"([^:]+): (.*)", re.S)
+ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
+ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
+FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft"
+
+
+def has_plan(folder):
+    """A Mac also finds a PLAN.md, which is another file."""
+    return "plan.md" in (f.name for f in folder.iterdir())
+
+
+def find_repos(root, file=None):
+    """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count."""
+    lines = file.read_text().splitlines() if file and file.exists() else []
+    typed = {Path(x.strip()).expanduser().resolve() for x in lines if x.strip() and not x.strip().startswith("#")}
+    return sorted({p for p in Path(root).resolve().iterdir() if (p / ".git").is_dir() and has_plan(p)} | {p for p in typed if (p / ".git").is_dir()})
+
+
+def git(folder, *args):
+    r = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def github_name(folder):
+    """owner/name, from the address of origin."""
+    m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git(folder, "remote", "get-url", "origin"))
+    return m[1] if m else ""
+
+
+def open_prs(repo):
+    """The open PRs of shipit (items and plans), or None when GitHub did not answer."""
+    try:
+        r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "50", "--json", FIELDS], capture_output=True, text=True, timeout=30)
+        rows = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return rows if rows is None else [p for p in rows if ITEM_BRANCH.match(p["headRefName"])]
+
+
+def checks(pr):
+    """The checks of a PR in one word: passed, running, failed or none."""
+    rows = pr.get("statusCheckRollup") or []
+    said = {str(c.get("conclusion") or c.get("state") or "").upper() for c in rows}
+    if said & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
+        return "failed"
+    if any(c.get("status") not in (None, "COMPLETED") or str(c.get("state") or "").upper() in ("PENDING", "EXPECTED") for c in rows):
+        return "running"
+    return "passed" if rows else "none"
+
+
+def running(repo):
+    """What the lock file says about the wave that runs for this GitHub repo, or None. It does not take the lock: a wave that starts would see that."""
+    record = read_json(lock_path(repo)) if repo else None
+    if not record or not record.get("pid"):
+        return None
+    said = subprocess.run(["ps", "-o", "command=", "-p", str(record["pid"])], capture_output=True, text=True).stdout
+    return record if re.search(r"(ship|wave|roles)\.py", said) else None  # another program can have the number of a wave that ended
+
+
+def seconds(text):
+    for form in ("%Y-%m-%d %H:%M:%S %z", "%Y-%m-%d %H:%M %z", "%Y-%m-%d %H:%M:%S"):
+        try:
+            when = time.strptime(text, form)
+        except ValueError:
+            continue
+        return time.mktime(when) if when.tm_gmtoff is None else calendar.timegm(when) - when.tm_gmtoff
+    return 0
+
+
+def log_states(text, since):
+    """{item: (state, detail, its time in seconds)} of the run that started at `since`: the last line of each item in wave.log. A detail can have more than one line."""
+    out, marks = {}, list(LINE.finditer(text))
+    for m, after in zip(marks, [*marks[1:], None]):
+        said = STATE.match(text[m.end():after.start() if after else len(text)].strip())
+        if said and seconds(m[1]) >= since:
+            out[m[2]] = (said[1], said[2], seconds(m[1]))
+    return out
+
+
+class Repo:
+    def __init__(self, folder):
+        self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
+        self.common = self.folder / ".git"
+
+    def plan(self):
+        """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
+        return git(self.folder, "show", "origin/main:plan.md") or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
+
+    def refresh(self):
+        """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
+        with suppress(subprocess.TimeoutExpired):
+            git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
+        if self.github and (prs := open_prs(self.github)) is not None:
+            self.prs = prs
+
+    def look(self):
+        """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""
+        plan = self.plan()
+        items = {i["id"]: i for c in parse_plan(plan) for i in c["items"]}
+        record = running(self.github)
+        result = read_json(self.common / "shipit" / "wave-result.json") or {}
+        states = {s["item"]: s for s in result.get("items", [])}
+        if record:
+            log = self.common / "shipit" / "wave.log"
+            for tid, (state, detail, at) in log_states(log.read_text() if log.exists() else "", seconds(record.get("started", ""))).items():
+                states[tid] = {"item": tid, "state": state, "detail": detail, "at": at}
+        rows, cards = [], []
+        for tid, s in states.items():
+            if tid in ("wave", "shipit") or s["state"].startswith(("warning", "SECURITY")):
+                continue
+            name = items.get(tid, {}).get("name") or result.get("titles", {}).get(tid) or tid
+            (sign, _), word = stage(s["state"], s["detail"])
+            if items.get(tid, {}).get("done") or kind(s["state"]) in DONE:
+                rows.append({"item": tid, "name": name, "group": "done", "word": "merged"})
+            elif s["state"] in WAITS:
+                rows.append({"item": tid, "name": name, "group": "waits", "word": word, "detail": s["detail"]})
+            elif sign in (YOURS[0], BAD[0]):
+                cards.append(self.card(tid, name, s))
+            elif record:
+                rows.append({"item": tid, "name": name, "group": "works", "word": word, "detail": s["detail"], "since": s.get("at", 0)})
+        have = {c["item"] for c in cards}
+        cards += [self.card(i["id"], i["name"], {"item": i["id"], "state": "owner task", "detail": ""}) for i in owner_tasks(plan) if i["id"] not in have]
+        busy = {r["item"] for r in rows if r["group"] == "works"}
+        if not record:
+            seen = {r["item"] for r in rows} | {c["item"] for c in cards}
+            rows += [{"item": t, "name": items[t]["name"], "group": "next", "word": "can start"} for t in find_wave(parse_plan(plan))[0] if t not in seen]
+        return {"name": self.name, "folder": str(self.folder), "plan": bool(plan), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
+                "cards": [c for c in cards if c["item"] not in busy]}
+
+    def card(self, tid, name, s):
+        pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
+        guide = s.get("guide") or (owner_guides.saved(self.common, tid)[0] if s["state"] == "owner task" else None)
+        asked = ASKED.search(s["detail"]) if s["state"] in ("needs you", "andon", "failing") else None
+        return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": name, "state": s["state"], "step": next_step(s["state"]) or "",
+                "detail": "" if pull or s["state"] == "owner task" else s["detail"].replace(" | ", "\n\n"), "url": pull[0] if pull else "",
+                "check": to_check(s["why"], s.get("gaps", ())) if s.get("why") else "", "test": s.get("test", ""), "guide": guide,
+                "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
+
+
+def join_prs(looks, repos):
+    """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR."""
+    known = {r.github.lower(): r for r in repos if r.prs is not None}
+    prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
+    used = set()
+    for look in looks:
+        kept = []
+        for c in look["cards"]:
+            url = c["url"].lower()
+            if url in prs:
+                used.add(url)
+                c["pr"] = facts(prs[url])
+            elif url and PULL.search(url)[1] in known:  # it was merged or closed after the run
+                continue
+            kept.append(c)
+        look["cards"] = kept
+    for look, repo in zip(looks, repos):
+        busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
+        for p in repo.prs or []:
+            m = ITEM_BRANCH.match(p["headRefName"])
+            tid = f"T-{m[1]}" if m[1] else m[2]
+            if p["url"].lower() in used or tid in busy:
+                continue
+            card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "PR open" if m[1] else "plan PR", "detail": p["url"]})
+            look["rows"] = [r for r in look["rows"] if r["item"] != tid]
+            look["cards"].append({**card, "id": f"{repo.name}:pr-{p['number']}", "pr": facts(p)})
+    return looks
+
+
+def facts(p):
+    return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
+            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "body": p["body"][:30000]}

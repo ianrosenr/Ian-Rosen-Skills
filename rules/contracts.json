@@ -310,6 +310,42 @@
    "prompt": ["Question, Context, Decisions that limit the answer, Called by, File"],
    "returns": ["findings file", "block of 25 lines"]
   },
+  "home-lead": {
+   "version": "1.2.0",
+   "role": "home",
+   "start": "typed",
+   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, and open a work chat",
+   "model": "opus",
+   "tools": ["Read", "Bash", "AskUserQuestion"],
+   "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
+   "rules": "append",
+   "prompt": ["path of act.py", "the repos", "state, when it changed"],
+   "returns": ["reply to the owner"]
+  },
+  "home-chat": {
+   "version": "1.1.0",
+   "role": "home",
+   "start": "typed",
+   "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
+   "model": "opus",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "Read and Bash: the PR, the code and the report. Edit and Write: a change that the owner asks for. AskUserQuestion: the decisions.",
+   "rules": "append",
+   "prompt": ["facts of the item", "folders", "path of act.py"],
+   "returns": ["reply to the owner"]
+  },
+  "home-work": {
+   "version": "1.0.0",
+   "role": "home",
+   "start": "typed",
+   "job": "Do a piece of work that the owner asked the lead agent for, in its own worktree, and open a PR",
+   "model": "opus",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "Read, Edit, Write and Bash: change the code, test it, push the branch and open the PR. AskUserQuestion: the decisions.",
+   "rules": "append",
+   "prompt": ["its folder and branch", "the main folder", "the request"],
+   "returns": ["PR", "reply to the owner"]
+  },
   "grill": {
    "role": "grill",
    "start": "typed",

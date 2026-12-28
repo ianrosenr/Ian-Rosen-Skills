@@ -1,0 +1,514 @@
+"""shipit home: one window to talk to the lead agent, and to see and discuss what waits for you.
+
+    irs home [folder with your repos]      show the page. The first time, it also makes the app start by itself at each login (service.py)
+    irs home stop                          stop the app, and do not start it at the login any more
+    home.py --service                      the app itself, until it gets a stop signal
+
+The default folder is the one above the repo that you are in, and it stays for the next start.
+The runs of shipit go on when the app stops, and each chat continues at the next start.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from contextlib import suppress
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
+import accounts  # noqa: E402
+import actions  # noqa: E402
+import page  # noqa: E402
+import plan_hand  # noqa: E402
+import plan_tick  # noqa: E402
+import progress  # noqa: E402
+import repos  # noqa: E402
+import service  # noqa: E402
+import work_folder  # noqa: E402
+from auto_start import AutoStart  # noqa: E402
+from checked import Checked  # noqa: E402
+from chats import LEAD, Chats  # noqa: E402
+from programs import NAMES  # noqa: E402
+from run_record import read_json, write_json  # noqa: E402
+from roles import CLONE  # noqa: E402
+from server import Doors, Windows, make_server  # noqa: E402
+from shell import Stop  # noqa: E402
+
+FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
+LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
+LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
+
+
+class Home:
+    def __init__(self, folder, root, port=0, file=None):
+        self.root, self.windows, self.doors = Path(root), Windows(), Doors(folder / "browsers.json")
+        self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
+        self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
+        self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.auto = AutoStart(folder / "auto-start.json")
+        self.logins = accounts.Logins(self.login_changed)
+        self.runs = actions.Runs(folder / "runs", self.run_ended)
+        act = HERE / "act.py"
+        self.server = make_server(self, port)
+        self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
+        self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
+        self.chats.add(LEAD, "Lead agent", folder, "home-lead")
+        names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
+        self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
+
+    # ------------------------------------------------------------ the state
+
+    def look(self):
+        """Read each repo, and tell the windows when something changed."""
+        looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()))]
+        for look in looks:
+            look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
+            before = self.running.get(look["name"])
+            self.running[look["name"]] = look["running"]
+            if before and not look["running"] and not any(a["repo"] == look["name"] for a in self.runs.active()):  # a run from a terminal. follow() tells the others
+                self.lead_event(f"The run in {look['name']} ended.")
+        if looks != self.state:
+            self.state = looks
+            self.windows.tell({"type": "state", **self.about()})
+
+    def about(self):
+        return {"repos": self.state, "runs": self.runs.active()}
+
+    def start_builds(self):
+        """Start shipit in each repo where an item can build without the owner."""
+        busy = {c["id"] for c in self.chats.list() if c["busy"]}
+        for look in self.state:
+            name, repo = look["name"], self.repos[look["name"]]
+            if not look["plan"] or any(a["repo"] == name and not a["pr"] for a in self.runs.active()) or any(t.startswith(f"{name}:") for t in self.ticks):
+                continue  # ticks: a merged item that is not checked in plan.md yet would build again
+            if items := self.auto.due(repo, look, busy):
+                with suppress(ValueError):  # a run from a terminal was first
+                    self.runs.start(repo)
+                    self.auto.started(repo)
+                    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit starts by itself in {name}: {', '.join(items)}", flush=True)
+                    self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
+                    self.windows.tell({"type": "state", **self.about()})
+
+    def watch(self):
+        """Runs in a thread, until the app ends."""
+        asked = -GITHUB
+        while True:
+            try:
+                if time.monotonic() - asked >= GITHUB:
+                    for r in self.repos.values():
+                        r.refresh()
+                    asked = time.monotonic()
+                self.look()
+                self.start_builds()
+                self.chats.rest()
+            except Exception as e:  # for example a plan.md that git writes at this moment. The next look tries again
+                print(f"look: {type(e).__name__}: {e}", file=sys.stderr)
+            if self.wake.wait(LOOK):
+                self.wake.clear()
+                asked = -GITHUB
+
+    def short_state(self):
+        """The state for the lead agent: one line for each item."""
+        lines = []
+        for r in self.state:
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}")
+            lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''}".rstrip() for c in r["cards"]]
+            lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
+        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
+
+    def context(self):
+        """The state, when the lead agent does not have it yet."""
+        now = self.short_state()
+        if now == self.told:
+            return ""
+        self.told = now
+        return f"<state>\n{now}\n</state>"
+
+    def lead_event(self, text):
+        """Tell the lead agent something that happened. A lead chat that nobody used yet stays quiet, so it costs nothing."""
+        if any(e["role"] == "owner" for e in self.chats.entries(LEAD)):
+            threading.Thread(target=self.tell_lead, args=(text,), daemon=True).start()
+
+    def tell_lead(self, text):
+        for r in self.repos.values():
+            r.refresh()
+        self.look()
+        with suppress(ValueError):  # Claude is not there: the list in the window shows the end too
+            self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
+
+    def run_ended(self, repo, pr, code, tail):
+        what = f"The agents that correct PR {pr} of {repo} ended" if pr else f"The run in {repo} ended"
+        self.lead_event(f"{what}{f' with an error (exit code {code})' if code else ''}.{f' Last lines of its output:{chr(10)}{tail}' if code or pr else ''}")
+        self.wake.set()
+        self.windows.tell({"type": "state", **self.about()})
+
+    def allow(self):
+        """Ask the owner, in a dialog of the Mac, if a new browser can get in. One dialog at a time."""
+        if not self.asking.acquire(blocking=False):
+            return False
+        try:
+            text = 'display dialog "A browser wants to open shipit home. It can then talk to your agents and merge PRs. Did you press the button on the page now?" with title "shipit home" buttons {"No", "Allow"} default button "No" cancel button "No" giving up after 60'
+            r = subprocess.run(["osascript", "-e", text], capture_output=True, text=True)
+            return r.returncode == 0 and "button returned:Allow" in r.stdout
+        finally:
+            self.asking.release()
+
+    def quiet(self):
+        """True when nothing breaks if the app starts again."""
+        return not self.runs.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+
+    # ------------------------------------------------------------ the logins
+
+    def check_accounts(self):
+        self.accounts = {name: accounts.status(name) for name in NAMES}
+        self.windows.tell({"type": "accounts", "accounts": self.all_accounts()})
+
+    def all_accounts(self):
+        return {name: {**self.accounts.get(name, {}), "name": NAMES[name], "login": self.logins_now.get(name)} for name in NAMES}
+
+    def login_changed(self, name, now):
+        self.logins_now[name] = now
+        self.check_accounts()
+
+    # ------------------------------------------------------------ what the window asks
+
+    def find_card(self, card):
+        found = next((c for r in self.state for c in r["cards"] if c["id"] == card), None)
+        if not found:
+            raise ValueError("This item does not wait for you any more")
+        return found
+
+    def get(self, path, query):
+        if path == "start":
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root)}
+        if path == "chat":
+            return {"entries": self.chats.entries(query["id"])}
+        if path == "work":
+            return self.work_facts(query["repo"], query["item"])
+        raise ValueError(f"not known: {path}")
+
+    def work_facts(self, name, item):
+        """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
+        repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
+        if item.startswith("pr-"):
+            number = item.removeprefix("pr-")
+            return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
+        return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
+
+    def post(self, path, data):
+        work = getattr(self, f"do_{path}", None)
+        if not work:
+            raise ValueError(f"not known: {path}")
+        return work(data)
+
+    def do_send(self, data):
+        text = data["text"].strip()
+        if text:
+            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+
+    def do_interrupt(self, data):
+        self.chats.interrupt(data["chat"])
+
+    def do_answer(self, data):
+        self.chats.answer(data["chat"], data["ask"], data["reply"])
+
+    def do_clear(self, data):
+        """Only the lead chat: the owner ends each other chat."""
+        self.chats.clear(LEAD)
+        self.told = None  # the new conversation gets the state again
+
+    def do_done(self, data):
+        """The owner checks an item off: it leaves the list, and its chats are wiped."""
+        c = self.find_card(data["card"])
+        self.checked.add(c, self.repos[c["repo"]].folder)
+        for chat in self.chats.list():
+            if (chat["repo"], chat["item"]) == (c["repo"], c["item"]):
+                self.chats.remove(chat["id"], wipe=True)
+        self.look()
+        if c["state"] == "owner task":
+            self.tick(c)
+
+    def tick(self, c):
+        """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
+        if c["id"] in self.ticks:
+            raise ValueError("The app already checks this task in plan.md")
+        self.ticks.add(c["id"])
+        threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
+
+    def finish_tick(self, c):
+        try:
+            problem = plan_tick.tick(self.repos[c["repo"]].folder, c["item"])
+        finally:
+            self.ticks.discard(c["id"])
+        self.checked.back(c["id"])  # done: plan.md says it now. Not done: the card comes back
+        if problem:
+            self.chats.entry(LEAD, "note", f"{c['name']} ({c['item']}) is not checked in plan.md yet. {problem}")
+        else:
+            self.windows.tell({"type": "said", "text": f"{c['item']} is checked in plan.md."})
+        self.look()
+
+    def do_not_done(self, data):
+        self.checked.back(data["card"])
+        self.look()
+
+    def do_remove(self, data):
+        self.chats.remove(data["chat"])
+
+    def do_talk(self, data):
+        """Open the chat of an item."""
+        c = self.find_card(data["card"])
+        repo, provider = self.repos[c["repo"]], self.provider(data)
+        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / c["item"]
+        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")}
+        given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
+        chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
+        return {"chat": self.chats.add(chat, c["name"], wt if wt.is_dir() else repo.folder, given=given, provider=provider, repo=repo.name, item=c["item"])}
+
+    def do_questions(self, data):
+        """The planning agent of shipit asks the open questions of an item, and writes the answers in its plan."""
+        c = self.find_card(data["card"])
+        q = c["questions"]
+        if not q:
+            raise ValueError("This item has no open question")
+        chat = f"{c['id']}:questions"
+        if chat not in self.chats.all:
+            try:
+                mode, given, added, prompt = plan_hand.prepare(Path(q["folder"]), [q["item"], *([f"plan={q['plan']}"] if q["plan"] else [])])
+            except Stop as e:
+                raise ValueError(str(e)) from e
+            self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
+            self.chats.send(chat, prompt)
+        return {"chat": chat}
+
+    def do_new(self, data):
+        """A chat about a repo, with no item."""
+        repo, provider = self.repos[data["repo"]], self.provider(data)
+        return {"chat": self.chats.add(f"{repo.name}:chat-{int(time.time() * 1000)}", f"Chat about {repo.name}", repo.folder, provider=provider, repo=repo.name,
+                                       given=f"The main folder of the repo: {repo.folder}\nGitHub: {repo.github}\nThis chat is about the repo, not about one item.")}
+
+    def work(self, name, title, text):
+        """A chat that starts to work at once, in its own worktree. The lead agent opens it for the owner."""
+        if not title.strip() or not text.strip():
+            raise ValueError("A work chat needs a title and a first message")
+        repo = self.repos[self.known(name)]
+        folder = work_folder.make(repo.folder, title)
+        chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
+                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
+        self.chats.send(chat, text)
+        self.windows.tell({"type": "open", "chat": chat})
+        return chat
+
+    def provider(self, data):
+        if data.get("provider", "claude") not in NAMES:
+            raise ValueError("This provider is not known")
+        return data.get("provider", "claude")
+
+    def do_run(self, data):
+        repo = self.repos[data["repo"]]
+        if not repo.plan():
+            raise ValueError(f"{repo.name} has no plan.md, so shipit has nothing to build")
+        self.runs.start(repo)
+        self.windows.tell({"type": "state", **self.about()})
+
+    def do_stop_run(self, data):
+        actions.stop(self.repos[data["repo"]])
+        self.wake.set()
+
+    def do_merge(self, data):
+        c = self.find_card(data["card"])
+        if not c["pr"]:
+            raise ValueError("GitHub did not give the facts of this PR yet. Wait one minute")
+        if c["pr"]["sha"] != data["sha"]:
+            raise ValueError("The PR has new code since you opened it. Read it again")
+        actions.merge(c["url"], data["sha"])
+        repo = self.repos[c["repo"]]
+        if c["item"].startswith("T-") and c["id"] not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
+            self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
+        self.wake.set()
+
+    def do_change(self, data):
+        c = self.find_card(data["card"])
+        self.change(c["url"], data["text"])
+
+    def change(self, url, text):
+        if not text.strip():
+            raise ValueError("Write what must change")
+        name = repos.PULL.search(url)[1] if repos.PULL.search(url) else ""
+        repo = next((r for r in self.repos.values() if r.github and r.github.lower() == name.lower()), None)
+        if not repo:
+            raise ValueError("The repo of this PR is not in your folder")
+        _, number = actions.ask_change(url, text)
+        self.runs.start(repo, number)
+        self.windows.tell({"type": "state", **self.about()})
+
+    def do_login(self, data):
+        self.logins.start(self.provider(data))
+
+    def do_code(self, data):
+        self.logins.code(self.provider(data), data["code"])
+
+    # ------------------------------------------------------------ what the lead agent asks (act.py)
+
+    def agent(self, do, words):
+        if do == "state":
+            return self.short_state()
+        if do == "card":
+            return json.dumps(self.find_card(words[0]), indent=1)
+        if do == "start":
+            self.do_run({"repo": self.known(words[0])})
+            return f"shipit starts in {words[0]}. Its first items show in some minutes."
+        if do == "stop":
+            self.do_stop_run({"repo": self.known(words[0])})
+            return "No new agent starts, also not by itself. The agents that run come to their end. A start by the owner turns it on again."
+        if do == "change":
+            self.change(*words)
+            return "The review is on GitHub, and the agents start to correct the PR."
+        if do == "done":
+            c = self.find_card(words[0])
+            if c["state"] != "owner task":
+                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            self.tick(c)
+            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+        if do == "new":
+            return f"The chat {self.work(*words)} works now, and the window shows it."
+        if do == "chats":
+            return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
+        if do == "chat":
+            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "agent"))[-12000:] or "This chat has no message."
+        if do == "open":
+            self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
+            return "The window shows the item."
+        if do == "window":  # a second `irs home`
+            open_window(self.enter())
+            return "opened"
+        raise ValueError(f"not known: {do}")
+
+    def enter(self):
+        return f"{self.page}/enter?code={self.doors.code()}"
+
+    def known(self, name):
+        if name not in self.repos:
+            raise ValueError(f"No repo {name}. The repos: {', '.join(self.repos)}")
+        return name
+
+
+def open_window(url):
+    """Show the page in the normal browser of the owner, so that this browser stays logged in."""
+    subprocess.run(["open", url], check=False)
+
+
+def already_open(file):
+    """True when the app runs: it then opens one more window."""
+    other = read_json(file)
+    if not other:
+        return False
+    request = urllib.request.Request(f"{other['url']}/agent", json.dumps({"do": "window", "words": []}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {other['key']}"})
+    try:
+        with urllib.request.urlopen(request, timeout=5):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def choose_root(words, file):
+    """The folder with the repos: what the owner typed, else the folder of the last start, else the one above this repo."""
+    if words:
+        root = Path(words[0]).expanduser().resolve()
+    elif saved := (read_json(file) or {}).get("root"):
+        root = Path(saved)
+    else:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        root = Path(top).parent if top else Path.cwd()
+    if not root.is_dir():
+        sys.exit(f"No folder {root}. Type: irs home <the folder with your repos>")
+    return root
+
+
+def end(*_):
+    raise KeyboardInterrupt
+
+
+def newest_version():
+    """The commit of the installed skills. claude updates that clone by itself."""
+    return repos.git(CLONE.parents[2], "rev-parse", "HEAD") if CLONE.exists() else ""
+
+
+def serve(root):
+    """The app, until a stop signal. It also ends for a new version of the skills, and launchd starts it again."""
+    for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sign, end)
+    running, version = FOLDER / "running.json", newest_version()
+    try:
+        home = Home(FOLDER, root, page.PORT, LIST)
+    except OSError as e:
+        sys.exit(f"Port {page.PORT} is not free: {e}")
+    running.touch(mode=0o600)
+    running.chmod(0o600)
+    running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
+    for job in (home.watch, home.check_accounts, home.server.serve_forever):
+        threading.Thread(target=job, daemon=True).start()
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none'}", flush=True)
+    try:
+        page.open_docker()
+        problem = "not started"
+        while True:
+            if problem:  # Docker needs some time after the login
+                old, problem = problem, page.start()
+                home.page = home.url if problem else page.URL
+                if problem != old:
+                    print(f"The page: {problem or page.URL}", flush=True)
+            time.sleep(10 if problem else GITHUB)
+            if newest_version() != version and home.quiet():
+                print("A new version of the skills is there. The app starts again.", flush=True)
+                return
+    except KeyboardInterrupt:
+        print("shipit home stops.", flush=True)
+    finally:
+        home.chats.stop()
+        home.logins.stop()
+        running.unlink(missing_ok=True)
+
+
+def main():
+    FOLDER.mkdir(mode=0o700, parents=True, exist_ok=True)
+    running, saved, words = FOLDER / "running.json", FOLDER / "settings.json", sys.argv[1:]
+    if words == ["--service"]:
+        return serve(choose_root([], saved))
+    if words == ["stop"]:
+        service.remove()
+        page.stop()
+        print("shipit home is stopped, and does not start at the login any more. The runs of shipit go on. To start it: irs home")
+        return None
+    if not words and service.FILE.exists() and already_open(running):
+        print(f"shipit home runs. The page: {page.URL}")
+        return None
+    root = choose_root(words, saved)
+    write_json(saved, {"root": str(root)})
+    print("shipit home starts. The first time, this takes about one minute.", flush=True)
+    if problem := service.install(CLONE if CLONE.exists() else HERE.parent / "skills" / "shipit" / "roles.py", FOLDER / "home.log"):
+        sys.exit(f"macOS did not start the app: {problem}")
+    end_time = time.monotonic() + 180
+    while time.monotonic() < end_time:
+        if (read_json(running) or {}).get("url") and page_ready() and already_open(running):
+            print(f"It is ready, and it starts by itself at each login. The page: {page.URL}\nTo stop it: irs home stop")
+            return None
+        time.sleep(1)
+    sys.exit(f"The page is not ready. Read {FOLDER / 'home.log'}")
+
+
+def page_ready():
+    try:
+        with urllib.request.urlopen(f"{page.URL}/healthz", timeout=3):
+            return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    main()
