@@ -18,6 +18,7 @@ from home_world import PR, RESULT, URL, World
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import auto_start  # noqa: E402
+import claude_client  # noqa: E402
 import contracts  # noqa: E402
 import home as app  # noqa: E402
 import plan_tick  # noqa: E402
@@ -685,6 +686,54 @@ def test_a_codex_chat_changes_its_model_with_the_next_turn(h, w, models):
     assert turns == ["gpt-a", "gpt-b"] and [m.get("method") for m in w.calls("codex")].count("thread/start") == 1
     with pytest.raises(ValueError, match="not on the list of Codex"):
         h.post("model", {"chat": chat, "model": "opus"})
+
+
+def test_codex_goes_back_to_its_default_only_when_the_app_knows_it(h, w):
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    with pytest.raises(ValueError, match="does not know the default model of Codex yet"):
+        h.post("model", {"chat": chat, "model": ""})
+    h.models.read("codex")
+    for choice, uses in (("gpt-b", "gpt-b"), ("", "gpt-a")):
+        h.post("model", {"chat": chat, "model": choice})
+        h.post("send", {"chat": chat, "text": "hi"})
+        until(lambda: model(h, chat)[2] == uses and not h.chats.about(chat)["busy"])
+
+
+@pytest.mark.parametrize("why", ["ended", "silent"])
+def test_a_program_that_does_not_answer_the_change_starts_again_with_the_choice(h, w, models, monkeypatch, why):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
+    client = h.chats.live[LEAD]["client"]
+    monkeypatch.setattr(claude_client, "ANSWER", 0.2 if why == "silent" else 60)
+    monkeypatch.setattr(client, "write", lambda data: client.p.kill() if why == "ended" else None)
+    h.post("model", {"chat": LEAD, "model": "sonnet"})
+    assert model(h, LEAD) == ("sonnet", "opus", "", False) and not [x for x in said(h, LEAD, "note") if "did not change" in x]
+    until(lambda: LEAD not in h.chats.live)
+    h.post("send", {"chat": LEAD, "text": "more"})
+    until(lambda: model(h, LEAD)[2] == "claude-sonnet-5-6")
+    assert "--resume" in w.calls("claude")[-1]["claude"]
+
+
+def test_a_chat_that_the_owner_clears_or_ends_during_a_change_gets_no_note(h, models, monkeypatch):
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    for c, stop in ((LEAD, lambda: h.post("clear", {})), (chat, lambda: h.post("remove", {"chat": chat}))):
+        h.post("send", {"chat": c, "text": "hello"})
+        until(lambda: said(h, c) and not h.chats.about(c)["busy"])
+
+        def choose(name):
+            assert model(h, c)[2:] == ("", False)  # the old model does not show while the change runs
+            stop()
+            raise claude_client.Refused("no")
+
+        monkeypatch.setattr(h.chats.live[c]["client"], "choose", choose)
+        h.post("model", {"chat": c, "model": "sonnet"})
+    assert h.chats.entries(LEAD) == [] and model(h, LEAD) == ("sonnet", "opus", "", False) and chat not in h.chats.all
+
+
+def test_the_list_of_an_old_login_does_not_come_back(h, monkeypatch):
+    monkeypatch.setitem(sys.modules["models"].READ, "claude", lambda folder: h.models.forget("claude") or {"list": [{"id": "old"}], "default": ""})
+    h.models.read("claude")
+    assert not h.models.knows("claude", "old")
 
 
 # ---------------------------------------------------------------- the work chats

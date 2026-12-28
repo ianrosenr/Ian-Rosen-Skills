@@ -7,7 +7,7 @@ import time
 import uuid
 from pathlib import Path
 
-from claude_client import ClaudeClient
+from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from contracts import MODES, claude_args, rules_text, session_env
 
@@ -139,20 +139,26 @@ class Chats:
             live, before = self.live.get(chat), self.all[chat].get("model", "")
             self.update(chat, model=model)
             if live:
-                live["late"] = live["busy"]
+                used, live["late"] = live["model"], live["busy"]
+                if not live["busy"]:
+                    live["model"] = ""  # no answer of the new one yet
+        problem = None
         if live:
             try:
                 live["client"].choose(model or self.default(chat))  # not in the lock: the answer comes in event()
             except ValueError as e:
-                live["late"] = False
-                self.update(chat, model=before)
-                self.entry(chat, "note", f"The model did not change: {e}. Select another model.")
-                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
-                return
+                problem = e
         with self.lock:
-            if live and not live["busy"]:
-                live["model"] = ""  # no answer of the new one yet
-        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+            same = live and self.live.get(chat) is live  # else the program ended, or the owner cleared or ended the chat. The next program starts with the choice
+            if same and isinstance(problem, Refused):
+                live["late"], live["model"] = False, live["model"] or used
+                self.update(chat, model=before)
+                self.entry(chat, "note", f"The model did not change: {problem}. Select another model.")
+            elif same and problem and not live["busy"]:
+                self.live.pop(chat)  # it does not answer. The next message opens the conversation again, with the choice
+                live["client"].close()
+            if chat in self.all:
+                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def open(self, chat):
         c = self.all[chat]

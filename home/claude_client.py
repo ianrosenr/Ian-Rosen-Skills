@@ -16,6 +16,10 @@ from programs import clean_env, find
 ANSWER = 15  # seconds that Claude Code gets to change the model
 
 
+class Refused(ValueError):
+    """Claude Code does not take the model."""
+
+
 def tool_line(name, given):
     """What a tool does, as one short line."""
     what = next((str(given[k]) for k in ("description", "command", "file_path", "pattern", "query", "url") if given.get(k)), "")
@@ -51,16 +55,19 @@ class ClaudeClient:
         self.write({"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None, "session_id": "", "priority": "next"})
 
     def choose(self, model):
-        """Another model for this conversation. Claude uses it from its next step on, also in a turn that works now."""
+        """Another model for this conversation. Claude uses it from its next step on, also in a turn that works now.
+        A ValueError that is not Refused: no answer came, so nobody knows which model it uses."""
         n, said = str(uuid.uuid4()), queue.SimpleQueue()
         self.changes[n] = said
         self.write({"type": "control_request", "request_id": n, "request": {"subtype": "set_model", "model": model}})
         try:
             answer = said.get(timeout=ANSWER)
         except queue.Empty:
-            raise ValueError("Claude Code did not answer") from None
+            answer = None
+        if not answer:
+            raise ValueError("Claude Code did not answer")
         if answer.get("subtype") != "success":
-            raise ValueError(str(answer.get("error") or "Claude Code gave no reason"))
+            raise Refused(str(answer.get("error") or "Claude Code gave no reason"))
 
     def interrupt(self):
         self.write({"type": "control_request", "request_id": str(uuid.uuid4()), "request": {"subtype": "interrupt"}})
@@ -96,6 +103,8 @@ class ClaudeClient:
             if isinstance(data, dict):
                 self.take(data)
         self.p.wait()
+        for said in list(self.changes.values()):
+            said.put(None)  # no answer comes any more
         self.errors.join(2)
         if not self.closing and self.p.returncode:
             self.on_event("error", f"The Claude session ended. {self.stderr.strip()[-300:]}".strip())

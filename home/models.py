@@ -40,6 +40,7 @@ class Models:
 
     def __init__(self, folder, changed):
         self.folder, self.changed, self.all, self.next = folder, changed, {}, {}
+        self.logins = {}  # name -> how many times the login changed
 
     def about(self, name):
         return self.all.get(name) or {"list": [], "default": ""}
@@ -59,16 +60,20 @@ class Models:
                 threading.Thread(target=self.read, args=(name,), daemon=True).start()
 
     def read(self, name):
+        login = self.logins.get(name, 0)
         try:
             found = READ[name](self.folder)
         except Exception:  # signed out, no network, or an answer with another shape. The last list stays
             self.next[name] = time.time() + AGAIN
             return
+        if login != self.logins.get(name, 0):
+            return  # the list of the old login
         if found != self.all.get(name):
             self.all[name] = found
             self.changed()
 
     def forget(self, name):
         """Another login can have other models."""
+        self.logins[name] = self.logins.get(name, 0) + 1
         self.all.pop(name, None)
         self.next.pop(name, None)

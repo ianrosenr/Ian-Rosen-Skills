@@ -250,6 +250,8 @@ class Home:
             raise ValueError("This chat is not there any more")
         if model and not self.models.knows(chat["provider"], model):
             raise ValueError(f"This model is not on the list of {NAMES[chat['provider']]}")
+        if not model and not self.chats.default(chat["id"]):
+            raise ValueError(f"The app does not know the default model of {NAMES[chat['provider']]} yet. Try again in one minute")
         self.chats.choose(chat["id"], model)
 
     def do_interrupt(self, data):
