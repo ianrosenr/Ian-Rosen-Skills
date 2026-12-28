@@ -104,7 +104,7 @@ To talk to Claude about an item, open `http://127.0.0.1:4747` (set it up one tim
 | `PR` | The item passed review. Its PR is open. | Review the PR on GitHub and merge it. |
 | `merged` | The PR of the item was merged during the run, by shipit or by you. The line says `merged by shipit` when you did not. | Nothing. |
 | `planned` | Its plan is ready, and the PR that it needs is still open. | Review and merge that PR. Then `/irs:shipit` builds it. |
-| `PR, conflict` | The PR and `main` changed the same lines. | Ask Claude in your repo folder to merge `main` into the branch, and read the result: no reviewer checks it. |
+| `PR, conflict` | The PR and `main` changed the same lines. | Nothing. The app shipit home corrects it by itself, and asks you only about a real decision ([home.md](home.md#when-a-pr-gets-a-conflict)). The app does not run -> `irs home`. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
 | `no plan PR` | A local `plan-chunk-<N>` branch has no PR. | Run the command in the line, then merge the PR. |
@@ -171,9 +171,9 @@ shipit does not update a PR when a folder on your Mac uses its branch. Go back t
 
 You can merge the PRs in any order. Each PR checks off only its own line in plan.md, and shipit keeps both checks when two of them conflict.
 
-Two PRs of a wave can change the same README.md. GitHub shows a merge conflict there -> keep the new lines of both sides.
+Two PRs can change the same lines of another file. The app shipit home corrects such a conflict by itself, also when no run goes ([home.md](home.md#when-a-pr-gets-a-conflict)).
 
-> Warning: the review checked the code before a conflict. After you solve a conflict in a code file, read the diff again. For a large conflict, close the PR and its issue, delete its branch, and start `/irs:shipit` again: it builds the item again.
+> Warning: the review checked the code before a conflict. After a correction in a code file, read the files that the PR comment names. shipit never merges such a PR by itself. For a large conflict, close the PR and its issue, delete its branch, and start `/irs:shipit` again: it builds the item again.
 
 ## Automatic merges
 
