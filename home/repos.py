@@ -86,12 +86,12 @@ def seconds(text):
 
 
 def log_states(text, since):
-    """{item: (state, detail)} of the run that started at `since`: the last line of each item in wave.log. A detail can have more than one line."""
+    """{item: (state, detail, its time in seconds)} of the run that started at `since`: the last line of each item in wave.log. A detail can have more than one line."""
     out, marks = {}, list(LINE.finditer(text))
     for m, after in zip(marks, [*marks[1:], None]):
         said = STATE.match(text[m.end():after.start() if after else len(text)].strip())
         if said and seconds(m[1]) >= since:
-            out[m[2]] = (said[1], said[2])
+            out[m[2]] = (said[1], said[2], seconds(m[1]))
     return out
 
 
@@ -121,8 +121,8 @@ class Repo:
         states = {s["item"]: s for s in result.get("items", [])}
         if record:
             log = self.common / "shipit" / "wave.log"
-            for tid, (state, detail) in log_states(log.read_text() if log.exists() else "", seconds(record.get("started", ""))).items():
-                states[tid] = {"item": tid, "state": state, "detail": detail}
+            for tid, (state, detail, at) in log_states(log.read_text() if log.exists() else "", seconds(record.get("started", ""))).items():
+                states[tid] = {"item": tid, "state": state, "detail": detail, "at": at}
         rows, cards = [], []
         for tid, s in states.items():
             if tid in ("wave", "shipit") or s["state"].startswith(("warning", "SECURITY")):
@@ -136,7 +136,7 @@ class Repo:
             elif sign in (YOURS[0], BAD[0]):
                 cards.append(self.card(tid, name, s))
             elif record:
-                rows.append({"item": tid, "name": name, "group": "works", "word": word})
+                rows.append({"item": tid, "name": name, "group": "works", "word": word, "detail": s["detail"], "since": s.get("at", 0)})
         have = {c["item"] for c in cards}
         cards += [self.card(i["id"], i["name"], {"item": i["id"], "state": "owner task", "detail": ""}) for i in owner_tasks(plan) if i["id"] not in have]
         busy = {r["item"] for r in rows if r["group"] == "works"}
