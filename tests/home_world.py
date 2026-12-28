@@ -50,6 +50,14 @@ for line in sys.stdin:
             sys.stderr.write("boom\n"); sys.exit(3)
         elif "WAIT" in t:
             pass
+        elif "SHELL" in t:  # the messages of Claude Code 2.1.358
+            for n, (command, content, error, meta, more) in enumerate(json.loads(t.split("SHELL ")[1])):
+                say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"{len(t)}-{n}", "name": "Bash", "input": {"command": command}}]}})
+                if content is not None:
+                    say({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"{len(t)}-{n}", "content": content, "is_error": error}]}, "tool_result_meta": [{"id": f"{len(t)}-{n}", **meta}], "tool_use_result": more})
+                if isinstance(more, dict) and more.get("backgroundOutputPath"):
+                    say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
+            end()
         else:
             say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
@@ -72,11 +80,19 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
-        if "RUN" in m["params"]["input"][0]["text"]:
+        if "SHELL" in m["params"]["input"][0]["text"]:  # the messages of Codex 0.166.0
+            for n, more in enumerate(json.loads(m["params"]["input"][0]["text"].split("SHELL ")[1])):
+                item = {"type": "commandExecution", "id": f"exec-{n}", "command": f"/bin/zsh -lc 'c{n}'", "status": "inProgress", "aggregatedOutput": None, "exitCode": None}
+                say({"method": "item/started", "params": {"item": item}})
+                if more:
+                    say({"method": "item/completed", "params": {"item": {**item, **more}}})
+        elif "RUN" in m["params"]["input"][0]["text"]:
             say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "turn/interrupt":
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "interrupted", "error": None}}})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:

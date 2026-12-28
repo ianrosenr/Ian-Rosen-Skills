@@ -11,6 +11,7 @@ from contextlib import suppress
 
 from programs import clean_env, find
 
+ENDS = {"completed": "ok", "failed": "failed", "declined": "refused"}  # the states of commands.py
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
 
@@ -22,6 +23,7 @@ class CodexClient:
             raise ValueError("Codex is not installed on this Mac")
         self.on_event, self.on_thread, self.thread, self.turn = on_event, on_thread, None, None
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
+        self.commands = set()  # the ones that work now
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -110,6 +112,9 @@ class CodexClient:
             self.on_event("busy", True)
         elif method == "turn/completed":
             self.turn = None
+            if params["turn"].get("status") == "interrupted":  # Codex gives no end for a command that the owner stopped
+                while self.commands:
+                    self.on_event("command_end", {"key": self.commands.pop(), "state": "stopped"})
             if error := params["turn"].get("error"):
                 signed_out = error.get("codexErrorInfo") == "unauthorized"
                 self.on_event("sign_in" if signed_out else "error", "" if signed_out else str(error.get("message") or "The turn ended with an error."))
@@ -120,6 +125,12 @@ class CodexClient:
             self.on_event("text", params["item"]["text"])
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
+            self.commands.add(params["item"]["id"])
+            self.on_event("command", {"key": params["item"]["id"], "command": params["item"].get("command", "")})
+        elif method == "item/completed" and params["item"]["type"] == "commandExecution":
+            item = params["item"]
+            self.commands.discard(item["id"])
+            self.on_event("command_end", {"key": item["id"], "state": ENDS.get(item.get("status"), "stopped"), "output": item.get("aggregatedOutput"), "code": item.get("exitCode")})
         elif method == "item/started" and params["item"]["type"] == "fileChange":
             self.on_event("tool", "Edit files")
         elif method == "serverRequest/resolved":

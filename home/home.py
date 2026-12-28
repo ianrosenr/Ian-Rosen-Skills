@@ -188,6 +188,8 @@ class Home:
             return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root)}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
+        if path == "commands":
+            return {"commands": self.chats.ran(query["id"])}
         raise ValueError(f"not known: {path}")
 
     def post(self, path, data):
