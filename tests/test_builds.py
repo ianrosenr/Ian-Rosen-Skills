@@ -1,0 +1,130 @@
+"""Free tests of home/builds.py: what the app does with the build of a work chat. A false work.py stands in for the build. Run: uv run --with pytest pytest tests/test_builds.py"""
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from test_home import h, make, other_pr, said, show, skills, until, w  # noqa: F401
+from test_work import TASK
+
+import builds  # noqa: E402
+import home as app  # noqa: E402
+
+WORK = r'''
+import json, os, sys, time
+from pathlib import Path
+R = Path(os.environ["PLACE"])
+cfg = json.loads((R / "cfg.json").read_text())
+with (R / "starts").open("a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\n")
+with (R / "steps.log").open("a") as f:
+    f.write("impl-1: started\n")
+n = len((R / "starts").read_text().splitlines())
+time.sleep(cfg.get("sleep", 0) if n == 1 else 0)
+if n <= cfg.get("dies", 0):
+    os._exit(9)
+(R / "result.json").write_text(json.dumps({"pid": os.getpid(), "state": cfg["state"], "url": "https://github.com/me/app/pull/9"}))
+'''
+
+
+@pytest.fixture
+def chat(h, skills, tmp_path, monkeypatch):  # noqa: F811
+    script = tmp_path / "skills" / "shipit" / "work.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(WORK)
+    monkeypatch.setattr(builds, "SCRIPT", script)
+    x = h.work("Skills", "Fix", "hello")
+    until(lambda: said(h, x))
+    folder = builds.place(app.Path(h.chats.all[x]["cwd"]))
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("PLACE", str(folder))
+
+    def cfg(**more):
+        (folder / "cfg.json").write_text(json.dumps({"state": "pr", **more}))
+        return x
+    cfg.folder = folder
+    return cfg
+
+
+def act(h, *words):  # noqa: F811
+    return subprocess.run([sys.executable, app.HERE / "act.py", *words], env={**os.environ, **h.chats.env}, capture_output=True, text=True)
+
+
+def ended(h, x):  # noqa: F811
+    def test():
+        h.builds.look()
+        return not h.builds.of(x)
+    until(test)
+
+
+def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # noqa: F811
+    x = chat(sleep=1)
+    r = act(h, "build", x, TASK)
+    assert r.returncode == 0 and "End your turn now" in r.stdout and (chat.folder / "instructions.md").read_text() == TASK
+    about = h.chats.about(x)
+    assert about["busy"] and about["builds"] and not h.quiet()
+    assert "A build of this chat runs" in act(h, "build", x, TASK).stderr
+    until(lambda: (h.builds.look(), h.chats.about(x)["builds"] == "Building: started")[1])
+    h.post("send", {"chat": x, "text": "how is it?"})
+    assert until(lambda: [t for t in said(h, x) if "how is it?" in t])[0].startswith("You said: <build>\nA build runs now. Building: started")
+    ended(h, x)
+    assert said(h, x, "event") == ["Building: started", "[shipit] The build is ready."]
+    assert '"url": "https://github.com/me/app/pull/9"' in until(lambda: [t for t in said(h, x) if '"state": "pr"' in t])[0]
+
+
+def test_stop_in_the_window_stops_the_build_and_the_agent_waits_for_the_owner(h, w, chat):  # noqa: F811
+    x = chat(sleep=30)
+    h.builds.start(x, TASK)
+    pid = h.builds.of(x)["pid"]
+    until((chat.folder / "starts").exists)
+    before = len(said(h, x))
+    h.post("interrupt", {"chat": x})
+    assert h.chats.about(x)["builds"] == "The build stops"
+    os.kill(pid, 9)  # the false program has no lock, so nothing else ends it
+    ended(h, x)
+    assert "The build stopped" in said(h, x, "event")[-1] and len(said(h, x)) == before and len((chat.folder / "starts").read_text().splitlines()) == 1
+    h.post("send", {"chat": x, "text": "go on"})
+    assert '"state": "paused"' in until(lambda: [t for t in said(h, x) if "go on" in t])[0]
+    chat()
+    assert act(h, "continue", x).returncode == 0
+    until(lambda: (chat.folder / "starts").read_text().splitlines() == ["", "--continue"])
+
+
+def test_a_build_goes_on_when_the_app_starts_again(h, w, chat, tmp_path):  # noqa: F811
+    x = chat(sleep=2)
+    h.builds.start(x, TASK)
+    h.chats.stop()
+    new = app.Home(make(tmp_path / "home"), w.root)
+    new.repos = h.repos
+    try:
+        assert new.chats.about(x)["builds"] and new.builds.runs(x, new.builds.of(x))
+        ended(new, x)
+        assert len((chat.folder / "starts").read_text().splitlines()) == 1 and "The build is ready" in said(new, x, "event")[-1]
+    finally:
+        new.chats.stop()
+        new.server.server_close()
+
+
+@pytest.mark.parametrize("dies, starts, end", [(1, 2, "The build is ready"), (9, 3, "a step failed")])
+def test_a_build_that_dies_goes_on_by_itself_but_not_for_ever(h, w, chat, dies, starts, end):  # noqa: F811
+    x = chat(dies=dies)
+    (chat.folder / "result.json").write_text(json.dumps({"pid": 1, "state": "pr"}))  # of an earlier build
+    h.builds.start(x, TASK)
+    ended(h, x)
+    assert (chat.folder / "starts").read_text().splitlines() == ["", *["--continue"] * (starts - 1)] and end in said(h, x, "event")[-1]
+
+
+def test_wrong_instructions_and_another_chat_start_nothing(h, chat):  # noqa: F811
+    x = chat()
+    assert "right form" in act(h, "build", x, "do it").stderr and "No work chat" in act(h, "build", "lead", TASK).stderr
+    assert not h.builds.of(x) and not (chat.folder / "starts").exists()
+
+
+def test_the_card_of_the_pr_of_a_work_chat_opens_that_chat(h, w, chat):  # noqa: F811
+    x = chat()
+    h.repos["Skills"].github = "me/Skills"
+    pr = other_pr(20, x.split(":")[1])
+    show(h, w, {**pr, "url": pr["url"].replace("/app/", "/Skills/")}, repo="Skills")
+    assert h.post("talk", {"card": "Skills:pr-20"}) == {"chat": x}

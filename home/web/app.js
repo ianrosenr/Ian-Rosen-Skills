@@ -194,6 +194,7 @@ function drawChat(where) {
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
   v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  v.works.lastChild.textContent = about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
@@ -379,7 +380,8 @@ function drawPane(force = true) {
 
 async function openPane(what, quiet = false) { // quiet: the app opens it, not the owner
   if (what?.card && !what.chat) { // the newest chat of this item
-    const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`)).sort((a, b) => b.at - a.at)[0];
+    const at = card(what.card), work = at?.pr ? `${at.repo}:${at.pr.branch}` : null; // the work chat that made this PR
+    const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`) || c.id === work).sort((a, b) => b.at - a.at)[0];
     if (mine) what = { ...what, chat: mine.id };
   } else if (what?.chat && !what.card) {
     const c = cards().find((x) => what.chat === x.id || what.chat.startsWith(`${x.id}:`));

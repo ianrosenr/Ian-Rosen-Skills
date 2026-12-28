@@ -1,0 +1,141 @@
+"""The builds of the work chats: it starts skills/shipit/work.py for a chat, shows its steps there, and tells the chat how it ended. work.py does the work.
+
+A build has its own process, so it goes on when the app stops. The record of the chat (chats.json) says which build it has, so the app finds it again.
+"""
+
+import json
+import subprocess
+import sys
+import threading
+import time
+from contextlib import suppress
+from pathlib import Path
+
+import work_md
+from board import stage
+from contracts import ROOT
+from programs import clean_env
+from run_lock import stop_run
+from run_record import PAUSED, PR, read_json
+from work import place
+
+SCRIPT = ROOT / "skills" / "shipit" / "work.py"
+MODE = "home-work"
+STARTS = 3  # a build that dies with no result starts again. Not more often: something is wrong then
+ENDS = {PR: "The build is ready", PAUSED: "The build stopped, and its finished steps stay. Write here to go on",
+        "andon": "An agent has a question for you", "not clean": "The work is not done: the review is not clean", "failing": "The work is not done: an agent could not finish it",
+        "failed": "The work is not done: a step failed", "stopped": "The build did not start"}
+
+
+def words(line):
+    """A line of work.py for the owner, for example `impl-2: started` -> `Fixing: started`. The stages are the ones of the table of shipit."""
+    label, mark, said = line.partition(": ")
+    name = stage("runs", label)[1] if label.partition("-")[0] in ("impl", "review", "security") and mark else label
+    return f"{name[:1].upper()}{name[1:]}{mark}{said}"
+
+
+class Builds:
+    def __init__(self, chats):
+        self.chats, self.mine, self.lock = chats, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+
+    def of(self, chat):
+        return self.chats.all.get(chat, {}).get("build")
+
+    def start(self, chat, text=None):
+        """text: the instructions. None: go on with the build that stopped."""
+        with self.lock:
+            c = self.chats.all.get(chat)
+            if not c or c["mode"] != MODE:
+                raise ValueError(f"No work chat {chat}. The input of the chat has its id")
+            if c.get("build"):
+                raise ValueError("A build of this chat runs. The app sends a message when it ends")
+            if text is not None and (wrong := work_md.problem(text)):
+                raise ValueError(f"The instructions do not have the right form: {wrong}")
+            folder = place(Path(c["cwd"]))
+            folder.mkdir(parents=True, exist_ok=True)
+            if text is not None:
+                (folder / "instructions.md").write_text(text.strip() + "\n")
+            (folder / "steps.log").unlink(missing_ok=True)
+            self.run(chat, {"place": str(folder), "shown": 0, "starts": 0, "step": "The build starts"}, go_on=text is None)
+        self.chats.tell_about(chat)
+
+    def run(self, chat, build, go_on):
+        env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
+        with (Path(build["place"]) / "output.log").open("a") as out:
+            p = subprocess.Popen([sys.executable, str(SCRIPT), *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        self.mine[chat] = p
+        self.chats.update(chat, build={**build, "pid": p.pid, "starts": build["starts"] + 1})
+
+    def runs(self, chat, build):
+        p = self.mine.get(chat)
+        if p and p.pid == build["pid"]:
+            return p.poll() is None
+        return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"])], capture_output=True, text=True).stdout  # an earlier start of the app started it
+
+    def stop(self, chat):
+        """Stop the build and the agents that it started. It returns at once, and look() tells the chat."""
+        with self.lock:
+            if not (build := self.of(chat)):
+                return
+            self.chats.update(chat, build={**build, "stopped": True, "step": "The build stops"})
+        self.chats.tell_about(chat)
+
+        def end():
+            stop_run(Path(build["place"]) / "build.lock")
+            while self.runs(chat, build):  # it did not have its lock yet
+                time.sleep(0.2)
+                stop_run(Path(build["place"]) / "build.lock")
+        threading.Thread(target=end).start()  # no daemon: the app waits for it
+
+    # ------------------------------------------------------------ what the chat sees
+
+    def look(self):
+        """Show the new steps of each build, and take the end of a build. The app calls it every few seconds."""
+        for chat in list(self.chats.all):
+            with self.lock:
+                if build := self.of(chat):
+                    self.look_at(chat, build)
+
+    def look_at(self, chat, build):
+        folder, alive = Path(build["place"]), self.runs(chat, build)  # first this: a build writes its result before it ends
+        with suppress(OSError):
+            for line in (folder / "steps.log").read_text().splitlines()[build["shown"]:]:
+                self.chats.entry(chat, "event", words(line))
+                build = {**build, "shown": build["shown"] + 1, **({} if build.get("stopped") else {"step": words(line)})}
+        if build != self.of(chat):
+            self.chats.update(chat, build=build)
+            self.chats.tell_about(chat)
+        if alive:
+            return
+        result = read_json(folder / "result.json") or {}
+        if result.get("pid") != build["pid"]:  # it died with no result. That file is of an earlier run
+            if not build.get("stopped") and build["starts"] < STARTS and Path(self.chats.all[chat]["cwd"]).is_dir():
+                self.chats.entry(chat, "event", "The build ended before its last step. It goes on now.")
+                stop_run(folder / "build.lock")
+                return self.run(chat, build, go_on=True)
+            result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
+        self.tell(chat, result)
+
+    def tell(self, chat, result):
+        """Give the result to the agent of the chat. After Stop it waits for the next message of the owner."""
+        said, facts = f"[shipit] {ENDS.get(result['state'], result['state'])}.", f"<build>\n{json.dumps(result, indent=1)}\n</build>"
+        self.mine.pop(chat, None)
+        self.chats.update(chat, build=None, facts=facts if result["state"] == PAUSED else "")
+        if result["state"] == PAUSED:
+            self.chats.entry(chat, "event", said)
+        else:
+            try:
+                self.chats.send(chat, said, "event", facts)
+            except ValueError as e:  # for example, Claude is not there
+                self.chats.update(chat, facts=facts)
+                self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
+        self.chats.tell_about(chat)
+
+    def context(self, chat):
+        """What the agent of the chat must know with the next message of the owner."""
+        c = self.chats.all.get(chat, {})
+        if build := c.get("build"):
+            return f"<build>\nA build runs now. {build['step']}\n</build>"
+        if facts := c.get("facts", ""):
+            self.chats.update(chat, facts="")
+        return facts
