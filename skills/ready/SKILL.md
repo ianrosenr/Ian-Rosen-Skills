@@ -44,7 +44,7 @@ Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) a
 14. Versions (plan-rules.md, `Versions`). Each of these is a blocker. In a plan with the line `Versions: none`, check only the order of access security (rule 4).
    - Late work is in version 1 or in a core version, and no decision moves it earlier. Propose the later chunk that it goes to.
    - An item waits for an item of a later version, or for late work that must move. Propose to remove the mark (`Versions`, rule 5: keep the real needs) or to split the item.
-   - Access security comes in a later version than the part that it protects, or the part does not wait for it (`Versions`, rule 4). Never propose to move access security later.
+   - A part that is not built breaks the order of access security (`Versions`, rule 4). For a built part, follow that rule: it alone is no blocker. Never propose to move access security later.
    Late work moves and no decision accepts the risk of a loss -> ask that question here, once. Write the answer as `/irs:architecture` does (section Write, "Decisions").
 
 Not blockers: naming, UI details (layout, controls, gestures, style, labels: Claude picks them), details the implementme step can settle from the code, edge cases and flow below the tier (pick them).
