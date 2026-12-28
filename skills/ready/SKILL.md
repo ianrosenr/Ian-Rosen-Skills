@@ -43,7 +43,7 @@ Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) a
 13. Old notes of the builds: run `grep -hE "false text:|outside fact:" "$(git rev-parse --git-common-dir)"/shipit/T-*/report.md "$(git rev-parse --git-common-dir)"/shipit/T-*/IMPLEMENTME.md "$(git rev-parse --git-common-dir)"/shipit/T-*/plan-notes.json | sort -u`. A false text whose exact words are still in the file -> check it, and correct it in this plan commit (a code comment: propose an item). An outside fact that no file holds -> add it to `docs/outside-systems.md`. Not a blocker.
 14. Versions (plan-rules.md, `Versions`). Each of these is a blocker:
    - Late work is in version 1 or in a core version, and no decision moves it earlier. Propose the later chunk that it goes to.
-   - An item waits for an item of a later version, or for late work that must move. Propose to remove the mark or to split the item.
+   - An item waits for an item of a later version, or for late work that must move. Propose to remove the mark (`Versions`, rule 5: keep the real needs) or to split the item.
    - Access security comes in a later version than the part that it protects, or the part does not wait for it (`Versions`, rule 4). Never propose to move access security later.
    Late work moves and no decision accepts the risk of a loss -> ask that question here, once. Write the answer as `/irs:architecture` does (section Write, "Decisions").
 
