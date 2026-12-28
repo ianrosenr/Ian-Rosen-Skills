@@ -43,7 +43,7 @@ Click an item under "Working" to see what the agents do on it now. The pane only
 
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, and under "Chats" when the agent stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
+- The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent works, and under "Chats" when the agent stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
 - It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.

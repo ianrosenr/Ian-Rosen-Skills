@@ -301,7 +301,6 @@ class Home:
         chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
                               given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
         self.chats.send(chat, text)
-        self.windows.tell({"type": "open", "chat": chat})
         return chat
 
     def provider(self, data):
@@ -376,7 +375,7 @@ class Home:
             self.tick(c)
             return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
-            return f"The chat {self.work(*words)} works now, and the window shows it."
+            return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":

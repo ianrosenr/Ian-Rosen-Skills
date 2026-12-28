@@ -531,10 +531,23 @@ def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, 
     assert "# home-work" in (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text() and folder in h.chats.all[chat]["given"]
 
 
-def test_the_owner_writes_in_a_work_chat_stops_it_and_ends_it(h, skills):
+def test_a_new_work_chat_shows_in_the_list_and_opens_nothing(h, skills):
     windows = h.windows.add()
+    said = h.agent("new", ["Skills", "Fix", "WAIT"])
+    events = [windows.get_nowait() for _ in range(windows.qsize())]
+    assert "Fix" in [e["about"]["title"] for e in events if e["type"] == "chat"] and "open" not in [e["type"] for e in events]
+    assert "list on the left" in said
+
+
+def test_the_lead_agent_opens_an_item_for_the_owner(h):
+    windows = h.windows.add()
+    h.agent("open", ["app:T-1"])
+    assert {"type": "open", "card": "app:T-1"} in [windows.get_nowait() for _ in range(windows.qsize())]
+
+
+def test_the_owner_writes_in_a_work_chat_stops_it_and_ends_it(h, skills):
     chat = h.work("Skills", "Fix", "WAIT")
-    assert h.chats.about(chat)["busy"] and {"type": "open", "chat": chat} in [windows.get_nowait() for _ in range(windows.qsize())]
+    assert h.chats.about(chat)["busy"]
     h.post("interrupt", {"chat": chat})
     until(lambda: not h.chats.about(chat)["busy"])
     h.post("send", {"chat": chat, "text": "go on"})

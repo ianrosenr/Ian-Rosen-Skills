@@ -453,7 +453,7 @@ function take(m) {
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
-  } else if (m.type === "open") openPane(m.chat ? { chat: m.chat } : { card: m.card });
+  } else if (m.type === "open") openPane({ card: m.card });
 }
 
 async function start() {
