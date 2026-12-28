@@ -1,5 +1,6 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { codeBlock, h, inline, markdown } from "./markdown.js";
+import { Terminal } from "./terminal.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -7,6 +8,7 @@ const s = {
   repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
   open: null, // what the pane shows: {card: id} or {chat: id}
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+  terminals: new Map(), // chat -> its terminal panel, only while it is open
 };
 
 async function ask(path, data) {
@@ -151,6 +153,27 @@ function askForm(chat, a) {
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
+async function toggleTerminal(chat) {
+  if (s.terminals.delete(chat)) return drawTerminals();
+  const t = new Terminal(() => ask(`commands?id=${encodeURIComponent(chat)}`));
+  s.terminals.set(chat, t);
+  drawTerminals();
+  await t.load();
+}
+
+const terminalButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.terminals.has(chat)), title: "Show each command of this agent, with its output", onclick: act(async (e) => {
+  const work = toggleTerminal(chat);
+  e.currentTarget.setAttribute("aria-pressed", String(s.terminals.has(chat)));
+  await work;
+}) }, "Terminal");
+
+function drawTerminals() {
+  for (const v of views.values()) {
+    const el = s.terminals.get(v.chat)?.el;
+    if (v.term.firstChild !== (el || null)) v.term.replaceChildren(...(el ? [el] : [])); // the same element again would lose its scroll position
+  }
+}
+
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
 function chatView(where, chat, label, first) {
@@ -173,9 +196,9 @@ function chatView(where, chat, label, first) {
     } catch (error) { box.value = text; s.drafts.set(key, text); toast(error.message); }
   } }, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  const view = { chat, log, inner, box, stop, live, works, asks: new Map() };
+  const view = { chat, log, inner, box, stop, live, works, asks: new Map(), term: h("div", { className: "term-place" }) };
   views.set(where, view);
-  return [log, h("div", { className: "write" }, form)];
+  return [log, view.term, h("div", { className: "write" }, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -207,7 +230,7 @@ async function load(chat) {
 
 const leadHead = h("header", { className: "head" });
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")),
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
     twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
 }
 
@@ -284,16 +307,20 @@ function drawPane(force = true) {
   const title = c?.name || chat?.title || "This item does not wait for you any more";
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, a.name)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
-  if (!o.chat && c) parts[1].prepend(h("div", { className: "with" }, "Talk with", picker));
+  if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
+  const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+      chat ? terminalButton(o.chat) : null,
+      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
     ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c))] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
+  drawTerminals();
+  for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
 }
@@ -361,6 +388,8 @@ function take(m) {
     }
     s.entries.get(m.chat)?.push(m.entry);
     soon(m.chat);
+  } else if (m.type === "command") {
+    s.terminals.get(m.chat)?.take(m.command);
   } else if (m.type === "delta") {
     s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
     soon(m.chat);
@@ -374,12 +403,14 @@ function take(m) {
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
+    s.terminals.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     drawRail();
   } else if (m.type === "said") toast(m.text);
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);
     s.entries.set(m.chat, []);
+    s.terminals.get(m.chat)?.clear();
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
@@ -391,6 +422,7 @@ async function start() {
   Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   s.entries.clear();
   s.live.clear();
+  for (const [chat, t] of s.terminals) t.load().catch(() => s.terminals.delete(chat));
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
   s.seen = new Set(cards().map((c) => c.id));

@@ -91,6 +91,18 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; }
 .ask input[type="text"] { width: 100%; border: 0; background: none; font: inherit; color: inherit; }
 .ask input[type="radio"], .ask input[type="checkbox"] { accent-color: var(--accent); margin-top: 4px; flex-shrink: 0; }
 
+.term-place { flex: 1.2; min-height: 0; margin-bottom: var(--s3); border-block: 1px solid var(--line); background: var(--code); display: flex; }
+.term-place:empty { display: none; }
+.term { flex: 1; min-width: 0; overflow-y: auto; overflow-anchor: none; position: relative; padding: var(--s3) var(--s4); overscroll-behavior: contain; font-size: 13px; }
+.term article + article { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.term pre { margin: 0; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow-y: auto; }
+.term .ran { display: flex; gap: var(--s3); align-items: baseline; margin-bottom: var(--s1); }
+.term .ran pre { flex: 1; min-width: 0; font-weight: 650; max-height: 12em; }
+.term .ran pre::before { content: "$ "; color: var(--soft); }
+.term .state { flex-shrink: 0; font-size: 12.5px; font-weight: 600; }
+.term .empty { padding: 0; font-size: 13px; }
+.btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .card { border-bottom: 1px solid var(--line); padding: var(--s4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); max-height: 52%; overflow-y: auto; flex-shrink: 0; }
 .card.first { max-height: 68%; }
@@ -125,6 +137,7 @@ textarea { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resi
   #tabs button[aria-pressed="true"] { background: var(--panel); font-weight: 600; }
   #app[data-view="lead"] #rail, #app[data-view="lead"] #pane, #app[data-view="rail"] #lead, #app[data-view="rail"] #pane, #app[data-view="pane"] #rail, #app[data-view="pane"] #lead { display: none; }
   #rail { border: 0; } #pane { border: 0; }
+  #pane .head { flex-wrap: wrap; } #pane .head > div { flex-basis: 100%; }
   textarea { font-size: 16px; } .btn { min-height: 44px; } button.row { min-height: 44px; } .btn.small { min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
