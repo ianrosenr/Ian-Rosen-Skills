@@ -159,6 +159,7 @@ class Repo:
 
 def join_prs(looks, repos, ticks=()):
     """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
+    A PR from a fork names no item.
     ticks: the items (<repo>:T-<n>) that plan_tick.py checks now. It merges its small PR by itself, so that PR does not wait for the owner."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
@@ -180,7 +181,7 @@ def join_prs(looks, repos, ticks=()):
         busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
         ours = {f"done-{t.split(':')[1].lower()}" for t in ticks if t.startswith(f"{repo.name}:")}
         for p in repo.prs or []:
-            m = ITEM_BRANCH.match(p["headRefName"]) if look["plan"] else None
+            m = ITEM_BRANCH.match(p["headRefName"]) if look["plan"] and not p.get("isCrossRepository", True) else None
             tid = f"pr-{p['number']}" if not m else f"T-{m[1]}" if m[1] else m[2]
             if p["url"].lower() in used or tid in busy or p["headRefName"] in ours:
                 continue
@@ -199,4 +200,4 @@ def agents_correct(p):
 
 def facts(p):
     return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
-            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "body": p["body"][:30000]}
+            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}

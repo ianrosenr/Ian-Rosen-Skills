@@ -26,6 +26,7 @@ import plan_tick  # noqa: E402
 import pictures  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
+import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
 from question import asks_owner  # noqa: E402
 
@@ -177,6 +178,11 @@ def test_an_item_with_a_card_gets_no_second_card(h, w):
     assert [c["item"] for c in show(h, w, PR).values()].count("T-1") == 1
     found = show(h, w, PR, other_pr(8, "t-2-delete"))  # the last run says "needs you". The PR is newer
     assert found["app:T-2"]["url"].endswith("/8") and found["app:T-2"]["pr"]["number"] == 8 and "app:pr-8" not in found
+
+
+def test_a_pr_from_a_fork_names_no_item(h, w):
+    found = show(h, w, PR, other_pr(8, "t-2-x", isCrossRepository=True))
+    assert found["app:T-2"]["url"] == "" and found["app:pr-8"]["state"] == "PR open"
 
 
 def test_an_item_that_works_now_gets_no_card_for_its_pr(h, w, monkeypatch):
@@ -936,9 +942,9 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h, with_working=False):
+def lists(h, chats=None, with_working=False):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
-    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD], h.runs.active()])
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active()])
     code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
             f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
@@ -985,6 +991,25 @@ def test_the_window_gets_the_question_when_the_agent_stops_and_an_error_does_not
     assert h.chats.about(chat)["question"] is True
 
 
+def test_a_damaged_file_of_one_chat_does_not_stop_the_app(h, w, tmp_path):
+    bad = h.post("new", {"repo": "app"})["chat"]
+    time.sleep(0.002)  # the id of a chat is its time in milliseconds
+    good = h.post("new", {"repo": "app"})["chat"]
+    for chat in (bad, good):
+        h.post("send", {"chat": chat, "text": "PROPOSE"})
+        rests(h, chat)
+    h.chats.stop()
+    with h.chats.path(bad).open("a") as f:
+        f.write('{"id": "x", "role": "agent", "text": "half of a mess')
+    again = app.Home(tmp_path / "home", w.root)
+    try:
+        assert {c["id"]: c["question"] for c in again.chats.list() if c["id"] != LEAD} == {bad: False, good: True}
+        assert f"the chat {good} " in again.short_state()
+    finally:
+        again.chats.stop()
+        again.server.server_close()
+
+
 def test_the_state_names_a_chat_with_a_question_form_but_not_the_lead_chat(h):
     chat = h.post("new", {"repo": "app"})["chat"]
     for c in (LEAD, chat):
@@ -1022,6 +1047,60 @@ def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
         h.post("answer", {"chat": of_item, "ask": ask, "reply": {"answers": {"Which color?": "Blue"}} if word == "ASK" else {"allow": False}})
     rests(h, of_item)
     assert lists(h) == before
+
+
+@needs_node
+def test_each_chat_of_an_item_that_asks_has_a_row(h):
+    first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
+    for chat in (first, second):
+        h.post("send", {"chat": chat, "text": "PROPOSE"})
+        rests(h, chat)
+    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
+    state = h.agent("state", []).splitlines()
+    assert [x for x in state if "app:T-1 " in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} asks a question"]
+    assert [x for x in state if x.startswith("waits for the owner: the chat")] == [f"waits for the owner: the chat {second} (Login page) asks a question"]
+
+
+@needs_node
+def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
+    first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
+    for chat in (first, second):
+        works_on(h, chat)
+    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
+    assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  works: app:T-1 Login page [PR] {URL} the chat {first} works on it"]
+
+
+@needs_node
+@pytest.mark.parametrize("busy", [False, True])
+@pytest.mark.parametrize("chat, card, asked, worked", [
+    ("app:T-3", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}),
+    ("app:T-3:codex", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3:codex"]}),
+    ("app:pr-9", "app:pr-9", {"Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}, {"Tasks": ["app:T-3"], "Working": ["app:pr-9"]}),
+])
+def test_a_chat_goes_with_one_card_when_two_cards_have_its_item(h, chat, card, asked, worked, busy):
+    two = [{"id": i, "repo": "app", "item": "T-3", "state": state, "name": "n", "url": "", "pr": None} for i, state in (("app:T-3", "owner task"), ("app:pr-9", "PR open"))]
+    h.state = [{"cards": two}]
+    chats = [{"id": chat, "repo": "app", "item": "T-3", "asks": [], "question": not busy, "busy": busy}]
+    assert lists(h, chats, with_working=busy) == (worked if busy else asked)
+    named = [c["id"] for c in two if f"the chat {chat} " in waiting.card_line(c, two, chats, [])]
+    assert named == ([] if busy and card == "app:T-3" else [card])  # a busy chat moves only a PR
+    assert waiting.chats_alone(two, chats) == []
+
+
+@needs_node
+@pytest.mark.parametrize("chat, item", [("app:t-1-login", ""), ("app:c", "T-1")])
+def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
+    cards = [{"id": f"app:pr-{n}", "repo": "app", "item": "T-1", "state": "PR open", "name": "n", "url": "", "pr": repos.facts({**PR, "number": n, "isCrossRepository": n == 8})} for n in (8, 7)]
+    h.state = [{"cards": cards}]
+    chats = [{"id": chat, "repo": "app", "item": item, "asks": [], "question": True, "busy": False}]
+    assert waiting.card_of(chats[0], cards) is cards[1]
+    assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
+
+
+@needs_node
+def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
+    h.state = [{"cards": [{"id": f"app:pr-{n}", "repo": "app", "item": f"pr-{n}", "state": "PR, conflict", "conflict": {"kind": kind}} for n, kind in ((1, "question"), (2, "failed"))]}]
+    assert lists(h, []) == {"PRs": ["app:pr-2"], "Questions": ["app:pr-1"]}
 
 
 @needs_node

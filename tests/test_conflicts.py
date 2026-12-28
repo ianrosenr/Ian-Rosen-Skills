@@ -2,6 +2,7 @@
 Run: uv run --with pytest pytest tests/test_conflicts.py"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -264,6 +265,43 @@ def test_the_chat_of_a_pr_card_that_works_stops_the_correction(h, w, monkeypatch
     assert list(h.turn()) == ["app:pr-7"] and w.agents() == 0  # the card and its chat are one row under Working
     h.chats.live.pop("app:pr-7")
     assert asks(h.turn()) == {} and w.agents() == 1
+
+
+def test_the_chat_of_a_pr_with_an_open_question_stops_the_correction(h, w, monkeypatch):
+    w.conflict()
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")
+    monkeypatch.setitem(h.chats.questions, "app:pr-7", True)  # its last message asks, and it does not work
+    assert list(h.turn()) == ["app:pr-7"] and not h.state[0]["rows"] and w.agents() == 0
+    if shutil.which("node"):
+        assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
+    h.chats.questions["app:pr-7"] = False  # the owner answered
+    assert asks(h.turn()) == {} and w.agents() == 1
+
+
+@pytest.mark.parametrize("item", ["plan-chunk-1", "PR #7"])  # the item of a plan PR and of a docs PR
+def test_the_chat_of_a_pr_with_another_item_stops_the_correction(h, w, monkeypatch, item):
+    w.conflict()
+    (w.app / ".git" / "shipit").mkdir(exist_ok=True)
+    (w.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": item, "state": "docs PR", "detail": w.pr["url"]}]}))
+    h.chats.add("app:c", "A line", w.app, repo="app", item=item)
+    monkeypatch.setitem(h.chats.live, "app:c", {"busy": True, "asks": {}})
+    h.turn()
+    assert w.agents() == 0  # the chat works
+    h.chats.live.pop("app:c")
+    monkeypatch.setitem(h.chats.questions, "app:c", True)
+    h.turn()
+    assert w.agents() == 0  # the chat asks
+
+
+def test_a_chat_that_no_card_takes_does_not_hide_the_pr(h, w, monkeypatch):
+    w.conflict()
+    git(w.app, "fetch", "-q")
+    git(w.app, "checkout", "-q", "work-x")  # the main folder has the branch of the PR
+    h.chats.add("app:c", "c", w.app, repo="app")
+    monkeypatch.setitem(h.chats.live, "app:c", {"busy": True, "asks": {}})
+    assert list(h.turn()) == ["app:pr-7"] and w.agents() == 0
+    h.chats.live.pop("app:c")
 
 
 def test_new_work_on_the_branch_during_the_correction_is_never_overwritten(h, w):

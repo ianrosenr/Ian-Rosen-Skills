@@ -8,14 +8,17 @@ def asks(chat):
     return bool(chat["asks"] or chat["question"])
 
 
-def belongs(chat, card):
-    """A work chat has its branch name in its id, and no item."""
-    branch = card["pr"] and f"{card['repo']}:{card['pr']['branch']}"
-    return chat["repo"] == card["repo"] and bool(chat["item"] and chat["item"] == card["item"] or chat["id"] == branch)
+def card_of(chat, cards):
+    """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card.
+    A PR from a fork gets a chat only by the card id."""
+    same = [c for c in cards if c["repo"] == chat["repo"] and not (c["pr"] and c["pr"]["fork"])]
+    return (next((c for c in cards if chat["id"] == c["id"] or chat["id"].startswith(f"{c['id']}:")), None)
+            or next((c for c in same if c["pr"] and chat["id"] == f"{c['repo']}:{c['pr']['branch']}"), None)
+            or next((c for c in same if chat["item"] and chat["item"] == c["item"]), None))
 
 
-def card_line(card, chats, runs):
-    mine = [c for c in chats if belongs(c, card)]
+def card_line(card, cards, chats, runs):
+    mine = [c for c in chats if card_of(c, cards) is card]
     is_pr, pr = IS_PR.match(card["state"]), card["pr"]
     head = f"{card['id']} {card['name']} [{card['state']}] {card['url']}"
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
@@ -29,5 +32,6 @@ def card_line(card, chats, runs):
 
 
 def chats_alone(cards, chats):
-    """The chats that ask, and have no card."""
-    return [c for c in chats if asks(c) and not any(belongs(c, card) for card in cards)]
+    """The chats that ask, and are not on the line of a card. A card takes one chat."""
+    shown = [next((c for c in chats if asks(c) and card_of(c, cards) is card), None) for card in cards]
+    return [c for c in chats if asks(c) and c not in shown]
