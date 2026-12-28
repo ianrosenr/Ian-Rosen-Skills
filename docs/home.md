@@ -77,8 +77,10 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - The app finds the last one in the text: the last paragraph has a sentence that ends with `?`. Code, tables and quoted text do not count. The rules of the agents say to put a question there. A question in another place does not show.
 - Your answer takes the chat off the list, and **End chat** does too. A question in the text stays after a restart of the app. A question with choices, and a yes for a command, do not: write in the chat to go on.
 - An item shows one time. Its chat asks something -> the item is under "Questions" and says "asks you", also when it has a PR. After your answer it goes back to its part.
+- A second chat of the same item that asks has its own row. A second chat that works on the same PR also has its own row.
 - An agent starts to work on a PR -> the PR moves to "Working" at once, and it does not count under "Waiting on you". The row says "an agent works on the PR". Click it to see the PR and the chat. The agent stops -> the PR goes back to "PRs".
 - This is true for the chat of the item, and for the work chat that has the branch of the PR. An item that is not a PR does not move.
+- A chat goes with one card only. First the app looks for the card where the chat started, then the PR of its branch, then a card of its item.
 - The agents that correct a PR after your comments also take it off "Waiting on you". Its row under "Working" is "Your comments on PR ...".
 - Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not move.
 - The lead chat is always on the screen, so its questions are not on the list.

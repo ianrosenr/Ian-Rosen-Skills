@@ -139,11 +139,12 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines, runs = [], self.runs.active()
         chats = [c for c in self.chats.list() if c["id"] != LEAD]
+        cards = [c for r in self.state for c in r["cards"]]
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
-            lines += [waiting.card_line(c, chats, runs) for c in r["cards"]]
+            lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
-        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone([x for r in self.state for x in r["cards"]], chats)]
+        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
 
     def context(self):

@@ -110,7 +110,7 @@ class Conflicts:
                     continue
                 kind, why = self.about(repo, look, p, chats, runs)
                 if kind == USED:  # the window shows the card and its chat or run as one row under Working, so that card stays
-                    if not (card and ((repo.name, str(p["number"])) in runs or any(waiting.belongs(c, card) for c in chats))):
+                    if not (card and ((repo.name, str(p["number"])) in runs or any(waiting.card_of(c, look["cards"]) is card for c in chats))):
                         look["cards"] = [c for c in look["cards"] if c is not card]
                     continue
                 if kind in WORDS:
