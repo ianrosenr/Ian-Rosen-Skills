@@ -57,6 +57,13 @@ Why: owner, 2026-12-28: "you need to be able to steer existing chats in real tim
 Why: owner, 2026-12-28: "when a new chat or working item starts, dont automatically open it, keep it closed". Each new work chat took the right side of the window.
 - `act.py new` only puts the chat in the list on the left. The right side of the window does not change. `act.py open` still opens an item.
 - home-lead 1.2.1: it tells the owner that the chat is in the list.
+## 2026-12-28: each PR shows that its change works
+Why: owner, 2026-12-28: "I have proof in shipit mrs as a gate where every mr must have proof of it working. this repo should be no different". A work chat only had to say how it tested, and nothing checked it.
+- New `skills/shipit/pr_proof.py`: it writes the section `## Proof` in the text of a PR, in the form of shipit (`pr_body.py`), and checks it.
+- New check `proof` on GitHub for each PR of this repo, from any tool. It fails when the proof is missing, and says what is missing. Texts in `skills/` and `rules/` are not documentation here, because agents follow them.
+- home-work 1.2.0: it proves each result, and calls the work done only after the script finds the proof in the PR. The app gives it the path of the script.
+- retro 1.1.0: its PR has the section too. A line in CLAUDE.md tells the same to each other session in this repo, for example the daily report review.
+- A PR of shipit: a `run` with a `why` and no screenshot now shows "No picture: <why>". Before, the reason was lost.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.

@@ -63,7 +63,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 2. An implementer builds the change, with tests, and commits it.
 3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
 4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
-5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof. It never describes a security finding.
+5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
 - The chat shows each step, for example "Review 1: started".
@@ -75,6 +75,19 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
+
+## Proof in the PR of a work chat
+A PR of a work chat has the same section `## Proof` as a PR of shipit. For each result that you asked for, it has one of these:
+| It shows | What it means |
+|---|---|
+| A command and its real output, or a picture | The agent used the real feature. This is the strongest proof |
+| "Only a test: ..." | Only a test shows it. The text says why no real use was possible |
+| "Not proven: ..." | Nobody showed that it works. The text says why. Try it yourself before you merge |
+
+- The reviewer makes the proof, and `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
+- In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
+- A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.
+- The check reads only the text. It cannot find a false proof, a result that nobody named, or a proof that is older than the newest commit. So read the proof yourself.
 
 ## Tell something to an open chat
 You can write in a chat yourself, or ask the lead agent, for example "tell the login chat to also change the title". The lead agent sends it with `act.py tell`.

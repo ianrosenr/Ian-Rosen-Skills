@@ -13,6 +13,7 @@ from codex_client import CodexClient
 from contracts import MODES, claude_args, rules_text, session_env
 
 LEAD = "lead"
+PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
 SHOWN = 400  # the newest messages that the window gets
 
@@ -192,6 +193,8 @@ class Chats:
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
+            rules += f"The proof script: {PROOF_SCRIPT}\n"
         live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
         on_event = lambda kind, data: self.event(chat, live, kind, data)  # noqa: E731
         if c["provider"] == "codex":

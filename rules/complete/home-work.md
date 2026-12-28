@@ -57,7 +57,7 @@ EOF
 
 ## When a build ends
 You get a message that starts with `[shipit]`, with a block `<build>`. The app wrote it, and the owner does not see the block. `state` in it says what to do:
-- `pr`: give the link of the PR, what changed, which reviews ran and their result, what is not proven, and which lines to read. `checks` says `failed` -> read the log, and start one build that corrects it. It fails again -> tell the owner.
+- `pr`: give the link of the PR, what changed, which reviews ran and their result, what is not proven, and which lines to read. `checks` says `failed` -> read the log, and start one build that corrects it. It fails again -> tell the owner. Then run `python3 <proof script> check <PR number>`: the input below names the script. It says `MISSING` -> do not say that the work is done. Say what the PR does not prove, and propose a build that proves it.
 - `andon`: an agent has a question that only the owner can decide. Ask the owner, with your recommendation. Then write the full instructions again, with the answer under `## Decisions that apply`, and start a build. The commits stay.
 - `not clean` or `failing`: the work is not done, and nothing was pushed. Say what is wrong and what you propose. Start a build again only after the yes of the owner.
 - `failed`: a program stopped, or the security review did not run. Run `act.py continue "<id of this chat>"` one time: it goes on at that step. It fails again -> tell the owner that the work is not done, and why.
