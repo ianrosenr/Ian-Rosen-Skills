@@ -33,6 +33,15 @@ What an item shows:
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
 
+## The terminal panel
+Press **Terminal** at the top of a chat to see each shell command of its agent, with its output. Press it again to close the panel. It works in each chat, with Claude and with Codex.
+- You only watch: there is no input line. Ask in the chat for a command. The agent runs it, and the same checks as before apply.
+- Each command shows its state: works, succeeded, failed (with its exit code), refused (with the reason, when there is one) or stopped. The output shows when the command ends.
+- The panel shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
+- Text that looks like a password or a key shows as `(hidden)`. This can miss one, for example a password alone on a line. It can also hide normal text, for example the value after `token =`.
+- **Clear context**, **End chat** and **Done** delete the commands that the app kept. The start of a command can still be in the old messages. Claude Code and Codex also keep their own records, with the output (`~/.claude/projects/`, `~/.codex/sessions/`). The app does not change those.
+- Not in the panel: commands from before this version, and commands of a helper that an agent starts.
+
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
 - The chat shows in the list on the left and opens on the right. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
@@ -99,6 +108,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | What | Where |
 |---|---|
 | Chats and their messages | `~/.claude/shipit/home/chats/`. **End chat** takes a chat off the list, and its messages stay there |
+| The commands of a chat, for the terminal panel | `~/.claude/shipit/home/chats/<chat>.commands`. The app deletes the file with **Clear context**, **End chat** and **Done** |
 | The items that you checked off | `~/.claude/shipit/home/checked.json` |
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
 | The repos that you added | `~/.claude/shipit/repos.txt` |
@@ -106,7 +116,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

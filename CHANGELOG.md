@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows each command of an agent, with its output
+Why: owner, 2026-12-28: "I'd love a terminal built into shipit so you can run terminal commands deemed safe by auto mode". The owner selected "Agents run, I watch". Before, the window showed one short line for each command and no output.
+- New button **Terminal** on each chat, for Claude and Codex: the full command, its output, and if it works, succeeded, failed, was refused or was stopped. The agents get no new rights.
+- New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes and hides text that looks like a key.
+- New `home/web/terminal.js`: the panel. It shows an output only as text.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
