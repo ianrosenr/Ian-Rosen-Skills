@@ -589,6 +589,17 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
+def lists(h):
+    """The subsections of "Waiting on you", from the code of the window."""
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD]])
+    code = f"import {{ waiting }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())}; console.log(JSON.stringify(waiting(...{given})))"
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    return {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in json.loads(r.stdout)}
+
+
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+
+
 def rests(h, chat):
     until(lambda: h.chats.entries(chat) and not h.chats.about(chat)["busy"])
 
@@ -630,6 +641,44 @@ def test_the_state_names_a_chat_with_a_question_form_but_not_the_lead_chat(h):
     assert [x for x in h.agent("state", []).splitlines() if "asks a question" in x] == [f"waits for the owner: the chat {chat} (Chat about app) asks a question"]
     h.post("send", {"chat": LEAD, "text": "PROPOSE"})
     assert h.chats.about(LEAD)["question"] is False
+
+
+@needs_node
+def test_waiting_on_you_has_prs_questions_and_tasks(h, w):
+    w.set_prs([PR, {**PR, "number": 9, "url": URL.replace("7", "9"), "headRefName": "plan-chunk-2", "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "FAILURE"}]}])
+    w.set_result({**RESULT, "items": [*RESULT["items"], {"item": "T-4", "state": "failed", "detail": "no disk"}]})
+    h.repos["app"].refresh()
+    h.look()
+    assert lists(h) == {"PRs": ["app:T-1", "app:pr-9"], "Questions": ["app:T-2"], "Tasks": ["app:T-4", "app:T-3"]}
+
+
+@needs_node
+@pytest.mark.parametrize("word", ["ASK", "PROPOSE", "RUN"])
+def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
+    alone, of_item = h.post("new", {"repo": "app"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
+    before = {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    assert lists(h) == before
+    for chat in (alone, of_item):
+        h.post("send", {"chat": chat, "text": word})
+        until(lambda: h.chats.about(chat)["asks"] or h.chats.about(chat)["question"])
+    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
+    h.post("remove", {"chat": alone})
+    if word == "PROPOSE":
+        h.post("send", {"chat": of_item, "text": "yes"})
+    else:
+        ask = h.chats.about(of_item)["asks"][0]["id"]
+        h.post("answer", {"chat": of_item, "ask": ask, "reply": {"answers": {"Which color?": "Blue"}} if word == "ASK" else {"allow": False}})
+    rests(h, of_item)
+    assert lists(h) == before
+
+
+@needs_node
+@pytest.mark.parametrize("state, questions, part", [("PR", None, "PRs"), ("PR open", None, "PRs"), ("PR, CI failed", None, "PRs"), ("plan PR", None, "PRs"), ("docs PR", None, "PRs"), ("PR closed", None, "Tasks"),
+                                                    ("needs you", {"item": "T-1"}, "Questions"), ("needs you", None, "Tasks"), ("andon", None, "Questions"), ("failing", {"item": "T-1"}, "Questions"),
+                                                    ("failing", None, "Tasks"), ("approve plan", None, "Tasks"), ("stopped", None, "Tasks"), ("owner task", None, "Tasks"), ("no plan PR", None, "Tasks")])
+def test_each_state_of_a_card_has_one_part(h, state, questions, part):
+    h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
+    assert lists(h) == {part: ["app:T-1"]}
 
 
 # ---------------------------------------------------------------- the work chats

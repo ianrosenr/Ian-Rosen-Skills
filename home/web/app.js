@@ -1,6 +1,7 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { takeUsage, usagePanel } from "./usage.js";
+import { asks, waiting } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,8 @@ const act = (work) => async (e) => {
 
 const cards = () => s.repos.flatMap((r) => r.cards);
 const card = (id) => cards().find((c) => c.id === id);
+const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD));
+const waitCount = () => waits().reduce((sum, g) => sum + g.items.length, 0);
 const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 
 // ---------------------------------------------------------------- the list on the left
@@ -54,21 +57,25 @@ function group(title, rows, empty) {
 }
 
 function drawRail() {
-  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
-  const isOpen = (id) => s.open?.card === id;
+  const count = waitCount(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
-  const works = (c) => c.busy && !c.asks.length; // a chat that asks something waits for the owner
-  const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const cardRow = (c, chat) => {
+    const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
+    return row("you", c.name, `${chat ? "asks you · " : ""}${state} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+  };
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     usagePanel, // the same element each time
     ...[
-      group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
+      group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
       group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.filter((c) => !works(c)).map(chatRow)),
+      group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? null : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
@@ -82,7 +89,7 @@ function drawRail() {
   );
   $("rail").scrollTop = scroll;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
-  document.title = waiting.length ? `(${waiting.length}) shipit home` : "shipit home";
+  document.title = count ? `(${count}) shipit home` : "shipit home";
 }
 
 function foot() {
@@ -393,7 +400,7 @@ async function openPane(what, quiet = false) { // quiet: the app opens it, not t
 function drawTabs() {
   $("app").dataset.view = s.view;
   const tab = (id, text) => h("button", { type: "button", "aria-pressed": String(s.view === id), onclick: () => { s.view = id; drawTabs(); } }, text);
-  $("tabs").replaceChildren(...[tab("rail", cards().length ? `Work (${cards().length})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
+  $("tabs").replaceChildren(...[tab("rail", waitCount() ? `Work (${waitCount()})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- the events of the server
@@ -442,14 +449,16 @@ function take(m) {
     const before = s.chats.get(m.chat);
     s.chats.set(m.chat, m.about);
     if (!m.about.busy) s.live.delete(m.chat);
-    if (m.about.asks.length > (before?.asks.length || 0)) notify(`${m.about.title}: a question for you`);
+    if (m.about.asks.length > (before?.asks.length || 0) || (m.about.question && !before?.question)) notify(`${m.about.title}: a question for you`);
     drawRail();
+    drawTabs();
     soon(m.chat);
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     drawRail();
+    drawTabs();
   } else if (m.type === "said") toast(m.text);
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);

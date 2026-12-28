@@ -35,6 +35,8 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .btn.plain { background: none; border-color: transparent; }
 
 .group h2 { font-size: 12.5px; font-weight: 600; color: var(--soft); padding: 0 var(--s2); margin-bottom: var(--s1); }
+.group .part + .part { margin-top: var(--s2); }
+.group h3 { font-size: 12.5px; font-weight: 600; padding: 2px var(--s2); }
 .repo { display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s2); }
 .repo span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
 .row { display: flex; width: 100%; gap: var(--s2); align-items: baseline; text-align: left; border: 0; background: none; border-radius: 7px; padding: 6px var(--s2); }
