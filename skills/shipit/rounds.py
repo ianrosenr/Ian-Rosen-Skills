@@ -128,6 +128,8 @@ class Rounds:
             data = self.reviewer(1)
         except (End, Stop):
             security.end()  # its answer counts when the build continues
+            if self.work and security.failed():
+                security.forget()
             raise
         security.end()
         if self.work and data["verdict"] != "andon" and (why := security.failed()):
