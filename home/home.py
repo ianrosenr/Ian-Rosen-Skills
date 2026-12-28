@@ -65,7 +65,7 @@ class Home:
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()))]
+        looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()), set(self.ticks))]
         for look in looks:
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
@@ -223,18 +223,24 @@ class Home:
         if c["state"] == "owner task":
             self.tick(c)
 
+    @staticmethod
+    def item_id(c):
+        """The ID of the item in the repo. The ID of its card can be the one of its PR."""
+        return f"{c['repo']}:{c['item']}"
+
     def tick(self, c):
         """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
-        if c["id"] in self.ticks:
+        if self.item_id(c) in self.ticks:
             raise ValueError("The app already checks this task in plan.md")
-        self.ticks.add(c["id"])
+        self.ticks.add(self.item_id(c))
         threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
 
     def finish_tick(self, c):
         try:
             problem = plan_tick.tick(self.repos[c["repo"]].folder, c["item"])
+            self.repos[c["repo"]].refresh()  # else the small PR, which is merged now, shows as a card for some seconds
         finally:
-            self.ticks.discard(c["id"])
+            self.ticks.discard(self.item_id(c))
         self.checked.back(c["id"])  # done: plan.md says it now. Not done: the card comes back
         if problem:
             self.chats.entry(LEAD, "note", f"{c['name']} ({c['item']}) is not checked in plan.md yet. {problem}")
@@ -253,7 +259,7 @@ class Home:
         """Open the chat of an item."""
         c = self.find_card(data["card"])
         repo, provider = self.repos[c["repo"]], self.provider(data)
-        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / c["item"]
+        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (c["pr"]["branch"] if c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
@@ -317,7 +323,7 @@ class Home:
             raise ValueError("The PR has new code since you opened it. Read it again")
         actions.merge(c["url"], data["sha"])
         repo = self.repos[c["repo"]]
-        if c["item"].startswith("T-") and c["id"] not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
+        if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
             self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
         self.wake.set()
 
@@ -332,6 +338,8 @@ class Home:
         repo = next((r for r in self.repos.values() if r.github and r.github.lower() == name.lower()), None)
         if not repo:
             raise ValueError("The repo of this PR is not in your folder")
+        if any(p["url"].lower() == url.lower() and not repos.agents_correct(p) for p in repo.prs or []):
+            raise ValueError("The agents of shipit correct only the PR of an item. Ask for this change in the chat of the PR")
         _, number = actions.ask_change(url, text)
         self.runs.start(repo, number)
         self.windows.tell({"type": "state", **self.about()})

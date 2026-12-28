@@ -231,13 +231,14 @@ function prCard(c) {
   const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
   const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
   return [
-    h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null),
+    h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
     c.check ? h("p", {}, h("strong", {}, "Look at: "), inline(c.check)) : null,
     c.test ? h("div", {}, h("p", {}, "Test it first, in a terminal:"), codeBlock(`cd ${s.repos.find((r) => r.name === c.repo).folder} && ${c.test}`)) : null,
     h("div", { className: "actions" },
       twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
       h("a", { className: "btn", href: `${c.url}/files`, target: "_blank", rel: "noreferrer" }, "Read the code"),
-      h("button", { type: "button", className: "btn", "aria-expanded": String(s.changing), onclick: () => { s.changing = !s.changing; drawPane(); document.querySelector(".change textarea")?.focus(); } }, "Ask for a change")),
+      pr && !pr.agents ? null : h("button", { type: "button", className: "btn", "aria-expanded": String(s.changing), onclick: () => { s.changing = !s.changing; drawPane(); document.querySelector(".change textarea")?.focus(); } }, "Ask for a change")),
+    pr && !pr.agents ? h("p", { className: "empty" }, "You want a change? Write it in the chat below.") : null,
     s.changing ? h("div", { className: "change" }, words, h("p", { className: "empty" }, "This goes on the PR on GitHub. Then the agents of shipit correct it and review it again."),
       h("div", { className: "actions" }, h("button", { type: "button", className: "btn main", onclick: act(async () => { await ask("change", { card: c.id, text: words.value }); s.drafts.delete(`change ${c.id}`); s.changing = false; toast("The agents start to correct the PR."); drawPane(); }) }, "Send to the agents"))) : null,
     pr?.body ? h("details", { className: "pr" }, h("summary", {}, "What the PR says"), h("div", { className: "body" }, markdown(pr.body))) : null,
