@@ -5,6 +5,7 @@ The start of the program and its first messages follow Infinitary (appServer.ts)
 
 import itertools
 import json
+import re
 import subprocess
 import threading
 from contextlib import suppress
@@ -16,7 +17,7 @@ ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command",
 
 class CodexClient:
     def __init__(self, cwd, rules, thread, on_event, on_thread, tools=True):
-        """thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing."""
+        """thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing, and has no MCP server, app, plugin or web search."""
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
@@ -29,7 +30,18 @@ class CodexClient:
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
         limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules}
-        self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {})}, self.opened)
+        start = lambda **more: self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {}), **more}, self.opened)  # noqa: E731
+        if tools:
+            start()
+        else:  # the sandbox does not stop these, so the config of this conversation turns them off
+            self.request("config/read", {"cwd": str(cwd)}, lambda r: self.no_tools(r, start))
+
+    def no_tools(self, result, start):
+        names = result["config"].get("mcp_servers") or {}
+        if bad := [n for n in names if not re.fullmatch(r"[A-Za-z0-9_-]+", n)]:
+            self.on_event("error", f"Codex: the app cannot turn off the MCP server {bad[0]!r}. Its name can have only letters, digits, _ and -")
+            return
+        start(config={"web_search": "disabled", "features.apps": False, "features.plugins": False, "features.image_generation": False, **{f"mcp_servers.{n}.enabled": False for n in names}})
 
     def write(self, data):
         with self.lock:
@@ -129,7 +141,7 @@ class CodexClient:
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
             self.background.add(params["item"]["id"])
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
-        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch"):
+        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall"):
             self.on_event("tool", f"Tool: {params['item'].get('tool') or 'web search'}")
         elif method == "item/started" and params["item"]["type"] == "fileChange":
             self.on_event("tool", "Edit files")
