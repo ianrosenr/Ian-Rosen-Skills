@@ -1,10 +1,10 @@
 ---
 name: architecture
-description: 'The "how" conversation. First time (plan.md has no chunks): settles with you how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
+description: 'The "how" conversation. First time (plan.md has no chunks): settles with you the versions (each one works from start to end), how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.30.0"
+  version: "2.31.0"
 ---
 
 # architecture
@@ -20,12 +20,12 @@ Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/
 Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. It says which edge cases and which steps of the flow you ask about, and which ones you pick. It wins over each "ask" rule below. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
 
 ## What a chunk is
-Read `../grill/plan-rules.md` from this skill's directory at the start of each session: it has the exact form of a chunk, an action item and its marks. Read `docs/decisions.md` in full: it holds each decision in force.
+Read `../grill/plan-rules.md` from this skill's directory at the start of each session: it has the exact form of a chunk, an action item and its marks, and the rule of the versions. Read `docs/decisions.md` in full: it holds each decision in force.
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
-- A chunk is one capability: something the user can see or check when it is done (a component, an integration, one decision, or the first release). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
-- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 10 -> split.
+- A chunk is one capability: something the user can see or check when it is done (a component, an integration or one decision). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
+- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk of the same version next to it. Exceptions: a decision chunk, a new-repo chunk. More than 10 -> split.
 - Each chunk builds on the chunks before it.
-- A chunk has: a header `### Chunk N: <name> | status: <status>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
+- A chunk has: a header `### Chunk N: <name> | status: <status> | version: <N>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.
 - Status: `draft` -> `ready` (the user approves it with /irs:ready) -> `done` (its last action item is merged).
 - A chunk gets most of its action items in its own grill and architecture sessions. A later chunk can already hold action items for things the user asked for (see Rules).
@@ -74,16 +74,17 @@ Input: repo-root `plan.md`.
 ## First time (plan.md has no chunks)
 Goal: the chunk headers and descriptions from now to project completion: how many chunks, and what each one at its core will figure out and build. Not how: no action items, no step-by-step detail (each chunk's grill and architecture sessions write those and answer its gaps).
 - Work from plan.md, `docs/brain-dump.md` and this conversation only.
-- Propose the chunk list in one message: name + one line each, in build order. Each chunk must match **What a chunk is**. The user edits, splits, merges, reorders; repeat until they agree.
-- Size: a chunk is one capability that one session can settle. Right size (video-pipeline example): "collect the sources" (pick them and fetch them), "pick the video software". Too small: "add a network policy" (one PR: put it in the chunk that deploys the service). Too big: "build the whole video pipeline": that is many chunks. In doubt between too small and right, merge. Exception: the first release is always one chunk. It joins and ships what the earlier chunks built. Do not split it.
-- Check before you propose or write the list: each chunk is one capability. No "setup", "misc" or "foundation" chunk. No chunk that one action item builds (exceptions above). Merge, split or rename a chunk that fails.
-- Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). Each new repo gets its own chunk: create the repo, then run its first `/irs:grill` and `/irs:architecture`. Put that chunk after every chunk it depends on, where this project first needs the repo. One chunk per new repo: never one chunk for several repos, never a "setup and repos" chunk. A chunk built in another repo gets `| repo: <name>` at the end of its header.
+- Versions first (plan-rules.md, `Versions`). Propose the list of versions in one message, before any chunk. Say in one line what the user can do after each version. Repeat until the user agrees. Then ask about the risk of the late work, once (the exception in that section), and record the answer.
+- Then propose the chunk list in one message: name, version and one line each, in build order. Each chunk must match **What a chunk is**. The user edits, splits, merges, reorders; repeat until they agree.
+- Size: a chunk is one capability that one session can settle. Right size (video-pipeline example): "collect the sources" (pick them and fetch them), "pick the video software". Too small: "add a network policy" (one PR: put it in the chunk that deploys the service). Too big: "build the whole video pipeline": that is many chunks. In doubt between too small and right, merge. Each version works from start to end when its last chunk is done. No chunk only joins what earlier chunks built.
+- Check before you propose or write the list: each chunk is one capability. No "setup", "misc" or "foundation" chunk: a chunk of version 1 also gives something that the user can open or check on the real infrastructure. No chunk that one action item builds (exceptions above). Merge, split or rename a chunk that fails.
+- Repos: settle how many repos the project needs and what each repo owns (Decide or discuss; record D-n + ADR). Each new repo gets its own chunk: create the repo, then run its first `/irs:grill` and `/irs:architecture`. Put that chunk after every chunk it depends on, in the version where this project first needs the repo. One chunk per new repo: never one chunk for several repos, never a "setup and repos" chunk. A chunk built in another repo gets `| repo: <name>` at the end of its header.
 - Then, per chunk, the description: what this chunk is for and what it must figure out and produce, from what the user has said; enough for its grill and architecture sessions to write the step-by-step action items. A description explains; it never adds. Do not write a feature, field or behavior that the user did not say. Ask only when the chunk's core purpose or its boundary with another chunk is unclear. Don't chase details: gaps are answered in the chunk's own sessions. Never a topic the user didn't raise, never your suggestion or default written into plan.md (offer those in the conversation, record only the user's pick).
 - Project-wide choices the user makes here (language, hosting shape) -> decisions (Write).
-- Write each chunk to `## Chunks` in the template format: `### Chunk N: <name> | status: draft`, description, `Questions` (if any), `- [ ] Grill session (/irs:grill chunk N)`, `- [ ] Architecture session (/irs:architecture chunk N)`.
+- Write the version lines and each chunk to `## Chunks` in the template format: `### Chunk N: <name> | status: draft | version: <N>`, description, `Questions` (if any), `- [ ] Grill session (/irs:grill chunk N)`, `- [ ] Architecture session (/irs:architecture chunk N)`.
 
 ### Done (first time)
-- Report: chunks written (name + one line each), decisions added, questions per chunk.
+- Report: the versions (what the user can do after each one), chunks written (name, version + one line each), decisions added, questions per chunk.
 - Next: `/irs:grill chunk 1`.
 
 ## Not first time (plan.md has chunks)
@@ -99,6 +100,7 @@ Pick the scope:
 - The chunk's `- [ ] Grill session` is unchecked -> reply: run `/irs:grill chunk N` first. Stop.
 
 ### The loop
+- An old plan with no versions -> follow `Old plan` in plan-rules.md first, before the questions of the chunk.
 - First sort the chunk's Questions with the question tiers. Pick each one below the tier.
 - Ask only what blocks this chunk's action items. The options include the simplest one.
 - Edge cases of this chunk: the `edge-cases` tier says which ones you ask about. You pick the rest.
@@ -120,7 +122,7 @@ Pick the scope:
 - Security: trust boundaries, where secrets live, auth.
   - Login rule (owner): an outside service or tool offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or the service's own CLI or app login) -> recommend that login, whatever the setup work. This applies to the app, CI, deploys and scripts. Offer a static API key or personal access token only when the service has no other login. Record why in the ADR. The tokens that such a login issues and refreshes by itself are part of the login, not static keys.
 - Testing: the test command (one command that runs all tests from the repo root), and what is faked. The command goes in `AGENTS.md` `## Checks`.
-- Running: how it runs and deploys (chunk 1: minimal). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, backup storage, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
+- Running: how it runs and deploys (version 1: the real infrastructure, with the smallest app on it). First read `ianrosenr/pipeline-templates` README.md (`gh api repos/ianrosenr/pipeline-templates/contents/README.md -H "Accept: application/vnd.github.raw"`). It lists deployment decisions already made: shared chart options, backup storage, Postgres, SQLite backups. Use them; do not ask them again. A need the chart cannot meet -> an action item that changes the chart in `ianrosenr/homelab`, not app-owned Kubernetes files.
 - States: a flow that moves between states (session, payment, sync, retries, jobs, multi-step forms) -> once its decisions are made, follow the repo's `.claude/skills/statechart/SKILL.md` (pstack's, added by /new-repo) with the user as the reader (missing -> tell the user to run `gh skill install backnotprop/pstack skills/statechart --dir .claude/skills` and commit it). Each bug path is an edge case. The tier or the always-ask list gives it to the user -> ask: change the design or accept it (D-n). Else fix it in the design yourself, and write its rule with `(edge pick)`. Agreed rules go in the flow's ADR under `## Rules in force` as `R-n: <rule>`; the flow's action items end with `(rules: NNNN/R-n)`.
 
 ### Done (not first time)
@@ -143,6 +145,7 @@ Pick the scope:
   - The project skeleton (package, test runner, CI passing) is the first action item of the first chunk that writes code.
   - A decision chunk also ends in PRs: its action items write the choice into the repo (config, data or code).
 - Waves: give each item an `after:` mark (rule in plan-rules.md, `Item order and waves`). Name only earlier items. An item needs another item when it calls, reads or changes what that item adds (a function, a table, a field, a file), or when both change the same function or the same migration chain. Not sure -> read the code or ask. Still not sure -> name it: a wrong `none` gives two PRs that break main together. The architecture page item is `after:` every other item of the chunk. Items in another repo get `(repo: <name>)`.
+  - Check late work and each `after:` mark against plan-rules.md, `Versions`. Late work in an early chunk -> move its item to a chunk of a later version, and tell the user. A mark on an item of a later version -> remove it or split the item.
   - Plan for parallel work: aim for wide waves. An `after:` mark is only for a real need of the rule above. Never add one only because two items change the same file.
   - Two items that do not need each other change the same file -> give each feature its own file in the Layout (for example `jobs.py` and `ideas.py`, not one `db.py` for all). An existing shared file blocks several items -> propose a small item that splits it, first in the chunk. shipit builds two items at the same time only when they change different files (READMEs do not count).
   - Most waves have one item -> tell the user which marks cause it, and what would make the waves wider.
