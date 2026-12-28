@@ -11,7 +11,7 @@ The script put these texts in the prompt. Do not open their files again.
 - Read the README.md of each folder that you change.
 - Read anything else only to call existing code, and list it in `read`.
 - Trust the facts that the task file gives. Do not read a source again to confirm them, unless the change needs more than the task file says.
-- Read many files in one tool call.
+- Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. Many large files -> two or more Bash calls in the same reply.
 - Open these files only in these cases:
   - `docs/adr/<file>`: the task file names it under `read`, or a decision points to its `Rules in force` list.
   - `docs/hosting.md`: the item changes where or how the app runs.

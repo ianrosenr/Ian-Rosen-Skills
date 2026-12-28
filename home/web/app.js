@@ -1,14 +1,20 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
+import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
+import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
+import { asks, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
 const s = {
   repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
+  images: new Map(), limits: {}, // the pasted images that are not sent yet, by chat like the drafts. limits: home/pictures.py
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
+  models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+  terminals: new Map(), // chat -> its terminal panel, only while it is open
 };
 
 async function ask(path, data) {
@@ -36,6 +42,8 @@ const act = (work) => async (e) => {
 
 const cards = () => s.repos.flatMap((r) => r.cards);
 const card = (id) => cards().find((c) => c.id === id);
+const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs);
+const waitCount = () => waits().reduce((sum, g) => sum + g.items.length, 0);
 const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 
 // ---------------------------------------------------------------- the list on the left
@@ -54,21 +62,27 @@ function group(title, rows, empty) {
 }
 
 function drawRail() {
-  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
-  const isOpen = (id) => s.open?.card === id;
+  const count = waitCount(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
-  const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
-  const works = (c) => c.busy && !c.asks.length; // a chat that asks something waits for the owner
-  const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
+  const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const cardRow = (c, chat, busy) => {
+    const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
+    const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
+    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+  };
+  const now = working(cards(), chats);
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     usagePanel, // the same element each time
     ...[
-      group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
+      group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
+      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.filter((c) => !works(c)).map(chatRow)),
+      group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
@@ -82,7 +96,7 @@ function drawRail() {
   );
   $("rail").scrollTop = scroll;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
-  document.title = waiting.length ? `(${waiting.length}) shipit home` : "shipit home";
+  document.title = count ? `(${count}) shipit home` : "shipit home";
 }
 
 function foot() {
@@ -111,10 +125,25 @@ function loginHelp(id) {
 const hello = () => h("div", { className: "hello" }, h("p", {}, "Ask what happens in your repos, or say what shipit must do."),
   ["What waits for me, and what do I do first?", "What can shipit build now?"].map((x) => h("button", { type: "button", className: "btn", onclick: act(() => send(LEAD, x)) }, x)));
 
-function entry(e) {
+function pictures(e, chat) {
+  // The same elements stay, so an image does not load again at each draw.
+  if (!e.images) return null;
+  return e.shown ??= h("div", { className: "images" }, e.images.map((name) => {
+    const src = `/api/image?${new URLSearchParams({ chat, name })}`;
+    const link = h("a", { href: src, target: "_blank", rel: "noreferrer" }, h("img", { alt: "Image in the message", onerror: () => link.replaceWith(h("span", { className: "empty" }, "This image is deleted")), src }));
+    return link;
+  }));
+}
+
+function entry(e, chat) {
   if (e.role === "sign_in") return h("div", { className: "msg note" }, h("p", {}, `${s.accounts[e.text]?.name || e.text} is signed out. Sign in, then send your message again.`), signIn(e.text));
+  if (e.role === "compact") {
+    const [line, ...summary] = e.text.split("\n\n"), text = `${clock(e.at)} · ${line}`;
+    return h("div", { className: "msg event" }, summary.length ? h("details", { className: "steps" }, h("summary", {}, text), h("div", { className: "body" }, markdown(summary.join("\n\n")))) : h("p", {}, text));
+  }
   if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
-  return h("div", { className: `msg ${e.role}` }, e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
+  if (e.role === "lead") return h("div", { className: "msg owner" }, h("p", { className: "from" }, "From the lead agent"), markdown(e.text));
+  return h("div", { className: `msg ${e.role}` }, pictures(e, chat), e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
 }
 
 function history(chat) {
@@ -127,7 +156,7 @@ function history(chat) {
   };
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(entry(e)); }
+    else { flush(); out.push(entry(e, chat)); }
   }
   flush();
   return out;
@@ -155,31 +184,139 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
+// The program and the model of a chat, always above its text box. The select is also the way to change the model.
+const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
+
+function modelRow(chat) {
+  const about = s.chats.get(chat), { provider } = about, who = s.accounts[provider]?.name || provider;
+  const when = h("optgroup"), note = h("span", { role: "status" });
+  const select = h("select", { "aria-label": "Model of this chat", onchange: act(async () => { try { await ask("model", { chat, model: select.value }); } finally { draw(); } }) }, when);
+  let drawn;
+  const draw = () => {
+    const c = s.chats.get(chat), { list = [] } = s.models[provider] || {};
+    if (!c) return;
+    const now = c.model || c.default, real = list.find((m) => m.id === now)?.real || now;
+    const options = [["", `${nameOf(provider, c.default)} (default)`], ...list.filter((m) => m.id !== c.default || m.id === c.model).map((m) => [m.id, m.name])];
+    if (!options.some(([id]) => id === c.model)) options.push([c.model, c.model]);
+    if (drawn !== JSON.stringify(options)) { // the same options stay, so an open list stays open
+      drawn = JSON.stringify(options);
+      when.replaceChildren(...options.map(([value, text]) => h("option", { value }, text)));
+    }
+    if (select.value !== c.model) select.value = c.model;
+    const start = !c.busy ? "with your next message" : provider === "codex" ? "after this turn" : "at its next step";
+    when.label = `A new model starts ${start}`;
+    note.textContent = c.uses && c.uses === real ? "in use" : c.uses ? `${nameOf(provider, c.uses)} is in use${c.late ? `, the new model starts ${start}` : ""}` : c.busy ? "selected, no answer yet" : `selected, starts ${start}`;
+  };
+  return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
+}
+
+const mb = (bytes) => `${bytes / 1e6} MB`;
+
+function addImages(key, files) {
+  const { types, one, all, many } = s.limits, list = s.images.get(key) || [];
+  s.images.set(key, list);
+  for (const file of files) {
+    const problem = !types.includes(file.type) ? "This file type does not work in a chat. Paste a PNG, JPEG, GIF or WebP image."
+      : file.size > one ? `This image is too large: ${mb(Math.ceil(file.size / 1e5) * 1e5)}. The limit is ${mb(one)}. Take a screenshot of a smaller part.`
+        : list.length >= many ? `A message can have at most ${many} images.`
+          : list.reduce((sum, x) => sum + x.size, file.size) > all ? `The images of one message can have at most ${mb(all)}. Send this one in the next message.` : "";
+    if (problem) { toast(problem); continue; }
+    const image = { size: file.size, url: "" }, reader = new FileReader();
+    image.ready = new Promise((done) => { reader.onloadend = done; }).then(() => {
+      if (reader.error) { dropImage(key, image); throw new Error("The browser cannot read this image. Paste it again."); }
+      image.url = reader.result; // a data: address. The Content-Security-Policy does not allow blob:
+      drawImages(key);
+    });
+    image.ready.catch((error) => toast(error.message));
+    reader.readAsDataURL(file);
+    list.push(image);
+  }
+}
+
+function dropImage(key, image) {
+  s.images.set(key, (s.images.get(key) || []).filter((x) => x !== image));
+  drawImages(key);
+}
+
+function drawImages(key) {
+  for (const v of views.values()) {
+    if (v.key !== key) continue;
+    const list = (s.images.get(key) || []).filter((x) => x.url);
+    v.strip.hidden = !list.length;
+    v.strip.replaceChildren(...list.map((x, n) => h("div", { className: "thumb" }, h("img", { src: x.url, alt: `Image ${n + 1}, not sent yet` }),
+      h("button", { type: "button", title: "Remove this image", "aria-label": `Remove image ${n + 1}`, onclick: () => { dropImage(key, x); v.box.focus(); } }, "×"))));
+  }
+}
+
+async function toggleTerminal(chat) {
+  if (s.terminals.delete(chat)) return drawTerminals();
+  const t = new Terminal(() => ask(`commands?id=${encodeURIComponent(chat)}`));
+  s.terminals.set(chat, t);
+  drawTerminals();
+  await t.load();
+}
+
+const terminalButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.terminals.has(chat)), title: "Show each command of this agent, with its output", onclick: act(async (e) => {
+  const work = toggleTerminal(chat);
+  e.currentTarget.setAttribute("aria-pressed", String(s.terminals.has(chat)));
+  await work;
+}) }, "Terminal");
+
+function drawTerminals() {
+  for (const v of views.values()) {
+    const t = s.terminals.get(v.chat);
+    if (v.term.firstChild === (t?.el || null)) continue; // the same element again would lose its scroll position
+    v.term.replaceChildren(...(t ? [t.el] : []));
+    t?.shown();
+  }
+}
+
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
 function chatView(where, chat, label, first) {
   // first: makes the chat when the owner sends the first message. Then `chat` is null.
   const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
-  const key = chat || where;
+  const key = chat || s.open?.card || where; // an item with no chat yet has its own draft too
   const box = h("textarea", { rows: 1, placeholder: label, "aria-label": label, value: s.drafts.get(key) || "", oninput: () => s.drafts.set(key, box.value),
+    onpaste: (e) => {
+      const files = [...e.clipboardData.files], has = (type) => e.clipboardData.getData(type);
+      if (!files.length || (has("text/plain") && has("text/html"))) return; // a copy from Excel or Word has its text and a picture of it: the text goes in the box
+      e.preventDefault();
+      addImages(key, files);
+    },
     onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } } });
+  const strip = h("div", { className: "images", hidden: true });
   const stop = h("button", { type: "button", className: "btn", onclick: act(() => ask("interrupt", { chat: view.chat })) }, "Stop");
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
-    const text = box.value.trim();
-    if (!text) return;
+    const text = box.value.trim(), images = s.images.get(key) || [];
+    if (!text && !images.length) return;
     box.value = "";
     s.drafts.delete(key);
+    s.images.delete(key);
+    drawImages(key);
     try {
+      await Promise.all(images.map((x) => x.ready));
       const id = view.chat || await first();
-      await send(id, text);
+      await send(id, text, images.map((x) => x.url.split(",")[1]));
       if (!view.chat) openPane({ ...s.open, chat: id });
-    } catch (error) { box.value = text; s.drafts.set(key, text); toast(error.message); }
-  } }, box, stop, h("button", { className: "btn main" }, "Send"));
+    } catch (error) {
+      box.value = text;
+      s.drafts.set(key, text);
+      s.images.set(key, [...images.filter((x) => x.url), ...(s.images.get(key) || [])]);
+      drawImages(key);
+      toast(error.message);
+    }
+  } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  const view = { chat, log, inner, box, stop, live, works, asks: new Map() };
+  // No act() here: it turns the button on again before the compaction ends.
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const why = h("span", { role: "status" });
+  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map(), term: h("div", { className: "term-place" }) };
+  if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
-  return [log, h("div", { className: "write" }, form)];
+  drawImages(key);
+  return [log, view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -194,14 +331,18 @@ function drawChat(where) {
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
   v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;
+  v.model?.draw();
+  v.compact.disabled = Boolean(about?.busy || about?.asks.length);
+  v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }
 
-async function send(chat, text) {
-  await ask("send", { chat, text });
+async function send(chat, text, images = []) {
+  await ask("send", { chat, text, images });
   for (const v of views.values()) if (v.chat === chat) v.log.scrollTop = v.log.scrollHeight;
 }
 
@@ -211,7 +352,7 @@ async function load(chat) {
 
 const leadHead = h("header", { className: "head" });
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")),
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
     twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
 }
 
@@ -300,7 +441,7 @@ function drawWork() {
     s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
     views.delete("pane");
     paneDrawn = "";
-    $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, s.work.log);
+    $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, cardBorder, s.work.log);
   }
   const w = s.work, d = w.data;
   if (!d) return;
@@ -360,26 +501,33 @@ function drawPane(force = true) {
   const typing = $("pane").contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? document.activeElement : null;
   const label = typing?.getAttribute("aria-label"), at = typing?.selectionStart, bodyOpen = $("pane").querySelector("details.pr")?.open, old = views.get("pane"), scroll = old && !nearEnd(old.log) ? old.log.scrollTop : null;
   paneDrawn = now;
+  const onBorder = document.activeElement === cardBorder;
   const title = c?.name || chat?.title || "This item does not wait for you any more";
-  const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, a.name)));
+  const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
-  if (!o.chat && c) parts[1].prepend(h("div", { className: "with" }, "Talk with", picker));
+  if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
+  const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+      chat ? terminalButton(o.chat) : null,
+      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c))] : []), ...(c || chat ? parts : []));
+    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
+  drawTerminals();
+  for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
+  if (onBorder) cardBorder.focus();
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
 }
 
 async function openPane(what, quiet = false) { // quiet: the app opens it, not the owner
   if (what?.card && !what.chat) { // the newest chat of this item
-    const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`)).sort((a, b) => b.at - a.at)[0];
+    const at = card(what.card), work = at?.pr && !at.pr.fork ? `${at.repo}:${at.pr.branch}` : null; // the work chat that made this PR. A PR from a fork has no chat of its branch
+    const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`) || c.id === work).sort((a, b) => b.at - a.at)[0];
     if (mine) what = { ...what, chat: mine.id };
   } else if (what?.chat && !what.card) {
     const c = cards().find((x) => what.chat === x.id || what.chat.startsWith(`${x.id}:`));
@@ -402,7 +550,7 @@ async function openPane(what, quiet = false) { // quiet: the app opens it, not t
 function drawTabs() {
   $("app").dataset.view = s.view;
   const tab = (id, text) => h("button", { type: "button", "aria-pressed": String(s.view === id), onclick: () => { s.view = id; drawTabs(); } }, text);
-  $("tabs").replaceChildren(...[tab("rail", cards().length ? `Work (${cards().length})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
+  $("tabs").replaceChildren(...[tab("rail", waitCount() ? `Work (${waitCount()})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- the events of the server
@@ -411,10 +559,12 @@ function notify(text) {
   if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("shipit home", { body: text });
 }
 
+const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // the cards under "Waiting on you"
+const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
-  const now = new Set(cards().map((c) => c.id));
-  if (s.seen) for (const c of cards()) if (!s.seen.has(c.id)) notify(`${c.name}: ${STATE[c.state] || c.state}`);
-  s.seen = now;
+  const now = shown();
+  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !chat) notify(`${c.name}: ${STATE[c.state] || c.state}`); // a chat that asks gave its own notification
+  s.seen = ids(now);
 }
 
 const redraw = (chat) => { for (const [where, v] of views) if (v.chat === chat) drawChat(where); };
@@ -436,6 +586,10 @@ function take(m) {
   } else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
+  } else if (m.type === "models") {
+    s.models = m.models;
+    if (s.open && !s.open.chat) drawPane(); // its choice of an agent names the model
+    [...views.keys()].forEach(drawChat);
   } else if (m.type === "usage") takeUsage(m.usage);
   else if (m.type === "entry") {
     if (m.entry.role === "agent") {
@@ -444,6 +598,8 @@ function take(m) {
     }
     s.entries.get(m.chat)?.push(m.entry);
     soon(m.chat);
+  } else if (m.type === "command") {
+    s.terminals.get(m.chat)?.take(m.command);
   } else if (m.type === "delta") {
     s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
     soon(m.chat);
@@ -451,33 +607,40 @@ function take(m) {
     const before = s.chats.get(m.chat);
     s.chats.set(m.chat, m.about);
     if (!m.about.busy) s.live.delete(m.chat);
-    if (m.about.asks.length > (before?.asks.length || 0)) notify(`${m.about.title}: a question for you`);
+    if (m.about.asks.length > (before?.asks.length || 0) || (m.about.question && !before?.question)) notify(`${m.about.title}: a question for you`);
+    news();
     drawRail();
+    drawTabs();
     soon(m.chat);
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
+    s.terminals.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
+    news();
     drawRail();
+    drawTabs();
   } else if (m.type === "said") toast(m.text);
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);
     s.entries.set(m.chat, []);
+    s.terminals.get(m.chat)?.clear();
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
-  } else if (m.type === "open") openPane(m.chat ? { chat: m.chat } : { card: m.card });
+  } else if (m.type === "open") openPane({ card: m.card });
 }
 
 async function start() {
   const all = await ask("start");
-  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();
+  for (const [chat, t] of s.terminals) t.load().catch(() => s.terminals.delete(chat));
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
-  s.seen = new Set(cards().map((c) => c.id));
+  s.seen = ids(shown());
   drawRail();
   if (!views.has("lead")) drawLead(); else drawChat("lead");
   drawPane();

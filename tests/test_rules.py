@@ -52,3 +52,14 @@ def test_a_text_names_no_tool_that_the_agent_does_not_have(mode):
     texts = [RULES / "complete" / f"{name}.md" for name in (mode, *MODES[mode].get("added", {}))]
     named = {t for p in texts for t in ("AskUserQuestion", "WebSearch", "WebFetch") if t in p.read_text()} | {t for p in texts for t in re.findall(r"\b(?:the|with) (Read|Edit|Write) tool\b", p.read_text())}
     assert named <= set(MODES[mode]["tools"])
+
+
+def test_a_work_chat_proposes_no_build_that_only_adds_proof():
+    """work.py fails a build with no new change."""
+    text = join.complete()["home-work.md"]
+    assert "propose a build that proves it" not in text and "only when code or a test must change" in text
+
+
+def test_a_work_reviewer_knows_that_a_skill_text_is_not_documentation():
+    """pr_proof.py asks for proof of such a change."""
+    assert "is not documentation. Never give it the kind `docs`" in join.complete()["reviewer-work.md"]

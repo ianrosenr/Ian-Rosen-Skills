@@ -23,9 +23,12 @@
 - <strong UI preferences, in the user's words; else "none: Claude picks">
 
 ## Chunks
+- Version 1: <what the user can do after it: the smallest app on its real infrastructure>
+- Version 2: <what the user can do after it: the most important part of Vision>
+
 <written by the first /irs:architecture session; action items filled in by each chunk's /irs:grill and /irs:architecture sessions>
 
-### Chunk 1: <name> | status: draft
+### Chunk 1: <name> | status: draft | version: 1
 <Description (first /irs:architecture): what this chunk is for, and what it must figure out and produce; enough for its grill and architecture sessions to write the step-by-step action items. Those sessions refine it.>
 
 Architecture page: <rework | skip: why; set by /irs:architecture chunk 1>

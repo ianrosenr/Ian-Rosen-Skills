@@ -25,16 +25,22 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import page  # noqa: E402
+import pictures  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import progress  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
+import waiting  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
+from builds import MODE as WORK  # noqa: E402
+from builds import Builds  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
+from contracts import MODES  # noqa: E402
+from models import Models  # noqa: E402
 from programs import NAMES  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
@@ -44,6 +50,12 @@ from usage import Usage  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
+FROM_LEAD = "[lead agent] The owner asked the lead agent to send you this message. Treat it as a message of the owner."
+TOLD = {"rests": "The chat had no work. Its agent starts now with your message.",
+        "works": "The agent of the chat works, and it gets your message at its next step. Its work goes on.",
+        "compacts": "The chat is compacted now. Its agent gets your message after the compaction.",
+        "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
+        "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 
 
@@ -56,12 +68,18 @@ class Home:
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
+        self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
-        self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
+        self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
+                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key)
+        self.builds = Builds(self.chats)
+        for chat, c in list(self.chats.all.items()):
+            if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
+                self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
@@ -70,9 +88,9 @@ class Home:
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        all_repos, chats = list(self.repos.values()), [{**self.chats.all[c["id"]]} for c in self.chats.list() if c["busy"] and c["id"] in self.chats.all]
+        all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
-        self.free = self.conflicts.show(looks, all_repos, chats, {(a["repo"], a["pr"]) for a in self.runs.active()})
+        self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
@@ -84,6 +102,12 @@ class Home:
         if looks != self.state:
             self.state = looks
             self.windows.tell({"type": "state", **self.about()})
+
+    def busy_chats(self):
+        return [{**self.chats.all[c["id"]]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
+
+    def pr_runs(self):
+        return {(a["repo"], a["pr"]) for a in self.runs.active()}
 
     def about(self):
         return {"repos": self.state, "runs": self.runs.active()}
@@ -106,8 +130,9 @@ class Home:
     def start_corrections(self):
         """Correct the conflict of each PR that no other agent and not the owner works on."""
         for name, number in self.conflicts.due(self.free):
-            self.conflicts.start(self.repos[name], number)
-            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
+            with suppress(ValueError):  # an answer of the owner was first
+                self.conflicts.start(self.repos[name], number)
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
 
     def conflict_ended(self, repo, number):
         self.wake.set()  # ask GitHub at once: the PR comes back, or its question comes
@@ -119,12 +144,14 @@ class Home:
             try:
                 if self.windows.queues:  # nobody looks -> no read
                     self.usage.look(self.signed_in())
+                    self.models.look(self.signed_in())
                 if time.monotonic() - asked >= GITHUB:
                     for r in self.repos.values():
                         r.refresh()
                     self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
+                self.builds.look()
                 self.start_builds()
                 self.start_corrections()
                 self.chats.rest()
@@ -136,12 +163,15 @@ class Home:
 
     def short_state(self):
         """The state for the lead agent: one line for each item."""
-        lines = []
+        lines, runs = [], self.runs.active()
+        chats = [c for c in self.chats.list() if c["id"] != LEAD]
+        cards = [c for r in self.state for c in r["cards"]]
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
-            lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''} {c['conflict']['text'] if c.get('conflict') else ''}".rstrip() for c in r["cards"]]
+            lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
-        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
+        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
+        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
 
     def context(self):
         """The state, when the lead agent does not have it yet."""
@@ -200,6 +230,7 @@ class Home:
         self.logins_now[name] = now
         if not now["running"]:
             self.usage.forget(name)  # it can be another account
+            self.models.forget(name)
         self.check_accounts()
 
     def signed_in(self):
@@ -208,6 +239,10 @@ class Home:
 
     def all_usage(self):
         return {name: {**self.usage.about(name), "name": NAMES[name]} for name in self.signed_in()}
+
+    def all_models(self):
+        """The models of each provider, and the default of a new chat."""
+        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (MODES["home-chat"]["model"] if name == "claude" else "")} for name in NAMES}
 
     def usage_changed(self, name, error):
         if error:
@@ -225,22 +260,28 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "root": str(self.root)}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
+        if path == "commands":
+            return {"commands": self.chats.ran(query["id"])}
         if path == "work":
             return self.work_facts(query["repo"], query["item"])
         raise ValueError(f"not known: {path}")
 
     def work_facts(self, name, item):
         """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
-        repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
+        repo, chats = self.repos[name], {x for c in list(self.chats.all.values()) for x in (c["session"], *c.get("old", []))}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
             if row := next((r for x in self.state if x["name"] == name for r in x["rows"] if r["item"] == item), None):
                 return progress.of_conflict(repo, number, row, chats)
             return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
         return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
+
+    def image(self, query):
+        """The bytes and the type of an image of a chat."""
+        return self.chats.image(query["chat"], query["name"])
 
     def post(self, path, data):
         work = getattr(self, f"do_{path}", None)
@@ -249,12 +290,26 @@ class Home:
         return work(data)
 
     def do_send(self, data):
-        text = data["text"].strip()
-        if text:
-            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+        text, images = data["text"].strip(), pictures.read(data.get("images", []))
+        if text or images:
+            context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
+            self.chats.send(data["chat"], text, context=context, images=images, typed=True)
+            self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
+
+    def do_model(self, data):
+        """The owner selects the model of one chat. "": the default."""
+        chat, model = self.chats.all.get(data["chat"]), data["model"] or ""
+        if not chat:
+            raise ValueError("This chat is not there any more")
+        if model and not self.models.knows(chat["provider"], model):
+            raise ValueError(f"This model is not on the list of {NAMES[chat['provider']]}")
+        if not model and not self.chats.default(chat["id"]):
+            raise ValueError(f"The app does not know the default model of {NAMES[chat['provider']]} yet. Try again in one minute")
+        self.chats.choose(chat["id"], model)
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])
+        self.builds.stop(data["chat"])
 
     def do_answer(self, data):
         self.chats.answer(data["chat"], data["ask"], data["reply"])
@@ -263,6 +318,11 @@ class Home:
         """Only the lead chat: the owner ends each other chat."""
         self.chats.clear(LEAD)
         self.told = None  # the new conversation gets the state again
+
+    def do_compact(self, data):
+        if data["chat"] == LEAD:
+            self.told = None  # the new conversation gets the state again
+        self.chats.compact(data["chat"])
 
     def do_done(self, data):
         """The owner checks an item off: it leaves the list, and its chats are wiped."""
@@ -305,13 +365,17 @@ class Home:
         self.look()
 
     def do_remove(self, data):
+        self.builds.stop(data["chat"])
         self.chats.remove(data["chat"])
 
     def do_talk(self, data):
         """Open the chat of an item."""
         c = self.find_card(data["card"])
         repo, provider = self.repos[c["repo"]], self.provider(data)
-        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (c["pr"]["branch"] if c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
+        branch = c["pr"]["branch"] if c["pr"] and not c["pr"]["fork"] else None  # a PR from a fork has no chat of its branch
+        if branch and (work := f"{repo.name}:{branch}") in self.chats.all:  # the PR of a work chat: a change there gets a review
+            return {"chat": work}
+        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
@@ -345,11 +409,27 @@ class Home:
             raise ValueError("A work chat needs a title and a first message")
         repo = self.repos[self.known(name)]
         folder = work_folder.make(repo.folder, title)
-        chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
-                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
+        chat = f"{repo.name}:{folder.name}"
+        self.chats.add(chat, title.strip(), folder, WORK, repo=repo.name, given=self.work_given(chat, repo, folder))
         self.chats.send(chat, text)
-        self.windows.tell({"type": "open", "chat": chat})
         return chat
+
+    @staticmethod
+    def work_given(chat, repo, folder):
+        return f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}\nact.py: python3 {HERE / 'act.py'}\nThe id of this chat: {chat}"
+
+    def tell(self, chat, text):
+        """The lead agent writes in a separate chat for the owner."""
+        if chat == LEAD:
+            raise ValueError("This is your own chat. `tell` is for a separate chat")
+        if chat not in self.chats.all:
+            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
+        if not text.strip():
+            raise ValueError("The message has no text")
+        context = self.builds.context(chat)
+        before = self.chats.send(chat, text.strip(), "lead", f"{FROM_LEAD}\n\n{context}" if context else FROM_LEAD)
+        self.builds.given(chat, context)
+        return TOLD[before]
 
     def provider(self, data):
         if data.get("provider", "claude") not in NAMES:
@@ -389,7 +469,8 @@ class Home:
         c = self.find_card(data["card"])
         if c.get("conflict", {}).get("kind") not in (("question",) if data["answer"].strip() else ("failed",)):
             raise ValueError("This conflict has no open question any more")
-        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip())
+        look = next(look for look in self.state if look["name"] == c["repo"])
+        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
         self.look()
 
     def do_change(self, data):
@@ -417,7 +498,8 @@ class Home:
 
     # ------------------------------------------------------------ what the lead agent asks (act.py)
 
-    def agent(self, do, words):
+    def agent(self, do, words, caller=""):
+        """caller: the id of the chat whose key the call has. "": the shared key, which names no chat."""
         if do == "state":
             return self.short_state()
         if do == "card":
@@ -438,11 +520,20 @@ class Home:
             self.tick(c)
             return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
-            return f"The chat {self.work(*words)} works now, and the window shows it."
+            return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
+        if do in ("build", "continue"):
+            if words[0] != caller:
+                raise ValueError("A chat starts only its own build. To ask a work chat for a build, the lead agent uses `act.py tell`.")
+            self.builds.start(words[0], words[1] if do == "build" else None)
+            return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
-            return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
+            return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
-            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "agent"))[-12000:] or "This chat has no message."
+            return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
+        if do == "tell":
+            if caller != LEAD:
+                raise ValueError("Only the lead agent can write in another chat")
+            return self.tell(*words)
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

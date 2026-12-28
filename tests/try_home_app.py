@@ -1,0 +1,75 @@
+"""The app of shipit home with made-up data, for the test container. Only try_home.py starts it, in a sandbox.
+
+The repo, the PR and the false programs come from home_world.py. A change needs another state on the screen -> add it here or there, in the same branch.
+"""
+
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import home_world
+
+# A false shipit. T-4 works for some minutes, and then nothing changed.
+SHIPIT = r'''
+import json, os, pathlib, sys, time
+parent = os.getppid()
+lock = pathlib.Path.home() / ".claude/shipit/waves/me--app.lock"
+if not sys.argv[2:]:  # with a number: it corrects a PR
+    pathlib.Path(".git/shipit/wave-stop").unlink(missing_ok=True)  # an old stop, as wave.py does
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": os.path.abspath(".git/shipit/wave-stop")}))
+    pathlib.Path(".git/shipit/wave.log").write_text(time.strftime("%Y-%m-%d %H:%M:%S %z") + " T-4: runs: impl-1\n")
+end = time.time() + 180
+while time.time() < end and os.getppid() == parent and not pathlib.Path(".git/shipit/wave-stop").exists():
+    time.sleep(1)
+if not sys.argv[2:]:
+    lock.unlink(missing_ok=True)
+'''
+
+
+def world(folder):
+    """The made-up repo with a main, and the false programs."""
+    folder.mkdir()
+    w = home_world.World(folder)
+    os.environ.update(w.env)
+    for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
+                       ("ps", "#!/bin/sh\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n")):  # home/repos.py asks it. The sandbox stops the real one
+        (folder / "bin" / name).write_text(text)
+        (folder / "bin" / name).chmod(0o755)
+    (folder / "bin" / "python3").symlink_to(sys.executable)
+    (folder / "me").mkdir()
+    (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
+    for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+        subprocess.run(["git", *args], cwd=w.app, check=True)
+    return w
+
+
+def main(folder):
+    parent = os.getppid()
+    w = world(folder / "world")
+    import actions
+    import home as app
+    actions.ROLES = folder / "world" / "bin" / "ship.py"
+    (folder / "home").mkdir()
+    home = app.Home(folder / "home", w.root, app.page.PORT)
+    home.page = app.page.URL
+    for r in home.repos.values():
+        r.refresh()
+    home.look()
+    for job in (home.server.serve_forever, home.check_accounts, home.watch):
+        threading.Thread(target=job, daemon=True).start()
+    home.do_send({"chat": app.LEAD, "text": "What waits for me, and what do I do first?"})
+    home.work("app", "Correct the text of the login page", "ASK the owner for the color of the button.")
+    home.work("app", "Make the search faster", "WAIT until the tests end.")
+    part = folder / "link.part"
+    part.write_text(home.enter())
+    part.rename(folder / "link")
+    while os.getppid() == parent:  # try_home.py ended by a crash -> this ends too
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

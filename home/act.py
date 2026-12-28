@@ -1,4 +1,4 @@
-"""The commands of the lead agent. Each one asks the app, which does the work.
+"""The commands of the lead agent. The chat of an item uses `done` too. Each one asks the app, which does the work.
 
     act.py state                      what builds and what waits for the owner, in each repo
     act.py card <repo>:<item>         all facts of one item
@@ -6,9 +6,12 @@
     act.py stop <repo>                no new agent starts, and the agents that run come to their end
     act.py change <PR url> <text>     put the words of the owner on the PR, and start the agents that correct it
     act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
+    act.py build <chat id> <text>     only for a work chat: start the agents that build and review what the instructions say
+    act.py continue <chat id>         only for a work chat: go on with its build at the step where it stopped
     act.py done <repo>:<item>         the owner did this owner task: check it in plan.md with a small PR, and merge that PR
     act.py chats                      the separate chats
     act.py chat <chat id>             the last messages of one chat
+    act.py tell <chat id> <text>      send a text to a separate chat, also while its agent works. Only the lead agent can do this
     act.py open <repo>:<item>         show the owner an item in the window
 There is no other merge: only the owner merges code, with the button on the card.
 """
@@ -19,7 +22,7 @@ import sys
 import urllib.error
 import urllib.request
 
-COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "done": 1, "chats": 0, "chat": 1, "open": 1}
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "done": 1, "chats": 0, "chat": 1, "tell": 2, "open": 1}
 
 
 def main():
