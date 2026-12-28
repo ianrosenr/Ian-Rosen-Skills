@@ -126,6 +126,7 @@ def test_a_fix_of_only_text_gets_a_review_too(chat):
 def test_a_change_of_documents_gets_no_security_review(chat):
     c = chat({"impl-1": WORDS, "review-1": {"answer": {"verdict": "clean"}}})
     assert c.work()["state"] == "pr" and not c.security_calls()
+    assert "security-1: not needed" in (c.place / "steps.log").read_text()
     assert "Security review: not needed" in c.pr()["body"] and "Only documentation changed" in c.pr()["body"]
     assert "reviewer: round 1 of a build that changes only documentation" in open(c.calls()[1]["args"][c.calls()[1]["args"].index("--system-prompt-file") + 1]).read()
 
@@ -321,6 +322,16 @@ def test_a_later_change_with_no_proof_says_so():
     first = work_body.new(TASK, "s", ["- a"], "## Proof\n\n### r\n\nran")
     after = work_body.add(first, TASK, "s2", ["- b"], "## Proof\nNot proven: the reviewer gave no proof.")
     assert after.endswith("ran\n\n### Later change: The app says x\nNot proven: the reviewer gave no proof.\n")
+
+
+def test_a_later_change_keeps_the_older_text_of_the_proof():
+    none = "Not proven: the reviewer gave no proof."
+    for old in (none, "I ran it by hand."):
+        for later in (none, "\n### r\n\nran"):
+            after = work_body.add(work_body.new(TASK, "s", ["- a"], f"## Proof\n{old}"), TASK, "s2", ["- b"], f"## Proof\n{later}")
+            assert f"## Proof\n{old}\n\n### " in after and after.rstrip().endswith(later.strip())
+    docs = "## Proof\nOnly documentation changed, so there is nothing to run."
+    assert work_body.add(work_body.new(TASK, "s", ["- a"], f"## Proof\n{none}"), TASK, "s2", ["- b"], docs).endswith(f"## Proof\n{none}\n")
 
 
 def test_a_pr_of_a_fork_with_the_same_branch_name_is_not_ours(chat):

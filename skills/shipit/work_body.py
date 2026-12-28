@@ -42,11 +42,11 @@ def add(text, spec, summary, lines, proof):
     if results == pr_body.FALLBACK:  # the older proof does not cover this change
         results = f"### Later change: {clean(name)}\n{results}"
     old = part(text, PROOF)
-    if old and "### " in old[2]:
-        return add_to(text, PROOF, results) if "### " in results else text
-    if old and "### " in results:  # it said that there was nothing to prove
+    if old and "### " not in results:  # only documents changed
+        return text
+    if old and old[2].startswith("Only documentation changed"):
         return "\n".join([*old[0], results, "", *old[1]]).rstrip() + "\n"
-    return text if old else add_to(text, PROOF, results)
+    return add_to(text, PROOF, results)
 
 
 def part(text, name):
