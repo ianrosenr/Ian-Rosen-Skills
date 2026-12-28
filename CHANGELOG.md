@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows how much of the plans is used
+Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
+- New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
+- New `home/web/usage.js` and `usage.css`: each limit is a lane where a bird runs to a cactus. The text has all facts. An old or missing number says so.
+
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
 - New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.

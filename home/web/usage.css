@@ -23,11 +23,8 @@
 .unknown strong, .old strong { color: var(--soft); font-weight: 500; } .old .lane { opacity: .5; }
 .unknown .bird { display: none; } /* no number, so no place */
 
-/* Each animation jumps from step to step: no work between the steps. A bird that stands is one that has no new number, or is at the end. */
-.fine:not(.old) .step, .near:not(.old) .step { animation: step .4s step-end infinite; }
-.fine:not(.old) .step + .step, .near:not(.old) .step + .step { animation-name: other-step; }
-@keyframes step { 50% { visibility: hidden; } }
-@keyframes other-step { 0% { visibility: hidden; } 50% { visibility: visible; } }
-.fine:not(.old) .ground, .near:not(.old) .ground { animation: ground .8s steps(4) infinite; }
-@keyframes ground { to { background-position-x: -12px; } }
-.sleeps .step, .sleeps .ground { animation-play-state: paused !important; }
+/* usage.js sets and removes `two` 5 times each second. A CSS animation took two times the processor time, because it works for each frame of the screen.
+   A bird that stands is one that has no new number, or is at the end. */
+.two .fine:not(.old) .step, .two .near:not(.old) .step { visibility: hidden; }
+.two .fine:not(.old) .step + .step, .two .near:not(.old) .step + .step { visibility: visible; }
+.two .fine:not(.old) .ground, .two .near:not(.old) .ground { background-position-x: -6px; }

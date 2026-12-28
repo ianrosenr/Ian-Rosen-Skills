@@ -65,9 +65,9 @@ function takeUsage(usage) {
   draw();
 }
 
-const sleep = () => usagePanel.classList.toggle("sleeps", document.hidden);
-document.addEventListener("visibilitychange", () => { sleep(); if (!document.hidden) draw(); });
+const still = matchMedia("(prefers-reduced-motion: reduce)"); // the Mac asks for less motion
+setInterval(() => { if (!document.hidden && !still.matches) usagePanel.classList.toggle("two"); }, 200);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
 setInterval(() => { if (!document.hidden) draw(); }, 15000); // a number gets old with no message
-sleep();
 
 export { takeUsage, usagePanel };
