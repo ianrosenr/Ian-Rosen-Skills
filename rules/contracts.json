@@ -203,7 +203,7 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "retro": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "retro",
    "start": "typed",
    "job": "Find why one run was not clean, with the owner",
@@ -335,7 +335,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "1.0.0",
+   "version": "1.2.0",
    "role": "home",
    "start": "typed",
    "job": "Do a piece of work that the owner asked the lead agent for, in its own worktree, and open a PR",
@@ -343,7 +343,7 @@
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "Read, Edit, Write and Bash: change the code, test it, push the branch and open the PR. AskUserQuestion: the decisions.",
    "rules": "append",
-   "prompt": ["its folder and branch", "the main folder", "the request"],
+   "prompt": ["its folder and branch", "the main folder", "the proof script", "the request"],
    "returns": ["PR", "reply to the owner"]
   },
   "grill": {
