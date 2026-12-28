@@ -105,7 +105,8 @@ def classify(
         cmd = " ".join(
             raw.split("<<")[0].split()
         )  # heredoc bodies are data, not commands
-        what = f"Bash {' '.join(LEAD_CD.sub('', raw).split())[:70]}"
+        step = " ".join(LEAD_CD.sub("", raw).split())[:70]
+        what = "Bash " + step.replace("|", "\\|")  # the name goes in a table cell
         if error:
             return what, "error"
         if "<<" in raw and re.search(r"(cat|tee)\s+>|python3? -", cmd):

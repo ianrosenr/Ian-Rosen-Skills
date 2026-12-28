@@ -54,3 +54,10 @@ def test_a_newline_ends_the_first_cd():
     assert what == "Bash git diff abc...HEAD; echo done"
     what, _ = classify("Bash", {"command": "cd /x/wt\nnpm run build"}, False, 10, set(), set())
     assert what == "Bash npm run build"
+
+
+def test_a_pipe_in_a_step_name_does_not_break_the_table_row():
+    what, _ = classify("Bash", {"command": "cd /x/wt && git diff abc...HEAD | head -400"}, False, 10, set(), set())
+    assert what == "Bash git diff abc...HEAD \\| head -400"
+    what, _ = classify("Bash", {"command": "a" * 69 + "|b"}, False, 10, set(), set())
+    assert what == "Bash " + "a" * 69 + "\\|"
