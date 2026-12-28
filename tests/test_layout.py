@@ -313,3 +313,41 @@ def test_the_item_that_agents_work_on_has_the_border_too(h, wave, window):
     start = window.box("#pane .card")["height"]
     window.drag("card", 80)
     assert close(window.box("#pane .card")["height"], start + 80)
+
+
+def terminal_of_the_item(h, window):
+    chat = item_chat(h)
+    for i in range(30):
+        run(h, chat, i)
+    window.open()
+    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
+    term = window.page.locator("#pane .term")
+    until(lambda: term.locator("article").count() >= 30)
+    return chat, term
+
+
+def run(h, chat, i):
+    name = h.chats.path(chat).stem
+    h.chats.command(chat, h.chats.commands.start(name, f"c{i}", f"echo {i}"))
+    h.chats.command(chat, h.chats.commands.end(name, f"c{i}", "ok", f"{i}\n", 0))
+
+
+def test_large_facts_leave_room_for_the_terminal(h, window):
+    window.open()
+    window.drag("card", 3000)
+    terminal_of_the_item(h, window)
+    assert window.box("#pane .term-place")["height"] >= 120
+    assert_all_inside(window, 1400)
+
+
+def test_a_terminal_at_its_end_stays_at_its_end(h, window):
+    chat, term = terminal_of_the_item(h, window)
+    end = "term => term.scrollHeight - term.scrollTop - term.clientHeight"
+    term.evaluate("term => { term.scrollTop = term.scrollHeight; }")
+    window.border("card").focus()
+    for _ in range(12):
+        window.page.keyboard.press("ArrowDown")
+    assert term.evaluate(end) < 2
+    run(h, chat, 30)
+    until(lambda: term.locator("article").count() == 31)
+    assert term.evaluate(end) < 2

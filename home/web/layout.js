@@ -68,7 +68,7 @@ const nearEnd = (log) => log.scrollHeight - log.scrollTop - log.clientHeight <= 
 
 // Where the owner reads: the deepest element at the top of the visible part, and how far in it the top is.
 function anchor(box) {
-  if (box.classList.contains("log") && nearEnd(box)) return { end: true };
+  if (box.matches(".log, .term") && nearEnd(box)) return { end: true };
   if (!box.scrollTop) return {};
   const top = box.getBoundingClientRect().top;
   let el = box, next = box;
@@ -82,7 +82,7 @@ function anchor(box) {
 
 // Changes a size. Each chat and card on the screen stays at the same place in its text. anchors: the same for a whole drag.
 function reading(anchors, work) {
-  const boxes = [...app.querySelectorAll(".log, .card")].filter((b) => b.offsetHeight);
+  const boxes = [...app.querySelectorAll(".log, .card, .term")].filter((b) => b.offsetHeight);
   for (const b of boxes) if (!anchors.has(b) || (anchors.get(b).el && !anchors.get(b).el.isConnected)) anchors.set(b, anchor(b));
   work();
   for (const b of boxes) {

@@ -7,6 +7,7 @@
   .card { flex: 0 1 var(--card, auto); min-height: 72px; max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
   #pane .log { min-height: 120px; }
+  #pane .term-place:not(:empty) { min-height: 120px; }
   #pane .head { flex-shrink: 0; }
 
   .border { display: block; z-index: 2; touch-action: none; }

@@ -48,7 +48,7 @@ Press **Terminal** at the top of a chat to see each shell command of its agent, 
 - The panel shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
 - Text that looks like a password or a key shows as `(hidden)`. This can miss one, for example a password alone on a line. It can also hide normal text, for example the value after `token =`.
 - **Clear context**, **End chat** and **Done** delete the commands that the app kept. The start of a command can still be in the old messages. Claude Code and Codex also keep their own records, with the output (`~/.claude/projects/`, `~/.codex/sessions/`). The app does not change those.
-- Not in the panel: commands from before this version, and commands of a helper that an agent starts.
+- Not in the panel: commands from before this version, and commands of a helper that a Claude agent starts.
 
 ## How much of your plans is used
 The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
