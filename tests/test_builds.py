@@ -128,3 +128,19 @@ def test_the_card_of_the_pr_of_a_work_chat_opens_that_chat(h, w, chat):  # noqa:
     pr = other_pr(20, x.split(":")[1])
     show(h, w, {**pr, "url": pr["url"].replace("/app/", "/Skills/")}, repo="Skills")
     assert h.post("talk", {"card": "Skills:pr-20"}) == {"chat": x}
+
+
+def test_the_result_of_a_build_waits_until_the_agent_can_get_it(h, w, chat, monkeypatch):  # noqa: F811
+    x = chat()
+    h.chats.update(x, facts="<build>\nstate\n</build>")
+    send = h.chats.send
+    with monkeypatch.context() as m:
+        m.setattr(h.chats, "send", lambda *a, **k: (_ for _ in ()).throw(ValueError("no Claude")))
+        with pytest.raises(ValueError):
+            h.post("send", {"chat": x, "text": "one"})
+    assert h.chats.send == send
+    h.post("send", {"chat": x, "text": "two"})
+    assert "state" in until(lambda: [t for t in said(h, x) if "two" in t])[0] and not h.chats.all[x]["facts"]
+    until(lambda: not h.chats.about(x)["busy"])
+    h.post("send", {"chat": x, "text": "three"})
+    assert "state" not in until(lambda: [t for t in said(h, x) if "three" in t])[0]

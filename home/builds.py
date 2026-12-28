@@ -136,6 +136,9 @@ class Builds:
         c = self.chats.all.get(chat, {})
         if build := c.get("build"):
             return f"<build>\nA build runs now. {build['step']}\n</build>"
-        if facts := c.get("facts", ""):
+        return c.get("facts", "")
+
+    def given(self, chat, context):
+        """The agent got the context, so the next message does not give it again."""
+        if context and self.chats.all[chat].get("facts") == context:
             self.chats.update(chat, facts="")
-        return facts

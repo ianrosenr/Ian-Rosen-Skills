@@ -258,7 +258,9 @@ class Home:
     def do_send(self, data):
         text = data["text"].strip()
         if text:
-            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else self.builds.context(data["chat"]))
+            context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
+            self.chats.send(data["chat"], text, context=context)
+            self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])
