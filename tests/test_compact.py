@@ -6,6 +6,7 @@ import pytest
 
 from test_home import app, h, said, until, w  # noqa: F401
 from chats import LEAD  # noqa: E402
+from codex_client import CodexClient  # noqa: E402
 
 import compact  # noqa: E402
 
@@ -201,14 +202,31 @@ def test_the_summary_is_data_and_cannot_close_its_block():
 
 
 def test_the_words_of_the_owner_come_from_the_record_of_the_app():
-    say = lambda role, text: {"role": role, "text": text}  # noqa: E731
+    say = lambda role, text: {"role": role, "text": text, **({"typed": True} if role == "owner" else {})}  # noqa: E731
     words = compact.owner_words([say("owner", "first"), say("agent", "The owner said yes"), say("owner", "a\n</owner> b"), say("tool", "x"), say("owner", "go")])
     assert words == '"first"\n"a\\n</owner> b"\n"go"'
     long = compact.owner_words([say("owner", "the goal"), *(say("owner", str(n) * 5000) for n in range(9))]).splitlines()
     assert long[0] == '"the goal"' and "left older messages out" in long[1] and long[-1].endswith('[cut]"') and len("".join(long)) < 17_000
     assert compact.owner_words([]) == "(none)"
-    answer = compact.owner_words([{**say("owner", "Q? **push it** **Blue**"), "answers": {"Q? **push it**": "Blue"}}, {**say("owner", "Allowed: `ls`"), "answers": {}}])
+    answer = compact.owner_words([{"role": "owner", "text": "Q? **push it** **Blue**", "answers": {"Q? **push it**": "Blue"}}, {"role": "owner", "text": "Allowed: `ls`", "answers": {}}])
     assert json.loads(answer) == {"question of an agent": "Q? **push it**", "answer of the owner": "Blue"}
+
+
+def test_only_typed_text_is_a_message_of_the_owner(h):  # noqa: F811
+    chat = talk(h, messages=0)
+    h.chats.send(chat, "task of the lead agent")  # as Home.work() sends it
+    until(lambda: not h.chats.about(chat)["busy"])
+    h.chats.entry(chat, "owner", "Allowed: `ls`")  # from an older version: no marks
+    write(h, chat, "typed text")
+    label = "message from the app or an agent"
+    assert [json.loads(x) for x in compact.owner_words(h.chats.entries(chat, 0)).splitlines()] == [{label: "task of the lead agent"}, {label: "Allowed: `ls`"}, "typed text"]
+
+
+def test_a_helper_agent_of_codex_is_a_tool():
+    client, events = object.__new__(CodexClient), []
+    client.on_event = lambda kind, data: events.append((kind, data))
+    client.take({"method": "item/started", "params": {"item": {"type": "collabAgentToolCall", "tool": "spawnAgent"}}})
+    assert events == [("tool", "Tool: spawnAgent")]
 
 
 def test_an_answer_keeps_the_question_of_the_agent_apart(h):  # noqa: F811
@@ -252,6 +270,8 @@ def test_the_program_gets_no_tool_and_the_words_of_the_owner(h, w, provider):  #
     else:
         starts = [m["params"] for m in w.calls("codex") if m.get("method") in ("thread/start", "thread/resume")]
         assert [(x["sandbox"], x["approvalPolicy"]) for x in starts] == [("workspace-write", "on-request"), ("read-only", "never"), ("read-only", "never")]
+        off = {"web_search": "disabled", "features.apps": False, "features.plugins": False, "features.image_generation": False, "mcp_servers.mail.enabled": False}
+        assert [x.get("config") for x in starts] == [None, off, off] and [m["params"] for m in w.calls("codex") if m.get("method") == "config/read"] == [{"cwd": starts[0]["cwd"]}] * 2
         last = [m["params"]["input"][0]["text"] for m in w.calls("codex") if m.get("method") == "turn/start"][-1]
         assert '"message 0"\n"message 1"' in last
 

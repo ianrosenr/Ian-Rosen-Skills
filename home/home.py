@@ -251,7 +251,7 @@ class Home:
     def do_send(self, data):
         text = data["text"].strip()
         if text:
-            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+            self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "", typed=True)
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])

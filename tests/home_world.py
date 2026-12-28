@@ -102,7 +102,9 @@ for line in sys.stdin:
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"codex": m}) + "\n")
     how = m.get("method")
-    if how in ("thread/start", "thread/resume"):
+    if how == "config/read":
+        say({"id": m["id"], "result": {"config": {"mcp_servers": {"mail": {}}}}})
+    elif how in ("thread/start", "thread/resume"):
         started = sum('"thread/start"' in x for x in open(os.environ["LOG"]))
         say({"id": m["id"], "result": {"thread": {"id": m["params"].get("threadId") or f"th-{started}"}}})
     elif how == "turn/start":

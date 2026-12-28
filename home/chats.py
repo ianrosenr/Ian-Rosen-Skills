@@ -162,7 +162,7 @@ class Chats:
 
     def entry(self, chat, role, text, **more):
         """role: owner, agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
-        more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({})."""
+        more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({}). typed: the owner typed the text in the window."""
         data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **more}
         with self.lock:
             with self.path(chat).open("a") as f:
@@ -171,14 +171,14 @@ class Chats:
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context=""):
-        """context: facts for the agent that the owner does not see in the chat."""
+    def send(self, chat, text, role="owner", context="", **more):
+        """context: facts for the agent that the owner does not see in the chat. more: goes to entry()."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
             live = self.live.get(chat) or self.open(chat)
             live["used"], full = time.time(), f"{context}\n\n{text}" if context else text
-            self.entry(chat, role, text)
+            self.entry(chat, role, text, **more)
             if isinstance(live["client"], Compaction):  # the message waits for its end
                 live["client"].later.append(full)
                 return
