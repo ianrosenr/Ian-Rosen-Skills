@@ -47,3 +47,10 @@ def test_a_step_name_leaves_out_the_first_cd():
 def test_a_step_name_with_no_cd_does_not_change():
     what, _ = classify("Bash", {"command": "B=abc123; git  diff $B...HEAD"}, False, 10, set(), set())
     assert what == "Bash B=abc123; git diff $B...HEAD"
+
+
+def test_a_newline_ends_the_first_cd():
+    what, _ = classify("Bash", {"command": "cd /x/wt\ngit diff abc...HEAD; echo done"}, False, 10, set(), set())
+    assert what == "Bash git diff abc...HEAD; echo done"
+    what, _ = classify("Bash", {"command": "cd /x/wt\nnpm run build"}, False, 10, set(), set())
+    assert what == "Bash npm run build"
