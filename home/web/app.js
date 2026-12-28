@@ -8,6 +8,7 @@ const s = {
   repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
+  models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
@@ -156,6 +157,32 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
+// The program and the model of a chat, always above its text box. The select is also the way to change the model.
+const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
+
+function modelRow(chat) {
+  const about = s.chats.get(chat), { provider } = about, who = s.accounts[provider]?.name || provider;
+  const when = h("optgroup"), note = h("span", { role: "status" });
+  const select = h("select", { "aria-label": "Model of this chat", onchange: act(async () => { try { await ask("model", { chat, model: select.value }); } finally { draw(); } }) }, when);
+  let drawn;
+  const draw = () => {
+    const c = s.chats.get(chat), { list = [] } = s.models[provider] || {};
+    if (!c) return;
+    const now = c.model || c.default, real = list.find((m) => m.id === now)?.real || now;
+    const options = [["", `${nameOf(provider, c.default)} (default)`], ...list.filter((m) => m.id !== c.default || m.id === c.model).map((m) => [m.id, m.name])];
+    if (!options.some(([id]) => id === c.model)) options.push([c.model, c.model]);
+    if (drawn !== JSON.stringify(options)) { // the same options stay, so an open list stays open
+      drawn = JSON.stringify(options);
+      when.replaceChildren(...options.map(([value, text]) => h("option", { value }, text)));
+    }
+    if (select.value !== c.model) select.value = c.model;
+    const start = !c.busy ? "with your next message" : provider === "codex" ? "after this turn" : "at its next step";
+    when.label = `A new model starts ${start}`;
+    note.textContent = c.uses && c.uses === real ? "in use" : c.uses ? `${nameOf(provider, c.uses)} is in use${c.late ? `, the new model starts ${start}` : ""}` : c.busy ? "selected, no answer yet" : `selected, starts ${start}`;
+  };
+  return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
+}
+
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
 function chatView(where, chat, label, first) {
@@ -179,8 +206,9 @@ function chatView(where, chat, label, first) {
   } }, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
   const view = { chat, log, inner, box, stop, live, works, asks: new Map() };
+  if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
-  return [log, h("div", { className: "write" }, form)];
+  return [log, h("div", { className: "write" }, view.model?.el, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -198,6 +226,7 @@ function drawChat(where) {
   v.works.lastChild.textContent = about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;
+  v.model?.draw();
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }
@@ -363,7 +392,7 @@ function drawPane(force = true) {
   const label = typing?.getAttribute("aria-label"), at = typing?.selectionStart, bodyOpen = $("pane").querySelector("details.pr")?.open, old = views.get("pane"), scroll = old && !nearEnd(old.log) ? old.log.scrollTop : null;
   paneDrawn = now;
   const title = c?.name || chat?.title || "This item does not wait for you any more";
-  const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, a.name)));
+  const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
   if (!o.chat && c) parts[1].prepend(h("div", { className: "with" }, "Talk with", picker));
   $("pane").replaceChildren(
@@ -439,6 +468,10 @@ function take(m) {
   } else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
+  } else if (m.type === "models") {
+    s.models = m.models;
+    if (s.open && !s.open.chat) drawPane(); // its choice of an agent names the model
+    [...views.keys()].forEach(drawChat);
   } else if (m.type === "usage") takeUsage(m.usage);
   else if (m.type === "entry") {
     if (m.entry.role === "agent") {
@@ -474,7 +507,7 @@ function take(m) {
 
 async function start() {
   const all = await ask("start");
-  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();

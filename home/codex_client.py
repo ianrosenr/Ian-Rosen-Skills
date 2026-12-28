@@ -15,19 +15,19 @@ ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command",
 
 
 class CodexClient:
-    def __init__(self, cwd, rules, thread, on_event, on_thread):
-        """thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one."""
+    def __init__(self, cwd, rules, thread, on_event, on_thread, choice=""):
+        """choice: the model, or "" for the one of Codex. thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one."""
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
-        self.on_event, self.on_thread, self.thread, self.turn = on_event, on_thread, None, None
+        self.on_event, self.on_thread, self.thread, self.turn, self.choice = on_event, on_thread, None, None, choice
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
-        limits = {"cwd": str(cwd), "sandbox": "workspace-write", "approvalPolicy": "on-request", "developerInstructions": rules}
+        limits = {"cwd": str(cwd), "sandbox": "workspace-write", "approvalPolicy": "on-request", "developerInstructions": rules, **self.model()}
         self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {})}, self.opened)
 
     def write(self, data):
@@ -44,11 +44,19 @@ class CodexClient:
         self.waiting[n] = done, refused
         self.write({"id": n, "method": method, "params": params})
 
+    def model(self):
+        return {"model": self.choice} if self.choice else {}
+
+    def choose(self, model):
+        """Another model for this conversation. Codex uses it from its next turn on."""
+        self.choice = model
+
     def opened(self, result):
         with self.lock:
             self.thread = result["thread"]["id"]
             texts, self.starting = self.starting, []
         self.on_thread(self.thread)
+        self.on_event("model", result.get("model", ""))
         for text in texts:
             self.send(text)
 
@@ -59,7 +67,7 @@ class CodexClient:
                 self.starting.append(text)
                 return
         given = {"threadId": self.thread, "input": [{"type": "text", "text": text, "text_elements": []}]}
-        start = lambda: self.request("turn/start", given, lambda r: None)  # noqa: E731
+        start = lambda: self.request("turn/start", {**given, **self.model()}, lambda r: None)  # noqa: E731
         if turn := self.turn:
             self.request("turn/steer", {**given, "expectedTurnId": turn}, lambda r: None, start)
         else:
@@ -113,6 +121,9 @@ class CodexClient:
         elif method == "turn/started":
             self.turn = params["turn"]["id"]
             self.on_event("busy", True)
+            self.request("thread/read", {"threadId": self.thread}, lambda r: self.on_event("model", r["thread"].get("model", "")))  # the start of a turn does not name it
+        elif method == "model/rerouted":
+            self.on_event("model", params.get("toModel", ""))
         elif method == "turn/completed":
             self.turn = None
             if error := params["turn"].get("error"):

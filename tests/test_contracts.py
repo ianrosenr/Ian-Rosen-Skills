@@ -26,6 +26,10 @@ def test_a_session_gets_the_tools_and_the_model_of_its_contract_and_no_server(mo
     assert "--strict-mcp-config" in args and option(args, "--mcp-config") == '{"mcpServers":{}}' and "--no-chrome" in args
 
 
+def test_the_owner_can_choose_another_model_for_a_session():
+    assert claude_args("home-lead", model="sonnet").count("--model") == 1 and option(claude_args("home-lead", model="sonnet"), "--model") == "sonnet"
+
+
 @pytest.mark.parametrize("mode", HEADLESS)
 def test_a_headless_session_has_limits_and_loads_no_instruction_file(mode):
     args = claude_args(mode, "/r.md")

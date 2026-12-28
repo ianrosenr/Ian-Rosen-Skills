@@ -13,6 +13,12 @@ Why: owner, 2026-12-28: "I want to make sure changes you are making in these cha
 - `worktrees.py`: half-done work in the middle of a merge conflict is kept too. Before, git refused and the build could not go on.
 - `security_review.py`: a review that was not necessary shows `not needed`, not `clean`.
 - CLAUDE.md: shipit home is only a layer on top of shipit. Why: owner, 2026-12-28.
+## 2026-12-28: each chat of shipit home shows its model, and the owner can change it
+Why: owner, 2026-12-28: "I want to be able to see the agent that is currently in use at all times in any chat. and then have a dropdown to select differently if needed". The window showed only "Claude" or "Codex".
+- The line above each text box shows the program and the model that the program reports. No report yet -> it says "selected".
+- The same line is a dropdown. The conversation stays: Claude Code gets `set_model` in the open session, and Codex gets the model with its next turn. The choice is for one chat and stays after a restart.
+- New `home/models.py`: the list of models, from the installed programs. The server refuses a model that is not on it.
+- `claude_args()` of `contracts.py` takes the model that the owner chose. The defaults stay in `rules/contracts.json`.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

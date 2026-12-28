@@ -42,12 +42,12 @@ def rules_text(mode, added=()):
     return "\n".join((RULES / f"{name}.md").read_text() for name in (mode, *added))
 
 
-def claude_args(mode, rules_file=None):
-    """The claude options of a mode. Without the Skill tool, Claude Code also leaves out the skill list."""
+def claude_args(mode, rules_file=None, model=""):
+    """The claude options of a mode. model: the owner chose another one than the contract has. Without the Skill tool, Claude Code also leaves out the skill list."""
     c = MODES[mode]
     args = ["--no-chrome", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(c["tools"])]
-    if "model" in c:  # a typed skill names its model in its SKILL.md
-        args += ["--model", c["model"]]
+    if model := model or c.get("model"):  # a typed skill names its model in its SKILL.md
+        args += ["--model", model]
     if rules_file:
         args += [SYSTEM_PROMPT[c["rules"]], str(rules_file)]
     if c["start"] == "headless":
