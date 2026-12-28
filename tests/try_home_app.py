@@ -19,7 +19,7 @@ parent = os.getppid()
 lock = pathlib.Path.home() / ".claude/shipit/waves/me--app.lock"
 if not sys.argv[2:]:  # with a number: it corrects a PR
     lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": ".git/shipit/wave-stop"}))
+    lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": os.path.abspath(".git/shipit/wave-stop")}))
     pathlib.Path(".git/shipit/wave.log").write_text(time.strftime("%Y-%m-%d %H:%M:%S %z") + " T-4: runs: impl-1\n")
 end = time.time() + 180
 while time.time() < end and os.getppid() == parent and not pathlib.Path(".git/shipit/wave-stop").exists():

@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
+from pathlib import Path
 
 import pytest
 
@@ -139,6 +141,25 @@ def test_the_false_ps_answers_for_a_wave_that_runs(tmp_path, monkeypatch):
     done.wait()
     assert shutil.which("ps", path=os.environ["PATH"]) == str(tmp_path / "world" / "bin" / "ps")
     assert [ask(os.getpid()), ask(done.pid)] == ["python3 ship.py", ""]
+
+
+def test_the_stop_file_of_the_false_shipit_works_from_another_folder(tmp_path, monkeypatch):
+    log = tmp_path / "app" / ".git" / "shipit" / "wave.log"  # the false shipit writes it after the lock
+    log.parent.mkdir(parents=True)
+    (tmp_path / "other").mkdir()
+    run = subprocess.Popen([sys.executable, "-c", try_home_app.SHIPIT], cwd=tmp_path / "app", env={**os.environ, "HOME": str(tmp_path)})
+    try:
+        end = time.time() + 5
+        while not (log.exists() and log.stat().st_size) and time.time() < end:
+            time.sleep(0.05)
+        monkeypatch.chdir(tmp_path / "other")  # the app runs in another folder
+        stop = Path(json.loads((tmp_path / ".claude/shipit/waves/me--app.lock").read_text())["stop"])
+        stop.parent.mkdir(exist_ok=True)  # as home/actions.py does
+        stop.touch()
+        assert run.wait(timeout=5) == 0
+    finally:
+        run.kill()
+        run.wait()
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="only macOS has this sandbox")
