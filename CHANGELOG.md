@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: the lead agent writes in a chat that is open
+Why: owner, 2026-12-28: "you need to be able to steer existing chats in real time". The lead agent could open and read a chat, but not write in it, so the owner copied text by hand.
+- New command `act.py tell <chat id> <text>`. An agent that works gets the text at its next step. The command says if the chat works, starts now, or waits for an answer of the owner.
+- The chat shows "From the lead agent" above the message.
+- Only the lead agent can use it: it has its own key now. Before, each Claude chat had the same key.
+- A message to Codex that comes at the end of its turn starts a new turn. Before, it was lost.
+- `act.py chat` also shows the notes of the app, for example an error. `act.py chats` shows which chat asks the owner something.
+- home-lead 1.3.0: it sends a message only when the owner asks for it in the lead chat. home-chat 1.2.0 and home-work 1.1.0: a `[lead agent]` message is a message of the owner.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.

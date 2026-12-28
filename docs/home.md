@@ -22,7 +22,7 @@ irs home
 | Part | What it does |
 |---|---|
 | List on the left | What waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
-| Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, or to open a work chat. Press `/` to go to its text box |
+| Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
 What an item shows:
@@ -39,6 +39,12 @@ Ask the lead agent for work that is not in a plan, for example "correct the text
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
 - It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. Then merge it on GitHub.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
+
+## Tell something to an open chat
+You can write in a chat yourself, or ask the lead agent, for example "tell the login chat to also change the title". The lead agent sends it with `act.py tell`.
+- The chat shows the message with "From the lead agent" above it. Its agent treats it as your message.
+- An agent that works gets it at its next step, and its work goes on. An agent that rests starts.
+- An open question in the chat stays open: only you answer it, in the window. The agent reads the message after your answer.
 
 ## Clear context
 A long conversation makes each answer of the lead agent slower and costs more of your plan. Press **Clear context** at the top of the lead chat, then **Yes, clear it**.
@@ -92,7 +98,8 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 - **Builds:** they start by themselves, and use your plan ([when](#when-a-build-starts-by-itself)). **Stop** turns that off for a repo.
 - **Claude chats** run in auto mode: a check allows normal work and blocks risky actions. A question about a command shows in the chat.
 - **Codex chats** can change files in their folder. For the network or another folder, Codex asks you in the chat.
-- **The lead agent** changes no file. Its rules say that it starts, stops or changes something, or opens a work chat, only when you ask. That is a rule in its text, not a lock.
+- **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask. That is a rule in its text, not a lock.
+- **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key.
 - **Cost:** each message uses your plan. When a run of shipit ends, the lead agent gets one message about it, but only after you used the lead chat one time. After **Clear context** it is quiet until you write again. A work chat uses your plan from its start.
 
 ## Where things are
