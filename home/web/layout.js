@@ -28,6 +28,7 @@ function border(name, label, sign, panel, box, controls) {
     const at = (p) => (across ? p.clientX : p.clientY), from = at(e), start = size(panel), anchors = new Map();
     let moved = false;
     const move = (p) => {
+      if (p.pointerId === e.pointerId && !p.buttons) return end(p); // a menu took the pointerup
       if (p.pointerId !== e.pointerId || (!moved && at(p) === from)) return;
       moved = true;
       change(start + sign * (at(p) - from), anchors);
@@ -48,7 +49,7 @@ function border(name, label, sign, panel, box, controls) {
   });
   el.addEventListener("keydown", (e) => {
     const step = (across ? { ArrowLeft: -16, ArrowRight: 16 } : { ArrowUp: -16, ArrowDown: 16 })[e.key];
-    if (!step) return;
+    if (!step || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return; // for example Cmd+Left goes back in the browser
     e.preventDefault();
     change(size(panel) + sign * step, new Map());
   });

@@ -261,6 +261,24 @@ def test_a_click_with_ctrl_starts_no_drag(window):
     assert window.sizes() == sizes and window.page.evaluate("() => document.documentElement.dataset.drag") is None
 
 
+def test_a_drag_ends_when_no_button_is_down(window):
+    window.open()
+    sizes = window.sizes()
+    x, y = window.grab("rail")
+    window.page.evaluate("([x, y]) => dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, buttons: 0, clientX: x + 60, clientY: y }))", [x, y])
+    assert window.sizes() == sizes and window.page.evaluate("() => document.documentElement.dataset.drag") is None
+    window.page.mouse.up()
+
+
+def test_an_arrow_key_with_a_modifier_does_nothing(window):
+    window.open()
+    sizes = window.sizes()
+    window.border("rail").focus()
+    for key in ("Meta", "Alt", "Control", "Shift"):
+        window.page.keyboard.press(f"{key}+ArrowRight")
+    assert window.sizes() == sizes
+
+
 def redraw(h, w, additions):
     """The PR of the card changes, so the window draws the pane again."""
     w.set_prs([{**PR, "additions": additions}])
