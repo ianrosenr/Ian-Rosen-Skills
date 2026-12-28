@@ -52,7 +52,7 @@ function group(title, rows, empty) {
 }
 
 function drawRail() {
-  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name })));
+  const waiting = cards(), rows = (g) => s.repos.flatMap((r) => r.rows.filter((x) => x.group === g).map((x) => ({ ...x, repo: r.name, hold: run(r.name) ? "starts now" : r.hold })));
   const isOpen = (id) => s.open?.card === id;
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const line = (dot) => (x) => row(dot, x.name, `${x.word} · ${x.repo}`);
@@ -61,13 +61,14 @@ function drawRail() {
     ...[
       group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
       group("Working", [...rows("works").map(line("works")), ...s.runs.filter((r) => r.pr).map((r) => row("works", `Your comments on PR ${r.pr}`, r.repo))]),
-      group("Can start", rows("next").map((x) => row("", x.name, x.repo))),
+      group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.map((c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? "works" : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id })))),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? null : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
-          : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"))),
+          : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
+        !r.plan || r.running || r.hold || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`shipit starts nothing by itself in ${r.name}. Build turns it on again.`); }) }, "Stop"))),
       `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),

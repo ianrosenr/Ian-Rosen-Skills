@@ -30,6 +30,7 @@ import plan_tick  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
 import work_folder  # noqa: E402
+from auto_start import AutoStart  # noqa: E402
 from checked import Checked  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from programs import NAMES  # noqa: E402
@@ -49,6 +50,7 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         act = HERE / "act.py"
@@ -65,6 +67,7 @@ class Home:
         """Read each repo, and tell the windows when something changed."""
         looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()))]
         for look in looks:
+            look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
             if before and not look["running"] and not any(a["repo"] == look["name"] for a in self.runs.active()):  # a run from a terminal. follow() tells the others
@@ -76,6 +79,21 @@ class Home:
     def about(self):
         return {"repos": self.state, "runs": self.runs.active()}
 
+    def start_builds(self):
+        """Start shipit in each repo where an item can build without the owner."""
+        busy = {c["id"] for c in self.chats.list() if c["busy"]}
+        for look in self.state:
+            name, repo = look["name"], self.repos[look["name"]]
+            if not look["plan"] or any(a["repo"] == name and not a["pr"] for a in self.runs.active()) or any(t.startswith(f"{name}:") for t in self.ticks):
+                continue  # ticks: a merged item that is not checked in plan.md yet would build again
+            if items := self.auto.due(repo, look, busy):
+                with suppress(ValueError):  # a run from a terminal was first
+                    self.runs.start(repo)
+                    self.auto.started(repo)
+                    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit starts by itself in {name}: {', '.join(items)}", flush=True)
+                    self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
+                    self.windows.tell({"type": "state", **self.about()})
+
     def watch(self):
         """Runs in a thread, until the app ends."""
         asked = -GITHUB
@@ -86,6 +104,7 @@ class Home:
                         r.refresh()
                     asked = time.monotonic()
                 self.look()
+                self.start_builds()
                 self.chats.rest()
             except Exception as e:  # for example a plan.md that git writes at this moment. The next look tries again
                 print(f"look: {type(e).__name__}: {e}", file=sys.stderr)
@@ -97,7 +116,7 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines = []
         for r in self.state:
-            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}")
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}")
             lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''}".rstrip() for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
@@ -288,6 +307,7 @@ class Home:
 
     def do_stop_run(self, data):
         actions.stop(self.repos[data["repo"]])
+        self.wake.set()
 
     def do_merge(self, data):
         c = self.find_card(data["card"])
@@ -334,7 +354,7 @@ class Home:
             return f"shipit starts in {words[0]}. Its first items show in some minutes."
         if do == "stop":
             self.do_stop_run({"repo": self.known(words[0])})
-            return "No new agent starts. The agents that run come to their end."
+            return "No new agent starts, also not by itself. The agents that run come to their end. A start by the owner turns it on again."
         if do == "change":
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."

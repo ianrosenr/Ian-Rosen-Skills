@@ -52,11 +52,11 @@ class Runs:
 
 
 def stop(repo):
-    """No new agent starts, and the agents that run come to their end. It is the same as one Ctrl+C."""
+    """No new agent starts, and the agents that run come to their end. It is the same as one Ctrl+C. The next start of the owner removes the file."""
     record = running(repo.github)
-    if not record or not record.get("stop"):
-        raise ValueError(f"No run of shipit goes in {repo.name}")
-    Path(record["stop"]).touch()
+    file = Path(record["stop"]) if record and record.get("stop") else repo.common / "shipit" / "wave-stop"  # no run: the app then starts none by itself
+    file.parent.mkdir(exist_ok=True)
+    file.touch()
 
 
 def merge(url, sha):
