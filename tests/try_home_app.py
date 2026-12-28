@@ -34,7 +34,8 @@ def world(folder):
     folder.mkdir()
     w = home_world.World(folder)
     os.environ.update(w.env)
-    for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n")):  # no window and no dialog on the Mac
+    for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
+                       ("ps", "#!/bin/sh\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n")):  # home/repos.py asks it. The sandbox stops the real one
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)

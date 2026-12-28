@@ -14,6 +14,7 @@ import home_world  # noqa: F401  (it adds home/ to the path)
 import page
 import server
 import try_home
+import try_home_app
 
 
 @pytest.fixture
@@ -87,6 +88,63 @@ def test_a_start_from_the_same_folder_replaces_the_test(mine, monkeypatch):
     with pytest.raises(SystemExit, match="its turn"):
         try_home.start("b-branch")
     assert ended == [77]
+
+
+def branch(files):
+    """The code of a false branch, where get_code puts it."""
+    for name in ("page.py", "container/compose.yaml", "container/Dockerfile", "container/nginx.conf", "web/index.html", *files):
+        file = try_home.DATA / "code" / "home" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"branch {name}")
+
+
+def test_docker_and_its_starter_get_nothing_that_the_app_of_a_branch_can_change(mine, monkeypatch):
+    branch(["container/.env"])
+    monkeypatch.setenv("DUMMY_TOKEN", "x")
+    seen = {}
+
+    def starter(*args, cwd, env):
+        build = try_home.Path(cwd)
+        seen.update(env=env, build=build, files={str(p.relative_to(build)): p.read_text() for p in build.rglob("*") if p.is_file()})
+        return subprocess.CompletedProcess(args, 1, "", "stop here")
+
+    monkeypatch.setattr(try_home, "run", starter)
+    monkeypatch.setattr(try_home.subprocess, "Popen", lambda *a, **k: type("App", (), {"kill": lambda s: None, "wait": lambda s: None})())
+    monkeypatch.setattr(try_home.signal, "signal", lambda *a: None)
+    with pytest.raises(SystemExit, match="stop here"):
+        try_home.hold(os.open(mine / "data.lock", os.O_RDWR | os.O_CREAT))
+    assert not seen["build"].is_relative_to(try_home.DATA)  # the sandbox lets the app write only in DATA
+    real = try_home.ROOT / "home"
+    assert seen["files"] == {"page.py": (real / "page.py").read_text(), "container/compose.yaml": (real / "container" / "compose.yaml").read_text(),
+                             **{n: f"branch {n}" for n in ("container/Dockerfile", "container/nginx.conf", "web/index.html")}}
+    assert "DUMMY_TOKEN" not in seen["env"] and seen["env"]["IRS_HOME_NAME"] == try_home.NAME
+
+
+@pytest.mark.parametrize("name", ["web", "web/secret", "container/Dockerfile"])
+def test_a_branch_cannot_put_a_file_of_the_owner_in_the_image(mine, name):
+    (mine / "secret").write_text("x")
+    branch([])
+    link = try_home.DATA / "code" / "home" / name
+    shutil.rmtree(link) if link.is_dir() else link.unlink(missing_ok=True)
+    link.symlink_to(mine if name == "web" else mine / "secret")
+    with pytest.raises(SystemExit, match="a link"):
+        try_home.build_input()
+
+
+def test_the_false_ps_answers_for_a_wave_that_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    try_home_app.world(tmp_path / "world")
+    ask = lambda pid: subprocess.run(["ps", "-o", "command=", "-p", str(pid)], env=os.environ, capture_output=True, text=True).stdout.strip()
+    done = subprocess.Popen(["true"])
+    done.wait()
+    assert shutil.which("ps", path=os.environ["PATH"]) == str(tmp_path / "world" / "bin" / "ps")
+    assert [ask(os.getpid()), ask(done.pid)] == ["python3 ship.py", ""]
+
+
+@pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="only macOS has this sandbox")
+def test_the_app_of_a_branch_cannot_run_the_real_ps(mine):
+    r = subprocess.run(["sandbox-exec", "-p", try_home.sandbox(), "/bin/ps", "eww", "-p", str(os.getpid())], env=try_home.app_env(), cwd="/", capture_output=True, text=True)
+    assert r.returncode and not r.stdout, r.stdout[:200]
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="only macOS has this sandbox")

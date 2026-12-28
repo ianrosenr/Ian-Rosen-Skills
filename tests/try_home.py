@@ -6,6 +6,7 @@
 There is one test container. It belongs to the folder where you type the command: a start from there replaces it, and a start from another folder waits.
 It ends by itself after 60 minutes. Guide: docs/home.md, "Test a change of the app".
 The app of the branch runs in a sandbox of macOS. It cannot read your home folder, change other files or use the network.
+Outside the sandbox, only home/page.py and compose.yaml of the folder of this file run. From the branch, Docker gets only the files of the image.
 """
 
 import fcntl
@@ -68,6 +69,11 @@ def end(pid):
         pass
 
 
+def build_dir():
+    """What Docker reads. It is not in DATA, so the app of the branch cannot write it."""
+    return DATA.with_name(DATA.name + "-build")
+
+
 def remove():
     """Remove all of the test container, also what a crash left."""
     if shutil.which("docker"):
@@ -75,6 +81,7 @@ def remove():
         if images := run("docker", "images", "-q", NAME).stdout.split():
             run("docker", "rmi", "-f", *set(images))
     shutil.rmtree(DATA, ignore_errors=True)
+    shutil.rmtree(build_dir(), ignore_errors=True)
 
 
 def get_code(what):
@@ -110,7 +117,7 @@ def start(what):
     log = tempfile.TemporaryFile("w+")
     try:
         get_code(what)
-        p = subprocess.Popen([sys.executable, __file__, "hold", str(file.fileno())], pass_fds=[file.fileno()], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd="/")
+        p = subprocess.Popen([sys.executable, __file__, "hold", str(file.fileno())], pass_fds=[file.fileno()], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd="/", env=docker_env())
     except BaseException:
         remove()
         raise
@@ -132,13 +139,31 @@ def sandbox():
 (deny file-read-data {paths(Path.home())}) (allow file-read-data {paths(DATA, sys.prefix, sys.base_prefix)})
 (deny file-write*) (allow file-write* {paths(DATA)} (subpath "/dev"))
 (deny network-outbound) (deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
-(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))
-(allow process-exec (literal "/bin/ps") (with no-sandbox))"""
+(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))"""
 
 
 def app_env():
     """Nothing of the owner: no token, no login, no folder and no program of their own."""
     return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(DATA / "world" / "me"), "TMPDIR": str(DATA / "tmp"), "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", **SETTINGS}
+
+
+def docker_env():
+    """For the process outside the sandbox: what docker needs, and no token of the owner."""
+    keep = ("PATH", "HOME", "TMPDIR", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
+    return {**{k: os.environ[k] for k in keep if k in os.environ}, "PYTHONDONTWRITEBYTECODE": "1", **SETTINGS}
+
+
+def build_input():
+    """page.py and compose.yaml of this folder, and the files of the image of the branch. Call it before the app of the branch starts."""
+    branch, build = DATA / "code" / "home", build_dir()
+    for part in ("web", "container"):
+        files = [branch.parent, branch, branch / part, *(branch / part).rglob("*")]
+        if any(f.is_symlink() for f in files):  # it can name a file of the owner
+            sys.exit(f"The branch has a link in home/{part}. The image takes only real files")
+        shutil.copytree(branch / part, build / part, ignore=shutil.ignore_patterns(".*"))  # .env can change what compose does
+    shutil.copy(ROOT / "home" / "page.py", build / "page.py")
+    shutil.copy(ROOT / "home" / "container" / "compose.yaml", build / "container" / "compose.yaml")
+    return build
 
 
 def hold(lock):
@@ -147,9 +172,10 @@ def hold(lock):
     app = None
     try:
         (DATA / "tmp").mkdir()
+        build = build_input()
         app = subprocess.Popen(["sandbox-exec", "-p", sandbox(), sys.executable, str(DATA / "code" / APP), str(DATA)], env=app_env(), cwd=DATA, stdin=subprocess.DEVNULL)
         # The same code that starts the real container (home/page.py), with the settings of the test.
-        page = run(sys.executable, "-c", "import sys, page; sys.exit(page.start() or None)", cwd=DATA / "code" / "home", env={**os.environ, **SETTINGS, "PYTHONDONTWRITEBYTECODE": "1"})
+        page = run(sys.executable, "-c", "import sys, page; sys.exit(page.start() or None)", cwd=build, env=docker_env())
         if page.returncode:
             sys.exit(f"The container: {page.stderr.strip()}")
         until = time.monotonic() + 30

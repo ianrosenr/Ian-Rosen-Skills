@@ -7,6 +7,7 @@ Why: owner, 2026-12-28: "I need a test version of this image too so that I can s
 - New `tests/try_home.py` (`start <branch>`, `stop`) and `tests/try_home_app.py`: the page and the app of a branch, with the made-up data of `tests/home_world.py`, next to the real app. A second agent waits. It ends by itself after 60 minutes.
 - The name, the ports and the restart rule of the container come from `IRS_HOME_*`. The values of the real app are the default.
 - CLAUDE.md and docs/home.md: a PR that changes the window has pictures from the test container.
+- Outside the sandbox, the test container runs only the start code and `compose.yaml` of its own folder. Docker gets only the image files of the branch, with no link. The app of the branch cannot run the real `ps`.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
