@@ -1,0 +1,31 @@
+/* The runner game of the usage (usage.js). One pixel of the art is 1.5px, so it is sharp on a Retina screen. */
+.usage { display: grid; gap: var(--s2); padding: 0 var(--s2); }
+.usage h2 { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.usage p { font-size: 12.5px; line-height: 1.35; color: var(--warn); }
+.usage ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.usage .words { display: flex; gap: var(--s2); justify-content: space-between; font-size: 13px; line-height: 17px; }
+.usage .words span { min-width: 0; overflow-wrap: anywhere; } .usage strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.usage .run { display: flex; gap: var(--s2); align-items: flex-end; }
+.usage .resets { font-size: 12px; line-height: 15px; color: var(--soft); white-space: nowrap; }
+
+.lane { position: relative; flex: 1; min-width: 60px; height: 18px; overflow: hidden; }
+.lane svg { display: block; shape-rendering: crispEdges; }
+.lane .cactus { position: absolute; right: 0; bottom: 1.5px; width: 10.5px; height: 13.5px; }
+.lane .bird { position: absolute; bottom: 0; left: calc(var(--used) * (100% - 27px)); width: 18px; height: 16.5px; }
+.lane .step { position: absolute; inset: 0; width: 18px; height: 16.5px; }
+.lane .step + .step { visibility: hidden; }
+.ground { position: absolute; inset: auto 0 0; height: 1.5px; background: repeating-linear-gradient(90deg, var(--soft) 0 4.5px, transparent 4.5px 7.5px, var(--soft) 7.5px 9px, transparent 9px 12px); }
+.lane .b { fill: var(--accent); } .lane .w { fill: color-mix(in srgb, var(--accent) 55%, var(--side)); } .lane .r { fill: var(--bad); } .lane .y { fill: var(--warn); } .lane .e { fill: var(--side); } .lane .c { fill: var(--soft); }
+
+.near strong { color: var(--warn); } .near .lane .b { fill: var(--warn); } .near .lane .w { fill: color-mix(in srgb, var(--warn) 55%, var(--side)); }
+.full strong { color: var(--bad); } .full .lane .b { fill: var(--bad); } .full .lane .w { fill: color-mix(in srgb, var(--bad) 55%, var(--side)); }
+.full .bird { transform: scaleY(-1); } /* it hit the cactus */
+.unknown strong, .old strong { color: var(--soft); font-weight: 500; } .old .lane { opacity: .5; }
+.unknown .bird { display: none; } /* no number, so no place */
+
+/* Two pictures that change places: no work between the steps. A bird that stands is one that has no new number, or is at the end. */
+.fine:not(.old) .step, .near:not(.old) .step { animation: step .4s step-end infinite; }
+.fine:not(.old) .step + .step, .near:not(.old) .step + .step { animation-name: other-step; }
+@keyframes step { 50% { visibility: hidden; } }
+@keyframes other-step { 0% { visibility: hidden; } 50% { visibility: visible; } }
+.sleeps .step { animation-play-state: paused !important; }
