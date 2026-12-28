@@ -1,7 +1,7 @@
 """One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
 
 The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("ask", ask) ("ask_gone", id)
-("model", id of the model that answers) ("busy", bool) ("error", text) ("sign_in", "") ("closed", "").
+("model", id of the model that answers) ("busy", bool) ("size", tokens that the model read) ("error", text) ("sign_in", "") ("closed", "").
 """
 
 import json
@@ -34,6 +34,7 @@ class ClaudeClient:
             raise ValueError("Claude Code is not installed on this Mac")
         self.on_event, self.asks, self.lock, self.closing, self.stderr = on_event, {}, threading.Lock(), False, ""
         self.changes = {}  # request -> where its answer goes
+        self.background = []  # the commands that work while the agent goes on or waits
         command = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                    "--permission-mode", "auto", "--permission-prompt-tool", "stdio", *(["--resume", session] if resume else ["--session-id", session]), *args]
         self.p = subprocess.Popen(command, cwd=cwd, env={**clean_env(env), "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"},
@@ -127,6 +128,9 @@ class ClaudeClient:
                 return
             if (model := m.get("message", {}).get("model")) and model != "<synthetic>":  # a text of Claude Code itself, for example an error
                 self.on_event("model", model)
+            u = m.get("message", {}).get("usage") or {}
+            if size := sum(u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")):
+                self.on_event("size", size)
             for part in m.get("message", {}).get("content") or []:
                 if part.get("type") == "text" and part.get("text", "").strip():
                     self.on_event("text", part["text"])
@@ -142,6 +146,8 @@ class ClaudeClient:
             self.on_event("ask_gone", m.get("request_id"))
         elif kind == "system" and m.get("subtype") == "session_state_changed":
             self.on_event("busy", m.get("state") != "idle")
+        elif kind == "system" and m.get("subtype") == "background_tasks_changed":
+            self.background = m.get("tasks") or []
         elif kind == "result":
             if m.get("api_error_status") == 401:
                 self.on_event("sign_in", "")

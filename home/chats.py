@@ -1,5 +1,6 @@
 """The chats: the lead chat that is always there, and the separate ones. It keeps each message, so a chat continues after a restart."""
 
+import itertools
 import json
 import re
 import threading
@@ -10,10 +11,13 @@ from pathlib import Path
 import pictures
 from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
+from compact import Compaction, owner_words
 from contracts import MODES, claude_args, rules_text, session_env
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
+NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
+SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
 SHOWN = 400  # the newest messages that the window gets
 
@@ -60,6 +64,7 @@ class Chats:
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False) or bool(build), "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
+                "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
@@ -106,6 +111,65 @@ class Chats:
         if live:
             live["client"].close()
 
+    def compact(self, chat):
+        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat."""
+        with self.lock:
+            if chat not in self.all:
+                raise ValueError("This chat is not there any more")
+            old = self.live.get(chat)
+            if old and old["asks"]:
+                raise ValueError("Answer the open question first. Then compact the chat")
+            if old and (old["busy"] or old.get("sending")):
+                raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
+            if old and old["client"].background:
+                raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
+            all_ = self.entries(chat, 0)  # 0: all of them
+            new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
+            answers = sum(e["role"] in ("agent", "tool") for e in new)
+            if not self.all[chat]["started"] or not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
+                raise ValueError("This chat is too short to compact. Nothing changed")
+            live = self.live[chat] = {"client": None, "busy": True, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
+
+            def began(session):
+                live["session"] = session
+                self.keep(chat, session)
+
+            live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, began if fresh else lambda _: None, fresh, tools=False), owner_words(all_), lambda c: self.compacted(chat, live, c))
+        if old:
+            old["client"].close()
+        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def keep(self, chat, session):
+        """Remember a session that is not the one of the chat, so progress.py does not take it for an agent of shipit."""
+        with self.lock:
+            if chat in self.all:
+                self.update(chat, old=[*self.all[chat].get("old", []), session])
+
+    def compacted(self, chat, live, c):
+        with self.lock:
+            if self.live.get(chat) is not live:  # the owner cleared or ended the chat, or the app stops
+                return
+            del self.live[chat]
+            tokens = f" Context: {c.before:,} tokens before, {c.after:,} tokens after." if c.before and c.after else ""
+            if c.problem:
+                self.entry(chat, "note", f"The chat is not compacted: {c.problem}. The old conversation is still there, and you can go on.")
+            elif not c.smaller:
+                self.entry(chat, "compact", f"This chat is too short to compact: a summary does not make it smaller. Nothing changed.{tokens}")
+            else:
+                self.keep(chat, self.all[chat]["session"])
+                self.update(chat, session=live["session"], started=True)
+                self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
+            if c.later:
+                try:
+                    client = self.open(chat)["client"]
+                    for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
+                        run = list(run)
+                        client.send("\n\n".join(text for _, text, _ in run if text), [f for *_, files in run for f in files])
+                        self.busy(chat, True)
+                except ValueError as e:
+                    self.entry(chat, "note", f"The agent did not get your last message: {e}. Send it again.")
+            self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
     # ------------------------------------------------------------ the messages
 
     def path(self, chat):
@@ -127,9 +191,10 @@ class Chats:
             return []
         return [json.loads(x) for x in lines if x.strip()]
 
-    def entry(self, chat, role, text, images=()):
-        """role: owner, lead (the lead agent wrote it for the owner), agent, tool, event (from shipit), note (from the app) or sign_in. images: the names of the files."""
-        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **({"images": list(images)} if images else {})}
+    def entry(self, chat, role, text, images=(), **more):
+        """role: owner, lead (the lead agent wrote it for the owner), agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
+        images: the names of the files. more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({}). typed: the owner typed the text in the window."""
+        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **({"images": list(images)} if images else {}), **more}
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
@@ -137,8 +202,8 @@ class Chats:
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context="", images=()):
-        """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives.
+    def send(self, chat, text, role="owner", context="", images=(), **more):
+        """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
         Return what the chat did before: "asks", "works" or "rests"."""
         with self.lock:
             if chat not in self.all:
@@ -152,13 +217,23 @@ class Chats:
             live["used"] = time.time()
             before = "asks" if live["asks"] else "works" if live["busy"] else "rests"
             files = pictures.save(self.images(chat), images) if images else []
-        self.entry(chat, role, text, [f.name for f in files])
-        self.busy(chat, True)
+            full = "\n\n".join(x for x in (context, text) if x)
+            self.entry(chat, role, text, [f.name for f in files], **more)
+            if isinstance(live["client"], Compaction):  # the message waits for its end
+                live["client"].later.append((role, full, files))
+                return before
+            self.busy(chat, True)
+            live["sending"] = live.get("sending", 0) + 1  # no compaction can start before the message goes
         try:
-            live["client"].send("\n\n".join(x for x in (context, text) if x), files)
+            live["client"].send(full, files)
         except ValueError:
-            self.busy(chat, False)
+            with self.lock:
+                if self.live.get(chat) is live:
+                    self.busy(chat, False)
             raise
+        finally:
+            with self.lock:
+                live["sending"] -= 1
         return before
 
     def choose(self, chat, model):
@@ -167,6 +242,8 @@ class Chats:
             with self.lock:
                 live, before = self.live.get(chat), self.all[chat].get("model", "")
                 self.update(chat, model=model)
+                if live and isinstance(live["client"], Compaction):  # its new conversation starts with the choice
+                    live = None
                 if live:
                     used, live["late"] = live["model"], live["busy"]
                     if not live["busy"]:
@@ -189,22 +266,26 @@ class Chats:
                     self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def open(self, chat):
+        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
+        live["client"] = self.program(chat, lambda kind, data: self.event(chat, live, kind, data), lambda session: self.update(chat, session=session))
+        self.live[chat] = live
+        return live
+
+    def program(self, chat, on_event, on_session, fresh=False, tools=True):
+        """Start the program of a chat with the rules of its mode. fresh: with a new conversation, and on_session gets its id. tools: False -> it can use none."""
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
-        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
-        on_event = lambda kind, data: self.event(chat, live, kind, data)  # noqa: E731
         if c["provider"] == "codex":
-            live["client"] = CodexClient(c["cwd"], rules, c["session"] or None, on_event, lambda thread: self.update(chat, session=thread), c.get("model") or self.default(chat))
-        else:
-            file = self.folder / f"{self.path(chat).stem}-rules.md"
-            file.write_text(rules)
-            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {})}, c["session"], c["started"], on_event)
-        self.live[chat] = live
-        return live
+            return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools)
+        file, session = self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
+        file.write_text(rules)
+        if fresh:
+            on_session(session)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {})}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:
@@ -264,7 +345,7 @@ class Chats:
             said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
         else:
             said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
-        self.entry(chat, "owner", said)
+        self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):
@@ -281,6 +362,9 @@ class Chats:
 
     def stop(self):
         with self.lock:
+            for chat, live in self.live.items():
+                if isinstance(live["client"], Compaction) and live["client"].later:
+                    self.entry(chat, "note", "The app stopped before the agent got your last message. Send it again.")
             gone, self.live = list(self.live.values()), {}
         for live in gone:
             live["client"].close()

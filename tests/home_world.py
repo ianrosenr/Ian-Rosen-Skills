@@ -24,8 +24,26 @@ RESULT = {"repo": "me/app", "titles": {"T-1": "Login page", "T-2": "Delete old f
     {"item": "T-1", "state": "PR", "detail": f"{URL} | you review it: large: 433 changed code lines", "why": ["large: 433 changed code lines"], "gaps": []},
     {"item": "T-2", "state": "needs you", "detail": "answer the questions: run /irs:implementme T-2 in /w/app-worktrees/T-2; then /irs:shipit in /w/app. Found under Questions: Which files?"}]}
 
+# What both programs do with the two messages of home/compact.py. COMPACT: what goes wrong.
+COMPACT = r'''
+def compact(t, text, end, size, tool, wait):
+    """True when t is a message of a compaction."""
+    how, first = os.environ.get("COMPACT", ""), "Use exactly these headings" in t
+    if not first and "Answer now with one word: Ready" not in t:
+        return False
+    if how in (("crash",) if first else ("crash later",)):
+        sys.exit(3)
+    if how == "wait" and first:
+        wait(); return True
+    if how == "work" and not first:
+        tool(); return True
+    size(50000 if first else 60000 if how == "large" else 9000)
+    text("I cannot." if how == "bad" else "Here it is.\n" + "\n".join("## " + x + "\nfact " + x for x in ("Goal", "Decisions of the owner", "Done", "Open", "Files and branches", "Open questions", "Other facts")) if first else "Ready")
+    end(); return True
+'''
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys
+''' + COMPACT + r'''
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
 say = lambda o: print(json.dumps(o), flush=True)
@@ -61,7 +79,13 @@ for line in sys.stdin:
             say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
             end(); continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
-        if "ASK" in t:
+        size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
+        tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}]}})
+        if compact(t, text, end, size, tool, lambda: None):
+            pass
+        elif "BACKGROUND" in t:
+            say({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1"}]}); text("It works."); end()
+        elif "ASK" in t:
             say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
         elif "RUN" in t:
             say({"type": "control_request", "request_id": "p1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm x"}}})
@@ -83,6 +107,7 @@ for line in sys.stdin:
 '''
 CODEX = r'''#!/usr/bin/env python3
 import json, os, sys, time
+''' + COMPACT + r'''
 usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
     if usage:
@@ -100,7 +125,8 @@ for line in sys.stdin:
     if how in ("thread/start", "thread/resume", "turn/start"):
         model = m["params"].get("model", model)
     if how in ("thread/start", "thread/resume"):
-        say({"id": m["id"], "result": {"thread": {"id": "th-1"}, "model": model}})
+        started = sum('"thread/start"' in x for x in open(os.environ["LOG"]))
+        say({"id": m["id"], "result": {"thread": {"id": m["params"].get("threadId") or f"th-{started}"}, "model": model}})
     elif how == "thread/read":
         say({"id": m["id"], "result": {"thread": {"id": "th-1", "model": model}}})
     elif how == "model/list":
@@ -110,12 +136,19 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {"data": [{"model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True}, {"model": "gpt-b", "displayName": "GPT-B", "hidden": False, "isDefault": False}, {"model": "gpt-secret", "displayName": "x", "hidden": True, "isDefault": False},
             {"model": "other", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"]}, {"model": "gpt-x", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"] if os.environ.get("BLIND") else ["text", "image"]}]}})
     elif how == "config/read":
-        say({"id": m["id"], "result": {"config": {"model": None}}})
+        say({"id": m["id"], "result": {"config": {"model": None, "mcp_servers": {"mail": {}}}}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
-        if "WAIT" in m["params"]["input"][0]["text"]:
+        t = m["params"]["input"][0]["text"]
+        item = lambda how, **x: say({"method": f"item/{how}", "params": {"item": x}})
+        if compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
+                   lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
             pass
-        elif "RUN" in m["params"]["input"][0]["text"]:
+        elif "WAIT" in t:
+            pass
+        elif "BACKGROUND" in t:
+            item("started", type="commandExecution", id="c1", command="sleep 99"); item("completed", type="agentMessage", text="It works."); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+        elif "RUN" in t:
             say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})

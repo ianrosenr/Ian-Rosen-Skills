@@ -125,6 +125,10 @@ function pictures(e, chat) {
 
 function entry(e, chat) {
   if (e.role === "sign_in") return h("div", { className: "msg note" }, h("p", {}, `${s.accounts[e.text]?.name || e.text} is signed out. Sign in, then send your message again.`), signIn(e.text));
+  if (e.role === "compact") {
+    const [line, ...summary] = e.text.split("\n\n"), text = `${clock(e.at)} · ${line}`;
+    return h("div", { className: "msg event" }, summary.length ? h("details", { className: "steps" }, h("summary", {}, text), h("div", { className: "body" }, markdown(summary.join("\n\n")))) : h("p", {}, text));
+  }
   if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
   if (e.role === "lead") return h("div", { className: "msg owner" }, h("p", { className: "from" }, "From the lead agent"), markdown(e.text));
   return h("div", { className: `msg ${e.role}` }, pictures(e, chat), e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
@@ -270,11 +274,14 @@ function chatView(where, chat, label, first) {
     }
   } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  const view = { chat, key, log, inner, box, strip, stop, live, works, asks: new Map() };
+  // No act() here: it turns the button on again before the compaction ends.
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const why = h("span", { role: "status" });
+  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map() };
   if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
   drawImages(key);
-  return [log, h("div", { className: "write" }, view.model?.el, form)];
+  return [log, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -289,10 +296,12 @@ function drawChat(where) {
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
   v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
-  v.works.lastChild.textContent = about?.builds || "Working…";
+  v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;
   v.model?.draw();
+  v.compact.disabled = Boolean(about?.busy || about?.asks.length);
+  v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }

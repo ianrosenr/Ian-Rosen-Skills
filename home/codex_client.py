@@ -5,6 +5,7 @@ The start of the program and its first messages follow Infinitary (appServer.ts)
 
 import itertools
 import json
+import re
 import subprocess
 import threading
 from contextlib import suppress
@@ -15,8 +16,8 @@ ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command",
 
 
 class CodexClient:
-    def __init__(self, cwd, rules, thread, on_event, on_thread, choice=""):
-        """choice: the model, or "" for the one of Codex. thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one."""
+    def __init__(self, cwd, rules, thread, on_event, on_thread, choice="", tools=True):
+        """choice: the model, or "" for the one of Codex. thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing, and has no MCP server, app, plugin or web search."""
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
@@ -24,13 +25,25 @@ class CodexClient:
         self.reported, self.known = "", None  # reported: the model of the thread. known: the models that Codex listed
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
         self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
+        self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
-        limits = {"cwd": str(cwd), "sandbox": "workspace-write", "approvalPolicy": "on-request", "developerInstructions": rules, **self.model()}
-        self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {})}, self.opened)
+        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules, **self.model()}
+        start = lambda **more: self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {}), **more}, self.opened)  # noqa: E731
+        if tools:
+            start()
+        else:  # the sandbox does not stop these, so the config of this conversation turns them off
+            self.request("config/read", {"cwd": str(cwd)}, lambda r: self.no_tools(r, start))
+
+    def no_tools(self, result, start):
+        names = result["config"].get("mcp_servers") or {}
+        if bad := [n for n in names if not re.fullmatch(r"[A-Za-z0-9_-]+", n)]:
+            self.on_event("error", f"Codex: the app cannot turn off the MCP server {bad[0]!r}. Its name can have only letters, digits, _ and -")
+            return
+        start(config={"web_search": "disabled", "features.apps": False, "features.plugins": False, "features.image_generation": False, **{f"mcp_servers.{n}.enabled": False for n in names}})
 
     def write(self, data):
         with self.lock:
@@ -140,6 +153,7 @@ class CodexClient:
 
     def take(self, m):
         method, params = m.get("method"), m.get("params") or {}
+        thread = params.get("threadId") or self.thread  # a helper agent has its own thread
         if not method:
             done, refused, failed = self.waiting.pop(m.get("id"), (None, None, None))
             if m.get("error") and refused:
@@ -153,6 +167,12 @@ class CodexClient:
                 done(m.get("result") or {})
         elif "id" in m:
             self.asked(m["id"], method, params)
+        elif method == "turn/started" and thread != self.thread:
+            self.background[thread] = thread
+        elif method == "turn/completed" and thread != self.thread:  # the turn of the main agent goes on
+            self.background.pop(thread, None)
+            if params["turn"].get("status") == "interrupted":
+                self.background = {k: v for k, v in self.background.items() if v != thread}
         elif method == "turn/started":
             self.turn = params["turn"]["id"]
             self.on_event("busy", True)
@@ -161,6 +181,8 @@ class CodexClient:
             self.on_event("model", params.get("toModel", ""))
         elif method == "turn/completed":
             self.turn = None
+            if params["turn"].get("status") == "interrupted":  # Codex gives no end for a command that the owner stopped
+                self.background = {k: v for k, v in self.background.items() if v != thread}  # a helper agent goes on
             if error := params["turn"].get("error"):
                 signed_out = error.get("codexErrorInfo") == "unauthorized"
                 self.on_event("sign_in" if signed_out else "error", "" if signed_out else str(error.get("message") or "The turn ended with an error."))
@@ -169,8 +191,16 @@ class CodexClient:
             self.on_event("delta", params.get("delta", ""))
         elif method == "item/completed" and params["item"]["type"] == "agentMessage" and params["item"].get("text", "").strip():
             self.on_event("text", params["item"]["text"])
+        elif method == "thread/tokenUsage/updated":
+            if thread == self.thread and (size := params["tokenUsage"]["last"]["inputTokens"]):
+                self.on_event("size", size)
+        elif method == "item/completed" and params["item"]["type"] == "commandExecution":
+            self.background.pop(params["item"]["id"], None)
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
+            self.background[params["item"]["id"]] = thread
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
+        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall", "subAgentActivity"):
+            self.on_event("tool", f"Tool: {params['item'].get('tool') or ('helper agent' if params['item']['type'] == 'subAgentActivity' else 'web search')}")
         elif method == "item/started" and params["item"]["type"] == "fileChange":
             self.on_event("tool", "Edit files")
         elif method == "serverRequest/resolved":
