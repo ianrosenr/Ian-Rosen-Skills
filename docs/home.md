@@ -82,6 +82,16 @@ You can write in a chat yourself, or ask the lead agent, for example "tell the l
 - An agent that works gets it at its next step, and its work goes on. An agent that rests starts.
 - An open question in the chat stays open: only you answer it, in the window. The agent reads the message after your answer.
 
+## Images in a message
+Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in the text box of a chat with `Cmd+V`. A small preview shows above the text. The **×** on it removes it.
+- A message can have more than one image, and it needs no text. Click a sent image to see it in full size.
+- The types: PNG, JPEG, GIF (the agent sees only the first frame) and WebP.
+- The limits: 7.5 MB for one image, 20 MB and 20 images for one message. The first two keep a message below the limits of Claude (10 MB for an image as base64 text, 32 MB for a request of Claude Code).
+- An image that you did not send stays with its chat until you load the page again, like a text that you did not send.
+- A copy from Excel or Word has a text and a picture of it. Only the text goes in the box.
+- A Codex model that cannot see images -> the chat says so, and Codex does not get that message.
+- The app keeps the images in its own folder, never in a repo. **End chat**, **Clear context** and **Done** delete them. Claude Code and Codex keep their own record of a conversation, and the app does not change it.
+
 ## Clear context
 A long conversation makes each answer of the lead agent slower and costs more of your plan. Press **Clear context** at the top of the lead chat, then **Yes, clear it**.
 - The lead agent stops, and forgets the conversation. It gets the state of your repos again with your next message.
@@ -184,6 +194,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | What | Where |
 |---|---|
 | Chats and their messages | `~/.claude/shipit/home/chats/`. **End chat** takes a chat off the list, and its messages stay there |
+| The images that you sent | `~/.claude/shipit/home/chats/images/`, one folder for each chat |
 | The items that you checked off | `~/.claude/shipit/home/checked.json` |
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
 | How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
@@ -193,7 +204,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 

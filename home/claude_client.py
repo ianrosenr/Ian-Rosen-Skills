@@ -11,6 +11,7 @@ import threading
 import uuid
 from contextlib import suppress
 
+from pictures import TYPES, as_text
 from programs import clean_env, find
 
 ANSWER = 15  # seconds that Claude Code gets to change the model
@@ -50,8 +51,10 @@ class ClaudeClient:
             except (OSError, ValueError) as e:
                 raise ValueError("The Claude session ended. Send the message again.") from e
 
-    def send(self, text):
-        """A message while Claude works goes into the work at its next step."""
+    def send(self, text, images=()):
+        """A message while Claude works goes into the work at its next step. images: files."""
+        if images:
+            text = [*({"type": "image", "source": {"type": "base64", "media_type": TYPES[f.suffix], "data": as_text(f)}} for f in images), *([{"type": "text", "text": text}] if text else [])]
         self.write({"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None, "session_id": "", "priority": "next"})
 
     def choose(self, model):

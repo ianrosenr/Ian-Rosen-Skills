@@ -19,6 +19,13 @@ Why: owner, 2026-12-28: "I want to be able to see the agent that is currently in
 - The same line is a dropdown. The conversation stays: Claude Code gets `set_model` in the open session, and Codex gets the model with its next turn. The choice is for one chat and stays after a restart.
 - New `home/models.py`: the list of models, from the installed programs. The server refuses a model that is not on it.
 - `claude_args()` of `contracts.py` takes the model that the owner chose. The defaults stay in `rules/contracts.json`.
+## 2026-12-28: paste images in the chats of shipit home
+Why: owner, 2026-12-28: "I need to be able to paste images in chats as well." A chat took only text, so the owner could not show a screenshot to an agent.
+- Paste one or more images in the text box of each chat, for Claude and for Codex, also while the agent works. A preview shows, and the message needs no text.
+- New `home/pictures.py`: it checks the type and the size, and keeps the images in the folder of the app. They go away with End chat, Clear context and Done.
+- A Codex model that cannot see images: the chat says so, and Codex does not get the message.
+- A message can have 28 MB. Each other request keeps the limit of 1 MB.
+- A text for an item with no chat yet stays with that item. Before, it moved to the next item that you opened.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.

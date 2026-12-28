@@ -54,6 +54,8 @@ for line in sys.stdin:
         say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"model": model}}})
     elif m["type"] == "user":
         t = m["message"]["content"]
+        if isinstance(t, list):  # images
+            t = " ".join(p["text"] if p["type"] == "text" else f"<{p['source']['media_type']} {p['source']['data']}>" for p in t)
         if t == "/usage":
             limits = json.load(open(os.environ["USAGE"]))["claude"]
             say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
@@ -80,19 +82,21 @@ for line in sys.stdin:
         say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 '''
 CODEX = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
     if usage:
         sys.stderr.write("Logged in using ChatGPT\n"); sys.exit()
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
-model = "gpt-a"
+model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
 for line in sys.stdin:
     m = json.loads(line)
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"codex": m}) + "\n")
     how = m.get("method")
+    if how in ("turn/start", "turn/steer"):  # images
+        m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
     if how in ("thread/start", "thread/resume", "turn/start"):
         model = m["params"].get("model", model)
     if how in ("thread/start", "thread/resume"):
@@ -100,7 +104,11 @@ for line in sys.stdin:
     elif how == "thread/read":
         say({"id": m["id"], "result": {"thread": {"id": "th-1", "model": model}}})
     elif how == "model/list":
-        say({"id": m["id"], "result": {"data": [{"model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True}, {"model": "gpt-b", "displayName": "GPT-B", "hidden": False, "isDefault": False}, {"model": "gpt-secret", "displayName": "x", "hidden": True, "isDefault": False}]}})
+        time.sleep(float(os.environ.get("SLOW_LIST", 0)))  # the next messages arrive before the answer
+        if os.environ.get("NO_LIST"):
+            say({"id": m["id"], "error": {"message": "no list"}}); continue
+        say({"id": m["id"], "result": {"data": [{"model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True}, {"model": "gpt-b", "displayName": "GPT-B", "hidden": False, "isDefault": False}, {"model": "gpt-secret", "displayName": "x", "hidden": True, "isDefault": False},
+            {"model": "other", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"]}, {"model": "gpt-x", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"] if os.environ.get("BLIND") else ["text", "image"]}]}})
     elif how == "config/read":
         say({"id": m["id"], "result": {"config": {"model": None}}})
     elif how == "turn/start":

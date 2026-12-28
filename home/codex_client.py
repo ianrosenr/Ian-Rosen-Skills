@@ -21,7 +21,9 @@ class CodexClient:
         if not path:
             raise ValueError("Codex is not installed on this Mac")
         self.on_event, self.on_thread, self.thread, self.turn, self.choice = on_event, on_thread, None, None, choice
+        self.reported, self.known = "", None  # reported: the model of the thread. known: the models that Codex listed
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
+        self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -38,10 +40,10 @@ class CodexClient:
             except (OSError, ValueError) as e:
                 raise ValueError("The Codex session ended. Send the message again.") from e
 
-    def request(self, method, params, done, refused=None):
-        """refused: runs when Codex answers with an error. None: the owner sees the error."""
+    def request(self, method, params, done, refused=None, failed=None):
+        """refused: runs when Codex answers with an error. None: the owner sees the error. failed: runs after the owner saw it."""
         n = next(self.ids)
-        self.waiting[n] = done, refused
+        self.waiting[n] = done, refused, failed
         self.write({"id": n, "method": method, "params": params})
 
     def model(self):
@@ -53,20 +55,51 @@ class CodexClient:
 
     def opened(self, result):
         with self.lock:
-            self.thread = result["thread"]["id"]
-            texts, self.starting = self.starting, []
+            self.thread, self.reported = result["thread"]["id"], result.get("model", "")
         self.on_thread(self.thread)
         self.on_event("model", result.get("model", ""))
-        for text in texts:
-            self.send(text)
+        self.drain()
 
-    def send(self, text):
-        """A message while Codex works goes into its turn. The turn ended in that moment -> the message starts a new turn."""
-        with self.lock:
-            if not self.thread:
-                self.starting.append(text)
-                return
-        given = {"threadId": self.thread, "input": [{"type": "text", "text": text, "text_elements": []}]}
+    def listed(self, result):
+        """The models that Codex knows."""
+        self.known = result.get("data", [])
+        self.listing = False
+        self.drain()
+
+    def not_listed(self):
+        """The message that asked for the list does not go. The later messages do."""
+        with self.order:
+            self.starting.pop(0)
+            self.listing = False
+            self.drain()
+
+    def send(self, text, images=()):
+        """A message while Codex works goes into its turn. The turn ended in that moment -> the message starts a new turn. images: files."""
+        with self.order:
+            self.starting.append((text, images))
+            self.drain()
+
+    def drain(self):
+        """Send in the order of the chat. Each message waits for the thread. A message with an image, and each one after it, waits for the list of models."""
+        with self.order:
+            while self.thread and self.starting:
+                text, images = self.starting[0]
+                if images and self.known is None:
+                    if not self.listing:
+                        self.listing = True
+                        self.request("model/list", {"includeHidden": True}, self.listed, failed=self.not_listed)
+                    return
+                self.starting.pop(0)
+                self.give(text, images)
+
+    def give(self, text, images):
+        name = self.model().get("model") or self.reported
+        sees = all("image" in (m.get("inputModalities") or ["image"]) for m in self.known or [] if m.get("model") == name)  # a model with no inputModalities can see images (documentation of the app-server)
+        if images and not sees:  # no image gets lost without a message
+            self.on_event("error", f"The Codex model {name} cannot see images, so Codex did not get this message. Send it with no image, or use a Claude chat.")
+            self.on_event("busy", bool(self.turn))
+            return
+        given = {"threadId": self.thread, "input": [*({"type": "localImage", "path": str(f)} for f in images), *([{"type": "text", "text": text, "text_elements": []}] if text else [])]}
         start = lambda: self.request("turn/start", {**given, **self.model()}, lambda r: None)  # noqa: E731
         if turn := self.turn:
             self.request("turn/steer", {**given, "expectedTurnId": turn}, lambda r: None, start)
@@ -108,12 +141,14 @@ class CodexClient:
     def take(self, m):
         method, params = m.get("method"), m.get("params") or {}
         if not method:
-            done, refused = self.waiting.pop(m.get("id"), (None, None))
+            done, refused, failed = self.waiting.pop(m.get("id"), (None, None, None))
             if m.get("error") and refused:
                 refused()
             elif m.get("error"):
                 self.on_event("error", f"Codex: {m['error'].get('message', 'error')}")
                 self.on_event("busy", bool(self.turn))
+                if failed:
+                    failed()
             elif done:
                 done(m.get("result") or {})
         elif "id" in m:

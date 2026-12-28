@@ -25,6 +25,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import page  # noqa: E402
+import pictures  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import progress  # noqa: E402
@@ -246,7 +247,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root)}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "work":
@@ -263,6 +264,10 @@ class Home:
             return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
         return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
 
+    def image(self, query):
+        """The bytes and the type of an image of a chat."""
+        return self.chats.image(query["chat"], query["name"])
+
     def post(self, path, data):
         work = getattr(self, f"do_{path}", None)
         if not work:
@@ -270,10 +275,10 @@ class Home:
         return work(data)
 
     def do_send(self, data):
-        text = data["text"].strip()
-        if text:
+        text, images = data["text"].strip(), pictures.read(data.get("images", []))
+        if text or images:
             context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
-            self.chats.send(data["chat"], text, context=context)
+            self.chats.send(data["chat"], text, context=context, images=images)
             self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
 
     def do_model(self, data):
@@ -501,7 +506,7 @@ class Home:
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if c['asks'] else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
-            return "\n\n".join(f"{e['role']}: {e['text']}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
+            return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
         if do == "tell":
             if not lead:
                 raise ValueError("Only the lead agent can write in another chat")

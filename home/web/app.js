@@ -6,6 +6,7 @@ const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
 const s = {
   repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
+  images: new Map(), limits: {}, // the pasted images that are not sent yet, by chat like the drafts. limits: home/pictures.py
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
@@ -112,11 +113,21 @@ function loginHelp(id) {
 const hello = () => h("div", { className: "hello" }, h("p", {}, "Ask what happens in your repos, or say what shipit must do."),
   ["What waits for me, and what do I do first?", "What can shipit build now?"].map((x) => h("button", { type: "button", className: "btn", onclick: act(() => send(LEAD, x)) }, x)));
 
-function entry(e) {
+function pictures(e, chat) {
+  // The same elements stay, so an image does not load again at each draw.
+  if (!e.images) return null;
+  return e.shown ??= h("div", { className: "images" }, e.images.map((name) => {
+    const src = `/api/image?${new URLSearchParams({ chat, name })}`;
+    const link = h("a", { href: src, target: "_blank", rel: "noreferrer" }, h("img", { alt: "Image in the message", onerror: () => link.replaceWith(h("span", { className: "empty" }, "This image is deleted")), src }));
+    return link;
+  }));
+}
+
+function entry(e, chat) {
   if (e.role === "sign_in") return h("div", { className: "msg note" }, h("p", {}, `${s.accounts[e.text]?.name || e.text} is signed out. Sign in, then send your message again.`), signIn(e.text));
   if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
   if (e.role === "lead") return h("div", { className: "msg owner" }, h("p", { className: "from" }, "From the lead agent"), markdown(e.text));
-  return h("div", { className: `msg ${e.role}` }, e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
+  return h("div", { className: `msg ${e.role}` }, pictures(e, chat), e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
 }
 
 function history(chat) {
@@ -129,7 +140,7 @@ function history(chat) {
   };
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(entry(e)); }
+    else { flush(); out.push(entry(e, chat)); }
   }
   flush();
   return out;
@@ -183,31 +194,86 @@ function modelRow(chat) {
   return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
 }
 
+const mb = (bytes) => `${bytes / 1e6} MB`;
+
+function addImages(key, files) {
+  const { types, one, all, many } = s.limits, list = s.images.get(key) || [];
+  s.images.set(key, list);
+  for (const file of files) {
+    const problem = !types.includes(file.type) ? "This file type does not work in a chat. Paste a PNG, JPEG, GIF or WebP image."
+      : file.size > one ? `This image is too large: ${mb(Math.ceil(file.size / 1e5) * 1e5)}. The limit is ${mb(one)}. Take a screenshot of a smaller part.`
+        : list.length >= many ? `A message can have at most ${many} images.`
+          : list.reduce((sum, x) => sum + x.size, file.size) > all ? `The images of one message can have at most ${mb(all)}. Send this one in the next message.` : "";
+    if (problem) { toast(problem); continue; }
+    const image = { size: file.size, url: "" }, reader = new FileReader();
+    image.ready = new Promise((done) => { reader.onloadend = done; }).then(() => {
+      if (reader.error) { dropImage(key, image); throw new Error("The browser cannot read this image. Paste it again."); }
+      image.url = reader.result; // a data: address. The Content-Security-Policy does not allow blob:
+      drawImages(key);
+    });
+    image.ready.catch((error) => toast(error.message));
+    reader.readAsDataURL(file);
+    list.push(image);
+  }
+}
+
+function dropImage(key, image) {
+  s.images.set(key, (s.images.get(key) || []).filter((x) => x !== image));
+  drawImages(key);
+}
+
+function drawImages(key) {
+  for (const v of views.values()) {
+    if (v.key !== key) continue;
+    const list = (s.images.get(key) || []).filter((x) => x.url);
+    v.strip.hidden = !list.length;
+    v.strip.replaceChildren(...list.map((x, n) => h("div", { className: "thumb" }, h("img", { src: x.url, alt: `Image ${n + 1}, not sent yet` }),
+      h("button", { type: "button", title: "Remove this image", "aria-label": `Remove image ${n + 1}`, onclick: () => { dropImage(key, x); v.box.focus(); } }, "×"))));
+  }
+}
+
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
 function chatView(where, chat, label, first) {
   // first: makes the chat when the owner sends the first message. Then `chat` is null.
   const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
-  const key = chat || where;
+  const key = chat || s.open?.card || where; // an item with no chat yet has its own draft too
   const box = h("textarea", { rows: 1, placeholder: label, "aria-label": label, value: s.drafts.get(key) || "", oninput: () => s.drafts.set(key, box.value),
+    onpaste: (e) => {
+      const files = [...e.clipboardData.files], has = (type) => e.clipboardData.getData(type);
+      if (!files.length || (has("text/plain") && has("text/html"))) return; // a copy from Excel or Word has its text and a picture of it: the text goes in the box
+      e.preventDefault();
+      addImages(key, files);
+    },
     onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } } });
+  const strip = h("div", { className: "images", hidden: true });
   const stop = h("button", { type: "button", className: "btn", onclick: act(() => ask("interrupt", { chat: view.chat })) }, "Stop");
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
-    const text = box.value.trim();
-    if (!text) return;
+    const text = box.value.trim(), images = s.images.get(key) || [];
+    if (!text && !images.length) return;
     box.value = "";
     s.drafts.delete(key);
+    s.images.delete(key);
+    drawImages(key);
     try {
+      await Promise.all(images.map((x) => x.ready));
       const id = view.chat || await first();
-      await send(id, text);
+      await send(id, text, images.map((x) => x.url.split(",")[1]));
       if (!view.chat) openPane({ ...s.open, chat: id });
-    } catch (error) { box.value = text; s.drafts.set(key, text); toast(error.message); }
-  } }, box, stop, h("button", { className: "btn main" }, "Send"));
+    } catch (error) {
+      box.value = text;
+      s.drafts.set(key, text);
+      s.images.set(key, [...images.filter((x) => x.url), ...(s.images.get(key) || [])]);
+      drawImages(key);
+      toast(error.message);
+    }
+  } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  const view = { chat, log, inner, box, stop, live, works, asks: new Map() };
+  const view = { chat, key, log, inner, box, strip, stop, live, works, asks: new Map() };
   if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
+  drawImages(key);
   return [log, h("div", { className: "write" }, view.model?.el, form)];
 }
 
@@ -231,8 +297,8 @@ function drawChat(where) {
   v.drawn = true;
 }
 
-async function send(chat, text) {
-  await ask("send", { chat, text });
+async function send(chat, text, images = []) {
+  await ask("send", { chat, text, images });
   for (const v of views.values()) if (v.chat === chat) v.log.scrollTop = v.log.scrollHeight;
 }
 
@@ -507,7 +573,7 @@ function take(m) {
 
 async function start() {
   const all = await ask("start");
-  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();
