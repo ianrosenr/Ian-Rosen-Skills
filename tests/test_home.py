@@ -1287,7 +1287,7 @@ def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monke
 
 def test_the_container_and_the_app_use_the_same_ports():
     folder = app.page.COMPOSE.parent
-    assert f"host.docker.internal:{app.page.PORT};" in (folder / "nginx.conf").read_text() and f"{app.page.URL.removeprefix('http://')}:8080" in app.page.COMPOSE.read_text()
+    assert f"host.docker.internal:{app.page.PORT};" in (folder / "nginx.conf").read_text() and "127.0.0.1:${IRS_HOME_PAGE_PORT:-4747}:8080" in app.page.COMPOSE.read_text() and app.page.URL == "http://127.0.0.1:4747"
 
 
 def test_the_key_of_the_lead_agent_opens_no_merge(h, w):

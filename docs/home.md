@@ -236,6 +236,28 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
 
+## Test a change of the app
+The test container shows the page and the app of one branch, with made-up data, while the real app runs. You need Docker Desktop, a macOS computer and this repo.
+```
+python3 ~/.claude/plugins/marketplaces/irskills/tests/try_home.py start <branch>
+python3 ~/.claude/plugins/marketplaces/irskills/tests/try_home.py stop
+```
+- `start` takes the code of the branch from GitHub, and prints a link. Open it. A folder works too, with its changes that are not committed: `start ~/Projects/Skills`. A new `start` replaces what was there.
+- `stop` removes the container, its image and its data. The container also ends by itself after 60 minutes. An empty file `~/.claude/shipit/home-test.lock` and the build cache of Docker stay.
+- There is one test container. It belongs to the folder where you type `start`. A `start` from another folder waits until it is free, and says who has it. `stop --force` ends the test of somebody else.
+- It builds the image from the files of the branch, but has its own name (`shipit-dash-test`), ports (4757 and 4759) and folder. Its address is `localhost`, not `127.0.0.1`, so your browser does not send it the login of the real app.
+- The start code (`home/page.py`) and `compose.yaml` always come from the folder of the `try_home.py` that you run. They run outside the sandbox. To test a change of them, run the `try_home.py` of that branch, after you read the change.
+- The repo, the PR, the chats, `claude`, `codex`, `gh` and shipit are false. A sandbox of macOS runs the app: it cannot read your home folder, change other files or use the network. The sandbox is not a full wall: start only a branch that you trust.
+- After **Merge** or **Done**, the lead chat says that an item is not checked in plan.md, because the test has no GitHub.
+
+An agent that changes the window does this in its own folder:
+1. Run `python3 tests/try_home.py start main`, and take a picture of each screen that changes. This is "before".
+2. Run `python3 tests/try_home.py start`, and take the same pictures, and one of each important state. This is "after". `skills/shipit/browser.py` opens a page and takes a picture. A state is missing -> add it to `tests/try_home_app.py` or `tests/home_world.py`.
+3. Run `python3 tests/try_home.py stop`.
+4. Look at each picture. It must show only made-up data.
+5. Put them in the PR: write `![what it shows](./after.png)` in the text of the PR, and add `--attach after.png` to `gh pr create` or `gh pr edit`. Name each file one time only, or `gh` refuses all of them.
+6. Write in the PR the `start` command with its branch, and what to click.
+
 ## Limits
 - No planning sessions in the window yet: `irs grill`, `irs architecture` and `irs ready` still run in a terminal.
 - A build that starts here also opens the terminal with the next planning session, as `shipit` does.

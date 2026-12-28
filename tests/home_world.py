@@ -168,6 +168,9 @@ with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
 if sys.argv[1:3] == ["pr", "list"]:
     print(open(os.environ["PRS"]).read())
+if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
+    left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
+    json.dump(left, open(os.environ["PRS"], "w"))
 if sys.argv[1:3] == ["api", "user"]:
     print("me")
 '''

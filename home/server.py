@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import page
+
 WEB = Path(__file__).resolve().parent / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
 SAFE = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -119,7 +121,7 @@ def make_server(home, port=0):
         def here(self):
             """False for a page of another site: its name can point to this Mac (DNS rebinding), or it can send a form."""
             host = self.headers.get("Host")
-            return host in (f"127.0.0.1:{self.server.server_port}", "127.0.0.1:4747") and self.headers.get("Origin") in (None, f"http://{host}")
+            return host in (f"127.0.0.1:{self.server.server_port}", urlsplit(page.URL).netloc) and self.headers.get("Origin") in (None, f"http://{host}")
 
         def owner(self):
             cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)

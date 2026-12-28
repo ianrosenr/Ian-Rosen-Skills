@@ -5,6 +5,7 @@
 - Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
+- A change in `home/` that the window shows -> test it in the test container (`tests/try_home.py`), and put pictures of it in the PR. This repo is public: show only the made-up data, never the real app. Steps: docs/home.md, "Test a change of the app".
 - Skill tests are paused (owner). Never run `tests/run.py` or `gh workflow run skill-tests`. Writing a case under `tests/cases/` is fine. CI job `skill-tests` runs no cases and passes.
 - Each PR has a section `## Proof` that shows the change in real use. The check `proof` on GitHub fails without it. Only documentation changed -> the section says so. To write it, run `python3 skills/shipit/pr_proof.py` with no words and follow its text. This repo is public: use only made-up data in the proof.
 - Frontmatter must parse as YAML (quote any description containing `: `). Check (free): `uv run --with pyyaml tests/check_frontmatter.py`.
