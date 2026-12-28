@@ -33,9 +33,17 @@ What an item shows:
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
 
+## An item that agents work on
+Click an item under "Working" to see what the agents do on it now. The pane only shows facts: it has no button that changes the build, and no chat.
+- It shows the step now, when the step started, what the item must do, the link of the PR, and the newest actions of the agents. It reads them again every 3 seconds.
+- "Your comments on PR ..." opens too. There you see the start of the run, because shipit does not write the start of each step.
+- The item now waits for you -> its card opens in the same place. It ended in another way -> the pane shows the new state.
+- The actions come from the files that Claude Code keeps for each session (`~/.claude/projects/`). shipit itself writes no live text.
+- You see the names of programs and files, and the sentences that an agent writes. You do not see full commands, search words or output, because they can hold a secret. The app also hides text that looks like a key, but it cannot know each form of a secret.
+
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left and opens on the right. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
+- The chat shows in the list on the left and opens on the right. It is under "Working" while its agent works, and under "Chats" when the agent stops or asks you something. This is so for each separate chat. Write in it at any time. **Stop** stops what it does now. **End chat** closes it and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
 - It changes the code, runs the tests and opens a PR. No reviewer agent of shipit reads this PR, so read it yourself. It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
@@ -115,7 +123,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
