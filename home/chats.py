@@ -65,7 +65,11 @@ class Chats:
             return False
         with self.lock:
             if chat not in self.questions:
-                last = next((e for e in reversed(self.entries(chat)) if e["role"] not in ("note", "sign_in")), None)
+                try:
+                    said = self.entries(chat)
+                except ValueError:  # a damaged file, for example half a line after a crash: the other chats must stay
+                    said = []
+                last = next((e for e in reversed(said) if e["role"] not in ("note", "sign_in")), None)
                 self.questions[chat] = bool(last) and last["role"] == "agent" and asks_owner(last["text"])
             return self.questions[chat]
 

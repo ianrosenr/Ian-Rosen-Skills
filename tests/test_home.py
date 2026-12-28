@@ -589,9 +589,9 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h):
+def lists(h, chats=None):
     """The subsections of "Waiting on you", from the code of the window."""
-    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD]])
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats])
     code = f"import {{ waiting }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())}; console.log(JSON.stringify(waiting(...{given})))"
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
     return {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in json.loads(r.stdout)}
@@ -633,6 +633,23 @@ def test_the_window_gets_the_question_when_the_agent_stops_and_an_error_does_not
     assert h.chats.about(chat)["question"] is True
 
 
+def test_a_damaged_file_of_one_chat_does_not_stop_the_app(h, w, tmp_path):
+    bad, good = (h.post("new", {"repo": "app"})["chat"] for _ in range(2))
+    for chat in (bad, good):
+        h.post("send", {"chat": chat, "text": "PROPOSE"})
+        rests(h, chat)
+    h.chats.stop()
+    with h.chats.path(bad).open("a") as f:
+        f.write('{"id": "x", "role": "agent", "text": "half of a mess')
+    again = app.Home(tmp_path / "home", w.root)
+    try:
+        assert {c["id"]: c["question"] for c in again.chats.list() if c["id"] != LEAD} == {bad: False, good: True}
+        assert f"the chat {good} " in again.short_state()
+    finally:
+        again.chats.stop()
+        again.server.server_close()
+
+
 def test_the_state_names_a_chat_with_a_question_form_but_not_the_lead_chat(h):
     chat = h.post("new", {"repo": "app"})["chat"]
     for c in (LEAD, chat):
@@ -670,6 +687,32 @@ def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
         h.post("answer", {"chat": of_item, "ask": ask, "reply": {"answers": {"Which color?": "Blue"}} if word == "ASK" else {"allow": False}})
     rests(h, of_item)
     assert lists(h) == before
+
+
+@needs_node
+def test_each_chat_of_an_item_that_asks_has_a_row(h):
+    first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
+    for chat in (first, second):
+        h.post("send", {"chat": chat, "text": "PROPOSE"})
+        rests(h, chat)
+    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
+
+
+@needs_node
+@pytest.mark.parametrize("chat, expected", [
+    ("app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}),
+    ("app:T-3:codex", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}),
+    ("app:pr-9", {"Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}),
+])
+def test_a_chat_goes_with_one_card_when_two_cards_have_its_item(h, chat, expected):
+    h.state = [{"cards": [{"id": "app:T-3", "repo": "app", "item": "T-3", "state": "owner task"}, {"id": "app:pr-9", "repo": "app", "item": "T-3", "state": "PR open"}]}]
+    assert lists(h, [{"id": chat, "repo": "app", "item": "T-3", "asks": [], "question": True}]) == expected
+
+
+@needs_node
+def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
+    h.state = [{"cards": [{"id": f"app:pr-{n}", "repo": "app", "item": f"pr-{n}", "state": "PR, conflict", "conflict": {"kind": kind}} for n, kind in ((1, "question"), (2, "failed"))]}]
+    assert lists(h, []) == {"PRs": ["app:pr-2"], "Questions": ["app:pr-1"]}
 
 
 @needs_node
