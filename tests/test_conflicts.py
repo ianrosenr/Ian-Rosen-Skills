@@ -294,6 +294,21 @@ def test_the_chat_of_a_pr_with_another_item_stops_the_correction(h, w, monkeypat
     assert w.agents() == 0  # the chat asks
 
 
+@pytest.mark.parametrize("item", ["plan-chunk-1", "PR #7"])
+def test_an_answer_waits_for_the_chat_of_a_pr_with_another_item(h, w, monkeypatch, item):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    (w.app / ".git" / "shipit").mkdir(exist_ok=True)
+    (w.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": item, "state": "docs PR", "detail": w.pr["url"]}]}))
+    w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
+    card = next(iter(asks(h.turn())))
+    h.chats.add("app:c", "A line", w.app, repo="app", item=item)
+    monkeypatch.setitem(h.chats.live, "app:c", {"busy": True, "asks": {}})
+    with pytest.raises(ValueError, match="Send your answer again"):
+        h.post("conflict", {"card": card, "answer": "9"})
+    h.chats.live.pop("app:c")
+    assert w.agents() == 1
+
+
 def test_a_chat_that_no_card_takes_does_not_hide_the_pr(h, w, monkeypatch):
     w.conflict()
     git(w.app, "fetch", "-q")

@@ -497,7 +497,7 @@ function drawPane(force = true) {
 
 async function openPane(what, quiet = false) { // quiet: the app opens it, not the owner
   if (what?.card && !what.chat) { // the newest chat of this item
-    const at = card(what.card), work = at?.pr ? `${at.repo}:${at.pr.branch}` : null; // the work chat that made this PR
+    const at = card(what.card), work = at?.pr && !at.pr.fork ? `${at.repo}:${at.pr.branch}` : null; // the work chat that made this PR. A PR from a fork has no chat of its branch
     const mine = [...s.chats.values()].filter((c) => c.id === what.card || c.id.startsWith(`${what.card}:`) || c.id === work).sort((a, b) => b.at - a.at)[0];
     if (mine) what = { ...what, chat: mine.id };
   } else if (what?.chat && !what.card) {

@@ -3,7 +3,7 @@
 import re
 
 NOT_ITS_WORDS = re.compile(r"^ *(```|~~~).*?(?:^ *\1|\Z)|^ *[|>].*?$|`[^`\n]*`", re.M | re.S)  # code, tables and quoted lines
-QUESTION = re.compile(r"\?(?=\s)|\?[*_)]*$")  # not `"Which color?"` and not `**Is it safe?** Yes`: the agent reports or answers these itself
+QUESTION = re.compile(r"\?(?=\s)|\?[*_)]*(?=\n|$)")  # not `"Which color?"` and not `**Is it safe?** Yes`: the agent reports or answers these itself
 
 
 def asks_owner(text):

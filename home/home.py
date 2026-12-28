@@ -368,9 +368,10 @@ class Home:
         """Open the chat of an item."""
         c = self.find_card(data["card"])
         repo, provider = self.repos[c["repo"]], self.provider(data)
-        if c["pr"] and (work := f"{repo.name}:{c['pr']['branch']}") in self.chats.all:  # the PR of a work chat: a change there gets a review
+        branch = c["pr"]["branch"] if c["pr"] and not c["pr"]["fork"] else None  # a PR from a fork has no chat of its branch
+        if branch and (work := f"{repo.name}:{branch}") in self.chats.all:  # the PR of a work chat: a change there gets a review
             return {"chat": work}
-        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (c["pr"]["branch"] if c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
+        wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
@@ -464,8 +465,8 @@ class Home:
         c = self.find_card(data["card"])
         if c.get("conflict", {}).get("kind") not in (("question",) if data["answer"].strip() else ("failed",)):
             raise ValueError("This conflict has no open question any more")
-        rows = next(look["rows"] for look in self.state if look["name"] == c["repo"])
-        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), rows, self.busy_chats(), self.pr_runs())
+        look = next(look for look in self.state if look["name"] == c["repo"])
+        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
         self.look()
 
     def do_change(self, data):

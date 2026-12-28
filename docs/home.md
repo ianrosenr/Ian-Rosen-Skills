@@ -141,7 +141,7 @@ The list has three parts. Each part shows its count, and a part with nothing in 
 | Tasks | Your own tasks, and all else, for example a build that stopped or a plan that you must approve |
 
 A chat asks you something when it shows a question with choices, wants a yes for a command, or ends its last message with a question.
-- The app finds the last one in the text: the last paragraph has a sentence that ends with `?`. Code, tables and quoted text do not count. The rules of the agents say to put a question there. A question in another place does not show.
+- The app finds the last one in the text: the last paragraph has a sentence that ends with `?`. Code, tables and quoted text do not count. A bold question with text after it on the same line does not count. The rules of the agents say to put a question there. A question in another place does not show.
 - Your answer takes the chat off the list, and **End chat** does too. A question in the text stays after a restart of the app. A question with choices, and a yes for a command, do not: write in the chat to go on.
 - An item shows one time. Its chat asks something -> the item is under "Questions" and says "asks you", also when it has a PR. After your answer it goes back to its part.
 - A second chat of the same item that asks has its own row. A second chat that works on the same PR also has its own row.

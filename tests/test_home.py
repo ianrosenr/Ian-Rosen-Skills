@@ -928,6 +928,7 @@ def test_only_the_owner_can_send_much(h):
 @pytest.mark.parametrize("text, yes", [
     ("The PR is open.\n\nDo you want me to make a small private test repo, to prove PR 134 before you merge it?", True),
     ("Done.\n\n**Do you want it?**", True),
+    ("**Which one do you want?**\n- Red\n- Blue", True),
     ("Is this order correct, with backup last? If yes, I write the text.", True),
     ("1. Red\n2. Blue\n\nI recommend red. Which one do you want: `a` or `b?`?", True),
     ("Do you want me to run this?\n\n```\nls ?\n```\n", True),
@@ -1095,6 +1096,27 @@ def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
     chats = [{"id": chat, "repo": "app", "item": item, "asks": [], "question": True, "busy": False}]
     assert waiting.card_of(chats[0], cards) is cards[1]
     assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
+
+
+def test_a_pr_from_a_fork_has_no_chat_of_its_branch(h, w):
+    (w.root / "app-worktrees" / "work-a-1").mkdir(parents=True)
+    h.chats.add("app:work-a-1", "Work", w.app, repo="app")
+    show(h, w, other_pr(8, "work-a-1", isCrossRepository=True))
+    chat = h.post("talk", {"card": "app:pr-8"})["chat"]
+    assert chat == "app:pr-8" and h.chats.all[chat]["cwd"] == str(w.app.resolve())
+
+
+@needs_node
+@pytest.mark.parametrize("fork, chat", [(False, "app:work-a-1"), (True, None)])
+def test_the_window_opens_no_chat_of_the_branch_for_a_pr_from_a_fork(fork, chat):
+    source = (home_world.ROOT / "home" / "web" / "app.js").read_text()
+    function = re.search(r"^async function openPane\(.*?^}$", source, re.M | re.S)[0]
+    code = ('const s = {chats: new Map([["app:work-a-1", {id: "app:work-a-1", at: 1}]]), unread: new Set()}, views = new Map();'
+            f'const card = () => ({{repo: "app", pr: {{branch: "work-a-1", fork: {json.dumps(fork)}}}}});'
+            'const load = async () => {}, drawPane = () => {}, drawRail = () => {}, $ = () => ({dataset: {}});'
+            f'{function}; await openPane({{card: "app:pr-8"}}, true); console.log(JSON.stringify(s.open.chat ?? null))')
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == chat
 
 
 @needs_node

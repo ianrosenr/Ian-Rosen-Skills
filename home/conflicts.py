@@ -174,12 +174,12 @@ class Conflicts:
             self.now.pop(key, None)
         self.ended(*key)
 
-    def answer(self, repo, number, text, rows, chats, runs):
+    def answer(self, repo, number, text, rows, chats, runs, cards):
         """The owner decided, or wants one more try (no text). The next agent gets each answer that the owner gave for this PR."""
         later = "Send your answer again when it is done" if text else "Try again when it is done"
         with self.deciding:
             p = next((p for p in self.mine(repo) if p["number"] == number), None)
-            if p and self.used(repo, rows, p, chats, runs):
+            if p and self.used(repo, rows, p, chats, runs, cards):
                 raise ValueError(f"A chat or a run works on the branch of this PR. {later}")
             if self.running(repo):
                 raise ValueError(f"An agent corrects a conflict in {repo.name} now. {later}")
