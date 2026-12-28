@@ -176,6 +176,11 @@ def test_an_item_with_a_card_gets_no_second_card(h, w):
     assert found["app:T-2"]["url"].endswith("/8") and found["app:T-2"]["pr"]["number"] == 8 and "app:pr-8" not in found
 
 
+def test_a_pr_from_a_fork_names_no_item(h, w):
+    found = show(h, w, PR, other_pr(8, "t-2-x", isCrossRepository=True))
+    assert found["app:T-2"]["url"] == "" and found["app:pr-8"]["state"] == "PR open"
+
+
 def test_an_item_that_works_now_gets_no_card_for_its_pr(h, w, monkeypatch):
     monkeypatch.setattr(repos, "running", lambda repo: {"pid": 1, "started": "2026-12-27 02:00 +0000"})
     (w.app / ".git" / "shipit" / "wave.log").write_text("2026-12-27 02:01:00 +0000 T-4: runs: impl-2\n")
