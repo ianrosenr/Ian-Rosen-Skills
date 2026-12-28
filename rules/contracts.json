@@ -315,7 +315,7 @@
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
-   "model": "opus",
+   "model": "sonnet",
    "tools": ["Read", "Bash"],
    "why_tools": "Read and Bash: the two sides of the conflict, edits by script, the checks of the repo. No question tool: the app asks the owner after the session.",
    "rules": "replace",

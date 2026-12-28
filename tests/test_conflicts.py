@@ -29,7 +29,7 @@ elif a[:2] in (["pr", "list"], ["pr", "view"]):
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
 CLAUDE = r'''#!/bin/bash
 export IN=$(cat)
-echo "$PWD" >> "$LOG.agents"; printf '%s\n' "$IN" > "$LOG.prompt"
+echo "$PWD" >> "$LOG.agents"; printf '%s\n' "$IN" > "$LOG.prompt"; printf '%s\n' "$@" > "$LOG.args"
 out=$(printf '%s\n' "$IN" | sed -n 's/^out: //p')
 say() { printf '%s' "$1" > "$out"; }
 both() { python3 -c 'import re,sys; f=sys.argv[1]; t=open(f).read(); open(f,"w").write(re.sub(r"(?m)^(<<<<<<<|=======|>>>>>>>).*\n", "", t))' "$1"; }
@@ -164,6 +164,8 @@ def test_a_conflict_in_text_is_corrected_and_the_dirty_main_folder_stays(h, w):
     assert "No reviewer" in body and "`README.md`" in body and "@bob" not in body and automerge.MARK not in body
     h.turn()
     assert w.agents() == 1 and not list((w.app.parent / "app-worktrees").iterdir())
+    args = (w.tmp / "log.args").read_text().splitlines()
+    assert args[args.index("--model") + 1] == "sonnet"
 
 
 def test_code_that_an_agent_corrected_is_shown_and_never_merges_alone(h, w):
