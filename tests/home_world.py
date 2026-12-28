@@ -72,11 +72,15 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
-        if "RUN" in m["params"]["input"][0]["text"]:
+        if "WAIT" in m["params"]["input"][0]["text"]:
+            pass
+        elif "RUN" in m["params"]["input"][0]["text"]:
             say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "turn/steer" and "LATE" in m["params"]["input"][0]["text"]:  # the turn ended before the message came
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}); say({"id": m["id"], "error": {"code": -32600, "message": "no active turn to steer"}})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:
