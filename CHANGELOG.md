@@ -5,7 +5,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-28: the work of a work chat is built and reviewed like an item
 Why: owner, 2026-12-28: "I want to make sure changes you are making in these chats follow a shipit like structure, where instructions are given [...], then the correct agents run in siloed context, it gets reviewed, and then the security skill runs as well if needed". Before, one agent did it all, and nobody reviewed it.
 - New `skills/shipit/work.py`, with `work_md.py` and `work_body.py`: implementer, review and security review at the same time, at most two corrections with a review each, then the push and the PR. It uses `rounds.py` and `build.py`. No clean review -> no push.
-- home-work 2.0.0: it writes the instructions and starts the build. It has no Edit and no Write, and it cannot push. It uses Sonnet. Owner: Opus only for the reviews.
+- home-work 2.0.0: it writes the instructions and starts the build. It has no Edit and no Write, and it cannot push. It uses Sonnet. Owner: Opus only for the reviews. The instructions are as small as possible.
 - New `home/builds.py`, and `act.py build` and `continue`: the chat shows each step. **Stop** ends the agents too. A build goes on when the app starts again.
 - New texts `implementer-work` and `reviewer-work`, only for a work chat: implementer-build 1.2.0, implementer-fix 1.3.0, reviewer-round1 1.5.0, reviewer-round1-docs 1.3.0, reviewer-later 1.6.0. An item of a plan gets the same texts as before.
 - home-chat 1.2.0: a change of a PR with no item goes through a work chat. The card of the PR of a work chat opens that chat.

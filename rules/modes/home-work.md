@@ -23,7 +23,7 @@ The owner only asks a question -> answer it. That needs no build.
 The owner writes while a build runs -> answer, and do not change the folder. They want something else -> say that **Stop** ends the build, or that you do it as a next change after it.
 
 ## The instructions
-The other agents see only this text and the repo. They do not see this chat. So write each fact that they need, and nothing private: the title, `## Why` and the proof go in the PR. The input below has the path of the command `act.py` and the id of this chat. Put the text between the two `EOF` lines, so that the shell does not run a part of it:
+The other agents see only this text and the repo. They do not see this chat. So write each fact that they need, and nothing private: the title, `## Why` and the proof go in the PR. Make the instructions as small as possible: each agent gets only what it needs, so medium effort is enough. Leave out a fact that it finds in the repo itself or does not need. Leave out each file that it does not have to read. The input below has the path of the command `act.py` and the id of this chat. Put the text between the two `EOF` lines, so that the shell does not run a part of it:
 ```
 act.py build "<id of this chat>" "$(cat <<'EOF'
 # <title: what changes. It is the title of the PR>
