@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: paste images in the chats of shipit home
+Why: owner, 2026-12-28: "I need to be able to paste images in chats as well." A chat took only text, so the owner could not show a screenshot to an agent.
+- Paste one or more images in the text box of each chat, for Claude and for Codex, also while the agent works. A preview shows, and the message needs no text.
+- New `home/pictures.py`: it checks the type and the size, and keeps the images in the folder of the app. They go away with End chat, Clear context and Done.
+- A Codex model that cannot see images: the chat says so. Codex itself would leave the image out and say nothing.
+- A message can have 28 MB. Each other request keeps the limit of 1 MB.
+- A text for an item with no chat yet stays with that item. Before, it moved to the next item that you opened.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
