@@ -2,6 +2,16 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: each plan reaches a working version early
+Why: owner, 2026-12-27: "creating backup passwords and testing them for example should not come before an initial working version. I need versions where it works before I take on the less critical aspects of the application." In content-studio, the AI worker on the server waited for the backup and for the test of its login.
+- plan-rules 1.1.0: new part `Versions`, the one place of the full rule. A plan is a list of versions, and each one works from start to end. Version 1 is the real infrastructure with the smallest app on it. Backup, restore tests and monitoring come after the core versions. Access security is never late. An item never waits for a later version.
+- architecture 2.31.0: the first session agrees on the versions before the chunks. The rule "the first release is one chunk that joins what the earlier chunks built" is gone: it put the first working version last. A chunk session checks the marks against the versions.
+- grill 2.16.0: late work that the user mentions goes to a later chunk. A new feature chunk gets a version and its place, not always the last place.
+- ready 2.25.0: work that comes too early, and a wait for a later version, are blockers. A recorded decision to add the backup later satisfies the data-loss check.
+- architecture and ready offer versions for an old plan. No chunk or item gets a new number.
+- `plan-template.md`, README, docs/shipit.md: a chunk header ends with `| version: N`. The scripts read it with no change (new `tests/test_plan_versions.py`).
+- New case ready/backup-before-first-version (not run: skill tests are paused).
+
 ## 2026-12-27: shipit home is always ready
 Why: owner, 2026-12-27: "i just want it to always be ready, i dont want to have to start a terminal. once i go to the webpage, it should be good to go".
 - `irs home` makes macOS start the app at each login and after a crash (new `home/service.py`). `irs home stop` ends that. The app also opens Docker Desktop, and starts again for a new version of the skills when nothing works.

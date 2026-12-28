@@ -52,7 +52,8 @@ Before any code, two conversations build `plan.md`. Nothing is committed until y
   └─► docs/research/<date>-<slug>.md
   │
 /irs:architecture                first session: you brain-dump the tech you want / don't want; research offered;
-  │   then every chunk to completion, agreed with you (one capability each, 2-10 items; the first release is a chunk)
+  │   the versions (version 1 = the smallest app on its real infrastructure), then every chunk to completion,
+  │   agreed with you (one capability each, 2-10 items, each in a version)
   │   and how many repos; records a decision only when you say it is decided ("decided, or discuss?")
   └─► plan.md ## Chunks: per chunk a header, a description of what it will figure out and build, and two session items
   │
@@ -175,10 +176,12 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | Report says "not clean", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. To finish the item, ask Claude in its worktree. Optional: `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap. A wave item: run them in its `<repo>-worktrees/T-n` folder |
 | Chunk finished, next chunk's Grill session unticked | `/irs:grill chunk N` |
-| New feature idea | `/irs:grill <feature>` (becomes a new chunk) |
+| New feature idea | `/irs:grill <feature>` (becomes a new chunk, in the version where it fits) |
 | Not sure where you are | Run `/irs:implementme`: it checks for open PRs, ready chunks and what the next chunk needs, then tells you |
 
-Chunk = one capability you can see or check when it is done (a component, an integration, one decision, or the first release), 2-10 feature-sized action items, so you can review its plan commit in one sitting. A one-item chunk is merged into a related chunk. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
+Chunk = one capability you can see or check when it is done (a component, an integration or one decision), 2-10 feature-sized action items, so you can review its plan commit in one sitting. A one-item chunk is merged into a related chunk of the same version. Walking skeleton = production-quality code with bare-bones scope: the smallest end-to-end version that shows how the app looks and feels. Cut scope, never quality.
+
+Version = a state of the app that you can use from start to end on its real infrastructure. Version 1 is the server, the deploy, the network and the login, with the smallest app on it. The next versions add the core purpose, most important first. Backup, restore tests and monitoring come after that, unless you want them earlier. Access security is never late. Each chunk header names its version. Full rule: `skills/grill/plan-rules.md`, `Versions`.
 
 Architecture page: `docs/architecture/` holds a page (`index.html`, open it in a browser) and a D2 diagram, written for a junior software engineer: every acronym spelled out, one analogy family, and for each step how the hop works (transport, auth, payload, sync/async, failure, why). No video. Each chunk in plan.md says `Architecture page: rework` or `skip: <why>`. Only a larger change gets a rework: a component added or removed, a hop added or changed, or a new trust boundary. A PR that makes such a change also updates an existing page. Claude decides if a commit needs it; most commits do not. The reviewer reports only a page statement that the change makes false. No CI job checks it. A rework chunk's last line item then checks the whole page. `/irs:quick` writes the page once, when the tool build ends. Rules: `rules/files/page-instructions.md` (a full pass) and `page-update.md` (a small update). Rebuild the diagram: `docs/architecture/build.sh` (needs `brew install d2`).
 

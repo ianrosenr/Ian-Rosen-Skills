@@ -228,7 +228,7 @@ An item needs another item when it calls, reads or changes what that item adds (
 One other mark tells shipit to skip an item:
 - `owner task` in the item name: only you can do it.
 
-`/irs:ready` checks the marks. Each mark must name an earlier item that exists. Two items with no link between them must not change the same function, table or migration chain.
+`/irs:ready` checks the marks. Each mark must name an earlier item that exists, never an item of a later version. Two items with no link between them must not change the same function, table or migration chain.
 
 ## Read each IMPLEMENTME.md yourself: `approve-plans on`
 
