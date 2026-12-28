@@ -15,7 +15,8 @@ FILE = 20_000_000  # bytes. A longer file loses its older commands
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()*+#%][0-9A-Za-z]|[0-Z\\^-~])")  # colors, the place of the cursor, titles
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # the last two groups change the order of the letters on the screen
 UNSEEN = re.compile(CONTROL.pattern[:-1] + r"\u061c\u200e\u200f]")  # CONTROL, and the three marks that also change the order
-SKIPPED = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|" + UNSEEN.pattern)  # color codes and unseen characters: they can cut a secret in two
+# Escape codes and unseen characters: they can cut a secret in two. Title codes (ESC ]) are not here on purpose: their text can hold a real command.
+SKIPPED = re.compile(r"\x1b(?:\[[0-9;:?]*[A-Za-z]|[()*+#%][0-9A-Za-z]|[0-9=>M])|" + UNSEEN.pattern)
 KEYWORD = r"(?:token|secret|passw(?:or)?d|(?<=[_-])pass(?![a-z])|api[_-]?key|access[_-]?key)"  # pass: only as in DB_PASS, not "70 passed"
 KEY = r"-----BEGIN[ A-Z]{0,40}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{0,40}PRIVATE\ KEY-----|\Z)"
 PRIVATE_KEY = re.compile(KEY, re.VERBOSE)  # hidden before SECRET: a name with a value must not take the first line of a key away
@@ -52,7 +53,7 @@ def hide(text):
 
 def places(text):
     """(start, end) of each secret in the text."""
-    blank = PRIVATE_KEY.sub(lambda m: "X" * len(m[0]), text)  # the same length, so that the places stay true
+    blank = PRIVATE_KEY.sub(lambda m: "-" * (len(m[0]) - 1) + " ", text)  # the same length, so that the places stay true. The space ends the word
     return [m.span() for m in PRIVATE_KEY.finditer(text)] + [(m.end("name") if m["name"] else m.start(), m.end()) for m in SECRET.finditer(blank)]
 
 
@@ -63,15 +64,17 @@ def hide_command(text):
     found = places(text) + [(at[a], at[b - 1] + 1) for a, b in places("".join(text[i] for i in at))]
     merged = []
     for a, b in sorted(found):
-        if not SKIPPED.sub("", text[a:b]):  # only a color code, as after "password:": not a secret
+        if SKIPPED.match(text, a):  # a code taken as the value, as after "password:". The search in the copy finds the real value
             continue
         if merged and a < merged[-1][1]:
             merged[-1][1] = max(merged[-1][1], b)
         else:
             merged.append([a, b])
-    for a, b in reversed(merged):
-        text = f"{text[:a]}(hidden){text[b:]}"
-    return text
+    parts, end = [], 0
+    for a, b in merged:
+        parts += [text[end:a], "(hidden)"]
+        end = b
+    return "".join(parts + [text[end:]])
 
 
 def safe(text, lost=0, command=False):
