@@ -60,17 +60,34 @@ class Chats:
         with self.lock:
             return [self.about(c) for c in self.all]
 
-    def remove(self, chat):
-        """Take a chat off the list. Its messages stay in the folder."""
+    def remove(self, chat, wipe=False):
+        """Take a chat off the list. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
         if chat == LEAD:
             raise ValueError("The lead chat stays")
         with self.lock:
             live = self.live.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
+            if wipe:
+                self.put_away(chat)
         if live:
             live["client"].close()
         self.changed({"type": "gone", "chat": chat})
+
+    def put_away(self, chat):
+        """Keep the messages in a file that the window does not show."""
+        if self.path(chat).exists():
+            self.path(chat).rename(self.folder / f"{self.path(chat).stem}-{time.time_ns()}.jsonl")
+
+    def clear(self, chat):
+        """Start the conversation of a Claude chat from zero."""
+        with self.lock:
+            live = self.live.pop(chat, None)
+            self.put_away(chat)
+            self.update(chat, session=str(uuid.uuid4()), started=False)
+            self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
+        if live:
+            live["client"].close()
 
     # ------------------------------------------------------------ the messages
 
@@ -134,6 +151,10 @@ class Chats:
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def event(self, chat, live, kind, data):
+        with self.lock:  # a chat that is cleared now must not get the last words of its old program
+            self.take(chat, live, kind, data)
+
+    def take(self, chat, live, kind, data):
         if self.live.get(chat) is not live:  # an old program of this chat, or a chat that is gone
             return
         if kind == "delta":

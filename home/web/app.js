@@ -66,10 +66,11 @@ function drawRail() {
       group("Chats", chats.map((c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? "works" : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id })))),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
-        r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
+        !r.plan ? null : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"))),
-      `No repo in ${s.root} has a plan.md.`),
+      `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
+      group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
     ].filter(Boolean),
   );
@@ -203,8 +204,14 @@ async function load(chat) {
   if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
 }
 
+const leadHead = h("header", { className: "head" });
+function drawLeadHead() {
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")),
+    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
+}
+
 function drawLead() {
-  $("lead").replaceChildren(h("header", { className: "head" }, h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here."))), ...chatView("lead", LEAD, "Talk to the lead agent"));
+  $("lead").replaceChildren(leadHead, ...chatView("lead", LEAD, "Talk to the lead agent"));
   drawChat("lead");
 }
 
@@ -242,7 +249,7 @@ function taskCard(c) {
   return [h("p", {}, inline(g.why)), h("div", { className: "facts" }, g.time ? h("span", {}, "Time: ", inline(g.time)) : null, g.cost ? h("span", {}, "Cost: ", inline(g.cost)) : null),
     h("details", { className: "pr", open: !s.open.chat }, h("summary", {}, `The ${g.steps.length} steps`), h("div", { className: "body" }, h("ol", { className: "guide" }, g.steps.map((x) => h("li", {}, h("div", {}, markdown(x.do)),
       x.link ? h("p", {}, h("a", { href: /^https?:/.test(x.link) ? x.link : undefined, target: "_blank", rel: "noreferrer" }, x.link)) : null, x.commands.map(codeBlock), x.see ? h("p", { className: "empty" }, "You see: ", inline(x.see)) : null))),
-      h("p", {}, `Last step: check ${c.item} in plan.md with a small PR.`)))];
+      h("p", {}, `Last step: press Done at the top. The app checks ${c.item} in plan.md for you.`)))];
 }
 
 function otherCard(c) {
@@ -253,12 +260,19 @@ function otherCard(c) {
       repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
 }
 
+async function done(c) {
+  await ask("done", { card: c.id });
+  await openPane(null);
+  toast(c.state === "owner task" ? `Off your list. The app checks ${c.item} in plan.md with a small PR, and merges it.` : c.url ? "Off your list. The PR stays open on GitHub." : "Off your list. It comes back if the next run still needs you.");
+}
+
 let paneDrawn = "";
 function drawPane(force = true) {
   const o = s.open, app = $("app");
   app.classList.toggle("open", Boolean(o));
   $("pane").hidden = !o;
   drawTabs();
+  if (force) drawLeadHead(); // it shows a second step too, and only one can be open
   if (!o) { views.delete("pane"); $("pane").replaceChildren(); paneDrawn = ""; return; }
   const c = o.card && card(o.card), chat = o.chat && s.chats.get(o.chat);
   const now = JSON.stringify([o, c, s.repos.find((r) => r.name === c?.repo)?.running]);
@@ -273,6 +287,7 @@ function drawPane(force = true) {
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
       chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+      c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
     ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c))] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
@@ -360,7 +375,14 @@ function take(m) {
     s.entries.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     drawRail();
-  } else if (m.type === "open") openPane({ card: m.card });
+  } else if (m.type === "said") toast(m.text);
+  else if (m.type === "clear") {
+    s.chats.set(m.chat, m.about);
+    s.entries.set(m.chat, []);
+    s.live.delete(m.chat);
+    drawRail();
+    soon(m.chat);
+  } else if (m.type === "open") openPane(m.chat ? { chat: m.chat } : { card: m.card });
 }
 
 async function start() {

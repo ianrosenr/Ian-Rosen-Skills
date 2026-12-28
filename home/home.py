@@ -26,8 +26,11 @@ import accounts  # noqa: E402
 import actions  # noqa: E402
 import page  # noqa: E402
 import plan_hand  # noqa: E402
+import plan_tick  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
+import work_folder  # noqa: E402
+from checked import Checked  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from programs import NAMES  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
@@ -36,15 +39,16 @@ from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
+LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 
 
 class Home:
-    def __init__(self, folder, root, port=0):
+    def __init__(self, folder, root, port=0, file=None):
         self.root, self.windows, self.doors = Path(root), Windows(), Doors(folder / "browsers.json")
-        self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root)}
+        self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
-        self.asking = threading.Lock()
+        self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
         self.logins = accounts.Logins(self.login_changed)
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         act = HERE / "act.py"
@@ -53,13 +57,13 @@ class Home:
         self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
-        self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none has a plan.md'}")
+        self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
 
     # ------------------------------------------------------------ the state
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        looks = repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()))
+        looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()))]
         for look in looks:
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
@@ -93,10 +97,10 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines = []
         for r in self.state:
-            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run'}")
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}")
             lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''}".rstrip() for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
-        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo has a plan.md."
+        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
 
     def context(self):
         """The state, when the lead agent does not have it yet."""
@@ -137,7 +141,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -184,6 +188,45 @@ class Home:
     def do_answer(self, data):
         self.chats.answer(data["chat"], data["ask"], data["reply"])
 
+    def do_clear(self, data):
+        """Only the lead chat: the owner ends each other chat."""
+        self.chats.clear(LEAD)
+        self.told = None  # the new conversation gets the state again
+
+    def do_done(self, data):
+        """The owner checks an item off: it leaves the list, and its chats are wiped."""
+        c = self.find_card(data["card"])
+        self.checked.add(c, self.repos[c["repo"]].folder)
+        for chat in self.chats.list():
+            if (chat["repo"], chat["item"]) == (c["repo"], c["item"]):
+                self.chats.remove(chat["id"], wipe=True)
+        self.look()
+        if c["state"] == "owner task":
+            self.tick(c)
+
+    def tick(self, c):
+        """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
+        if c["id"] in self.ticks:
+            raise ValueError("The app already checks this task in plan.md")
+        self.ticks.add(c["id"])
+        threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
+
+    def finish_tick(self, c):
+        try:
+            problem = plan_tick.tick(self.repos[c["repo"]].folder, c["item"])
+        finally:
+            self.ticks.discard(c["id"])
+        self.checked.back(c["id"])  # done: plan.md says it now. Not done: the card comes back
+        if problem:
+            self.chats.entry(LEAD, "note", f"{c['name']} ({c['item']}) is not checked in plan.md yet. {problem}")
+        else:
+            self.windows.tell({"type": "said", "text": f"{c['item']} is checked in plan.md."})
+        self.look()
+
+    def do_not_done(self, data):
+        self.checked.back(data["card"])
+        self.look()
+
     def do_remove(self, data):
         self.chats.remove(data["chat"])
 
@@ -193,7 +236,7 @@ class Home:
         repo, provider = self.repos[c["repo"]], self.provider(data)
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / c["item"]
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")}
-        given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
+        given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
         return {"chat": self.chats.add(chat, c["name"], wt if wt.is_dir() else repo.folder, given=given, provider=provider, repo=repo.name, item=c["item"])}
 
@@ -219,13 +262,28 @@ class Home:
         return {"chat": self.chats.add(f"{repo.name}:chat-{int(time.time() * 1000)}", f"Chat about {repo.name}", repo.folder, provider=provider, repo=repo.name,
                                        given=f"The main folder of the repo: {repo.folder}\nGitHub: {repo.github}\nThis chat is about the repo, not about one item.")}
 
+    def work(self, name, title, text):
+        """A chat that starts to work at once, in its own worktree. The lead agent opens it for the owner."""
+        if not title.strip() or not text.strip():
+            raise ValueError("A work chat needs a title and a first message")
+        repo = self.repos[self.known(name)]
+        folder = work_folder.make(repo.folder, title)
+        chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
+                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
+        self.chats.send(chat, text)
+        self.windows.tell({"type": "open", "chat": chat})
+        return chat
+
     def provider(self, data):
         if data.get("provider", "claude") not in NAMES:
             raise ValueError("This provider is not known")
         return data.get("provider", "claude")
 
     def do_run(self, data):
-        self.runs.start(self.repos[data["repo"]])
+        repo = self.repos[data["repo"]]
+        if not repo.plan():
+            raise ValueError(f"{repo.name} has no plan.md, so shipit has nothing to build")
+        self.runs.start(repo)
         self.windows.tell({"type": "state", **self.about()})
 
     def do_stop_run(self, data):
@@ -238,6 +296,9 @@ class Home:
         if c["pr"]["sha"] != data["sha"]:
             raise ValueError("The PR has new code since you opened it. Read it again")
         actions.merge(c["url"], data["sha"])
+        repo = self.repos[c["repo"]]
+        if c["item"].startswith("T-") and c["id"] not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
+            self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
         self.wake.set()
 
     def do_change(self, data):
@@ -277,6 +338,14 @@ class Home:
         if do == "change":
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
+        if do == "done":
+            c = self.find_card(words[0])
+            if c["state"] != "owner task":
+                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            self.tick(c)
+            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+        if do == "new":
+            return f"The chat {self.work(*words)} works now, and the window shows it."
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
@@ -345,7 +414,7 @@ def serve(root):
         signal.signal(sign, end)
     running, version = FOLDER / "running.json", newest_version()
     try:
-        home = Home(FOLDER, root, page.PORT)
+        home = Home(FOLDER, root, page.PORT, LIST)
     except OSError as e:
         sys.exit(f"Port {page.PORT} is not free: {e}")
     running.touch(mode=0o600)
@@ -353,7 +422,7 @@ def serve(root):
     running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
     for job in (home.watch, home.check_accounts, home.server.serve_forever):
         threading.Thread(target=job, daemon=True).start()
-    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none has a plan.md'}", flush=True)
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none'}", flush=True)
     try:
         page.open_docker()
         problem = "not started"

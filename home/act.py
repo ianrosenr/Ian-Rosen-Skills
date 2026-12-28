@@ -5,10 +5,12 @@
     act.py start <repo>               start shipit in a repo
     act.py stop <repo>                no new agent starts, and the agents that run come to their end
     act.py change <PR url> <text>     put the words of the owner on the PR, and start the agents that correct it
+    act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
+    act.py done <repo>:<item>         the owner did this owner task: check it in plan.md with a small PR, and merge that PR
     act.py chats                      the separate chats
     act.py chat <chat id>             the last messages of one chat
     act.py open <repo>:<item>         show the owner an item in the window
-There is no merge: only the owner merges, with the button on the card.
+There is no other merge: only the owner merges code, with the button on the card.
 """
 
 import json
@@ -17,7 +19,7 @@ import sys
 import urllib.error
 import urllib.request
 
-COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "chats": 0, "chat": 1, "open": 1}
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "done": 1, "chats": 0, "chat": 1, "open": 1}
 
 
 def main():
