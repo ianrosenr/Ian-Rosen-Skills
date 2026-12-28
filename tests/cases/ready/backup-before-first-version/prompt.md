@@ -1,0 +1,1 @@
+Read {skill} and follow it exactly for chunk 1. The user typed `/irs:ready chunk 1`. This is a test: the repo has no git remote and there is no GitHub, so skip the fetch and the merge at the start. Do not push and do not run `gh`. When you would wait for the user, write your message in your reply and stop.

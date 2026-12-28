@@ -1,10 +1,10 @@
 ---
 name: ready
-description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, action items that split one feature or pass the size limit), then on the user''s yes mark it ready, open a plan PR and merge it. The items of the chunk build after that merge. args: "[chunk N] [edge-cases all|key|core] [flow all|key|core]"'
+description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, a safeguard that comes too early, action items that split one feature or pass the size limit), then on the user''s yes mark it ready, open a plan PR and merge it. The items of the chunk build after that merge. args: "[chunk N] [edge-cases all|key|core] [flow all|key|core]"'
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.24.0"
+  version: "2.25.0"
 ---
 
 # ready
@@ -25,12 +25,12 @@ Why: a PR merged on GitHub (for example "Plan: chunk 6 done") left local main 1 
 Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. A gap below the tier is never a blocker: pick it (section Picks) and continue. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
 
 ## Checks (obvious gaps only)
-Read `../grill/plan-rules.md` (the form of chunks and items) and `docs/decisions.md` first.
+Read `../grill/plan-rules.md` (the form of chunks and items, and the versions) and `docs/decisions.md` first. An old plan with no versions -> follow its part `Old plan` before the checks.
 1. `- [x] Grill session` and `- [x] Architecture session` are both ticked. Else stop: run those sessions first.
 2. The chunk's Questions list is empty. Turn each one below the tier into a pick. Each one left is a blocker.
 3. Security and money: untrusted input, auth, secrets, PII, a payment or a possible bill touched by an action item with no decision.
-4. Data: an action item can lose or corrupt user data with no decision.
-5. Chunk size: 2-10 action items (owner tasks not counted). One item -> propose a merge into a related chunk next to it (not a decision chunk, a new-repo chunk or the first release). More than 10, or a plan commit the user cannot review in about one hour (count the decisions and ADRs) -> propose a split. Action items: each is one feature end to end and under the size limit (plan-rules.md); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
+4. Data: an action item can lose or corrupt user data with no decision. A recorded decision to add the backup later is a decision: no blocker.
+5. Chunk size: 2-10 action items (owner tasks not counted). One item -> propose a merge into a related chunk of the same version next to it (not a decision chunk or a new-repo chunk). More than 10, or a plan commit the user cannot review in about one hour (count the decisions and ADRs) -> propose a split. Action items: each is one feature end to end and under the size limit (plan-rules.md); two items that finish one feature -> propose a merge. Ordered so each builds on earlier ones, together they do what the chunk's description says (anything missing?).
 6. Decisions conflict with each other or with Non-goals.
 7. The chunk has an `Architecture page:` line. `rework` -> the last action item is `Architecture page and diagram for chunk N`. `skip: <why>` -> no page item, and no item adds or removes a component, adds or changes a hop, or adds a trust boundary (else propose rework). Every action item marked `(needs: architecture)` has had its `/irs:architecture T-n`.
 8. Project files: run `python3 <this skill's dir>/../shipit/truth.py` from the repo root. Each `block:` line is a blocker: correct it yourself when the line says how. Read each `warn:` line, and correct a line that is false. Then read each row that this chunk added or changed next to its ADR. A rule, limit or exception of the ADR is not in the row -> blocker.
@@ -41,11 +41,16 @@ Read `../grill/plan-rules.md` (the form of chunks and items) and `docs/decisions
 12. Early answers: run `python3 <this skill's dir>/../shipit/ahead.py --chunk N` from the repo root. Each line under `Problems` is a blocker. A line says that an item is merged -> read the code now. The fact is true -> remove the mark `(rests on T-x: ...)` and continue. The fact is not true -> ask the question again, with what the code does.
 
 13. Old notes of the builds: run `grep -hE "false text:|outside fact:" "$(git rev-parse --git-common-dir)"/shipit/T-*/report.md "$(git rev-parse --git-common-dir)"/shipit/T-*/IMPLEMENTME.md "$(git rev-parse --git-common-dir)"/shipit/T-*/plan-notes.json | sort -u`. A false text whose exact words are still in the file -> check it, and correct it in this plan commit (a code comment: propose an item). An outside fact that no file holds -> add it to `docs/outside-systems.md`. Not a blocker.
+14. Versions (plan-rules.md, `Versions`). Each of these is a blocker:
+   - Late work is in version 1 or in a core version, and no decision moves it earlier. Propose the later chunk that it goes to.
+   - An item waits for an item of a later version, or for late work that must move. Propose to remove the mark or to split the item.
+   - Access security comes in a later version than the part that it protects. Never propose to move access security later.
+   Late work moves and no decision accepts the risk of a loss -> ask that question here, once. Write the answer as `/irs:architecture` does (section Write, "Decisions").
 
 Not blockers: naming, UI details (layout, controls, gestures, style, labels: Claude picks them), details the implementme step can settle from the code, edge cases and flow below the tier (pick them).
 
 ## Rules
-- Never answer a question that the tier gives to the user, and never edit decisions. Propose splits and merges; the user decides.
+- Never answer a question that the tier gives to the user, and never edit decisions. The only decision that you add is the answer about the risk in check 14. Propose splits and merges; the user decides.
 - Each blocker: where (T-n, D-n or E-n), problem, a question for the user with 2-3 options.
 
 ## Done
