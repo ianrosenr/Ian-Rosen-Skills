@@ -2,13 +2,17 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: corrections for the agent that corrects conflicts
+Why: the review of PR 134 came after its merge and had findings. The model is a choice of the owner, 2026-12-28: "change the conflict agent of PR 134 from Opus to Sonnet".
+- An answer or **Try again** starts no agent while a chat or a run uses the branch, or while a correction of the repo runs. A stopped rebase also counts as use.
+- A `plan.md` that one side does not have goes to the agent. The comment and the card name each file that had a conflict. The texts of others reach the agent only as data.
+- conflict 1.1.0: Sonnet in place of Opus.
+
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
 - New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
 - New mode conflict 1.0.0: it corrects what is clear, and returns one question when the owner must decide. The card of the PR shows the question. `hooks/agent_guard.py`: its role never pushes.
 - The card and a comment on the PR name the files that the agent changed. `automerge.py` did not change: such a PR waits for the owner.
-- An answer or **Try again** starts no agent while a chat or a run uses the branch, or while a correction of the repo runs. A stopped rebase also counts as use.
-- A `plan.md` that one side does not have goes to the agent. The agent gets the PR text and the commit subjects with `<` and `>` escaped, so they cannot forge an answer of the owner.
 - shipit 2.14.0: `PR, conflict` asks nothing of the owner any more. home-lead 1.3.0: it knows that the app corrects conflicts.
 
 ## 2026-12-28: shipit home shows how much of the plans is used

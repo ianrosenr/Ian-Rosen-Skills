@@ -311,7 +311,7 @@
    "returns": ["findings file", "block of 25 lines"]
   },
   "conflict": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
