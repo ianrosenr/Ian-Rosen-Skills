@@ -23,7 +23,7 @@ class CodexClient:
             raise ValueError("Codex is not installed on this Mac")
         self.on_event, self.on_thread, self.thread, self.turn = on_event, on_thread, None, None
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
-        self.background = set()  # the commands that did not end, also after the end of a turn
+        self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -109,6 +109,7 @@ class CodexClient:
 
     def take(self, m):
         method, params = m.get("method"), m.get("params") or {}
+        thread = params.get("threadId") or self.thread  # a helper agent has its own thread
         if not method:
             done = self.waiting.pop(m.get("id"), None)
             if m.get("error"):
@@ -118,13 +119,19 @@ class CodexClient:
                 done(m.get("result") or {})
         elif "id" in m:
             self.asked(m["id"], method, params)
+        elif method == "turn/started" and thread != self.thread:
+            self.background[thread] = thread
+        elif method == "turn/completed" and thread != self.thread:  # the turn of the main agent goes on
+            self.background.pop(thread, None)
+            if params["turn"].get("status") == "interrupted":
+                self.background = {k: v for k, v in self.background.items() if v != thread}
         elif method == "turn/started":
             self.turn = params["turn"]["id"]
             self.on_event("busy", True)
         elif method == "turn/completed":
             self.turn = None
             if params["turn"].get("status") == "interrupted":  # Codex gives no end for a command that the owner stopped
-                self.background.clear()
+                self.background = {k: v for k, v in self.background.items() if v != thread}  # a helper agent goes on
             if error := params["turn"].get("error"):
                 signed_out = error.get("codexErrorInfo") == "unauthorized"
                 self.on_event("sign_in" if signed_out else "error", "" if signed_out else str(error.get("message") or "The turn ended with an error."))
@@ -134,15 +141,15 @@ class CodexClient:
         elif method == "item/completed" and params["item"]["type"] == "agentMessage" and params["item"].get("text", "").strip():
             self.on_event("text", params["item"]["text"])
         elif method == "thread/tokenUsage/updated":
-            if size := params["tokenUsage"]["last"]["inputTokens"]:
+            if thread == self.thread and (size := params["tokenUsage"]["last"]["inputTokens"]):
                 self.on_event("size", size)
         elif method == "item/completed" and params["item"]["type"] == "commandExecution":
-            self.background.discard(params["item"]["id"])
+            self.background.pop(params["item"]["id"], None)
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
-            self.background.add(params["item"]["id"])
+            self.background[params["item"]["id"]] = thread
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
-        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall"):
-            self.on_event("tool", f"Tool: {params['item'].get('tool') or 'web search'}")
+        elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall", "subAgentActivity"):
+            self.on_event("tool", f"Tool: {params['item'].get('tool') or ('helper agent' if params['item']['type'] == 'subAgentActivity' else 'web search')}")
         elif method == "item/started" and params["item"]["type"] == "fileChange":
             self.on_event("tool", "Edit files")
         elif method == "serverRequest/resolved":
