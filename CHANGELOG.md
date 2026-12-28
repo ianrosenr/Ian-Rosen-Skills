@@ -83,6 +83,17 @@ Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task 
 - **Stop** also works when no run goes: the app then starts nothing in that repo until the owner presses Build.
 - home-lead 1.2.0: it does not ask the owner to start a build any more. A message of the app is still no request to start one.
 
+## 2026-12-27: each plan reaches a working version early
+Why: owner, 2026-12-27: "creating backup passwords and testing them for example should not come before an initial working version. I need versions where it works before I take on the less critical aspects of the application." In content-studio, the AI worker on the server waited for the backup and for the test of its login.
+- plan-rules 1.1.0: new part `Versions`, the one place of the full rule. A plan is a list of versions, and each one works from start to end. Version 1 is the real infrastructure with the smallest app on it. Backup, restore tests and monitoring come after the core versions. Access security is never late: a part that is not built has it in the same item, or waits for it. The protection of a built part goes before the other open items. An item never waits for a later version. A removed mark leaves its real needs in its place.
+- architecture 2.31.0: the first session agrees on the versions before the chunks. The rule "the first release is one chunk that joins what the earlier chunks built" is gone: it put the first working version last. A chunk session checks the marks against the versions.
+- grill 2.16.0: late work that the user mentions goes to a later chunk. A new feature chunk gets a version and its place, not always the last place.
+- ready 2.25.0: work that comes too early, and a wait for a later version, are blockers. A decision where the user accepted the risk satisfies the data-loss check, only for a loss that the missing backup causes.
+- ready also corrects each decision row that the answer about the risk makes false.
+- architecture and ready offer versions for an old plan. No chunk or item gets a new number. A no is recorded in `## Chunks` as `Versions: none`: no new offer, and the access security rule stays in force.
+- `plan-template.md`, README, docs/shipit.md: a chunk header ends with `| version: N`. The scripts read it with no change (new `tests/test_plan_versions.py`).
+- New case ready/backup-before-first-version (not run: skill tests are paused).
+
 ## 2026-12-27: the lead agent opens work chats, and can start from zero
 Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
 - home-lead 1.1.0, new mode home-work 1.0.0, new `home/work_folder.py`: `act.py new` opens a chat that starts to work at once, in its own worktree. It opens a PR and never merges. The lead agent opens one only when the owner asks for work.
