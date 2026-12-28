@@ -156,6 +156,32 @@ def test_write_puts_the_proof_in_the_text_and_checks_it(repo, tmp_path):
     assert code == 1 and "these files need proof: b.py" in out
 
 
+@pytest.mark.parametrize("branch, remote", [("master", "refs/remotes/origin/master"), ("trunk", None)])
+def test_write_finds_the_base_branch_of_a_repo_with_no_origin_main(tmp_path, branch, remote):
+    wt, work = tmp_path / "repo", tmp_path / "work"
+    wt.mkdir()
+    git(wt, "init", "-q", "-b", branch)
+    git(wt, "commit", "-q", "--allow-empty", "-m", "a")
+    if remote:
+        git(wt, "update-ref", remote, branch)
+    git(wt, "worktree", "add", "-q", "-b", "work", str(work))  # as the folder of a work chat
+    (work / "app.py").write_text("a")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "code")
+    body, proof = tmp_path / "text.md", tmp_path / "proof.json"
+    body.write_text("A count.\n")
+    proof.write_text(json.dumps({"proof": [RUN]}))
+    code, out = call(work, "write", str(body), str(proof))
+    assert code == 0 and "1 proven" in out and "## Proof" in body.read_text()
+    code, out = call(work, "write", str(body))
+    assert code == 1 and "these files need proof: app.py" in out
+
+
+def test_the_form_shows_in_a_folder_with_no_git(tmp_path):
+    code, out = call(tmp_path, "help")
+    assert code == 2 and "proof.json has one entry" in out
+
+
 def test_the_workflow_reads_only_and_puts_no_text_of_a_pr_in_a_command():
     flow = (ROOT / ".github" / "workflows" / "proof.yml").read_text()
     assert "edited" in flow and "permissions:\n  contents: read\n\n" in flow and "secrets." not in flow and "pull_request_target" not in flow

@@ -529,7 +529,18 @@ def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, 
     start = next(c for c in w.calls("claude") if c["cwd"] == str(home_world.Path(folder).resolve()))
     assert start["role"] == "home" and "Read,Edit,Write,Bash,AskUserQuestion" in start["claude"]  # hooks/agent_guard.py: this role never merges
     assert "# home-work" in (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text() and folder in h.chats.all[chat]["given"]
-    assert home_world.Path(h.chats.all[chat]["given"].split("The proof script: ")[1]).is_file()
+    assert proof_script(h, chat).is_file()
+
+
+def proof_script(h, chat):
+    rules = (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text()
+    return home_world.Path(rules.split("The proof script: ")[1].strip())
+
+
+def test_a_work_chat_that_was_open_before_the_update_gets_the_proof_script_too(h, skills):
+    chat = h.chats.add("Skills:old", "Old", skills, "home-work", repo="Skills", given="Your folder: x")  # as the app saved it before
+    h.chats.send(chat, "go on")
+    assert until(lambda: said(h, chat)) and proof_script(h, chat).is_file()
 
 
 def test_the_owner_writes_in_a_work_chat_stops_it_and_ends_it(h, skills):

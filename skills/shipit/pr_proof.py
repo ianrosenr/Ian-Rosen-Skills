@@ -26,7 +26,7 @@ from pathlib import Path
 import pr_body
 from automerge import TEXT
 from page_files import changes_page
-from shell import Stop, run
+from shell import Stop, run, stop
 
 AGENT_TEXT = re.compile(r"^(skills|rules)/|(^|/)(CLAUDE|AGENTS)\.md$")  # text that an agent follows. A change of it changes what the agent does
 README = re.compile(r"(^|/)README\.md$")
@@ -127,25 +127,34 @@ def json_problems(proof):
     return [f"{p.get('item')}: `output` is empty" for p in proof if p.get("kind") in ("run", "test") and not str(p.get("output") or "").strip()]
 
 
+def base_branch():
+    """Where the branch started, as `start_point` of home/work_folder.py finds it. With no GitHub: the commit of the main folder."""
+    head = run("git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
+    main_folder = run("git", "worktree", "list", "--porcelain").split("\n")[1].removeprefix("HEAD ")
+    other = main_folder if main_folder != run("git", "rev-parse", "HEAD") else ""  # the same commit: this is the main folder, or no new commit
+    names = (head, "origin/main", "origin/master", other, "main", "master")
+    return next((b for b in names if b and run("git", "rev-parse", "--verify", "-q", b, check=False)), None) or stop("found no main branch to compare with")
+
+
 def main(words):
     ci = words == ["ci"]
-    base = "HEAD^1" if ci else "origin/main"  # in CI, HEAD is the merge of the PR into its base
+    if not (ci or (len(words) == 2 and words[0] == "check") or (len(words) in (2, 3) and words[0] == "write")):
+        print(__doc__)  # before each git command: the form shows in each folder
+        return 2
+    base = "HEAD^1" if ci else base_branch()  # in CI, HEAD is the merge of the PR into its base
     files = [f for f in run("git", "diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD").split("\0") if f]
     extra, live = [], True
     if ci:
         text = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]["body"] or ""
-    elif len(words) == 2 and words[0] == "check":
+    elif words[0] == "check":
         text = json.loads(run("gh", "pr", "view", words[1], "--json", "body"))["body"]
-    elif len(words) in (2, 3) and words[0] == "write":
+    else:
         path, live = Path(words[1]), False
         data = json.loads(Path(words[2]).read_text()) if len(words) == 3 else {}
         extra = json_problems(data.get("proof") or [])
         new = pr_body.proof(data, len(words) == 3)
         text = pr_body.clean(pr_body.replace_proof(path.read_text(), new)).replace(str(Path.home()), "~")
         path.write_text(text)
-    else:
-        print(__doc__)
-        return 2
     missing, open_, proven = look(text, files, changes_page(Path.cwd(), files), live)
     missing += extra
     # In CI each line that holds text of the PR starts with our own command, so GitHub runs no command from that text.

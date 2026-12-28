@@ -299,7 +299,7 @@ class Home:
         repo = self.repos[self.known(name)]
         folder = work_folder.make(repo.folder, title)
         chat = self.chats.add(f"{repo.name}:{folder.name}", title.strip(), folder, "home-work", repo=repo.name,
-                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}\nThe proof script: {HERE.parent / 'skills' / 'shipit' / 'pr_proof.py'}")
+                              given=f"Your folder: {folder}\nYour branch: {folder.name}\nThe main folder of the repo: {repo.folder}\nGitHub: {repo.github or 'none'}")
         self.chats.send(chat, text)
         self.windows.tell({"type": "open", "chat": chat})
         return chat
