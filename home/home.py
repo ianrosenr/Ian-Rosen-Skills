@@ -234,7 +234,7 @@ class Home:
 
     def work_facts(self, name, item):
         """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
-        repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
+        repo, chats = self.repos[name], {x for c in list(self.chats.all.values()) for x in (c["session"], *c.get("old", []))}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
             if row := next((r for x in self.state if x["name"] == name for r in x["rows"] if r["item"] == item), None):
@@ -263,6 +263,11 @@ class Home:
         """Only the lead chat: the owner ends each other chat."""
         self.chats.clear(LEAD)
         self.told = None  # the new conversation gets the state again
+
+    def do_compact(self, data):
+        if data["chat"] == LEAD:
+            self.told = None  # the new conversation gets the state again
+        self.chats.compact(data["chat"])
 
     def do_done(self, data):
         """The owner checks an item off: it leaves the list, and its chats are wiped."""
