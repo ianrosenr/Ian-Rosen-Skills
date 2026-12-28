@@ -20,7 +20,7 @@ LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): 
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
 ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
-FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft"
+FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 
 def has_plan(folder):
@@ -47,13 +47,12 @@ def github_name(folder):
 
 
 def open_prs(repo):
-    """The open PRs of shipit (items and plans), or None when GitHub did not answer."""
+    """Each open PR, or None when GitHub did not answer."""
     try:
         r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "50", "--json", FIELDS], capture_output=True, text=True, timeout=30)
-        rows = json.loads(r.stdout) if r.returncode == 0 else None
+        return json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
-    return rows if rows is None else [p for p in rows if ITEM_BRANCH.match(p["headRefName"])]
 
 
 def checks(pr):
@@ -99,6 +98,7 @@ def log_states(text, since):
 class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
+        self.open = None  # each open PR. prs: only those of shipit (items and plans)
         self.common = self.folder / ".git"
 
     def plan(self):
@@ -110,7 +110,7 @@ class Repo:
         with suppress(subprocess.TimeoutExpired):
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
-            self.prs = prs
+            self.open, self.prs = prs, [p for p in prs if ITEM_BRANCH.match(p["headRefName"])]
 
     def look(self):
         """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""
