@@ -361,6 +361,37 @@ def test_a_long_output_is_cut_in_the_middle(h, tmp_path):
     assert gone == 1_000_000 - 20_000 and len(text) < 20_100
 
 
+def test_an_exit_code_1_that_is_no_error_shows_its_code(h):
+    ran = shell(h, LEAD, ["grep x f", *stdout("", returnCodeInterpretation="No matches found")])
+    assert (ran[0]["state"], ran[0]["code"]) == ("ok", 1)
+
+
+def test_of_a_very_long_output_file_the_start_stays_and_the_cut_is_true(tmp_path, monkeypatch):
+    monkeypatch.setattr(commands, "FILE", 400_000)
+    (tmp_path / "out").write_text("FIRSTLINE\n" + "x " * 400_000 + "\nLASTLINE")
+    size = (tmp_path / "out").stat().st_size
+    text, gone = commands.safe(*commands.file_text(tmp_path / "out"))
+    assert text.startswith("FIRSTLINE") and text.endswith("LASTLINE") and gone == size - 20_000
+
+
+def test_a_key_across_the_border_of_the_first_cut_is_hidden():
+    lines = "".join(f"{n} %\r" for n in range(16_000))
+    key = "-----BEGIN RSA PRIVATE KEY-----\n" + "MIIEabc\n" * 200 + "-----END RSA PRIVATE KEY-----\n"
+    after = "done\r" * ((commands.READ - len(key) // 2) // 5)
+    assert "MIIE" not in commands.safe(lines + lines + key + after)[0]
+
+
+def test_half_a_line_in_the_file_does_not_hide_the_other_commands(tmp_path):
+    all_ = commands.Commands(tmp_path)
+    all_.start("c", "1", "a")
+    all_.end("c", "1", "ok", "", 0)
+    with all_.path("c").open("a") as f:
+        f.write('{"id": "2", "comm')
+    assert [c["id"] for c in all_.list("c")] == ["1"]
+    all_.start("c", "3", "b")
+    assert [c["id"] for c in all_.list("c")] == ["1", "3"]
+
+
 def test_html_and_color_codes_are_only_text():
     assert commands.clean("\x1b[31mred\x1b[0m <b>x</b>\x1b]0;title\x07\r\n10%\r100%\r\nab\x08\x00\u202e\tend") == "red <b>x</b>\n100%\nab\tend"
     web = "".join(f.read_text() for f in (app.HERE / "web").glob("*.js"))
@@ -371,7 +402,11 @@ def test_html_and_color_codes_are_only_text():
     ("key sk-ant-api03-abcdefgh_ij", "key (hidden)"), ("Authorization: Bearer abc.def-123456", "Authorization: Bearer (hidden)"), ("API_KEY=abc", "API_KEY=(hidden)"), ("'IRS_TOKEN': 'a b', 'x': 1", "'IRS_TOKEN': (hidden), 'x': 1"),
     ('{"password": "a b c", "n": 1}', '{"password": (hidden), "n": 1}'), ("login --password hunter2 now", "login --password (hidden) now"), ("https://me:pw@host/x", "https://(hidden)@host/x"),
     ("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\nok", "(hidden)\nok"), ("ghp_\x1b[1mabcdefgh1234", "(hidden)"), ("z1" * 20, "(hidden)"),
-    ("commit 156a1e2243156a1e2243156a1e2243156a1e2243", "commit 156a1e2243156a1e2243156a1e2243156a1e2243"), ("Password:\n70 passed", "Password:\n70 passed"), ("home/web/app.js | 92 ++++", "home/web/app.js | 92 ++++")])
+    ("commit 156a1e2243156a1e2243156a1e2243156a1e2243", "commit 156a1e2243156a1e2243156a1e2243156a1e2243"), ("Password:\n70 passed", "Password:\n70 passed"), ("home/web/app.js | 92 ++++", "home/web/app.js | 92 ++++"),
+    (r'''curl -d "{\"password\": \"hunter2zz\"}" http://x''', r'''curl -d "{\"password\": (hidden)}" http://x'''), ("DB_PASS=hunter2zz", "DB_PASS=(hidden)"),
+    ("secret-key: hunter2zz", "secret-key: (hidden)"), ("api-key-prod: hunter2zz", "api-key-prod: (hidden)"), ("x-auth-token-v2: hunter2zz", "x-auth-token-v2: (hidden)"),
+    ('password="hunter2zz', "password=(hidden)"), ('password="hunter2\nzz" ok', "password=(hidden) ok"), (r'DB_PASSWORD="hunter2\"zz" ok', "DB_PASSWORD=(hidden) ok"),
+    ("https://me:hunter2/zz@host/", "https://(hidden)@host/"), ("http://localhost:3000/@vite/client", "http://localhost:3000/@vite/client"), ('echo "password:" && ls', 'echo "password:" && ls')])
 def test_text_that_looks_like_a_key_is_hidden(text, shown):
     assert commands.safe(text) == (shown, 0)
 

@@ -1,6 +1,6 @@
 """One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
 
-The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("command", {key, command}) ("command_end", {key, state, output, code}: commands.py) ("ask", ask) ("ask_gone", id)
+The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("command", {key, command}) ("command_end", {key, state, output, code, lost}: commands.py) ("ask", ask) ("ask_gone", id)
 ("busy", bool) ("error", text) ("sign_in", "") ("closed", "").
 """
 
@@ -32,10 +32,17 @@ def command_end(result, meta, more):
     if result.get("is_error"):
         code = re.match(r"Exit code (\d+)\n?", said)
         return {"state": "failed", "output": said[code.end():] if code else said, "code": int(code[1]) if code else None}
+    code, lost = 0, 0
     if isinstance(more, dict) and "stdout" in more:
+        code = 1 if more.get("returnCodeInterpretation") else 0  # set for an exit code 1 that is no error, for example grep with no match
         long = file_text(more["persistedOutputPath"]) if more.get("persistedOutputPath") else None
-        said = None if more.get("isImage") else long or "\n".join(x for x in (more["stdout"], more.get("stderr")) if x)
-    return {"state": "ok", "output": said, "code": 0}
+        if more.get("isImage"):
+            said = None
+        elif long and long[0]:
+            said, lost = long
+        else:
+            said = "\n".join(x for x in (more["stdout"], more.get("stderr")) if x)
+    return {"state": "ok", "output": said, "code": code, "lost": lost}
 
 
 class ClaudeClient:
@@ -130,8 +137,9 @@ class ClaudeClient:
         elif kind == "system" and m.get("subtype") == "task_notification" and m.get("tool_use_id") in self.background:
             self.background.discard(m["tool_use_id"])
             code = re.search(r"exit code (\d+)", m.get("summary", ""))
+            output, lost = (file_text(m["output_file"]) if m.get("output_file") else None) or (None, 0)
             self.on_event("command_end", {"key": m["tool_use_id"], "state": {"completed": "ok", "failed": "failed"}.get(m.get("status"), "stopped"),
-                                          "output": file_text(m["output_file"]) if m.get("output_file") else None, "code": int(code[1]) if code else None})
+                                          "output": output, "code": int(code[1]) if code else None, "lost": lost})
         elif kind == "control_request":
             self.request(m)
         elif kind == "control_cancel_request":

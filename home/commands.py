@@ -14,15 +14,24 @@ READ = 100_000  # what the app looks at, at each end of a longer text
 FILE = 20_000_000  # bytes. A longer file loses its older commands
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()*+#%][0-9A-Za-z]|[0-Z\\^-~])")  # colors, the place of the cursor, titles
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # the last two groups change the order of the letters on the screen
-KEYWORD = r"(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key)"
+KEYWORD = r"(?:token|secret|passw(?:or)?d|(?<=[_-])pass(?![a-z])|api[_-]?key|access[_-]?key)"  # pass: only as in DB_PASS, not "70 passed"
+KEY = r"-----BEGIN[ A-Z]{0,40}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{0,40}PRIVATE\ KEY-----|\Z)"
+PRIVATE_KEY = re.compile(KEY, re.VERBOSE)
 # Each repeat before a fixed word has a limit. Without it, one long line of an agent can stop the app for minutes.
-SECRET = re.compile(rf"""-----BEGIN[ A-Z]{{0,40}}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{{0,40}}PRIVATE\ KEY-----|\Z)
+SECRET = re.compile(rf"""{KEY}
     | \b(?:sk-|gh[a-z]_|github_pat_|xox[a-z]-|AKIA|AIza|eyJ)[\w.-]{{8,}}
     | (?<=://)[^\s/@]{{1,300}}(?=@)
+    | (?<=://)[^\s/@:"'\[]{{1,100}}:(?!\d{{1,5}}[/?#])[^\s@"']{{1,200}}(?=@)  # a password with a / in it. Digits before a / are a port
     | (?i:(?<=bearer\ )|(?<=basic\ ))[\w.~+/=-]{{8,}}
-    | (?P<name>(?i:(?<![\w-])--?[\w-]{{0,40}}{KEYWORD}[\w-]{{0,40}}[\ \t]{{1,9}}|\b\w{{0,60}}{KEYWORD}\w{{0,40}}["']?[\ \t]{{0,9}}[=:][\ \t]{{0,9}}))(?:"[^"\n]+"|'[^'\n]+'|[^\s"']\S*)
+    | (?P<name>(?i:(?<![\w-])--?[\w-]{{0,40}}{KEYWORD}[\w-]{{0,40}}[\ \t]{{1,9}}|\b[\w-]{{0,60}}{KEYWORD}[\w-]{{0,40}}(?:\\?["'])?[\ \t]{{0,9}}[=:][\ \t]{{0,9}}))
+      (?: \\"(?!-----BEGIN)[^\n]{{0,2000}}?\\"                      # in a quoted JSON text: \"value\"
+        | "(?!-----BEGIN)(?:\\.|[^"\\\n]){{0,4000}}"
+        | '(?!-----BEGIN)[^'\n]{{0,4000}}'
+        | "(?![\s;,)\]}}]|-----BEGIN)(?:\\[\s\S]|[^"\\]){{0,4000}}"  # a value that ends on a later line
+        | '(?![\s;,)\]}}]|-----BEGIN)[^']{{0,4000}}'
+        | \\?["'](?![\s;,)\]}}]|-----BEGIN)[^\n]+                   # no end quote: the rest of the line
+        | [^\s"']\S* )
     | \b(?![0-9a-f]{{40}}\b)(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{{32,}}\b""", re.VERBOSE)  # 40 of 0-9a-f: the id of a commit
-
 
 def clean(text):
     """The text as a terminal shows it, with no color codes. A progress line that writes over itself keeps its last state."""
@@ -34,10 +43,12 @@ def hide(text):
     return SECRET.sub(lambda m: f"{m['name'] or ''}(hidden)", text)
 
 
-def safe(text):
-    """What the window can show and the app can keep, and how many characters are cut. The cut comes last: a half key would not look like a key."""
-    gone = max(0, len(text) - 2 * READ)
-    if gone:
+def safe(text, lost=0):
+    """What the window can show and the app can keep, and how many characters are cut. lost: cut before this call. The cut comes last: a half key would not look like a key."""
+    if len(text) > 2 * READ:
+        text = PRIVATE_KEY.sub("(hidden)", text)  # first: the cut here can take the first line of a key away
+    gone = lost + max(0, len(text) - 2 * READ)
+    if len(text) > 2 * READ:
         text = text[:READ] + text[-READ:]
     text = hide(clean(text)).strip("\n")
     if len(text) > FIRST + LAST:
@@ -47,11 +58,16 @@ def safe(text):
 
 
 def file_text(path):
-    """The output that a program put in a file, or None. Of a very long one, only the end."""
+    """(the output that a program put in a file, how many bytes are cut from its middle), or None."""
     try:
         with Path(path).open("rb") as f:
-            f.seek(max(0, f.seek(0, 2) - FILE))
-            return f.read().decode(errors="replace")
+            size = f.seek(0, 2)
+            f.seek(0)
+            if size <= FILE:
+                return f.read().decode(errors="replace"), 0
+            start = f.read(FILE // 2)
+            f.seek(size - FILE // 2)
+            return (start + f.read()).decode(errors="replace"), size - FILE
     except OSError:
         return None
 
@@ -70,12 +86,12 @@ class Commands:
         data = self.now.setdefault(name, {})[key] = {"id": key, "command": text, "state": "works", "output": None, "code": None, "cut": gone, "at": time.time()}
         return self.keep(name, data)
 
-    def end(self, name, key, state, output=None, code=None):
+    def end(self, name, key, state, output=None, code=None, lost=0):
         """The command with its end, or None when nobody saw its start."""
         data = self.now.get(name, {}).pop(key, None)
         if not data:
             return None
-        text, gone = (None, 0) if output is None else safe(output)
+        text, gone = (None, 0) if output is None else safe(output, lost)
         return self.keep(name, {**data, "state": state, "output": text, "code": code, "cut": data["cut"] + gone})
 
     def close(self, name):
@@ -85,8 +101,12 @@ class Commands:
     def keep(self, name, data):
         path = self.path(name)
         path.touch(mode=0o600)
-        with path.open("a") as f:
-            f.write(json.dumps(data) + "\n")
+        with path.open("a+b") as f:
+            if f.seek(0, 2):
+                f.seek(-1, 2)
+                if f.read(1) != b"\n":  # half a line from a write that did not end
+                    f.write(b"\n")
+            f.write((json.dumps(data) + "\n").encode())
         if path.stat().st_size > FILE:
             path.write_text("".join(json.dumps(x) + "\n" for x in self.list(name)))
         return data
@@ -97,7 +117,13 @@ class Commands:
             lines = self.path(name).read_text().splitlines()
         except OSError:
             return []
-        found = {x["id"]: x for x in map(json.loads, lines)}
+        found = {}
+        for line in lines:
+            try:
+                x = json.loads(line)
+            except ValueError:  # half a line: the app or the disk stopped during its write
+                continue
+            found[x["id"]] = x
         works = self.now.get(name, {})
         return [{**x, "state": "stopped"} if x["state"] == "works" and x["id"] not in works else x for x in list(found.values())[-SHOWN:]]  # the app ended before the command
 

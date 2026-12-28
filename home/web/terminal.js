@@ -14,7 +14,7 @@ function output(c) {
 function fill(row, c) {
   const [word, style] = STATE[c.state];
   row.replaceChildren(...[
-    h("div", { className: "ran" }, h("pre", {}, c.command), h("span", { className: `state ${style}` }, c.state === "failed" && c.code !== null ? `${word} (exit code ${c.code})` : word)),
+    h("div", { className: "ran" }, h("pre", {}, c.command), h("span", { className: `state ${style}` }, c.code ? `${word} (exit code ${c.code})` : word)),
     c.cut ? h("p", { className: "warn" }, `Too long for the panel: ${c.cut.toLocaleString()} characters are cut from the middle.`) : null,
     c.state === "refused" && c.output ? h("p", { className: "empty" }, "It did not run. The reason:") : null, output(c)].filter(Boolean));
 }
@@ -36,7 +36,13 @@ export class Terminal {
   // An element that comes back in the page starts at its top.
   shown() { this.el.scrollTop = this.place ?? this.el.scrollHeight; }
 
-  async load() {
+  // One after the other: two at the same time would share this.waiting.
+  load() {
+    this.loading = (this.loading || Promise.resolve()).catch(() => {}).then(() => this.read());
+    return this.loading;
+  }
+
+  async read() {
     this.waiting = [];
     try {
       const { commands } = await this.get(), ids = new Set(commands.map((c) => c.id));
