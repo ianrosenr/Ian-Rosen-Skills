@@ -3,10 +3,14 @@
 import fcntl
 import json
 import os
+import signal
+import subprocess
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
+from run_record import read_json
 from shell import stop
 
 LOCK = None  # the open lock file of this run. Each session gets it too, so a session that outlives this script holds the lock
@@ -40,6 +44,8 @@ def one_build(run_dir, folder, item):
 def take(path, message, **facts):
     """Take the lock of `path`, or stop with message(what the other run wrote in the file)."""
     global LOCK
+    if LOCK and LOCK.name == str(path):  # this process has it already
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     f = path.open("a+")
     try:
@@ -56,6 +62,49 @@ def take(path, message, **facts):
     RECORD.clear()
     RECORD.update({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), **facts})
     write_record()
+
+
+def free(path):
+    """True when no process has the lock of `path`."""
+    if not path.exists():
+        return True
+    with path.open("a+") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+    return True
+
+
+def signal_to(pid, mark, sign, send):
+    """Send a signal to a process of shipit. mark: what its command has, so another program that has an old number now is safe."""
+    if mark in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
+        with suppress(OSError):  # it ended at this moment
+            send(pid, sign)
+
+
+def stop_run(path, patience=45):
+    """Stop the run that has the lock of `path`, and each session that it started. A run that was killed can leave sessions, and they hold the lock."""
+    def wait(seconds):
+        end = time.monotonic() + seconds
+        while not free(path) and time.monotonic() < end:
+            time.sleep(0.2)
+        return free(path)
+
+    if free(path):
+        return
+    record = read_json(path) or {}
+    pid, mark = record.get("pid"), "/skills/shipit/"
+    if pid and mark in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
+        signal_to(pid, mark, signal.SIGTERM, os.kill)  # it stops its own sessions
+        if wait(patience):
+            return
+        signal_to(pid, mark, signal.SIGKILL, os.killpg)
+    for sign in (signal.SIGTERM, signal.SIGKILL):
+        for session in (read_json(path) or {}).get("sessions", []):
+            signal_to(session, "--max-budget-usd", sign, os.killpg)
+        if wait(10):
+            return
 
 
 def refusal(repo, other):
