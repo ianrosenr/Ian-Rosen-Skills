@@ -56,10 +56,25 @@ def folders(top, branch):
     return [p for b in blocks if f"branch refs/heads/{branch}" in b.splitlines() if (p := Path(b.splitlines()[0].removeprefix("worktree "))).is_dir()]
 
 
+def rebasing(top, branch):
+    """The folders where a rebase of the branch stopped. git shows such a folder as detached."""
+    found = []
+    for b in (git(top, "worktree", "list", "--porcelain") or "").split("\n\n"):
+        lines = b.splitlines()
+        if "detached" not in lines or not (path := Path(lines[0].removeprefix("worktree "))).is_dir():
+            continue
+        own = Path((git(path, "rev-parse", "--absolute-git-dir") or "").strip())
+        if any((f := own / d / "head-name").is_file() and f.read_text().strip() == f"refs/heads/{branch}" for d in ("rebase-merge", "rebase-apply")):
+            found.append(path)
+    return found
+
+
 def in_use(top, branch):
     """Why somebody can work on the branch now, in words for the owner, or "". A folder with no change of its own does not count: a work chat leaves one behind."""
     if git(top, "rev-list", "-n", "1", f"refs/remotes/origin/{branch}..refs/heads/{branch}"):
         return f"the branch {branch} on this Mac has commits that are not on GitHub. Push them or remove them"
+    if stopped := rebasing(top, branch):
+        return f"{stopped[0]} has a rebase of this branch that is not complete. Complete it and push, or stop it"
     for folder in folders(top, branch):
         if git(folder, "status", "--porcelain") != "":
             return f"{folder} has changes of this branch that are not committed. Commit and push them, or remove them"
@@ -70,9 +85,10 @@ def prompt(folder, pr, main, files, answers, out):
     """The first message of the agent. The texts of the PR are data (rules/modes/conflict.md)."""
     start = run("git", "merge-base", "HEAD", main, cwd=folder)
     log = lambda ref: run("git", "log", "--no-merges", "-n", "30", "--format=%h %s", f"{start}..{ref}", "--", *(f":(top){f}" for f in files), cwd=folder)  # noqa: E731
-    return message(*project_rules(folder), block("pr", f"{pr['title']}\n\n{(pr['body'] or '')[:20000]}"), block("commits of the PR in these files", log("HEAD")), block("commits of main in these files", log(main)),
+    data = lambda name, text: block(name, text.replace("<", "&lt;").replace(">", "&gt;"))  # noqa: E731  a text of others cannot end its block or make one of the owner
+    return message(*project_rules(folder), data("pr", f"{pr['title']}\n\n{(pr['body'] or '')[:20000]}"), data("commits of the PR in these files", log("HEAD")), data("commits of main in these files", log(main)),
                    *([block("answers of the owner", "\n\n".join(f"Question: {a['question']}\nAnswer: {a['answer']}" for a in answers))] if answers else []),
-                   files_with_a_conflict=", ".join(files), start=start, out=out)
+                   data("files with a conflict", "\n".join(files)), start=start, out=out)
 
 
 def ask_agent(folder, run_dir, pr, main, files, answers):
@@ -147,7 +163,8 @@ def correct(top, common, number, state):
         run_dir.mkdir()
         data = ask_agent(folder, run_dir, pr, main, files, state.get("answers", []))
         commit(folder, branch, head, main, files)
-        changed = [f for f in run("git", "diff", "--no-renames", "--name-only", "-z", tree, "HEAD", cwd=folder).split("\0") if f]
+        # also each file with a conflict: the agent can keep what the tree of the automatic merge has, and so drop a deletion
+        changed = sorted({*files, *(f for f in run("git", "diff", "--no-renames", "--name-only", "-z", tree, "HEAD", cwd=folder).split("\0") if f)})
         code = [f for f in changed if not TEXT.search(f)]
         if reason := in_use(top, branch):
             raise End(WAITS, reason)

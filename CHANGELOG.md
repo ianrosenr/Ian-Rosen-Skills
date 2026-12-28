@@ -7,7 +7,6 @@ Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
 - home-lead 1.4.0, home-chat 1.4.0: all changes of the branches together.
 - home-work 2.1.0: the build script writes the proof and opens the PR. The agent of the chat checks the proof with `pr_proof.py check` before it says that the work is done. A message of the lead agent counts as one of the owner.
-- conflict 1.1.0: it uses Sonnet. Owner: Opus only for the reviews, the planning and the talks.
 
 ## 2026-12-28: the work of a work chat is built and reviewed like an item
 Why: owner, 2026-12-28: "I want to make sure changes you are making in these chats follow a shipit like structure, where instructions are given [...], then the correct agents run in siloed context, it gets reviewed, and then the security skill runs as well if needed". Before, one agent did it all, and nobody reviewed it.
@@ -38,6 +37,11 @@ Why: owner, 2026-12-28: "I want sonnet to write the instructions now as well for
 - planner-wave 1.1.0: the model is `sonnet`, not `opus`. Its rules, its cost limit and its time limit stay the same.
 - The reviewers, the security reviewer and the typed `/irs:implementme` stay on `opus`.
 - Known risk: the gap check of this agent is the only check before the build in wave mode. Nobody compared Sonnet with Opus for this step.
+## 2026-12-28: corrections for the agent that corrects conflicts
+Why: the review of PR 134 came after its merge and had findings. The model is a choice of the owner, 2026-12-28: "change the conflict agent of PR 134 from Opus to Sonnet".
+- An answer or **Try again** starts no agent while a chat or a run uses the branch, or while a correction of the repo runs. A stopped rebase also counts as use.
+- A `plan.md` that one side does not have goes to the agent. The comment and the card name each file that had a conflict. The texts of others reach the agent only as data.
+- conflict 1.1.0: Sonnet in place of Opus.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
