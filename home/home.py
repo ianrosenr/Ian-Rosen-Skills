@@ -27,6 +27,7 @@ import actions  # noqa: E402
 import page  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
+import progress  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
 import work_folder  # noqa: E402
@@ -193,7 +194,17 @@ class Home:
             return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "root": str(self.root)}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
+        if path == "work":
+            return self.work_facts(query["repo"], query["item"])
         raise ValueError(f"not known: {path}")
+
+    def work_facts(self, name, item):
+        """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
+        repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
+        if item.startswith("pr-"):
+            number = item.removeprefix("pr-")
+            return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
+        return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
 
     def post(self, path, data):
         work = getattr(self, f"do_{path}", None)
