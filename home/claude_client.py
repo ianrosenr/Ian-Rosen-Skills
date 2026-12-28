@@ -1,16 +1,19 @@
 """One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
 
 The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("ask", ask) ("ask_gone", id)
-("busy", bool) ("error", text) ("sign_in", "") ("closed", "").
+("model", id of the model that answers) ("busy", bool) ("error", text) ("sign_in", "") ("closed", "").
 """
 
 import json
+import queue
 import subprocess
 import threading
 import uuid
 from contextlib import suppress
 
 from programs import clean_env, find
+
+ANSWER = 15  # seconds that Claude Code gets to change the model
 
 
 def tool_line(name, given):
@@ -25,6 +28,7 @@ class ClaudeClient:
         if not path:
             raise ValueError("Claude Code is not installed on this Mac")
         self.on_event, self.asks, self.lock, self.closing, self.stderr = on_event, {}, threading.Lock(), False, ""
+        self.changes = {}  # request -> where its answer goes
         command = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                    "--permission-mode", "auto", "--permission-prompt-tool", "stdio", *(["--resume", session] if resume else ["--session-id", session]), *args]
         self.p = subprocess.Popen(command, cwd=cwd, env={**clean_env(env), "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"},
@@ -45,6 +49,18 @@ class ClaudeClient:
     def send(self, text):
         """A message while Claude works goes into the work at its next step."""
         self.write({"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None, "session_id": "", "priority": "next"})
+
+    def choose(self, model):
+        """Another model for this conversation. Claude uses it from its next step on, also in a turn that works now."""
+        n, said = str(uuid.uuid4()), queue.SimpleQueue()
+        self.changes[n] = said
+        self.write({"type": "control_request", "request_id": n, "request": {"subtype": "set_model", "model": model}})
+        try:
+            answer = said.get(timeout=ANSWER)
+        except queue.Empty:
+            raise ValueError("Claude Code did not answer") from None
+        if answer.get("subtype") != "success":
+            raise ValueError(str(answer.get("error") or "Claude Code gave no reason"))
 
     def interrupt(self):
         self.write({"type": "control_request", "request_id": str(uuid.uuid4()), "request": {"subtype": "interrupt"}})
@@ -97,6 +113,8 @@ class ClaudeClient:
             if m.get("error") == "authentication_failed":
                 self.on_event("sign_in", "")
                 return
+            if (model := m.get("message", {}).get("model")) and model != "<synthetic>":  # a text of Claude Code itself, for example an error
+                self.on_event("model", model)
             for part in m.get("message", {}).get("content") or []:
                 if part.get("type") == "text" and part.get("text", "").strip():
                     self.on_event("text", part["text"])
@@ -104,6 +122,9 @@ class ClaudeClient:
                     self.on_event("tool", tool_line(part.get("name", "tool"), part.get("input") or {}))
         elif kind == "control_request":
             self.request(m)
+        elif kind == "control_response":
+            if said := self.changes.pop(m["response"].get("request_id"), None):
+                said.put(m["response"])
         elif kind == "control_cancel_request":
             self.asks.pop(m.get("request_id"), None)
             self.on_event("ask_gone", m.get("request_id"))

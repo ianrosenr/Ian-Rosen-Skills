@@ -29,17 +29,30 @@ import json, os, sys
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
 say = lambda o: print(json.dumps(o), flush=True)
+MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "gone": "claude-gone-1"}
+real = lambda m: MODELS.get(m, m)
+model = real(sys.argv[sys.argv.index("--model") + 1]) if "--model" in sys.argv else ""
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
 def text(t):
     for part in (t[:3], t[3:]):
         say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})
-    say({"type": "assistant", "message": {"content": [{"type": "text", "text": t}]}})
+    say({"type": "assistant", "message": {"model": model, "content": [{"type": "text", "text": t}]}})
 def end(**more):
     say({"type": "result", "subtype": "success", "is_error": False, **more}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 for line in sys.stdin:
     m = json.loads(line)
-    if m["type"] == "user":
+    if m["type"] == "control_request" and m["request"]["subtype"] == "initialize":
+        say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"models": [
+            {"value": "default", "resolvedModel": "claude-opus-5-6", "displayName": "Default (recommended)", "supportsAutoMode": True}, {"value": "opus", "resolvedModel": "claude-opus-5-6", "displayName": "Opus 5.6", "supportsAutoMode": True},
+            {"value": "sonnet", "resolvedModel": "claude-sonnet-5-6", "displayName": "Sonnet 5.6", "supportsAutoMode": True}, {"value": "gone", "resolvedModel": "claude-gone-1", "displayName": "Gone 1", "supportsAutoMode": True},
+            {"value": "claude-haiku-4-5", "resolvedModel": "claude-haiku-4-5", "displayName": "Haiku 4.5"}]}}})
+    elif m["type"] == "control_request" and m["request"]["subtype"] == "set_model":
+        if m["request"]["model"] == "gone":
+            say({"type": "control_response", "response": {"subtype": "error", "request_id": m["request_id"], "error": "Model 'gone' not found"}}); continue
+        model = real(m["request"]["model"])
+        say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"model": model}}})
+    elif m["type"] == "user":
         t = m["message"]["content"]
         if t == "/usage":
             limits = json.load(open(os.environ["USAGE"]))["claude"]
@@ -55,9 +68,11 @@ for line in sys.stdin:
         elif "CRASH" in t:
             sys.stderr.write("boom\n"); sys.exit(3)
         elif "WAIT" in t:
-            pass
+            say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Wait"}}]}})
+        elif model == "claude-gone-1":
+            end(is_error=True, result="There's an issue with the selected model (gone). It may not exist or you may not have access to it.")
         else:
-            say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
+            say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
     elif m["type"] == "control_response":
         text("Reply: " + json.dumps(m["response"]["response"])); end()
@@ -72,13 +87,22 @@ if sys.argv[1:] == ["login", "status"]:
         sys.stderr.write("Logged in using ChatGPT\n"); sys.exit()
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
+model = "gpt-a"
 for line in sys.stdin:
     m = json.loads(line)
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"codex": m}) + "\n")
     how = m.get("method")
+    if how in ("thread/start", "thread/resume", "turn/start"):
+        model = m["params"].get("model", model)
     if how in ("thread/start", "thread/resume"):
-        say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
+        say({"id": m["id"], "result": {"thread": {"id": "th-1"}, "model": model}})
+    elif how == "thread/read":
+        say({"id": m["id"], "result": {"thread": {"id": "th-1", "model": model}}})
+    elif how == "model/list":
+        say({"id": m["id"], "result": {"data": [{"model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True}, {"model": "gpt-b", "displayName": "GPT-B", "hidden": False, "isDefault": False}, {"model": "gpt-secret", "displayName": "x", "hidden": True, "isDefault": False}]}})
+    elif how == "config/read":
+        say({"id": m["id"], "result": {"config": {"model": None}}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
         if "RUN" in m["params"]["input"][0]["text"]:

@@ -34,6 +34,8 @@ import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
 from checked import Checked  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
+from contracts import MODES  # noqa: E402
+from models import Models  # noqa: E402
 from programs import NAMES  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
@@ -55,11 +57,12 @@ class Home:
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
+        self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
-        self.chats = Chats(folder / "chats", self.windows.tell, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
+        self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent})
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
@@ -104,6 +107,7 @@ class Home:
             try:
                 if self.windows.queues:  # nobody looks -> no read
                     self.usage.look(self.signed_in())
+                    self.models.look(self.signed_in())
                 if time.monotonic() - asked >= GITHUB:
                     for r in self.repos.values():
                         r.refresh()
@@ -183,6 +187,7 @@ class Home:
         self.logins_now[name] = now
         if not now["running"]:
             self.usage.forget(name)  # it can be another account
+            self.models.forget(name)
         self.check_accounts()
 
     def signed_in(self):
@@ -191,6 +196,10 @@ class Home:
 
     def all_usage(self):
         return {name: {**self.usage.about(name), "name": NAMES[name]} for name in self.signed_in()}
+
+    def all_models(self):
+        """The models of each provider, and the default of a new chat."""
+        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (MODES["home-chat"]["model"] if name == "claude" else "")} for name in NAMES}
 
     def usage_changed(self, name, error):
         if error:
@@ -208,7 +217,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "root": str(self.root)}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root)}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "work":
@@ -233,6 +242,15 @@ class Home:
         text = data["text"].strip()
         if text:
             self.chats.send(data["chat"], text, context=self.context() if data["chat"] == LEAD else "")
+
+    def do_model(self, data):
+        """The owner selects the model of one chat. "": the default."""
+        chat, model = self.chats.all.get(data["chat"]), data["model"] or ""
+        if not chat:
+            raise ValueError("This chat is not there any more")
+        if model and not self.models.knows(chat["provider"], model):
+            raise ValueError(f"This model is not on the list of {NAMES[chat['provider']]}")
+        self.chats.choose(chat["id"], model)
 
     def do_interrupt(self, data):
         self.chats.interrupt(data["chat"])

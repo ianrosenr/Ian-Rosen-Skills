@@ -9,7 +9,7 @@ from pathlib import Path
 
 from claude_client import ClaudeClient
 from codex_client import CodexClient
-from contracts import claude_args, rules_text, session_env
+from contracts import MODES, claude_args, rules_text, session_env
 
 LEAD = "lead"
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
@@ -18,17 +18,18 @@ SHOWN = 400  # the newest messages that the window gets
 
 class Chats:
     """changed: called with an event for the window: {"type": "entry"|"delta"|"chat"|"gone", "chat": id, ...}.
-    args, env: what each Claude session gets, on top of its contract."""
+    models: a Models. args, env: what each Claude session gets, on top of its contract."""
 
-    def __init__(self, folder, changed, args=(), env=None):
+    def __init__(self, folder, changed, models, args=(), env=None):
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
+        self.models = models
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.folder / "chats.json"
         try:
             self.all = json.loads(self.file.read_text())
         except (OSError, ValueError):
             self.all = {}
-        self.live = {}  # chat -> {client, busy, asks, used}
+        self.live = {}  # chat -> {client, busy, asks, used, model, late}. model: the one that the program reports. late: the turn started before a change of the model
 
     # ------------------------------------------------------------ the list
 
@@ -54,7 +55,13 @@ class Chats:
 
     def about(self, chat):
         c, live = self.all[chat], self.live.get(chat, {})
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values())}
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values()),
+                "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
+
+    def default(self, chat):
+        """The model of a chat when the owner chose none."""
+        c = self.all[chat]
+        return self.models.about("codex")["default"] if c["provider"] == "codex" else MODES.get(c["mode"], {}).get("model", "")
 
     def list(self):
         with self.lock:
@@ -126,19 +133,40 @@ class Chats:
             self.busy(chat, False)
             raise
 
+    def choose(self, chat, model):
+        """The model of this chat from now on. "": the default. The conversation stays."""
+        with self.lock:
+            live, before = self.live.get(chat), self.all[chat].get("model", "")
+            self.update(chat, model=model)
+            if live:
+                live["late"] = live["busy"]
+        if live:
+            try:
+                live["client"].choose(model or self.default(chat))  # not in the lock: the answer comes in event()
+            except ValueError as e:
+                live["late"] = False
+                self.update(chat, model=before)
+                self.entry(chat, "note", f"The model did not change: {e}. Select another model.")
+                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+                return
+        with self.lock:
+            if live and not live["busy"]:
+                live["model"] = ""  # no answer of the new one yet
+        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
     def open(self, chat):
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
-        live = {"client": None, "busy": False, "asks": {}, "used": time.time()}
+        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False}
         on_event = lambda kind, data: self.event(chat, live, kind, data)  # noqa: E731
         if c["provider"] == "codex":
-            live["client"] = CodexClient(c["cwd"], rules, c["session"] or None, on_event, lambda thread: self.update(chat, session=thread))
+            live["client"] = CodexClient(c["cwd"], rules, c["session"] or None, on_event, lambda thread: self.update(chat, session=thread), c.get("model") or self.default(chat))
         else:
             file = self.folder / f"{self.path(chat).stem}-rules.md"
             file.write_text(rules)
-            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args], {**session_env(c["mode"]), **self.env}, c["session"], c["started"], on_event)
+            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args], {**session_env(c["mode"]), **self.env}, c["session"], c["started"], on_event)
         self.live[chat] = live
         return live
 
@@ -148,6 +176,8 @@ class Chats:
             if not live or live["busy"] == value:
                 return
             live["busy"], live["used"] = value, time.time()
+            if not value and live["late"]:  # the turn had no step after the change, so the new model did not answer yet
+                live["model"], live["late"] = "", False
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def event(self, chat, live, kind, data):
@@ -163,6 +193,12 @@ class Chats:
             if not self.all[chat]["started"]:
                 self.update(chat, started=True)  # now the program has a record that it can open again
             self.entry(chat, "agent" if kind == "text" else "tool", data)
+        elif kind == "model":
+            c = self.all[chat]
+            late = live["late"] and data != self.models.real(c["provider"], c.get("model") or self.default(chat))
+            if (data, late) != (live["model"], live["late"]):
+                live["model"], live["late"] = data, late
+                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
         elif kind == "busy":
             self.busy(chat, data)
         elif kind == "error":
