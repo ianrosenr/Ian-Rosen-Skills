@@ -8,6 +8,12 @@ Why: owner, 2026-12-28: "I need a test version of this image too so that I can s
 - The name, the ports and the restart rule of the container come from `IRS_HOME_*`. The values of the real app are the default.
 - CLAUDE.md and docs/home.md: a PR that changes the window has pictures from the test container.
 
+## 2026-12-28: shipit home shows what the agents do on an item
+Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
+- New `home/progress.py`: the step, its start, the line of plan.md, the PR and the newest actions of the agents, from the session files of Claude Code. It gives no full command, search word or output, because they can hold a secret.
+- A row under "Working", also "Your comments on PR ...", opens a pane that only shows facts and updates every 3 seconds. The item waits for the owner -> its card comes in the pane.
+- A separate chat is under "Working" while its agent works, and under "Chats" when it stops or asks the owner something. Why: owner, 2026-12-28.
+
 ## 2026-12-27: shipit home starts the builds by itself
 Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
 - New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
