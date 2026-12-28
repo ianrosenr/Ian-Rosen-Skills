@@ -22,6 +22,7 @@ class CodexClient:
             raise ValueError("Codex is not installed on this Mac")
         self.on_event, self.on_thread, self.thread, self.turn, self.model, self.sees = on_event, on_thread, None, None, "", None  # sees: if the model can see images
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
+        self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -38,34 +39,52 @@ class CodexClient:
             except (OSError, ValueError) as e:
                 raise ValueError("The Codex session ended. Send the message again.") from e
 
-    def request(self, method, params, done):
+    def request(self, method, params, done, failed=lambda: None):
         n = next(self.ids)
-        self.waiting[n] = done
+        self.waiting[n] = done, failed
         self.write({"id": n, "method": method, "params": params})
 
     def opened(self, result):
         with self.lock:
             self.thread, self.model = result["thread"]["id"], result.get("model", "")
-            texts, self.starting = self.starting, []
         self.on_thread(self.thread)
-        for text, images in texts:
-            self.send(text, images)
+        self.drain()
 
     def listed(self, result):
         """The models that Codex knows. A model with no inputModalities can see images (documentation of the app-server)."""
         self.sees = all("image" in (m.get("inputModalities") or ["image"]) for m in result.get("data", []) if m.get("model") == self.model)
+        self.listing = False
+        self.drain()
+
+    def not_listed(self):
+        """The message that asked for the list does not go. The later messages do."""
+        with self.order:
+            self.starting.pop(0)
+            self.listing = False
+            self.drain()
 
     def send(self, text, images=()):
         """images: files."""
-        with self.lock:
-            if not self.thread:
-                self.starting.append((text, images))
-                return
-        if images and self.sees is None:
-            self.request("model/list", {"includeHidden": True}, lambda r: (self.listed(r), self.send(text, images)))
-            return
+        with self.order:
+            self.starting.append((text, images))
+            self.drain()
+
+    def drain(self):
+        """Send in the order of the chat. Each message waits for the thread. A message with an image, and each one after it, waits for the list of models."""
+        with self.order:
+            while self.thread and self.starting:
+                text, images = self.starting[0]
+                if images and self.sees is None:
+                    if not self.listing:
+                        self.listing = True
+                        self.request("model/list", {"includeHidden": True}, self.listed, self.not_listed)
+                    return
+                self.starting.pop(0)
+                self.give(text, images)
+
+    def give(self, text, images):
         if images and not self.sees:  # no image gets lost without a message
-            self.on_event("error", f"The Codex model {self.model} cannot see images, so Codex did not get this message. Send it with no image, choose another model in ~/.codex/config.toml, or use a Claude chat.")
+            self.on_event("error", f"The Codex model {self.model} cannot see images, so Codex did not get this message. Send it with no image, or use a Claude chat.")
             self.on_event("busy", bool(self.turn))
             return
         given = {"threadId": self.thread, "input": [*({"type": "localImage", "path": str(f)} for f in images), *([{"type": "text", "text": text, "text_elements": []}] if text else [])]}
@@ -109,10 +128,12 @@ class CodexClient:
     def take(self, m):
         method, params = m.get("method"), m.get("params") or {}
         if not method:
-            done = self.waiting.pop(m.get("id"), None)
+            done, failed = self.waiting.pop(m.get("id"), (None, None))
             if m.get("error"):
                 self.on_event("error", f"Codex: {m['error'].get('message', 'error')}")
                 self.on_event("busy", bool(self.turn))
+                if failed:
+                    failed()
             elif done:
                 done(m.get("result") or {})
         elif "id" in m:

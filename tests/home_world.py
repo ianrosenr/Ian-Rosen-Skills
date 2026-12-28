@@ -61,7 +61,7 @@ for line in sys.stdin:
         say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 '''
 CODEX = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 if sys.argv[1:] == ["login", "status"]:
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
@@ -73,6 +73,9 @@ for line in sys.stdin:
     if how in ("turn/start", "turn/steer"):  # images
         m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
     if how == "model/list":
+        time.sleep(float(os.environ.get("SLOW_LIST", 0)))  # the next messages arrive before the answer
+        if os.environ.get("NO_LIST"):
+            say({"id": m["id"], "error": {"message": "no list"}}); continue
         say({"id": m["id"], "result": {"data": [{"model": "other", "inputModalities": ["text"]}, {"model": "gpt-x", "inputModalities": ["text"] if os.environ.get("BLIND") else ["text", "image"]}]}}); continue
     if how in ("thread/start", "thread/resume"):
         say({"id": m["id"], "result": {"thread": {"id": "th-1"}, "model": "gpt-x"}})

@@ -534,11 +534,42 @@ def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
     monkeypatch.setenv("BLIND", "1")
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.post("send", {"chat": chat, "text": "hi", "images": b64(PNG)})
-    assert "gpt-x cannot see images" in until(lambda: said(h, chat, "note"))[0]
+    note = until(lambda: said(h, chat, "note"))[0]
+    assert "gpt-x cannot see images" in note and "config.toml" not in note  # a change there does not reach an open chat
     until(lambda: not h.chats.about(chat)["busy"])
     assert not [m for m in w.calls("codex") if m.get("method") == "turn/start"]
     h.post("send", {"chat": chat, "text": "hi"})
     until(lambda: said(h, chat))
+
+
+def codex_texts(w):
+    return [[p["text"] for p in m["params"]["input"] if p["type"] == "text"] for m in w.calls("codex") if m.get("method") in ("turn/start", "turn/steer")]
+
+
+@pytest.mark.parametrize("opened", [False, True], ids=["starting", "open"])
+def test_codex_keeps_the_order_after_an_image(h, w, monkeypatch, opened):
+    monkeypatch.setenv("SLOW_LIST", "0.3")
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    if opened:  # the thread is there before the image
+        h.post("send", {"chat": chat, "text": "zero"})
+        until(lambda: said(h, chat) and not h.chats.about(chat)["busy"])
+    h.post("send", {"chat": chat, "text": "first", "images": b64(PNG)})
+    h.post("send", {"chat": chat, "text": "second"})
+    h.post("send", {"chat": chat, "text": "third", "images": b64(JPG)})
+    sent = [["zero"]] * opened + [["first"], ["second"], ["third"]]
+    until(lambda: len(codex_texts(w)) == len(sent))
+    assert codex_texts(w) == sent
+    assert len([m for m in w.calls("codex") if m.get("method") == "model/list"]) == 1
+
+
+def test_a_codex_with_no_model_list_still_gets_the_next_message(h, w, monkeypatch):
+    monkeypatch.setenv("SLOW_LIST", "0.3")
+    monkeypatch.setenv("NO_LIST", "1")
+    chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
+    h.post("send", {"chat": chat, "text": "first", "images": b64(PNG)})
+    h.post("send", {"chat": chat, "text": "second"})
+    until(lambda: said(h, chat))
+    assert said(h, chat, "note") == ["Codex: no list"] and codex_texts(w) == [["second"]]
 
 
 BIG = PNG + bytes(pictures.LIMITS["one"] - len(PNG))
@@ -596,7 +627,10 @@ def test_only_the_owner_can_send_much(h):
         return c.getresponse().status
     cookie = {"Cookie": f"shipit_home={h.doors.new_cookie()}"}
     assert status("/api/send", 28_000_001, **cookie) == status("/api/send", 1_000_001) == status("/api/change", 1_000_001, **cookie) == status("/agent", 1_000_001, **cookie) == 413
-    assert "client_max_body_size 28m;" in (app.page.COMPOSE.parent / "nginx.conf").read_text() and pictures.LIMITS["all"] * 4 / 3 + 1_000_000 < app.make_server.__globals__["SEND_LIMIT"]
+    conf = (app.page.COMPOSE.parent / "nginx.conf").read_text()
+    large = re.search(r"location = /api/send \{[^}]*\}", conf)[0]  # no other path lets a large request through
+    assert "client_max_body_size 28m;" in large and "proxy_pass http://$app;" in large and conf.count("client_max_body_size") == 1
+    assert pictures.LIMITS["all"] * 4 / 3 + 1_000_000 < app.make_server.__globals__["SEND_LIMIT"]
 
 
 # ---------------------------------------------------------------- the work chats
