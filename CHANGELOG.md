@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: Sonnet writes IMPLEMENTME.md in a wave
+Why: owner, 2026-12-28: "I want sonnet to write the instructions now as well for shipit waves". Before, on the same day: "opus to review only".
+- planner-wave 1.1.0: the model is `sonnet`, not `opus`. Its rules, its cost limit and its time limit stay the same.
+- The reviewers, the security reviewer and the typed `/irs:implementme` stay on `opus`.
+- Known risk: the gap check of this agent is the only check before the build in wave mode. Nobody compared Sonnet with Opus for this step.
+
 ## 2026-12-28: shipit home shows how much of the plans is used
 Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
 - New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
