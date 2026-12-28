@@ -57,14 +57,16 @@ function drawRail() {
   const isOpen = (id) => s.open?.card === id;
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const working = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
+  const works = (c) => c.busy && !c.asks.length; // a chat that asks something waits for the owner
+  const chatRow = (c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     ...[
       group(waiting.length ? `Waiting on you (${waiting.length})` : "Waiting on you", waiting.map((c) => row("you", c.name, `${STATE[c.state] || c.state} · ${c.repo}`, isOpen(c.id), () => openPane({ card: c.id }))), "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo))]),
+      group("Working", [...rows("works").map((x) => working(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => working(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...chats.filter(works).map(chatRow)]),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.map((c) => row(c.asks.length ? "you" : c.busy ? "works" : "", c.title, c.asks.length ? "asks you" : c.busy ? "works" : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id })))),
+      group("Chats", chats.filter((c) => !works(c)).map(chatRow)),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? null : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
