@@ -2,7 +2,7 @@
  "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -17,7 +17,7 @@
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -312,11 +312,11 @@
    "returns": ["findings file", "block of 25 lines"]
   },
   "conflict": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
-   "model": "opus",
+   "model": "sonnet",
    "tools": ["Read", "Bash"],
    "why_tools": "Read and Bash: the two sides of the conflict, edits by script, the checks of the repo. No question tool: the app asks the owner after the session.",
    "rules": "replace",
@@ -326,7 +326,7 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
@@ -338,7 +338,7 @@
    "returns": ["reply to the owner"]
   },
   "home-chat": {
-   "version": "1.2.0",
+   "version": "1.4.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
@@ -350,7 +350,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.0.0",
+   "version": "2.1.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
