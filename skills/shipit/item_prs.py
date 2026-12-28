@@ -42,7 +42,7 @@ class ItemPrs:
                 if not problem:
                     return None, "updated with main; its checks run again", False, True
                 self.conflicts[tid] = ((head, main), problem)
-            return "PR, conflict", f"{self.conflicts[tid][1]}. Ask Claude to merge main into {branch}, or use the conflict editor of the PR", False, False
+            return "PR, conflict", self.conflicts[tid][1], False, False
         if not automerge.git(self.top, "ls-tree", "--name-only", "origin/main", ".github/workflows/"):
             return None, "you review it: the repo has no checks", False, False
         live = not (self.common / "irs-owner-merges").exists()
