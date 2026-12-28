@@ -20,7 +20,7 @@ LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): 
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
 ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
-FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft"
+FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 
 def has_plan(folder):
@@ -47,13 +47,12 @@ def github_name(folder):
 
 
 def open_prs(repo):
-    """The open PRs of shipit (items and plans), or None when GitHub did not answer."""
+    """All open PRs, or None when GitHub did not answer."""
     try:
-        r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "50", "--json", FIELDS], capture_output=True, text=True, timeout=30)
-        rows = json.loads(r.stdout) if r.returncode == 0 else None
+        r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "200", "--json", FIELDS], capture_output=True, text=True, timeout=30)
+        return json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
-    return rows if rows is None else [p for p in rows if ITEM_BRANCH.match(p["headRefName"])]
 
 
 def checks(pr):
@@ -149,15 +148,18 @@ class Repo:
     def card(self, tid, name, s):
         pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
         guide = s.get("guide") or (owner_guides.saved(self.common, tid)[0] if s["state"] == "owner task" else None)
+        number = re.match(r"#(\d+): ", s["detail"]) if s["state"] in ("plan PR", "docs PR") else None  # shipit names these by number, with the reason why it did not merge
+        url = pull[0] if pull else f"https://github.com/{self.github}/pull/{number[1]}" if number else ""
         asked = ASKED.search(s["detail"]) if s["state"] in ("needs you", "andon", "failing") else None
         return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": name, "state": s["state"], "step": next_step(s["state"]) or "",
-                "detail": "" if pull or s["state"] == "owner task" else s["detail"].replace(" | ", "\n\n"), "url": pull[0] if pull else "",
-                "check": to_check(s["why"], s.get("gaps", ())) if s.get("why") else "", "test": s.get("test", ""), "guide": guide,
+                "detail": "" if url or s["state"] == "owner task" else s["detail"].replace(" | ", "\n\n"), "url": url,
+                "check": to_check(s["why"], s.get("gaps", ())) if s.get("why") else s["detail"] if number else "", "test": s.get("test", ""), "guide": guide,
                 "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
 
 
-def join_prs(looks, repos):
-    """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR."""
+def join_prs(looks, repos, ticks=()):
+    """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
+    ticks: the items (<repo>:T-<n>) that plan_tick.py checks now. It merges its small PR by itself, so that PR does not wait for the owner."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
     used = set()
@@ -168,23 +170,33 @@ def join_prs(looks, repos):
             if url in prs:
                 used.add(url)
                 c["pr"] = facts(prs[url])
+                if c["name"] == c["item"]:  # shipit gave no title
+                    c["name"] = prs[url]["title"]
             elif url and PULL.search(url)[1] in known:  # it was merged or closed after the run
                 continue
             kept.append(c)
         look["cards"] = kept
     for look, repo in zip(looks, repos):
         busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
+        ours = {f"done-{t.split(':')[1].lower()}" for t in ticks if t.startswith(f"{repo.name}:")}
         for p in repo.prs or []:
-            m = ITEM_BRANCH.match(p["headRefName"])
-            tid = f"T-{m[1]}" if m[1] else m[2]
-            if p["url"].lower() in used or tid in busy:
+            m = ITEM_BRANCH.match(p["headRefName"]) if look["plan"] else None
+            tid = f"pr-{p['number']}" if not m else f"T-{m[1]}" if m[1] else m[2]
+            if p["url"].lower() in used or tid in busy or p["headRefName"] in ours:
                 continue
-            card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "PR open" if m[1] else "plan PR", "detail": p["url"]})
+            old = next((c for c in look["cards"] if c["item"] == tid and not c["url"] and c["state"] != "owner task"), None)  # the last run did not see this PR, so the PR is newer
+            look["cards"] = [c for c in look["cards"] if c is not old]
+            card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "plan PR" if m and m[2] else "PR open", "detail": p["url"]})
             look["rows"] = [r for r in look["rows"] if r["item"] != tid]
-            look["cards"].append({**card, "id": f"{repo.name}:pr-{p['number']}", "pr": facts(p)})
+            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": facts(p)})
     return looks
+
+
+def agents_correct(p):
+    """True for the PR of an item: shipit reads its item from the title (CommentBuild in build.py), and stops on each other PR."""
+    return bool(re.match(r"T-\d+: ", p["title"]))
 
 
 def facts(p):
     return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
-            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "body": p["body"][:30000]}
+            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "body": p["body"][:30000]}

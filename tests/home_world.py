@@ -3,6 +3,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +41,10 @@ for line in sys.stdin:
     m = json.loads(line)
     if m["type"] == "user":
         t = m["message"]["content"]
+        if t == "/usage":
+            limits = json.load(open(os.environ["USAGE"]))["claude"]
+            say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
+            end(); continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         if "ASK" in t:
             say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
@@ -60,7 +66,10 @@ for line in sys.stdin:
 '''
 CODEX = r'''#!/usr/bin/env python3
 import json, os, sys
+usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
+    if usage:
+        sys.stderr.write("Logged in using ChatGPT\n"); sys.exit()
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
 for line in sys.stdin:
@@ -77,6 +86,8 @@ for line in sys.stdin:
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "account/rateLimits/read":
+        say({"id": m["id"], **usage})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:
@@ -91,7 +102,20 @@ if sys.argv[1:3] == ["pr", "list"]:
 if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
     left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
     json.dump(left, open(os.environ["PRS"], "w"))
+if sys.argv[1:3] == ["api", "user"]:
+    print("me")
 '''
+
+
+def claude_limit(kind, percent, hours, model=None):
+    at = datetime.fromtimestamp(int(time.time()) + hours * 3600, timezone.utc).isoformat()
+    return {"kind": kind, "group": "session" if kind == "session" else "weekly", "percent": percent, "resets_at": at, "scope": model and {"model": {"display_name": model}, "surface": None}, "severity": "normal", "is_active": False}
+
+
+def codex_limits(first, second, hours=3):
+    now = int(time.time())
+    x = {"limitId": "codex", "limitName": None, "primary": {"usedPercent": first, "windowDurationMins": 300, "resetsAt": now + hours * 3600}, "secondary": {"usedPercent": second, "windowDurationMins": 10080, "resetsAt": now + 90 * 3600}}
+    return {"result": {"rateLimits": x, "rateLimitsByLimitId": {"codex": x}}}
 
 
 class World:
@@ -99,13 +123,15 @@ class World:
         self.root, self.app, self.log, self.prs = tmp / "w", tmp / "w" / "app", tmp / "log", tmp / "prs.json"
         self.app.mkdir(parents=True)
         self.log.touch()
+        self.usage = tmp / "usage.json"
+        self.set_usage([claude_limit("session", 62, 2), claude_limit("weekly_all", 35, 100), claude_limit("weekly_scoped", 88, 100, "Fable")], codex_limits(17, 48))
         self.set_prs([PR])
         for name, text in (("claude", CLAUDE), ("codex", CODEX), ("gh", GH)):
             file = tmp / "bin" / name
             file.parent.mkdir(exist_ok=True)
             file.write_text(text)
             file.chmod(0o755)
-        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
+        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
                     "GIT_ALLOW_PROTOCOL": "file"}  # no test asks GitHub
         (self.app / "plan.md").write_text(PLAN)
         for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/me/app.git"]):
@@ -115,6 +141,10 @@ class World:
 
     def set_prs(self, prs):
         self.prs.write_text(json.dumps(prs))
+
+    def set_usage(self, claude, codex):
+        """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""
+        self.usage.write_text(json.dumps({"claude": claude, "codex": codex}))
 
     def set_result(self, result):
         (self.app / ".git" / "shipit" / "wave-result.json").write_text(json.dumps(result))

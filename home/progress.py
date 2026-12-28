@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from board import stage
+from conflict_pr import WORKS, state_file
 from plan_md import parse_plan
 from repos import ITEM_BRANCH, seconds
 from run_record import read_json
@@ -91,6 +92,14 @@ def of_item(repo, look, tid, chats):
     folder = repo.folder.parent / f"{other or repo.name}-worktrees" / (f"{repo.name}-{tid}" if other else tid)
     return {"name": row.get("name") or item["name"], "repo": repo.name, "item": tid, "works": works, "word": row["word"] if works else GROUPS.get(row.get("group"), "not in this run any more"),
             "since": row.get("since", 0), "run": began, "task": task, "done": done, "url": url, "lines": newest(folder, began, chats) if began else []}
+
+
+def of_conflict(repo, number, row, chats):
+    """The facts of the agent that corrects the conflict of a PR with main. row: its row under Working."""
+    pr, state = next(p for p in repo.prs if str(p["number"]) == number), read_json(state_file(repo.common, number)) or {}
+    began = state.get("at", 0) if state.get("state") == WORKS else 0
+    return {"name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "GitHub shows no conflict, or you get a question",
+            "task": "Merge main into the branch of the PR, and keep the work of both sides", "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"conflict-{number}", began, chats) if began else []}
 
 
 def of_comments(repo, number, run, chats):

@@ -47,8 +47,24 @@ def move_to(wt, base):
     return run("git", "rev-parse", "HEAD", cwd=wt) == run("git", "rev-parse", base, cwd=wt)
 
 
+def solve_plan(folder):
+    """Solve a conflict in plan.md, in a folder where the merge of main stopped: the plan.md of main, with the checks of the PR.
+    Return True, or False when the PR changes more there than checks."""
+    before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "MERGE_HEAD", cwd=folder), "HEAD"))
+    ids = plan_checks(before, ours)
+    if ids is None:
+        return False
+    run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
+    with (folder / "plan.md").open(newline="") as f:  # keep each line end
+        main = f.read()
+    with (folder / "plan.md").open("w", newline="") as f:
+        f.write(check_items(main, ids))
+    run("git", "add", "plan.md", cwd=folder)
+    return True
+
+
 def update_branch(top, folder, branch):
-    """Put the newest main into the branch of a PR and push it, never with force. Return None, or what the owner must correct.
+    """Put the newest main into the branch of a PR and push it, never with force. Return None, or the conflict that an agent or the owner must correct.
     Two PRs that check items on lines near each other always conflict in plan.md, so that conflict is solved here."""
     run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)  # of a run that was killed. Never `prune`: it also drops worktrees of the owner
     run("git", "worktree", "add", "-q", "--detach", str(folder), f"origin/{branch}", cwd=top)
@@ -59,16 +75,8 @@ def update_branch(top, folder, branch):
             files = run("git", "diff", "--name-only", "--diff-filter=U", cwd=folder).splitlines()
             if files != ["plan.md"]:
                 return f"conflict with main in {', '.join(files)}" if files else str(e)
-            before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "origin/main", cwd=folder), "HEAD"))
-            ids = plan_checks(before, ours)
-            if ids is None:
+            if not solve_plan(folder):
                 return "conflict with main in plan.md, and the PR changes more there than the check of its item"
-            run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
-            with (folder / "plan.md").open(newline="") as f:  # keep each line end
-                main = f.read()
-            with (folder / "plan.md").open("w", newline="") as f:
-                f.write(check_items(main, ids))
-            run("git", "add", "plan.md", cwd=folder)
             run("git", "commit", "-q", "--no-edit", cwd=folder)
         run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
     finally:

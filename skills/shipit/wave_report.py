@@ -14,7 +14,7 @@ NEXT = {
     "PR, no CI": "Review the PR. No test checks this change: the repo has no CI.",
     "PR, CI not done": "Review the PR. Its checks still run.",
     "PR, CI failed": "A check failed. Open its link and run it again (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. It fails again -> name the failure in a review comment on the PR, then `/irs:shipit <PR#>`.",
-    "PR, conflict": "The PR has a conflict with main. Open a Claude session in the main folder. Ask it to merge main into the branch below. Read the result: no reviewer checks it.",
+    "PR, conflict": "The PR has a conflict with main. The app shipit home corrects it by itself in some minutes, and asks you only when you must decide. It does not run -> type `irs home`.",
     "plan PR": "Repair the reason below, or review and merge the plan PR yourself.",
     "no plan PR": "Run the command below. The next run merges the PR.",
     "docs PR": "Repair the reason below, or review and merge the PR yourself.",
