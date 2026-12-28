@@ -4,7 +4,7 @@
 export const asks = (chat) => chat.asks.length > 0 || chat.question;
 
 const isPr = (c) => /^(PR(?! closed)|plan PR|docs PR)/.test(c.state);
-const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon";
+const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question";
 
 // A work chat has its branch name in its id, and no item.
 const belongs = (chat, c) => chat.repo === c.repo && (Boolean(chat.item) && chat.item === c.item || Boolean(c.pr) && chat.id === `${c.repo}:${c.pr.branch}`);

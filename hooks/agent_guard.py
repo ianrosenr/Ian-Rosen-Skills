@@ -13,7 +13,7 @@ import os
 import re
 import sys
 
-AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide"}  # each headless role in rules/contracts.json
+AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent"}  # each headless role in rules/contracts.json
 HOME = "home"  # the lead agent and the chats of the app
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
