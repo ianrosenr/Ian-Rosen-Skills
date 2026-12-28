@@ -40,7 +40,7 @@ function facts(limit, old) {
 function row(f) {
   const lane = h("div", { className: "lane", "aria-hidden": "true" }, h("div", { className: "ground" }), h("div", { className: "bird" }, BIRD.map((x) => picture(x, "step"))), picture(CACTUS, "cactus"));
   lane.style.setProperty("--used", Math.min(Math.max(f.percent ?? 0, 0), 100) / 100);
-  return h("li", { className: f.look }, h("div", { className: "words" }, h("span", {}, f.name), " ", h("strong", {}, f.used)), h("div", { className: "run" }, lane, " ", h("span", { className: "resets" }, f.resets)));
+  return h("li", { className: f.look }, h("div", { className: "words" }, h("span", {}, f.name), " ", h("strong", {}, f.used)), lane, " ", h("span", { className: "resets" }, f.resets));
 }
 
 function note(p, old) {
