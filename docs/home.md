@@ -63,6 +63,18 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The window hides the old messages. They stay in `~/.claude/shipit/home/chats/lead-<number>.jsonl`.
 - The other chats, and the runs of shipit, go on.
 
+## Compact a chat
+Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model.
+- **What the agent keeps:** the goal, your decisions, what is done and open, the files and branches, and the open questions. Small details can get lost. Press the line "Compacted" to read the summary.
+- **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
+- **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
+- **It fails, or you stop it:** the agent goes on with the old conversation. The chat gives the reason.
+- **The button is off** while the agent works or asks you something. A command that still works in the background also stops a compaction, because it would end.
+- **A short chat:** the app says that it is too short, and changes nothing.
+- **How it works:** the app asks for a summary with fixed headings. Then it starts a new conversation with the rules of the chat and the summary. It changes to the new conversation only after that one answered. The summary is marked as data, because it can hold text from files and web pages. It gives the agent no new permission.
+
+**Clear context** is different: the agent then forgets all of it.
+
 ## How "Waiting on you" works
 The app reads the list again every 3 seconds, and asks GitHub once a minute.
 
@@ -148,7 +160,7 @@ The lead agent is Claude. For a new item chat you choose Claude or Codex next to
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `claude_client.py`, `codex_client.py`, `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `repos.py`, `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

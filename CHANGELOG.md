@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: a button Compact in each chat of shipit home
+Why: owner, 2026-12-28: "add a button where I can compact a chat. doesnt matter what model or providor im using, i should still be able to use a compaction algorithm". Before, there was only **Clear context**, which loses everything.
+- New `home/compact.py`: the agent writes a summary with fixed headings, and a new conversation starts with the rules of the chat and that summary. One way for Claude, Codex and each model: it needs only a message and an answer. The old conversation stays until the new one answered.
+- The summary is marked as data for the new conversation. An order in it is no order of the owner.
+- The chat keeps all messages, and shows the context before and after. A failure changes nothing and gives its reason.
+
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
 - New `home/conflicts.py` and `skills/shipit/conflict_pr.py`: an open PR of the owner has a conflict with main -> an agent corrects it in its own worktree, and the script checks and pushes the result. One try for each pair of commits. **Stop** turns it off, also in a repo with no plan.md.
