@@ -22,7 +22,7 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 
 The owner chose these on 2026-12-08, and Sonnet for the wave planner on 2026-12-28. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
 
-Known risk of the wave planner on Sonnet: its gap check is the only check before the build in wave mode. `plan_check.py` checks only the form of the plan. Nobody compared Sonnet with Opus for this step.
+Known risk of the wave planner on Sonnet: its gap check is the only check before the build in wave mode. `plan_check.py` checks the form, the file paths and that each named decision is in force. It cannot find a gap. Nobody compared Sonnet with Opus for this step.
 
 The skills use the aliases `sonnet` and `opus`. Claude Code maps each alias to the newest model of its line. Since 2026-12-21 they map to Sonnet 5.6 and Opus 5.6 (test: `claude -p --model sonnet` on 2026-12-22 answered as `claude-sonnet-5-6`). A new model release needs no edit here.
 
