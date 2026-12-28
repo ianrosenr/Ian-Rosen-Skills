@@ -14,24 +14,25 @@ READ = 100_000  # what the app looks at, at each end of a longer text
 FILE = 20_000_000  # bytes. A longer file loses its older commands
 ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()*+#%][0-9A-Za-z]|[0-Z\\^-~])")  # colors, the place of the cursor, titles
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")  # the last two groups change the order of the letters on the screen
+UNSEEN = re.compile(CONTROL.pattern[:-1] + r"\u061c\u200e\u200f]")  # CONTROL, and the three marks that also change the order
 KEYWORD = r"(?:token|secret|passw(?:or)?d|(?<=[_-])pass(?![a-z])|api[_-]?key|access[_-]?key)"  # pass: only as in DB_PASS, not "70 passed"
 KEY = r"-----BEGIN[ A-Z]{0,40}PRIVATE\ KEY-----[\s\S]*?(?:-----END[ A-Z]{0,40}PRIVATE\ KEY-----|\Z)"
-PRIVATE_KEY = re.compile(KEY, re.VERBOSE)
+PRIVATE_KEY = re.compile(KEY, re.VERBOSE)  # hidden before SECRET: a name with a value must not take the first line of a key away
 # Each repeat before a fixed word has a limit. Without it, one long line of an agent can stop the app for minutes.
-SECRET = re.compile(rf"""{KEY}
-    | \b(?:sk-|gh[a-z]_|github_pat_|xox[a-z]-|AKIA|AIza|eyJ)[\w.-]{{8,}}
+SECRET = re.compile(rf"""\b(?:sk-|gh[a-z]_|github_pat_|xox[a-z]-|AKIA|AIza|eyJ)[\w.-]{{8,}}
     | (?<=://)[^\s/@]{{1,300}}(?=@)
     | (?<=://)[^\s/@:"'\[]{{1,100}}:(?!\d{{1,5}}[/?#])[^\s@"']{{1,200}}(?=@)  # a password with a / in it. Digits before a / are a port
     | (?i:(?<=bearer\ )|(?<=basic\ ))[\w.~+/=-]{{8,}}
     | (?P<name>(?i:(?<![\w-])--?[\w-]{{0,40}}{KEYWORD}[\w-]{{0,40}}[\ \t]{{1,9}}|\b[\w-]{{0,60}}{KEYWORD}[\w-]{{0,40}}(?:\\?["'])?[\ \t]{{0,9}}[=:][\ \t]{{0,9}}))
-      (?: \\"(?!-----BEGIN)[^\n]{{0,2000}}?\\"                      # in a quoted JSON text: \"value\"
-        | "(?!-----BEGIN)(?:\\.|[^"\\\n]){{0,4000}}"
-        | '(?!-----BEGIN)[^'\n]{{0,4000}}'
-        | "(?![\s;,)\]}}]|-----BEGIN)(?:\\[\s\S]|[^"\\]){{0,4000}}"  # a value that ends on a later line
-        | '(?![\s;,)\]}}]|-----BEGIN)[^']{{0,4000}}'
-        | \\?["'](?![\s;,)\]}}]|-----BEGIN)[^\n]+                   # no end quote: the rest of the line
+      (?: \\"[^\n]{{0,2000}}?\\"                      # in a quoted JSON text: \"value\"
+        | "(?:\\.|[^"\\\n]){{0,4000}}"
+        | '[^'\n]{{0,4000}}'
+        | "(?![\s;,)\]}}])(?:\\[\s\S]|[^"\\]){{0,4000}}"  # a value that ends on a later line
+        | '(?![\s;,)\]}}])[^']{{0,4000}}'
+        | \\?["'](?![\s;,)\]}}])[^\n]+                   # no end quote: the rest of the line
         | [^\s"']\S* )
     | \b(?![0-9a-f]{{40}}\b)(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{{32,}}\b""", re.VERBOSE)  # 40 of 0-9a-f: the id of a commit
+
 
 def clean(text):
     """The text as a terminal shows it, with no color codes. A progress line that writes over itself keeps its last state."""
@@ -39,18 +40,24 @@ def clean(text):
     return CONTROL.sub("", "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n")))
 
 
+def visible(text):
+    """A command with nothing removed: the owner must see what ran. A character that can hide a part of it shows as its code."""
+    return UNSEEN.sub(lambda m: repr(m[0])[1:-1], text)
+
+
 def hide(text):
-    return SECRET.sub(lambda m: f"{m['name'] or ''}(hidden)", text)
+    return SECRET.sub(lambda m: f"{m['name'] or ''}(hidden)", PRIVATE_KEY.sub("(hidden)", text))
 
 
-def safe(text, lost=0):
+def safe(text, lost=0, command=False):
     """What the window can show and the app can keep, and how many characters are cut. lost: cut before this call. The cut comes last: a half key would not look like a key."""
     if len(text) > 2 * READ:
         text = PRIVATE_KEY.sub("(hidden)", text)  # first: the cut here can take the first line of a key away
     gone = lost + max(0, len(text) - 2 * READ)
     if len(text) > 2 * READ:
         text = text[:READ] + text[-READ:]
-    text = hide(clean(text)).strip("\n")
+    # A command: hide first. The letter of a code, as in \r, before a key would keep the key readable.
+    text = (visible(hide(text)) if command else hide(clean(text))).strip("\n")
     if len(text) > FIRST + LAST:
         gone += len(text) - FIRST - LAST
         text = f"{text[:FIRST]}\n[… {gone} characters are cut here …]\n{text[-LAST:]}"
@@ -82,7 +89,7 @@ class Commands:
         return self.folder / f"{name}.commands"
 
     def start(self, name, key, command):
-        text, gone = safe(command)
+        text, gone = safe(command, command=True)
         data = self.now.setdefault(name, {})[key] = {"id": key, "command": text, "state": "works", "output": None, "code": None, "cut": gone, "at": time.time()}
         return self.keep(name, data)
 

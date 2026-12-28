@@ -37,6 +37,7 @@ What an item shows:
 Press **Terminal** at the top of a chat to see each shell command of its agent, with its output. Press it again to close the panel. It works in each chat, with Claude and with Codex.
 - You only watch: there is no input line. Ask in the chat for a command. The agent runs it, and the same checks as before apply.
 - Each command shows its state: works, succeeded, failed (with its exit code), refused (with the reason, when there is one) or stopped. The output shows when the command ends.
+- A command shows each control character as its code, for example `\r` or `\x1b`. The panel removes color codes only from an output.
 - A command can succeed with exit code 1, for example `grep` with no match. The panel then shows the code.
 - The panel shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
 - Text that looks like a password or a key shows as `(hidden)`. This can miss one, for example a password alone on a line. It can also hide normal text, for example the value after `token =`.

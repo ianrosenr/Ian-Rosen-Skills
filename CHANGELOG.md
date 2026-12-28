@@ -5,7 +5,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-28: shipit home shows each command of an agent, with its output
 Why: owner, 2026-12-28: "I'd love a terminal built into shipit so you can run terminal commands deemed safe by auto mode". The owner selected "Agents run, I watch". Before, the window showed one short line for each command and no output.
 - New button **Terminal** on each chat, for Claude and Codex: the full command, its output, and if it works, succeeded, failed, was refused or was stopped. The agents get no new rights.
-- New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes and hides text that looks like a key.
+- New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes from it, shows control characters of a command as their codes, and hides text that looks like a key.
 - New `home/web/terminal.js`: the panel. It shows an output only as text.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
