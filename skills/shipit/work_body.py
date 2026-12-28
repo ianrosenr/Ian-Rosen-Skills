@@ -39,6 +39,8 @@ def add(text, spec, summary, lines, proof):
     text = add_to(text.replace("\r\n", "\n"), WHAT, clean(f"**Later change: {name}.** {summary}"))
     text = add_to(text, REVIEWS, clean(f"Later change: {name}\n" + "\n".join(lines)))
     results = clean(proof).split("\n", 1)[1].strip()
+    if results == pr_body.FALLBACK:  # the older proof does not cover this change
+        results = f"### Later change: {clean(name)}\n{results}"
     old = part(text, PROOF)
     if old and "### " in old[2]:
         return add_to(text, PROOF, results) if "### " in results else text
