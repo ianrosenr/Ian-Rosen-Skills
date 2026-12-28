@@ -15,6 +15,7 @@ from home_world import PR, RESULT, URL, World
 
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import auto_start  # noqa: E402
 import home as app  # noqa: E402
 import plan_tick  # noqa: E402
 import repos  # noqa: E402
@@ -511,6 +512,90 @@ def test_stop_makes_the_file_that_shipit_looks_for(h, monkeypatch, tmp_path):
     monkeypatch.setattr(actions, "running", lambda repo: {"pid": 1, "stop": str(tmp_path / "wave-stop")})
     h.post("stop_run", {"repo": "app"})
     assert (tmp_path / "wave-stop").exists()
+
+
+def test_stop_with_no_run_turns_the_automatic_starts_off(h, w):
+    h.post("stop_run", {"repo": "app"})
+    h.look()
+    assert (w.app / ".git" / "shipit" / "wave-stop").exists() and "you stopped shipit" in h.state[0]["hold"] and "you stopped shipit" in h.agent("state", [])
+
+
+# ---------------------------------------------------------------- the builds that start by themselves
+
+
+@pytest.fixture
+def auto(h, w, monkeypatch, tmp_path):
+    """The app with a main on origin, and a false shipit that writes one line for each start. auto() is one look of the app."""
+    script = tmp_path / "ship.py"
+    script.write_text(f"open({str(tmp_path / 'starts')!r}, 'a').write('x')")
+    monkeypatch.setattr(actions, "ROLES", script)
+    monkeypatch.setattr(auto_start, "CALM", 0)
+    git(w.app, "add", "plan.md")
+    commit(w)
+
+    def look():
+        for _ in range(2):  # the first look sees the state, the second one that it stayed
+            h.look()
+            h.start_builds()
+        until(lambda: not h.runs.active())
+        return len((tmp_path / "starts").read_text()) if (tmp_path / "starts").exists() else 0
+    return look
+
+
+def commit(w):
+    git(w.app, "commit", "-q", "--allow-empty", "-am", "x")
+    git(w.app, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_path):
+    assert auto() == 1 and auto() == 1
+    assert "press Build" in h.state[0]["hold"]
+    h.auto = auto_start.AutoStart(h.auto.file)  # a restart of the app
+    assert auto() == 1
+    commit(w)
+    assert auto() == 2
+
+
+def test_a_build_waits_until_nothing_changes_for_a_minute(auto, monkeypatch):
+    monkeypatch.setattr(auto_start, "CALM", 60)
+    assert auto() == 0
+
+
+def test_an_item_that_waits_for_the_owner_does_not_start_a_build(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-4", "- [x] T-4"))
+    commit(w)
+    assert auto() == 0 and h.state[0]["hold"] == ""  # T-1: a PR, T-2: questions, T-3: a task of the owner
+
+
+def test_the_answers_of_the_owner_start_the_build(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-4", "- [x] T-4"))
+    commit(w)
+    plan = w.root / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
+    plan.parent.mkdir(parents=True)
+    w.set_result(json.loads(json.dumps(RESULT).replace("/w/app-worktrees", str(plan.parents[1]))))
+    plan.write_text("## Questions\n- Which files?\n")
+    assert auto() == 0
+    plan.write_text("## Questions\nnone\n")
+    repo, look = h.repos["app"], h.state[0]
+    assert h.auto.items(repo, look, {"app:T-2:questions"}) == []  # the chat still writes
+    assert auto() == 1
+
+
+@pytest.mark.parametrize("why", ["stop", "approve", "closed", "github", "full", "tick"])
+def test_no_build_starts_by_itself(auto, h, w, why):
+    if why == "stop":
+        (w.app / ".git" / "shipit" / "wave-stop").touch()
+    elif why == "approve":
+        (w.app / ".git" / "irs-approve-plans").touch()
+    elif why == "closed":
+        w.set_result({**RESULT, "items": [{"item": "T-2", "state": "PR closed", "detail": "x"}]})
+    elif why == "github":
+        h.repos["app"].prs = None
+    elif why == "full":
+        h.repos["app"].prs = [{**PR, "number": n, "url": f"{URL}{n}", "headRefName": f"t-{n}-x"} for n in range(11, 15)]
+    else:
+        h.ticks.add("app:T-1")
+    assert auto() == 0 and bool(h.state[0]["hold"]) == (why != "tick")
 
 
 # ---------------------------------------------------------------- who gets in

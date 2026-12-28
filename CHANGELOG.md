@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-27: shipit home starts the builds by itself
+Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task or shipit wave automatically? there is a bottleneck where the actions need to be started by me". The app showed "Can start" and waited for the Build button, also after each merge.
+- New `home/auto_start.py`: an item can build and nothing waits for the owner first -> the app starts shipit about one minute later. It starts one time for each state of main and the items, so a run that changes nothing never repeats.
+- It does not start after Stop, with `approve-plans on`, after the owner closed a PR, or when 4 PRs wait for the owner. The list shows the reason.
+- **Stop** also works when no run goes: the app then starts nothing in that repo until the owner presses Build.
+- home-lead 1.2.0: it does not ask the owner to start a build any more. A message of the app is still no request to start one.
+
 ## 2026-12-27: the lead agent opens work chats, and can start from zero
 Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
 - home-lead 1.1.0, new mode home-work 1.0.0, new `home/work_folder.py`: `act.py new` opens a chat that starts to work at once, in its own worktree. It opens a PR and never merges. The lead agent opens one only when the owner asks for work.
