@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows the questions of chats under "Waiting on you"
+Why: owner, 2026-12-28: "this is in a chat section, this is a question, this needs to be in waiting for you". A chat that ended its message with a question stayed under "Chats", so nothing showed that it waits.
+- New `home/question.py`: a chat waits when the last paragraph of its last message has a question. It reads the saved messages, so it also works for older chats and after a restart.
+- "Waiting on you" has three parts, each with its count: PRs, Questions and Tasks (new `home/web/waiting.js`). An item shows one time: its chat asks something -> it is under Questions.
+- The state of the lead agent names the chats that ask.
+- home-chat 1.3.0 and home-work 1.3.0, new part `home-question`: a question that needs an answer goes in the last paragraph, and no other question goes there. Two open PRs use the numbers between.
+
 ## 2026-12-28: shipit home shows how much of the plans is used
 Why: owner, 2026-12-28: "add live usage statistics in the top left corner showing my current session limit, the weekly and fable for claude along with all of my other providers that I have authenticated with. make it fun graphics".
 - New `home/usage.py`: the limits of Claude (`usage_report` of `/usage`) and Codex (`account/rateLimits/read`), from the installed programs. No model call, and the app sees no login. Every 5 minutes, later after a failure, and never when no window is open.
