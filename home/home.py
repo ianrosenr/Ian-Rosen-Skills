@@ -33,6 +33,7 @@ import service  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
 from checked import Checked  # noqa: E402
+from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
@@ -59,6 +60,7 @@ class Home:
         self.usage = Usage(folder, self.usage_changed)
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
+        self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
@@ -71,8 +73,12 @@ class Home:
 
     def look(self):
         """Read each repo, and tell the windows when something changed."""
-        looks = [self.checked.split(x) for x in repos.join_prs([r.look() for r in self.repos.values()], list(self.repos.values()), set(self.ticks))]
+        all_repos, chats = list(self.repos.values()), [{**self.chats.all[c["id"]]} for c in self.chats.list() if c["busy"] and c["id"] in self.chats.all]
+        looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
+        self.free = self.conflicts.show(looks, all_repos, chats, {(a["repo"], a["pr"]) for a in self.runs.active()})
+        looks = [self.checked.split(x) for x in looks]
         for look in looks:
+            look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
@@ -100,6 +106,15 @@ class Home:
                     self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
                     self.windows.tell({"type": "state", **self.about()})
 
+    def start_corrections(self):
+        """Correct the conflict of each PR that no other agent and not the owner works on."""
+        for name, number in self.conflicts.due(self.free):
+            self.conflicts.start(self.repos[name], number)
+            print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
+
+    def conflict_ended(self, repo, number):
+        self.wake.set()  # ask GitHub at once: the PR comes back, or its question comes
+
     def watch(self):
         """Runs in a thread, until the app ends."""
         asked = -GITHUB
@@ -111,9 +126,11 @@ class Home:
                 if time.monotonic() - asked >= GITHUB:
                     for r in self.repos.values():
                         r.refresh()
+                    self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
                 self.start_builds()
+                self.start_corrections()
                 self.chats.rest()
             except Exception as e:  # for example a plan.md that git writes at this moment. The next look tries again
                 print(f"look: {type(e).__name__}: {e}", file=sys.stderr)
@@ -125,8 +142,8 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines = []
         for r in self.state:
-            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}")
-            lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''}".rstrip() for c in r["cards"]]
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
+            lines += [f"  waits for the owner: {c['id']} {c['name']} [{c['state']}] {c['url']} {'checks ' + c['pr']['checks'] if c['pr'] else ''} {c['conflict']['text'] if c.get('conflict') else ''}".rstrip() for c in r["cards"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in self.runs.active() if a["pr"])]) or "No repo is on the list."
 
@@ -169,7 +186,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -229,6 +246,8 @@ class Home:
         repo, chats = self.repos[name], {c["session"] for c in list(self.chats.all.values())}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
+            if row := next((r for x in self.state if x["name"] == name for r in x["rows"] if r["item"] == item), None):
+                return progress.of_conflict(repo, number, row, chats)
             return progress.of_comments(repo, number, next((a for a in self.runs.active() if (a["repo"], a["pr"]) == (name, number)), None), chats)
         return progress.of_item(repo, next(x for x in self.state if x["name"] == name), item, chats)
 
@@ -313,7 +332,7 @@ class Home:
         c = self.find_card(data["card"])
         repo, provider = self.repos[c["repo"]], self.provider(data)
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (c["pr"]["branch"] if c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
-        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")}
+        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
         return {"chat": self.chats.add(chat, c["name"], wt if wt.is_dir() else repo.folder, given=given, provider=provider, repo=repo.name, item=c["item"])}
@@ -360,7 +379,12 @@ class Home:
     def do_run(self, data):
         repo = self.repos[data["repo"]]
         if not repo.plan():
-            raise ValueError(f"{repo.name} has no plan.md, so shipit has nothing to build")
+            stop = repo.common / "shipit" / "wave-stop"
+            if not stop.exists():
+                raise ValueError(f"{repo.name} has no plan.md, so shipit has nothing to build")
+            stop.unlink()  # the owner turns the correction of conflicts on again
+            self.wake.set()
+            return
         self.runs.start(repo)
         self.windows.tell({"type": "state", **self.about()})
 
@@ -379,6 +403,14 @@ class Home:
         if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
             self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
         self.wake.set()
+
+    def do_conflict(self, data):
+        """The owner answers the question of an agent about a conflict, or starts it one more time (no answer)."""
+        c = self.find_card(data["card"])
+        if c.get("conflict", {}).get("kind") not in (("question",) if data["answer"].strip() else ("failed",)):
+            raise ValueError("This conflict has no open question any more")
+        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip())
+        self.look()
 
     def do_change(self, data):
         c = self.find_card(data["card"])
@@ -412,10 +444,10 @@ class Home:
             return json.dumps(self.find_card(words[0]), indent=1)
         if do == "start":
             self.do_run({"repo": self.known(words[0])})
-            return f"shipit starts in {words[0]}. Its first items show in some minutes."
+            return f"shipit starts in {words[0]}. Its first items show in some minutes." if self.repos[words[0]].plan() else f"The app corrects the conflicts of the PRs of {words[0]} again."
         if do == "stop":
             self.do_stop_run({"repo": self.known(words[0])})
-            return "No new agent starts, also not by itself. The agents that run come to their end. A start by the owner turns it on again."
+            return "No new agent starts, also not by itself and not for a conflict of a PR. The agents that run come to their end. A start by the owner turns it on again."
         if do == "change":
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
