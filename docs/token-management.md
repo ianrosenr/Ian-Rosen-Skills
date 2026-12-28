@@ -19,6 +19,7 @@ Each skill sets its own model in its frontmatter (`model:`), so no step depends 
 | Implementer | Sonnet | It follows an exact IMPLEMENTME.md. |
 | Reviewer | Opus | It is the safety net. |
 | Work chat of shipit home (home-work) | Sonnet | It writes short instructions. The two Opus reviews check the work. Owner, 2026-12-28. |
+| Conflict agent of shipit home (conflict) | Sonnet | It corrects what is clear, and asks the owner about a real decision. Owner, 2026-12-28. |
 | Security agent | Opus | It looks for holes that the reviewer missed. |
 
 The owner chose these on 2026-12-08, and Sonnet for the wave planner on 2026-12-28. `rules/contracts.json` has the model of each agent. grill, architecture, research and ready have it in their frontmatter.
