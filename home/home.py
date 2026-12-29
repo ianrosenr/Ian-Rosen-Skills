@@ -42,7 +42,8 @@ from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
-from programs import NAMES, chosen, find  # noqa: E402
+from chosen import Chosen  # noqa: E402
+from programs import NAMES, find  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
@@ -75,14 +76,14 @@ class Home:
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
+        self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
-                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key)
+                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
         self.builds = Builds(self.chats)
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
-        self.provider_told = chosen()
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
 
@@ -250,25 +251,33 @@ class Home:
     # ------------------------------------------------------------ the provider
 
     def provider_facts(self):
-        """now: the provider of each new chat and build. lead: the one of the lead chat. fixed: IRS_PROVIDER decides, so the owner cannot change it here."""
-        return {"now": chosen(), "lead": self.chats.all[LEAD]["provider"], "fixed": bool(os.environ.get("IRS_PROVIDER"))}
+        """choice: `auto`, or the provider that the owner selected. now: the provider of a new chat. why: with `auto`, why it is not the first provider.
+        lead: the one of the lead chat. fixed: IRS_PROVIDER decides, so the owner cannot change it here. All of it is the last answer of `chosen`: no request waits for the usage."""
+        return {"choice": self.chosen.last["choice"], "now": self.chosen.new(), "why": self.chosen.why(), "lead": self.chats.all[LEAD]["provider"], "fixed": bool(os.environ.get("IRS_PROVIDER"))}
+
+    def tell_provider(self):
+        self.windows.tell({"type": "provider", "provider": self.provider_facts()})
 
     def follow_provider(self):
-        """The choice changed, here or in a terminal: the lead chat moves when it rests, and the windows get the news."""
-        now = chosen()
-        moved = self.chats.all[LEAD]["provider"] != now and self.chats.move(LEAD, now)
-        if moved:
+        """The choice can be another one now, here or in a terminal. A provider that the owner selected gets the lead chat when it rests.
+        With `auto` the lead chat stays where it is, as each other chat: it moves only when its provider is full (chats.py)."""
+        self.chosen.took()
+        now = self.chosen.last["choice"]
+        lead = self.chats.all[LEAD]
+        if now == providers.AUTO:  # a lead chat with no conversation yet has nothing to keep: it starts where it can run
+            now = None if lead["started"] or lead.get("carry") else self.chats.full_now(LEAD)
+        if now and lead["provider"] != now and self.chats.move(LEAD, now):
             self.told = None  # the new conversation gets the state again
-        if moved or now != self.provider_told:
-            self.provider_told = now
-            self.windows.tell({"type": "provider", "provider": self.provider_facts()})
+            self.tell_provider()
 
     def do_provider(self, data):
-        """The owner selects the provider of all new chats and builds. The builds of shipit read the same choice."""
-        name = self.provider(data)
+        """The owner selects who runs all new chats and builds: `auto`, or one provider. The builds of shipit read the same choice."""
+        name = data.get("provider")
+        if name != providers.AUTO:
+            name = self.provider(data)
         if os.environ.get("IRS_PROVIDER"):
             raise ValueError("IRS_PROVIDER is set for this app, and it counts more than your choice. Remove it, then start the app again")
-        if not find(name):
+        if name != providers.AUTO and not find(name):
             raise ValueError(f"{NAMES[name]} is not installed on this Mac")
         providers.choose(name)
         self.follow_provider()
@@ -302,10 +311,6 @@ class Home:
 
     def work_facts(self, name, item):
         """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
-        facts = self.agent_facts(name, item)
-        return {**facts, "silent": "" if facts.get("lines") else progress.silent(chosen(), NAMES[chosen()])}
-
-    def agent_facts(self, name, item):
         repo, chats = self.repos[name], {x for c in list(self.chats.all.values()) for x in (c["session"], *c.get("old", []))}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
@@ -468,8 +473,8 @@ class Home:
         return TOLD[before]
 
     def provider(self, data):
-        """The provider that the window names. None: the one that the owner chose for all new chats."""
-        name = data.get("provider") or chosen()
+        """The provider that the window names. None: the one that runs a new chat now."""
+        name = data.get("provider") or self.chosen.new()
         if name not in NAMES:
             raise ValueError("This provider is not known")
         return name

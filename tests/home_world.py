@@ -42,7 +42,7 @@ def compact(t, text, end, size, tool, wait):
     end(); return True
 '''
 CLAUDE = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 ''' + COMPACT + r'''
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
@@ -81,7 +81,12 @@ for line in sys.stdin:
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
         tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})
-        if compact(t, text, end, size, tool, lambda: None):
+        if "claude" in json.load(open(os.environ["USAGE"])).get("full", []):  # the plan of the owner has no usage left (the texts of Claude Code)
+            if "HALF" in t:
+                tool()
+            say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "You've hit your session limit · resets 3pm"}]}})
+            end(is_error=True, result="You've hit your session limit · resets 3pm|" + str(int(time.time()) + 7200))
+        elif compact(t, text, end, size, tool, lambda: None):
             pass
         elif "BACKGROUND" in t:
             say({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1"}]}); text("It works."); end()
@@ -126,7 +131,7 @@ if sys.argv[1:] == ["login", "status"]:
 say = lambda o: print(json.dumps(o), flush=True)
 model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
 with open(os.environ["LOG"], "a") as f:  # what the program of a chat gets at its start
-    f.write(json.dumps({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}}) + "\n")
+    f.write(json.dumps({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "no_edit": os.environ.get("IRS_NO_EDIT"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}}) + "\n")
 for line in sys.stdin:
     m = json.loads(line)
     with open(os.environ["LOG"], "a") as f:
@@ -153,7 +158,11 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
         t = m["params"]["input"][0]["text"]
         item = lambda how, **x: say({"method": f"item/{how}", "params": {"item": x}})
-        if compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
+        if "codex" in json.load(open(os.environ["USAGE"])).get("full", []):  # the plan of the owner has no usage left (the text of Codex 0.166.0)
+            if "HALF" in t:
+                item("started", type="commandExecution", id="c1", command="ls")
+            say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "failed", "error": {"message": "You've hit your usage limit. Try again at 3:00 PM."}}}})
+        elif compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
                    lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
             pass
         elif "SHELL" in t:  # the messages of Codex 0.166.0
@@ -232,6 +241,10 @@ class World:
 
     def set_prs(self, prs):
         self.prs.write_text(json.dumps(prs))
+
+    def set_full(self, *names):
+        """The providers whose plan has no usage left: each turn of their program ends with that error."""
+        self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "full": names}))
 
     def set_usage(self, claude, codex):
         """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""

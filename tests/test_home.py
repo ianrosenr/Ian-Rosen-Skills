@@ -28,6 +28,7 @@ import pictures  # noqa: E402
 import providers  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
+import usage_limits  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
 from question import asks_owner  # noqa: E402
@@ -42,6 +43,8 @@ def w(tmp_path, monkeypatch):
     monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
     monkeypatch.delenv("IRS_PROVIDER", raising=False)
     monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
+    world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers
+    monkeypatch.setattr(usage_limits, "ask", lambda provider: (provider not in world.gone, world.limits.get(provider)))
     monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
     world.lock = tmp_path / "wave.lock"
     return world
@@ -56,6 +59,8 @@ def h(w, tmp_path):
     for r in x.repos.values():
         r.refresh()
     x.look()
+    x.chosen.read()  # the app does both in its loop, and never in a request
+    x.follow_provider()
     threading.Thread(target=x.server.serve_forever, daemon=True).start()
     yield x
     x.chats.stop()
@@ -428,6 +433,7 @@ def test_a_codex_chat_answers_and_asks_before_a_command(h, w):
 @pytest.fixture
 def no_claude(w, monkeypatch):
     """A Mac with no `claude` program, and the owner chose Codex. Put it before `h` in a test."""
+    w.gone.add("claude")
     (home_world.Path(w.env["PATH"].split(os.pathsep)[0]) / "claude").unlink()
     for module in (claude_client, accounts, app, sys.modules["usage"]):
         monkeypatch.setattr(module, "find", lambda name, real=module.find: None if name == "claude" else real(name))
@@ -439,7 +445,7 @@ def codex_sent(w, how="turn/start"):
 
 
 def test_with_codex_and_no_claude_program_the_lead_chat_a_new_chat_and_a_work_chat_answer(no_claude, h, w, skills):
-    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "codex", "fixed": False}
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": False}
     h.post("send", {"chat": LEAD, "text": "hello"})
     assert until(lambda: said(h, LEAD)) == ["Hello"] and until(lambda: not h.chats.about(LEAD)["busy"])
     chat = h.post("new", {"repo": "app"})["chat"]
@@ -464,15 +470,23 @@ def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
     h.post("send", {"chat": LEAD, "text": "hello"})
     work = h.work("Skills", "Fix the login", "Do the work")
     until(lambda: said(h, LEAD) and said(h, work))
-    lead, chat = [x for x in w.calls("codex_start") if x["role"]]
+    starts = {x["token"]: x for x in w.calls("codex_start") if x["role"]}
+    lead, chat = starts[h.doors.lead], starts[h.doors.key(work)]
     hook = lead["args"][lead["args"].index("-c") + 1]
-    assert hook.startswith("hooks.PreToolUse=") and "hooks/agent_guard.py" in hook and "Bash" in hook  # each command goes through the hook
-    assert (lead["role"], lead["no_push"], lead["token"], lead["key"]) == ("home", None, h.doors.lead, None)  # the login of the owner, never a key
-    assert (chat["role"], chat["no_push"], chat["token"]) == ("home", "1", h.doors.key(work)) and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]  # a work chat never pushes
+    assert hook.startswith("hooks.PreToolUse=") and "hooks/agent_guard.py" in hook and "(Bash|apply_patch)" in hook  # each command and each edit goes through the hook
+    for x, mode in ((lead, "home-lead"), (chat, "home-work")):  # the environment says what the contract of the chat forbids, and the hook reads it
+        c = contracts.MODES[mode]
+        assert (x["role"], x["no_push"], x["no_edit"], x["key"]) == ("home", "1" if c.get("never_pushes") else None, "1" if c.get("never_edits") else None, None)  # the login of the owner, never a key
+    assert contracts.MODES["home-lead"]["never_edits"] and contracts.MODES["home-work"]["never_pushes"] and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]
     start = codex_sent(w, "thread/start")[0]
     assert start["config"] == {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"]) == ("workspace-write", "on-request")
-    guard = lambda command, **env: subprocess.run([sys.executable, home_world.ROOT / "hooks" / "agent_guard.py"], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}), env={**os.environ, "IRS_ROLE": "home", **env}, capture_output=True, text=True).returncode  # noqa: E731
-    assert (guard("gh pr merge 7"), guard("git push origin work-1"), guard("git push origin work-1", IRS_NO_PUSH="1"), guard("git status")) == (2, 0, 2, 0)  # what Codex gives the hook
+
+    def guard(tool, command="", **env):  # what Codex gives the hook
+        keep = {k: v for k, v in os.environ.items() if not k.startswith("IRS_")}
+        return subprocess.run([sys.executable, home_world.ROOT / "hooks" / "agent_guard.py"], input=json.dumps({"tool_name": tool, "tool_input": {"command": command}}), env={**keep, "IRS_ROLE": "home", **env}, capture_output=True, text=True).returncode
+
+    assert (guard("Bash", "gh pr merge 7"), guard("Bash", "git push origin work-1"), guard("Bash", "git push origin work-1", IRS_NO_PUSH="1"), guard("Bash", "git status")) == (2, 0, 2, 0)
+    assert (guard("apply_patch"), guard("apply_patch", IRS_NO_EDIT=lead["no_edit"]), guard("Bash", "git status", IRS_NO_EDIT="1")) == (0, 2, 0)  # the lead chat cannot edit, and its shell still works
 
 
 def test_a_change_of_the_provider_is_for_new_chats_and_the_lead_chat_keeps_its_messages(h, w, monkeypatch):
@@ -483,7 +497,7 @@ def test_a_change_of_the_provider_is_for_new_chats_and_the_lead_chat_keeps_its_m
     h.post("send", {"chat": item, "text": "one"})
     until(lambda: said(h, LEAD) and said(h, item) and not h.chats.about(LEAD)["busy"] and not h.chats.about(item)["busy"])
     h.post("provider", {"provider": "codex"})
-    assert providers.current() == "codex" and {"type": "provider", "provider": {"now": "codex", "lead": "codex", "fixed": False}} in told
+    assert providers.current() == "codex" and {"type": "provider", "provider": {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": False}} in told
     assert said(h, LEAD, "owner") == ["hello"] and "uses Codex from now on" in said(h, LEAD, "event")[0] and LEAD not in h.chats.live  # the messages stay, and the chat says what changed
     h.post("send", {"chat": LEAD, "text": "and now?"})
     until(lambda: said(h, LEAD)[1:] == ["Hello"] and not h.chats.about(LEAD)["busy"])
@@ -504,14 +518,14 @@ def test_a_lead_chat_that_works_changes_its_provider_when_it_stops(h, w):
     h.post("send", {"chat": LEAD, "text": "WAIT"})
     until(lambda: h.chats.about(LEAD)["busy"])
     h.post("provider", {"provider": "codex"})
-    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "claude", "fixed": False} and h.chats.about(LEAD)["busy"]  # nothing stops
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "claude", "fixed": False} and h.chats.about(LEAD)["busy"]  # nothing stops
     h.post("interrupt", {"chat": LEAD})
     until(lambda: not h.chats.about(LEAD)["busy"])
     h.follow_provider()  # the app does this every few seconds
     assert h.get("start", {})["provider"]["lead"] == "codex"
     providers.choose("claude")  # the owner changed it in a terminal
     h.follow_provider()
-    assert h.get("start", {})["provider"] == {"now": "claude", "lead": "claude", "fixed": False}
+    assert h.get("start", {})["provider"] == {"choice": "claude", "now": "claude", "why": "", "lead": "claude", "fixed": False}
 
 
 def test_only_an_installed_program_can_be_the_provider(h, w, monkeypatch):
@@ -521,6 +535,8 @@ def test_only_an_installed_program_can_be_the_provider(h, w, monkeypatch):
     with pytest.raises(ValueError, match="not known"):
         h.post("provider", {"provider": "gemini"})
     assert providers.current() == "claude" and not providers.CHOICE.exists()
+    h.post("provider", {"provider": "auto"})  # `auto` needs no program
+    assert providers.choice() == "auto" and h.get("start", {})["provider"]["choice"] == "auto"
     monkeypatch.undo()
 
 
@@ -531,9 +547,11 @@ def test_a_choice_that_cannot_start_says_so_or_counts_as_none(h, w, monkeypatch)
     with pytest.raises(ValueError, match="Codex is not installed on this Mac"):
         h.post("send", {"chat": LEAD, "text": "hello"})
     providers.CHOICE.write_text("no-such-provider\n")
-    assert h.get("start", {})["provider"]["now"] == "claude"
+    h.follow_provider()
+    assert (h.get("start", {})["provider"]["choice"], h.get("start", {})["provider"]["now"]) == ("auto", "codex")  # the last answer stays
     monkeypatch.setenv("IRS_PROVIDER", "codex")
-    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "codex", "fixed": True}
+    h.follow_provider()
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": True}
     with pytest.raises(ValueError, match="IRS_PROVIDER is set"):
         h.post("provider", {"provider": "claude"})
 
@@ -547,11 +565,177 @@ def test_a_provider_that_is_signed_out_starts_its_sign_in(h, w, monkeypatch):
     assert started == ["codex"] and providers.current() == "claude"
 
 
-def test_an_item_of_codex_agents_says_why_it_shows_no_single_action(h, w, wave):
-    wave("T-4: started: planning")
-    assert h.get("work", {"repo": "app", "item": "T-4"})["silent"] == ""
-    providers.choose("codex")
-    assert "cannot show the single actions of a Codex agent" in h.get("work", {"repo": "app", "item": "T-4"})["silent"]
+def test_an_item_shows_the_actions_of_each_provider_and_who_runs_the_step_now(h, w, wave):
+    wave("T-2: runs: review-1")
+    wt, run = w.root.resolve() / "app-worktrees" / "T-2", w.app / ".git" / "shipit" / "T-2"
+    run.mkdir(parents=True)
+    assert h.get("work", {"repo": "app", "item": "T-2"})["provider"] == ""  # no session started yet
+    (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "claude", "model": "m"}))  # skills/shipit/sessions.py writes it at the start of each session
+    session_file(wt, "s1", tool("Read", file_path=f"{wt}/src/a.py"), at=time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 60)))
+    (run / "session-review-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+    events = [{"type": "thread.started", "thread_id": "th-1"}, {"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'cd web; KEY=hunter2 x; uv run pytest -q'"}},
+              {"type": "item.started", "item": {"id": "i2", "type": "file_change", "changes": [{"path": f"{wt}/src/a.py"}]}}, {"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": "The tests pass. token=hunter2"}},
+              {"type": "item.completed", "item": {"id": "i4", "type": "agent_message", "text": '{"verdict": "clean"}'}}]
+    (run / "session-review-1-events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events) + '{"type": "item.sta')  # the session writes the last line now
+    os.utime(run / "session-impl-1-start.json", (time.time() - 60,) * 2)
+    for choice in ("claude", "codex", "auto"):  # the provider of each session decides, not the choice of the owner
+        providers.choose(choice)
+        h.follow_provider()
+        facts = h.get("work", {"repo": "app", "item": "T-2"})
+        assert [x["text"] for x in facts["lines"]] == ["Reads src/a.py", "Runs pytest", "Changes src/a.py", "The tests pass. (hidden)"] and facts["provider"] == "Codex"
+        assert "hunter2" not in json.dumps(facts) and "silent" not in facts and len({x["id"] for x in facts["lines"]}) == 4
+
+
+# ---------------------------------------------------------------- the automatic choice of the provider (`auto`)
+
+
+def use(h, w, **percent):
+    """The usage that each program reports from now on, in percent. A provider with no number reports nothing."""
+    w.limits = {p: [{"name": "Session", "percent": n, "resets": time.time() + 7200}] for p, n in percent.items()}
+    usage_limits.FILE.unlink(missing_ok=True)  # shipit keeps each answer for 5 minutes
+    h.chosen.read()
+
+
+def open_chat(h, w, kind):
+    """A chat of each kind, with its first message "one" (the two kinds that start by themselves have their own first message)."""
+    if kind == "work":
+        return h.work("Skills", "Fix the login", "one")
+    if kind == "questions":
+        h.find_card("app:T-2")["questions"]["folder"] = str(w.app)
+        return h.post("questions", {"card": "app:T-2"})["chat"]
+    chat = LEAD if kind == "lead" else h.post("talk", {"card": "app:T-1"})["chat"] if kind == "item" else h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "one"})
+    return chat
+
+
+def answered(h, chat, answers):
+    return until(lambda: len(said(h, chat)) >= answers and not h.chats.about(chat)["busy"] and said(h, chat))
+
+
+def got(h, w, chat, provider, word):
+    """The messages with a word that the agent of a provider got in this chat. The false claude says its message again. The false codex keeps each message in the log."""
+    if provider == "claude":
+        return [t for t in said(h, chat) if word in t]
+    return [t for m in codex_sent(w) if word in (t := m["input"][0]["text"])]
+
+
+def test_automatic_is_the_default_and_the_window_knows_who_runs_new_work_and_why(h, w, monkeypatch):
+    told = []
+    monkeypatch.setattr(h.windows, "tell", told.append)
+    assert h.get("start", {})["provider"] == {"choice": "auto", "now": "claude", "why": "", "lead": "claude", "fixed": False} and not providers.CHOICE.exists()
+    use(h, w, claude=93, codex=10)
+    now = h.get("start", {})["provider"]
+    assert (now["choice"], now["now"], now["why"], now["lead"]) == ("auto", "codex", "Claude is at 93 % of its usage limit", "claude") and told[-1] == {"type": "provider", "provider": now}
+    assert h.chats.all[h.post("new", {"repo": "app"})["chat"]]["provider"] == "codex"  # new work goes to the next provider from 90 %
+    h.post("provider", {"provider": "codex"})
+    h.post("provider", {"provider": "auto"})
+    assert h.get("start", {})["provider"]["choice"] == "auto" and providers.CHOICE.read_text() == "auto\n"
+
+
+@pytest.mark.parametrize("kind", ["lead", "item", "repo", "work", "questions"])
+@pytest.mark.parametrize("old, new", [("claude", "codex"), ("codex", "claude")])
+def test_a_chat_keeps_its_provider_until_it_is_full_and_then_moves_one_time(kind, old, new, h, w, skills, monkeypatch):
+    monkeypatch.setattr(app.plan_hand, "prepare", lambda folder, words: ("planner-answer", f"file: {folder}", (), f"Ask me the questions of {words[0]}."))
+    if old == "codex":
+        use(h, w, claude=100 if kind == "lead" else 95)  # so new work starts on Codex. The lead chat is there from the start: with no conversation yet, it leaves a provider that is full
+        h.follow_provider()
+    chat = open_chat(h, w, kind)
+    answered(h, chat, 1)
+    assert h.chats.all[chat]["provider"] == old
+    use(h, w, **{old: 95})  # new work goes to the other provider now. An open chat does not follow it
+    assert h.chosen.new() == new
+    for _ in range(3):
+        h.follow_provider()
+    h.post("send", {"chat": chat, "text": "two"})
+    answered(h, chat, 2)
+    assert h.chats.all[chat]["provider"] == old and not said(h, chat, "event") and not got(h, w, chat, new, "two")
+    w.set_full(old)  # the limit is reached in the middle of the talk: the turn of the next message fails
+    h.post("send", {"chat": chat, "text": "three"})
+    until(lambda: h.chats.all[chat]["provider"] == new)
+    answered(h, chat, 4 if old == "claude" else 3)  # the false claude also gives the error of Claude Code as a text
+    assert said(h, chat, "owner").count("three") == 1 and len(got(h, w, chat, new, "three")) == 1  # one line in the chat, and the new agent got the message one time
+    first = got(h, w, chat, new, "three")[0]
+    assert "<earlier-" in first and "owner: two" in first and "owner: three" not in first and first.rstrip().endswith("three") and "middle of its work" not in first
+    assert [f"{providers.name(old)} reached its usage limit, so this chat uses {providers.name(new)} from now on" in e and "with your last message" in e for e in said(h, chat, "event")] == [True]
+    assert not [e for e in said(h, chat, "note") if "limit" in e] and usage_limits.full_until(old)  # shipit knows it too, for its builds
+    w.set_full()
+    use(h, w)  # the limit of the old provider starts again: the chat does not move back
+    assert h.chosen.new() == "claude"
+    h.follow_provider()
+    answers = len(said(h, chat))
+    h.post("send", {"chat": chat, "text": "four"})
+    answered(h, chat, answers + 1)
+    assert h.chats.all[chat]["provider"] == new and len(got(h, w, chat, new, "four")) == 1 and "<earlier-" not in got(h, w, chat, new, "four")[0] and len(said(h, chat, "event")) == 1
+
+
+@pytest.mark.parametrize("old, new", [("claude", "codex"), ("codex", "claude")])
+def test_a_message_whose_turn_did_work_is_not_sent_again_and_the_new_agent_learns_the_state(old, new, h, w):
+    if old == "codex":
+        use(h, w, claude=95)
+    chat = open_chat(h, w, "item")
+    answered(h, chat, 1)
+    w.set_full(old)
+    h.post("send", {"chat": chat, "text": "HALF merge it"})  # the agent uses a tool, and then the limit stops it
+    until(lambda: h.chats.all[chat]["provider"] == new and not h.chats.about(chat)["busy"])
+    time.sleep(0.5)
+    assert not got(h, w, chat, new, "HALF") and chat not in h.chats.live and "is not sent again, because the agent already started its work" in said(h, chat, "event")[0]
+    h.post("send", {"chat": chat, "text": "go on"})
+    until(lambda: got(h, w, chat, new, "go on"))
+    first = got(h, w, chat, new, "go on")[0]
+    assert "reached a usage limit in the middle of its work" in first and "owner: HALF merge it" in first and first.count("HALF") == 1 and first.rstrip().endswith("go on")
+
+
+def test_a_provider_that_is_known_as_full_gives_its_chat_away_at_the_next_message(h, w):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    use(h, w, claude=100, codex=10)
+    assert h.chats.all[chat]["provider"] == "claude"  # not before its next message
+    h.post("send", {"chat": chat, "text": "two"})
+    answered(h, chat, 2)
+    assert h.chats.all[chat]["provider"] == "codex" and len(got(h, w, chat, "codex", "two")) == 1 and "owner: one" in got(h, w, chat, "codex", "two")[0]
+    assert "Claude reached its usage limit, so this chat uses Codex from now on" in said(h, chat, "event")[0] and len([c for c in w.calls("claude") if c["cwd"] == str(w.app.resolve())]) == 1
+
+
+def test_when_each_provider_is_full_the_chat_says_it_with_the_time(h, w):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude", "codex")
+    h.post("send", {"chat": chat, "text": "two"})
+    note = until(lambda: [e for e in said(h, chat, "note") if "usage limits" in e])[0]
+    assert re.fullmatch(r"Codex and Claude reached their usage limits\. The first limit starts again at \d\d:\d\d\. Send your message again then\.", note)
+    until(lambda: not h.chats.about(chat)["busy"])
+    time.sleep(0.5)
+    assert len(said(h, chat, "event")) == 1 and len(got(h, w, chat, "codex", "two")) == 1 and said(h, chat, "owner").count("two") == 1  # one move, and no loop between the two
+
+
+def test_a_provider_that_the_owner_selected_keeps_its_chats_also_when_it_is_full(h, w):
+    h.post("provider", {"provider": "claude"})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude")
+    use(h, w, claude=100)
+    h.post("send", {"chat": chat, "text": "two"})
+    until(lambda: [e for e in said(h, chat, "note") if "hit your session limit" in e])
+    time.sleep(0.3)
+    assert h.chats.all[chat]["provider"] == "claude" and not said(h, chat, "event") and not codex_sent(w)
+
+
+def test_a_slow_reading_of_the_usage_blocks_no_request_and_not_the_start_of_the_app(h, w, monkeypatch, tmp_path):
+    gate, asked = threading.Event(), []
+    monkeypatch.setattr(usage_limits, "about", lambda provider, fresh=False: (asked.append(provider), gate.wait(60), {"ready": True, "limits": None})[2])  # shipit waits for the lock of the usage file
+    start = time.monotonic()
+    h.follow_provider()  # the loop of the app starts the reading in a thread
+    until(lambda: asked)
+    assert h.get("start", {})["provider"]["now"] == "claude"  # the last answer
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi"})
+    answered(h, LEAD, 1), answered(h, chat, 1)
+    other = app.Home(make(tmp_path / "home-2"), w.root)
+    other.server.server_close()
+    assert time.monotonic() - start < 8 and h.chosen.busy.locked() and other.chats.all[LEAD]["provider"] == "claude"  # the reading still waits
+    gate.set()
+    until(lambda: not h.chosen.busy.locked())
 
 
 # ---------------------------------------------------------------- the commands of the terminal panel

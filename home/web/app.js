@@ -13,7 +13,7 @@ const s = {
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
-  chosen: { now: "", lead: "", fixed: false }, // the provider of each new chat and build, and the one of the lead chat. home.py, provider_facts()
+  chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
   view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
   terminals: new Map(), // chat -> its terminal panel, only while it is open
 };
@@ -102,28 +102,29 @@ function drawRail() {
   document.title = count ? `(${count}) shipit home` : "shipit home";
 }
 
-// The provider of all new chats and builds. The same elements stay, so an open list stays open.
+// Who runs all new chats and builds: the app selects it ("auto"), or one provider. The same elements stay, so an open list stays open.
 const providerPart = (() => {
   const select = h("select", { "aria-label": "Provider of new chats and new builds", onchange: act(async () => {
     const name = s.accounts[select.value]?.name || select.value;
-    try { await ask("provider", { provider: select.value }); toast(`New chats and new builds use ${name} now.`); } finally { draw(); }
+    try { await ask("provider", { provider: select.value }); toast(select.value === "auto" ? "The app selects the provider of new chats and new builds now." : `New chats and new builds use ${name} now.`); } finally { draw(); }
   }) });
   const what = h("p", { className: "empty" }), help = h("div", {});
   let drawn;
   const draw = () => {
-    const { now, lead, fixed } = s.chosen, a = s.accounts[now] || {};
-    const options = Object.entries(s.accounts).map(([id, x]) => [id, `${x.name}${x.installed === false ? " (not installed)" : x.signed_in === false ? " (signed out)" : ""}`, x.installed === false && id !== now]);
+    const { choice, now, why, lead, fixed } = s.chosen, a = s.accounts[now] || {}, auto = choice === "auto", name = (id) => s.accounts[id]?.name || id;
+    const options = [["auto", "Automatic", false]].concat(Object.entries(s.accounts).map(([id, x]) => [id, `${x.name}${x.installed === false ? " (not installed)" : x.signed_in === false ? " (signed out)" : ""}`, x.installed === false && id !== choice]));
     if (drawn !== JSON.stringify(options)) {
       drawn = JSON.stringify(options);
       select.replaceChildren(...options.map(([value, text, disabled]) => h("option", { value, disabled }, text)));
     }
-    if (select.value !== now) select.value = now;
+    if (select.value !== choice) select.value = choice;
     select.disabled = fixed;
-    what.textContent = fixed ? "IRS_PROVIDER is set for this app, so you cannot change it here." : "For each new chat and each new build. An open chat keeps its provider.";
+    what.textContent = fixed ? "IRS_PROVIDER is set for this app, so you cannot change it here." : auto ? `Now: ${name(now)} runs each new chat and each new build${why ? `, because ${why}` : ""}. The app selects it: the first provider, and the next one from 90 % of a usage limit. An open chat keeps its provider until that provider is full.`
+      : "For each new chat and each new build. An open chat keeps its provider.";
     help.replaceChildren(...[
       a.installed === false ? h("p", { className: "bad" }, `${a.name} is not installed on this Mac. Select another provider.`) : null,
       a.installed && a.signed_in === false ? h("div", { className: "repo" }, h("span", { className: "bad" }, `${a.name} is signed out`), signIn(now)) : null,
-      lead && lead !== now ? h("p", { className: "empty" }, `The lead agent works with ${s.accounts[lead]?.name || lead} now. It changes when it stops.`) : null].filter(Boolean));
+      lead && lead !== now ? h("p", { className: "empty" }, auto ? `The lead agent stays on ${name(lead)} until ${name(lead)} is full.` : `The lead agent works with ${name(lead)} now. It changes when it stops.`) : null].filter(Boolean));
   };
   return { el: h("section", { className: "group provider" }, h("h2", {}, "Provider"), h("label", { className: "repo" }, h("span", {}, "Agents run on"), select), what, help), draw };
 })();
@@ -481,14 +482,14 @@ function drawWork() {
     w.drawn = now;
     w.head.replaceChildren(h("h2", {}, d.name), h("p", {}, [d.word, repo, d.item || item].join(" · ")));
     w.card.replaceChildren(...[
-      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
+      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), d.provider ? h("span", {}, "Runs on: ", h("strong", {}, d.provider)) : null, w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
       h("p", {}, h("strong", {}, "What it must do: "), d.task ? inline(d.task) : "not known yet"),
       d.done ? h("p", {}, h("strong", {}, "Done when: "), inline(d.done)) : null].filter(Boolean));
     if (had) w.card.querySelector("a")?.focus();
     w.card.scrollTop = top;
   }
   const fresh = lines.filter((x) => !w.seen.has(x.id));
-  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works && d.silent ? d.silent : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
   for (const x of fresh) {
     w.seen.add(x.id);
     w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));

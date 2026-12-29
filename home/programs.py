@@ -1,4 +1,4 @@
-"""Finds the Claude and Codex programs of the owner, says how to start them, and which one the owner chose.
+"""Finds the Claude and Codex programs of the owner, and says how to start them.
 
 The app never reads or keeps a login. It starts the installed program, and that program owns its login.
 This logic follows Infinitary (claudeCli.ts, codexCli.ts), MIT: LICENSE-infinitary.
@@ -7,8 +7,6 @@ This logic follows Infinitary (claudeCli.ts, codexCli.ts), MIT: LICENSE-infinita
 import os
 import shutil
 from pathlib import Path
-
-import providers
 
 FOLDERS = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "~/.volta/bin", "~/.npm-global/bin")
 NAMES = {"claude": "Claude", "codex": "Codex"}  # the providers that the app has a client for (claude_client.py, codex_client.py)
@@ -21,15 +19,6 @@ MARKS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAU
 def find(name):
     """The path of the program, or None."""
     return shutil.which(name) or shutil.which(name, path=os.pathsep.join(str(Path(f).expanduser()) for f in FOLDERS))
-
-
-def chosen():
-    """The provider of each new chat: the choice of the owner (skills/shipit/providers.py). A name that the app cannot start counts as no choice."""
-    try:
-        name = providers.current()
-    except ValueError:
-        name = ""
-    return name if name in NAMES else providers.TABLE["default"]
 
 
 def clean_env(env=None):
