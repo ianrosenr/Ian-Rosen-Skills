@@ -218,13 +218,14 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
 const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
 
 function modelRow(chat) {
-  const about = s.chats.get(chat), { provider } = about, who = s.accounts[provider]?.name || provider;
-  const when = h("optgroup"), note = h("span", { role: "status" });
+  const when = h("optgroup"), note = h("span", { role: "status" }), who = h("span", {});
   const select = h("select", { "aria-label": "Model of this chat", onchange: act(async () => { try { await ask("model", { chat, model: select.value }); } finally { draw(); } }) }, when);
   let drawn;
   const draw = () => {
-    const c = s.chats.get(chat), { list = [] } = s.models[provider] || {};
+    const c = s.chats.get(chat);
     if (!c) return;
+    const { provider } = c, { list = [] } = s.models[provider] || {}; // a chat can move to another provider
+    who.textContent = `${s.accounts[provider]?.name || provider} ·`;
     const now = c.model || c.default, real = list.find((m) => m.id === now)?.real || now;
     const options = [["", `${nameOf(provider, c.default)} (default)`], ...list.filter((m) => m.id !== c.default || m.id === c.model).map((m) => [m.id, m.name])];
     if (!options.some(([id]) => id === c.model)) options.push([c.model, c.model]);
@@ -237,7 +238,7 @@ function modelRow(chat) {
     when.label = `A new model starts ${start}`;
     note.textContent = c.uses && c.uses === real ? "in use" : c.uses ? `${nameOf(provider, c.uses)} is in use${c.late ? `, the new model starts ${start}` : ""}` : c.busy ? "selected, no answer yet" : `selected, starts ${start}`;
   };
-  return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
+  return { el: h("div", { className: "with" }, who, select, note), draw };
 }
 
 const mb = (bytes) => `${bytes / 1e6} MB`;

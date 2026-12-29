@@ -168,6 +168,7 @@ class Chats:
             live["client"].close()
             self.stop_commands(chat)
         self.tell_about(chat)
+        self.chosen.changed()  # the window also shows the provider of the lead chat next to the choice
         return True
 
     def earlier(self, chat, before=None):

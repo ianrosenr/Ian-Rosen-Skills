@@ -267,8 +267,7 @@ class Home:
         if now == providers.AUTO:  # a lead chat with no conversation yet has nothing to keep: it starts where it can run
             now = None if lead["started"] or lead.get("carry") else self.chats.full_now(LEAD)
         if now and lead["provider"] != now and self.chats.move(LEAD, now):
-            self.told = None  # the new conversation gets the state again
-            self.tell_provider()
+            self.told = None  # the new conversation gets the state again. move() tells the windows
 
     def do_provider(self, data):
         """The owner selects who runs all new chats and builds: `auto`, or one provider. The builds of shipit read the same choice."""
