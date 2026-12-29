@@ -54,8 +54,7 @@ if not plan:
             commit = on_pr.move_to_main(Path.cwd(), state["on"], git("branch", "--show-current"))
             if not commit:
                 (run_dir / "result.json").write_text(json.dumps({"state": "outdated", "reason": "the same lines"}))
-                event("end")
-                sys.exit()
+                sys.exit(event("end"))
             git("merge", "-q", "--ff-only", commit)
             Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
             git("commit", "-q", "-am", f"{tid}: done")
