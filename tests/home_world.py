@@ -107,6 +107,14 @@ for line in sys.stdin:
                 if isinstance(more, dict) and more.get("backgroundOutputPath"):
                     say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
             end()
+        elif t.startswith("Ask me the questions"):
+            text("This session is about **how the app deletes old files**. 2 questions wait.\n\nTell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'."); end()
+        elif os.environ.get("IRS_ROLE") == "implementme":
+            text("**When does the app delete the files?** For example, a file is 90 days old.\n\n- **At night:** nothing to do by hand. A wrong rule deletes files before you see it.\n- **With a button:** you see the list first. You must remember to press it.\n\nI recommend the button, because a deleted file does not come back.\n\nDo you want the night run or the button?"); end()
+        elif t.startswith(("/irs:grill", "/irs:architecture", "/irs:ready")):
+            text("This session is about **the search of the app**: what a person can find, and how.\n\nTell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'."); end()
+        elif os.environ.get("IRS_ROLE") in ("grill", "architecture", "ready"):
+            text("**Where does the search look?** For example, a person types `milk`.\n\n- **Titles only:** fast and simple. A note with `milk` in its text does not show.\n- **Titles and text:** finds more. It needs an index, which is more work.\n\nI recommend titles and text, because notes have short titles.\n\nDo you want titles only, or titles and text?"); end()
         else:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()

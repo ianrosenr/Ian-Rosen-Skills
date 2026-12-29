@@ -89,7 +89,7 @@ def test_each_item_that_waits_is_a_card(h):
     assert set(found) == {"app:T-1", "app:T-2", "app:T-3"}
     pr = found["app:T-1"]
     assert pr["pr"]["sha"] == "abc123" and pr["pr"]["checks"] == "passed" and pr["check"] == "large: 433 changed code lines" and pr["url"] == URL
-    assert found["app:T-2"]["questions"] == {"item": "T-2", "plan": "", "folder": "/w/app-worktrees/T-2"}
+    assert found["app:T-2"]["questions"] == {"item": "T-2", "plan": "", "folder": "/w/app-worktrees/T-2", "count": 0}
     assert found["app:T-3"]["state"] == "owner task"
     assert [r["item"] for r in h.state[0]["rows"]] == ["T-4"] and h.state[0]["rows"][0]["group"] == "next"
 
@@ -373,7 +373,7 @@ def test_the_open_questions_of_an_item_go_to_the_planning_agent(h, w, monkeypatc
     monkeypatch.setattr(app.plan_hand, "prepare", lambda folder, words: ("planner-answer", f"file: {folder}", (), f"Ask me the questions of {words[0]}."))
     h.find_card("app:T-2")["questions"]["folder"] = str(w.app)
     chat = h.post("questions", {"card": "app:T-2"})["chat"]
-    assert "Ask me the questions of T-2." in until(lambda: said(h, chat))[0] and w.calls("claude")[0]["role"] == "implementme"
+    assert until(lambda: said(h, chat)) and said(h, chat, "owner") == ["Ask me the questions of T-2."] and w.calls("claude")[0]["role"] == "implementme"
     assert h.post("questions", {"card": "app:T-2"})["chat"] == chat and len(said(h, chat, "owner")) == 1
     with pytest.raises(ValueError):
         h.post("questions", {"card": "app:T-1"})

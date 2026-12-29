@@ -1,6 +1,8 @@
 """The question sessions of shipit home (home/question_sessions.py). Run: uv run --with pytest pytest tests/test_question_sessions.py"""
 import json
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from test_home import git, h, lists, needs_node, on_github, said, until, w  # no
 
 import actions  # noqa: E402
 import ahead  # noqa: E402
+import home  # noqa: E402
 import ship  # noqa: E402
 import waiting  # noqa: E402
 
@@ -96,7 +99,7 @@ def follow(h, fresh=False):
 
 def test_a_plan_branch_is_merged_and_the_next_session_shows(h, w, tmp_path, monkeypatch):
     hub, merged = with_plan_branch(w, tmp_path, h), []
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd: (merged.append(n), git(w.app, "push", "-q", str(hub), "plan-chunk-2:main"), (True, "#9"))[-1])
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (merged.append(n), git(w.app, "push", "-q", str(hub), "plan-chunk-2:main"), (True, "#9"))[-1])
     assert plan(w, h, DONE) is None  # no row while the branch is there
     follow(h)
     h.look()
@@ -106,7 +109,7 @@ def test_a_plan_branch_is_merged_and_the_next_session_shows(h, w, tmp_path, monk
 
 def test_one_merge_for_each_branch_head_and_a_merge_of_the_owner_counts(h, w, tmp_path, monkeypatch):
     hub, tries = with_plan_branch(w, tmp_path, h), []
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd: (tries.append(n), (False, "#9: a check failed"))[1])
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (tries.append(n), (False, "#9: a check failed"))[1])
     follow(h)
     follow(h, fresh=True)
     assert tries == [2] and "a check failed" in h.chats.entries("lead")[-1]["text"] and plan(w, h, DONE) is None
@@ -119,7 +122,7 @@ def test_a_problem_with_main_is_told_one_time_and_the_merge_comes_after_it(h, w,
     with_plan_branch(w, tmp_path, h)
     problems, tries = ["no network", "no network", ""], []
     monkeypatch.setattr(ahead, "update_main", lambda folder: problems.pop(0) if problems else "")
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd: (tries.append(n), (False, "#9: a check failed"))[1])
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (tries.append(n), (False, "#9: a check failed"))[1])
     follow(h)
     follow(h)  # no refresh: it waits
     follow(h, fresh=True)
@@ -133,8 +136,123 @@ def test_a_session_chat_that_works_stops_the_merge(h, w, tmp_path, monkeypatch):
     rests(h, chat)
     h.post("send", {"chat": chat, "text": "WAIT"})
     with_plan_branch(w, tmp_path, h)
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda *_: pytest.fail("no merge now"))
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda *_, **__: pytest.fail("no merge now"))
     follow(h, fresh=True)
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_the_app_never_takes_the_owner_off_another_branch(h, w, tmp_path, monkeypatch, staged):
+    hub = with_plan_branch(w, tmp_path, h)
+    if staged:  # the plan is merged, and the old branch of the owner still shows the chunk as a draft
+        git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")
+        git(w.app, "branch", "-qD", "plan-chunk-2")
+        git(w.app, "fetch", "-q")
+    git(w.app, "checkout", "-qb", "my-fix")
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda *_, **__: pytest.fail("no merge now"))
+    follow(h, fresh=True)
+    assert git(w.app, "branch", "--show-current").strip() == "my-fix" and not h.sessions.tried
+
+
+def test_no_merge_while_a_terminal_window_has_the_sessions(h, w, tmp_path, monkeypatch):
+    with_plan_branch(w, tmp_path, h)
+    tries = []
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (tries.append(head), (False, "#9: a check failed"))[1])
+    held = ahead.lock(w.app)
+    follow(h, fresh=True)
+    assert not tries and not h.sessions.tried
+    held.close()
+    follow(h, fresh=True)
+    assert tries == [git(w.app, "rev-parse", "plan-chunk-2").strip()]
+
+
+def test_a_terminal_starts_no_session_while_the_app_has_one(h, w):
+    chat = click(h, plan(w, h, PLAN))
+    rests(h, chat)
+    plan(w, h, PLAN)
+    assert ahead.lock(w.app) is None
+    h.post("remove", {"chat": chat})
+    plan(w, h, PLAN)
+    assert ahead.lock(w.app)
+
+
+def rules_of(call):
+    args = call["claude"]
+    return Path(args[args.index("--append-system-prompt-file") + 1]).read_text() if "--append-system-prompt-file" in args else ""
+
+
+@pytest.mark.parametrize("text, skill", [(PLAN, "grill"), (ASKED, "architecture")])
+def test_after_compact_a_session_chat_still_has_its_rules(h, w, text, skill):
+    chat = click(h, plan(w, h, text))
+    rests(h, chat)
+    h.chats.entry(chat, "agent", "x" * 9000)  # long enough to compact
+    h.post("compact", {"chat": chat})
+    until(lambda: any(e["role"] == "compact" for e in h.chats.entries(chat)) and not h.chats.about(chat)["busy"])
+    if live := h.chats.live.pop(chat, None):
+        live["client"].close()
+    h.post("send", {"chat": chat, "text": "go on"})
+    until(lambda: not h.chats.about(chat)["busy"])
+    rules = rules_of(w.calls("claude")[-1])
+    assert (home_world.ROOT / "skills" / skill / "SKILL.md").read_text().split("\n---\n", 1)[1].strip() in rules
+    assert ("# A question session in shipit home" in rules) == (skill != "grill")
+
+
+@pytest.mark.parametrize("text, role", [(PLAN, "grill"), (ASKED, "architecture"), (DONE, "ready")])
+def test_only_architecture_and_ready_sessions_get_the_order_of_the_app(h, w, text, role):
+    rests(h, click(h, plan(w, h, text)))
+    rules = rules_of(w.calls("claude")[0])
+    if role == "grill":
+        assert not rules
+        return
+    assert rules.index("Tell me everything") < rules.index(f"ask.py --by {role}") < rules.index("one question") and "{skills}" not in rules
+
+
+def test_two_fast_clicks_on_a_row_start_one_session(h, w):
+    row, chats = plan(w, h, PLAN), []
+    clicks = [threading.Thread(target=lambda: chats.append(click(h, row))) for _ in range(2)]
+    for x in clicks:
+        x.start()
+    for x in clicks:
+        x.join()
+    rests(h, chats[0])
+    assert chats[0] == chats[1] and said(h, chats[0], "owner") == ["/irs:grill chunk 2"]
+
+
+def test_no_session_starts_while_the_owner_is_on_another_branch(h, w, tmp_path):
+    on_github(w, tmp_path)
+    row = plan(w, h, PLAN)
+    git(w.app, "checkout", "-qb", "my-fix")
+    with pytest.raises(ValueError, match="not on the branch main"):
+        click(h, row)
+    assert not w.calls("claude")
+
+
+@needs_node
+def test_before_the_click_an_item_with_questions_shows_no_question_text(h, w, tmp_path):
+    tmp_path = tmp_path / ".dot.folder"  # a dot in the path does not end it
+    tmp_path.mkdir()
+    (tmp_path / "IMPLEMENTME.md").write_text("# T-2: x\n\n## Questions\n- Which files?\n  - all\n- When?\n\n## Learn\n- z\n")
+    w.set_result(json.loads(json.dumps(home_world.RESULT).replace("/w/app-worktrees/T-2", str(tmp_path))))
+    plan(w, h, PLAN)
+    card = next(c for r in h.state for c in r["cards"] if c["item"] == "T-2")
+    app, waits = ((home_world.ROOT / "home" / "web" / f).read_text() for f in ("app.js", "waiting.js"))
+    cut = lambda source, start: source[source.index(start):].split("\n}\n")[0] + "\n}"
+    code = (f"const h = (tag, props, ...kids) => kids; const inline = (x) => x, markdown = (x) => x, act = () => 0, s = {{repos: [{{name: 'app'}}]}};"
+            f"{cut(waits, 'export function questionLine').removeprefix('export ')};{cut(app, 'function otherCard(')};"
+            f"console.log(JSON.stringify(otherCard({json.dumps(card)}).flat(9).filter(Boolean)))")
+    shown = json.loads(subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert shown == ["2 open questions wait for you about “Delete old files”.", "Answer the questions", "Run shipit again"]
+
+
+def test_two_clicks_at_once_send_the_questions_one_time(h, w, monkeypatch):
+    card = {"id": "app:T-2", "repo": "app", "item": "T-2", "name": "Search", "questions": {"item": "T-2", "plan": "", "folder": str(w.app)}}
+    monkeypatch.setattr(h, "find_card", lambda _: card)
+    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: (time.sleep(0.3), ("home-chat", "", (), "Ask me."))[1])
+    clicks = [threading.Thread(target=h.post, args=("questions", {"card": "app:T-2"})) for _ in range(2)]
+    for t in clicks:
+        t.start()
+    for t in clicks:
+        t.join()
+    assert said(h, "app:T-2:questions", "owner") == ["Ask me."]
 
 
 @pytest.mark.parametrize("app", [True, False])

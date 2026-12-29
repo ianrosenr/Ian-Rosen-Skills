@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: a question session asks for your thoughts first, then one question in each message
+Why: owner, 2026-12-28: "first it asks me if I have any thoughts, then reesearch then questions [...] the first question appears well formattted".
+- planner-answer 1.1.0: the session of the open questions of an item asks for your thoughts, does research, then asks one question in each message. Its research file is next to its notes file.
+- research-agent 1.0.1: the path of `File:` wins. `research/ask.py` also serves `ready` and `implementme`.
+- shipit home: architecture and ready sessions follow the same order (`home/session_rules.md` 1.0.0). A grill session behaves as before.
+- shipit home: an item with questions shows only their number before the click. A session chat keeps its rules after Compact.
+- shipit home: no planning session starts while the main folder is not on `main`, and no plan is merged there. A PR from a fork is never a plan PR.
+- shipit 2.15.0.
+
 ## 2026-12-28: shipit home starts question sessions only with a check mark, in a chat
 Why: owner, 2026-12-28: "instead of automatically starting the grill and architecture sessions, I want a separate subsection [...] once I click a check mark, then it starts them".
 - "Waiting on you" has a part "Question sessions": the next grill, architecture or ready session of each repo, and each item with questions. New `home/question_sessions.py`.

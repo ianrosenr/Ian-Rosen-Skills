@@ -20,6 +20,7 @@ class Sessions:
         self.chats, self.tell, self.wake = chats, tell, wake
         self.lock, self.tried, self.running = threading.RLock(), {}, set()  # tried: repo -> the branch head of the last merge. running: repos that update main now
         self.stuck = {}  # repo -> the problem with its main that the owner got
+        self.locks = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
 
     def busy(self):
         """The chats that work or ask something."""
@@ -27,6 +28,21 @@ class Sessions:
 
     def of(self, repo):
         return [c for c in list(self.chats.all.values()) if c["repo"] == repo.name and c.get("step")]
+
+    def hold(self, repo):
+        """Take the lock of ahead.py, so no terminal window starts a session of the repo. False: a window has it."""
+        with self.lock:
+            if repo.name not in self.locks and (held := ahead.lock(repo.folder)):
+                self.locks[repo.name] = held
+            return repo.name in self.locks
+
+    def keep_lock(self, repo):
+        """The app has the lock while a session chat of the repo is not finished, or while it merges there."""
+        with self.lock:
+            if self.of(repo) or repo.name in self.running:
+                self.hold(repo)
+            elif held := self.locks.pop(repo.name, None):
+                held.close()
 
     def plan(self, repo):
         """(the next draft chunk of the main folder or None, the draft chunk with a plan branch or None, True when origin/main has the next one as not draft)."""
@@ -45,12 +61,14 @@ class Sessions:
         with self.lock:
             busy, (first, waits, stale) = self.busy(), self.plan(repo)
             chats = self.of(repo)
-            if active := next((c for c in chats if c["id"] in busy), None):
-                return row(repo, active["step"], active["id"])
+            active = next((c for c in chats if c["id"] in busy), None)
             step = first and {k: first[k] for k in ("n", "name", "next")}
-            for c in chats:
+            for c in [] if active else chats:
                 if not step or (c["step"]["n"], c["step"]["next"]) != (step["n"], step["next"]):
                     self.chats.update(c["id"], step=None)
+            self.keep_lock(repo)
+            if active:
+                return row(repo, active["step"], active["id"])
             if not step or waits is not None or stale:
                 return None
             return row(repo, step, next((c["id"] for c in self.of(repo)), ""))
@@ -63,10 +81,10 @@ class Sessions:
                 raise ValueError("This session does not wait any more")
             if found["chat"]:
                 return found["chat"]
-            held = ahead.lock(repo.folder)
-            if not held:
+            if not ahead.on_main(repo.folder):  # each skill starts with `git checkout main`
+                raise ValueError(f"The folder of {repo.name} is not on the branch main. The app does not take you off your branch. Switch to main, then press again.")
+            if not self.hold(repo):
                 raise ValueError(f"A terminal window with the sessions of {repo.name} is open. Continue there.")
-            held.close()
             mode = next(m for m, c in MODES.items() if c["role"] == then and c["rules"] == "skill")
             chat = f"{repo.name}:session-{int(time.time() * 1000)}"
             self.chats.add(chat, found["title"], repo.folder, mode, repo=repo.name)
@@ -75,29 +93,38 @@ class Sessions:
                 self.chats.send(chat, f"/irs:{then} chunk {n}")
             except ValueError:
                 self.chats.remove(chat)  # the row gets its check mark again
+                self.keep_lock(repo)
                 raise
             return chat
 
     def follow(self, repo, fresh):
         """While a plan branch waits: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
-        fresh: GitHub was asked just now, so main can have a merge of the owner."""
+        fresh: GitHub was asked just now, so main can have a merge of the owner.
+        It does nothing while the main folder is on another branch, or while a terminal window has the sessions."""
         if not has_plan(repo.folder) or repo.name in self.running or any(c["id"] in self.busy() for c in self.of(repo)):
             return
         first, waits, stale = self.plan(repo)
-        if waits is None and not stale:
+        if waits is None and not stale or not ahead.on_main(repo.folder):
             return
         head = git(repo.folder, "rev-parse", f"plan-chunk-{waits}") if waits is not None else ""
         merge = bool(head) and self.tried.get(repo.name) != head
         if (not merge or repo.name in self.stuck) and not fresh:  # a problem with main: try again only at a refresh
             return
+        with self.lock:
+            if not self.hold(repo):
+                return
+            self.running.add(repo.name)
         if merge:
             self.tried[repo.name] = head
-        self.running.add(repo.name)
-        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first["n"], merge), daemon=True).start()
+        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first["n"], merge, head), daemon=True).start()
 
-    def update(self, repo, n, merge):
+    def update(self, repo, n, merge, head):
         try:
-            problem, merged, why = ahead.merge_plan(repo.folder / "plan.md", n, merge)
+            done = ahead.merge_plan(repo.folder / "plan.md", n, merge, head=head)
+            if done is None:  # the owner changed the branch just now
+                self.tried.pop(repo.name, None)
+                return
+            problem, merged, why = done
             if merged:
                 self.tell({"type": "said", "text": f"shipit merged the plan PR of chunk {n} in {repo.name} ({merged})."})
             if problem:
@@ -112,6 +139,7 @@ class Sessions:
                 self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}.")
         finally:
             self.running.discard(repo.name)
+            self.keep_lock(repo)
             self.wake()
 
 

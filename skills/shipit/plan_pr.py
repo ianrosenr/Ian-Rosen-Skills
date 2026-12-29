@@ -40,11 +40,11 @@ def gh(cwd, *args):
 
 
 def find(n, cwd=None):
-    """The open plan PR of chunk n as {number, headRefOid, files}, or (None, why)."""
-    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefOid,files")
+    """The open plan PR of chunk n as {number, headRefOid, files}, or (None, why). A PR from a fork can have a branch with the same name: it is never the plan PR."""
+    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefOid,files,isCrossRepository,baseRefName")
     if code:
         return None, f"gh pr list failed: {out[-300:]}"
-    prs = json.loads(out or "[]")
+    prs = [p for p in json.loads(out or "[]") if not p.get("isCrossRepository") and p.get("baseRefName", "main") == "main"]
     return (prs[0], "") if prs else (None, f"no open PR for the branch {BRANCH}{n}")
 
 
@@ -69,9 +69,11 @@ def merge(pr, cwd=None, timeout=570):
     return True, f"#{number}"
 
 
-def merge_chunk(n, cwd=None, timeout=570):
-    """Find and merge the plan PR of chunk n. Return (merged, "#<n>" or why)."""
+def merge_chunk(n, cwd=None, timeout=570, head=None):
+    """Find and merge the plan PR of chunk n. Return (merged, "#<n>" or why). head: merge only a PR that has this commit as its head."""
     pr, why = find(n, cwd)
+    if pr and head and pr["headRefOid"] != head:
+        return False, f"#{pr['number']}: the PR does not have the same last commit as your local branch {BRANCH}{n}"
     return merge(pr, cwd, timeout) if pr else (False, why)
 
 

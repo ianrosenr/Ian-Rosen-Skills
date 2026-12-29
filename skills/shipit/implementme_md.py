@@ -41,6 +41,15 @@ def questions(implementme):
     return part[1].split("\n## ", 1)[0].strip() if len(part) == 2 else "(no Questions section)"
 
 
+def question_count(implementme):
+    """The number of entries under Questions: the lines with no indent that start as the first one does. 0: none."""
+    text = "" if questions_none(implementme) else questions(implementme)
+    for mark in (r"[-*] ", r"\d+[.)] ", r"### "):
+        if re.match(mark, text):
+            return len(re.findall(f"(?m)^{mark}", text))
+    return 1 if text else 0
+
+
 def questions_none(implementme):
     return re.fullmatch(r"(- )?none\.?", questions(implementme), re.I) is not None
 

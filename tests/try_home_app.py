@@ -3,6 +3,7 @@
 The repo, the PR and the false programs come from home_world.py. A change needs another state on the screen -> add it here or there, in the same branch.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -52,6 +53,11 @@ def world(folder):
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
         subprocess.run(["git", *args], cwd=w.app, check=True)
+    # The item with open questions gets a real folder, so its check mark starts a session.
+    item = w.root / "app-worktrees" / "T-2"
+    subprocess.run(["git", "worktree", "add", "-q", "-b", "t-2-delete", str(item)], cwd=w.app, check=True)
+    (item / "IMPLEMENTME.md").write_text("# T-2: Delete old files\n> - [ ] T-2: Delete old files | done: gone\n\n## Questions\n- Which files? All, or only old ones?\n- When? At night, or by hand?\n")
+    w.set_result(json.loads(json.dumps(home_world.RESULT).replace("/w/app-worktrees/T-2", str(item)).replace("in /w/app.", f"in {w.app}.")))
     return w
 
 

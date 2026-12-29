@@ -14,6 +14,12 @@ function cardOf(chat, cards) {
     || cards.find((c) => !c.pr?.fork && chat.item && chat.repo === c.repo && chat.item === c.item);
 }
 
+// All that the row and the card say about the open questions of an item: no question text, command or path.
+export function questionLine(card) {
+  const n = card.questions.count;
+  return n ? `${n} open question${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for you` : "Open questions wait for you";
+}
+
 // The chats that show only in the row of "Question sessions". sessions: the next one of each repo (home/question_sessions.py).
 export const inSession = (cards, sessions) => new Set([...sessions.map((x) => x.chat), ...cards.filter((c) => c.questions).map((c) => `${c.id}:questions`)]);
 

@@ -3,7 +3,7 @@ import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, inSession, waiting, working } from "./waiting.js";
+import { asks, inSession, questionLine, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -77,8 +77,9 @@ function drawRail() {
   const startable = (el, item, what) => h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(item)) }, "✓"));
   const sessionRow = (i) => {
     if (i.card) {
-      const own = s.chats.get(`${i.card.id}:questions`), el = cardRow(i.card, i.chat, false, i.chat || own);
-      return own ? el : startable(el, i, `${i.card.name} in ${i.card.repo}`);
+      const c = i.card, own = s.chats.get(`${c.id}:questions`), to = i.chat || own;
+      const el = row("you", `Open questions: ${c.name}`, `${i.chat ? "asks you · " : ""}${questionLine(c)} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: to?.id }));
+      return own ? el : startable(el, i, `open questions of ${c.name} in ${c.repo}`);
     }
     const { repo, n, title, chat } = i.session, state = !chat ? "not started" : i.chat && asks(i.chat) ? "asks you" : i.chat?.busy ? "works" : "open";
     const el = row(i.chat?.busy && !asks(i.chat) ? "works" : "you", title, `${state} · chunk ${n} · ${repo}`, chat && s.open?.chat === chat, chat ? () => openPane({ chat }) : null);
@@ -429,7 +430,7 @@ async function startSession({ card: c, session }) {
 
 function otherCard(c) {
   const repo = s.repos.find((r) => r.name === c.repo);
-  return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
+  return [c.questions ? h("p", {}, `${questionLine(c)} about “${c.name}”.`) : [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null],
     h("div", { className: "actions" },
       c.questions ? h("button", { type: "button", className: "btn main", onclick: act(() => startSession({ card: c })) }, "Answer the questions") : null,
       repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];

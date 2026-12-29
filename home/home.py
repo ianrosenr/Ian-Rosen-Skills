@@ -66,6 +66,7 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.opening = threading.Lock()  # one new chat with questions at a time
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -401,13 +402,18 @@ class Home:
         if not q:
             raise ValueError("This item has no open question")
         chat = f"{c['id']}:questions"
-        if chat not in self.chats.all:
-            try:
-                mode, given, added, prompt = plan_hand.prepare(Path(q["folder"]), [q["item"], *([f"plan={q['plan']}"] if q["plan"] else [])])
-            except Stop as e:
-                raise ValueError(str(e)) from e
-            self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
-            self.chats.send(chat, prompt)
+        with self.opening:  # prepare() takes time: a second click must find the chat
+            if chat not in self.chats.all:
+                try:
+                    mode, given, added, prompt = plan_hand.prepare(Path(q["folder"]), [q["item"], *([f"plan={q['plan']}"] if q["plan"] else [])])
+                except Stop as e:
+                    raise ValueError(str(e)) from e
+                self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
+                try:
+                    self.chats.send(chat, prompt)
+                except ValueError:
+                    self.chats.remove(chat)  # the row gets its check mark again
+                    raise
         return {"chat": chat}
 
     def do_session(self, data):

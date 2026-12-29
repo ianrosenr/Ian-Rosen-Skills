@@ -15,6 +15,7 @@ from commands import Commands
 from compact import Compaction, owner_words
 from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from question import asks_owner
+from session_rules import session_rules
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
@@ -321,17 +322,18 @@ class Chats:
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         skill = is_skill(c["mode"])
-        rules = "" if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        compacted = fresh or bool(c.get("old"))  # the new conversation does not have the message that loaded the skill
+        rules = session_rules(MODES[c["mode"]]["role"], compacted) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         if c["provider"] == "codex":
             return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools)
-        file, session = None if skill else self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
+        file, session = self.folder / f"{self.path(chat).stem}-rules.md" if rules else None, str(uuid.uuid4()) if fresh else c["session"]
         if file:
             file.write_text(rules)
         if fresh:
             on_session(session)
-        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model") or (self.default(chat) if skill else "")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], None if skill else file, c.get("model") or (self.default(chat) if skill else "")), *(["--append-system-prompt-file", str(file)] if skill and file else []), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:

@@ -230,7 +230,7 @@ def open_window(plan):
         return False, "shipit opens a window only on a Mac. Start this session yourself:"
     held = lock(plan.parent)
     if not held:
-        return True, "A window with the next session is already open. Continue there."
+        return True, "A session of this repo is already open, in a window or in shipit home. Continue there."
     script = Path(held.name).with_name("next-session.command")
     held.close()
     where, problem = open_terminal(script, [sys.executable, str(Path(__file__).resolve()), "--plan", str(plan), "--session"], plan.parent, f"shipit: chunk {drafts[0]['n']}")
@@ -249,6 +249,10 @@ def update_main(folder):
             return r.stderr.strip()
     files = subprocess.run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=folder, capture_output=True, text=True).stdout.split()
     return f"These files conflict: {', '.join(files)}. The edits are also in `git stash list`." if files else ""
+
+
+def on_main(folder):
+    return subprocess.run(["git", "branch", "--show-current"], cwd=folder, capture_output=True, text=True).stdout.strip() == "main"
 
 
 def command_output(folder, *cmd):
@@ -342,16 +346,22 @@ class Builds:
         return f"{names}. shipit starts in a new {where}. You can continue here."
 
 
-def merge_plan(plan, n, merge=True):
+def merge_plan(plan, n, merge=True, head=None):
     """The step for a draft chunk with a plan branch: get the newest main, then merge the plan PR if the chunk is still a draft. merge False: only get main.
-    Return (the problem with main or "", the merged PR or "", why shipit did not merge or "")."""
+    Return (the problem with main or "", the merged PR or "", why shipit did not merge or "").
+    head: only shipit home gives it: the commit of the local plan branch, or "". Then only a PR with this commit merges,
+    and the folder never leaves another branch of the owner: there it does nothing and returns None."""
+    if head is not None and not on_main(plan.parent):
+        return None
     if problem := update_main(plan.parent):  # the owner can have merged it on GitHub already
         return problem, "", ""
     if not merge or n not in [d["n"] for d in draft_chunks(plan.read_text())]:
         return "", "", ""
-    merged, why = plan_pr.merge_chunk(n, plan.parent)  # /irs:ready merges it. This is for a plan PR that is still open
+    merged, why = plan_pr.merge_chunk(n, plan.parent, head=head)  # /irs:ready merges it. This is for a plan PR that is still open
     if not merged:
         return "", "", why
+    if head is not None and not on_main(plan.parent):  # the owner changed the branch while the checks ran
+        return "", why, ""
     return update_main(plan.parent), why, ""  # else the old plan.md shows the chunk as a draft, and ready starts again
 
 
@@ -359,7 +369,7 @@ def sessions(plan, roles):
     """Start one session after the other, until no draft chunk is left or the owner closes the window."""
     held = lock(plan.parent)  # keep the name: the lock is free when the file closes
     if not held:
-        sys.exit("A window with the next session is already open for this repo.")
+        sys.exit("A session of this repo is already open, in a window or in shipit home.")
     before, builds, planned = None, Builds(plan.parent, roles), None  # planned: the chunk of the session that ended
 
     def start_builds():

@@ -35,22 +35,26 @@ What an item shows:
 | It waits because | Buttons |
 |---|---|
 | A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it. The PR is not from an item of a plan -> there is no **Ask for a change**: ask for the change in the chat |
-| An agent has questions | It waits under [Question sessions](#question-sessions). The check mark or **Answer the questions** starts the planning agent: it asks them in the chat and writes the answers in the plan of the item |
+| An agent has questions | It waits under [Question sessions](#question-sessions). The check mark or **Answer the questions** starts the planning agent: it asks for your thoughts, then asks them one at a time, and writes the answers in the plan of the item |
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
 
 ## Question sessions
 "Waiting on you" has a part "Question sessions". No session in it starts by itself. It counts in the total. It shows:
 - the next planning session of each repo with a `plan.md`: grill ("Answer questions"), architecture ("Choose the design") or ready ("Check the plan"), for the first draft chunk of the `plan.md` in the main folder;
-- each item whose planning agent has questions. It shows only here, also while its chat asks.
+- each item whose planning agent has questions. It shows only here, also while its chat asks. Its row and its card give the number of questions, not their text.
+
+In each session, the agent first says what the session is about, and asks only for your thoughts. Then it researches. Then it asks one question in each message. The app adds this order to architecture and ready sessions. A grill session and the session of an item have it in their own rules.
 
 Press the check mark of a row to start it. The session runs in a new chat, which opens. Its row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session. A click on the row of an item opens the item and starts nothing.
 
 - The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row, and waits for your check mark.
 - While the chat of a session works or asks you, the repo gets no new row.
+- The main folder is on another branch than `main` -> the check mark of a planning session starts nothing. Each of these sessions begins on `main`, and the app does not take you off your branch.
 - **End chat** before the step is done -> the row has its check mark again.
-- A plan branch (`plan-chunk-<N>`) waits -> no new session shows. The app gets the newest `main` in your main folder, and merges the plan PR when its checks pass. It tries one time for each new commit on the branch. It did not merge -> the lead chat gives the reason. Merge the PR on GitHub: the app sees this within one minute.
+- A plan branch (`plan-chunk-<N>`) waits -> no new session shows. The app gets the newest `main` in your main folder, and merges the plan PR when its checks pass. It does this only while that folder is on `main`: it never takes you off another branch. It merges only a PR with the same last commit as your local branch. It tries one time for each new commit on the branch. It did not merge -> the lead chat gives the reason. Merge the PR on GitHub: the app sees this within one minute.
 - A terminal window with the sessions of the repo is open (from a `shipit` that you started) -> the check mark starts nothing. Continue in that window.
+- While the app has a session chat that is not finished, a `shipit` in your terminal starts no session of that repo. Finish the session, or press **End chat**.
 - A run of shipit that the app starts opens no terminal window for a session. A run from your terminal does, as before.
 - The app starts builds by itself ([when](#when-a-build-starts-by-itself)). A session does not start one.
 
@@ -148,7 +152,7 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## Compact a chat
-Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model.
+Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model. The chat of a [question session](#question-sessions) keeps the rules of its session.
 - **What the agent keeps:** the goal, your decisions, what is done and open, the files and branches, and the open questions. Small details can get lost. Press the line "Compacted" to read the summary.
 - **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.

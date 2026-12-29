@@ -11,6 +11,7 @@ from pathlib import Path
 import owner_guides
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
+from implementme_md import question_count
 from plan_md import find_wave, parse_plan
 from run_lock import lock_path
 from run_record import read_json
@@ -19,7 +20,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
-ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
+ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.(?=\s|$)|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 
@@ -154,7 +155,15 @@ class Repo:
         return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": name, "state": s["state"], "step": next_step(s["state"]) or "",
                 "detail": "" if url or s["state"] == "owner task" else s["detail"].replace(" | ", "\n\n"), "url": url,
                 "check": to_check(s["why"], s.get("gaps", ())) if s.get("why") else s["detail"] if number else "", "test": s.get("test", ""), "guide": guide,
-                "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
+                "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3], "count": asked_count(asked[3])} if asked else None, "pr": None}
+
+
+def asked_count(folder):
+    """The number of open questions in the IMPLEMENTME.md of an item. 0: the file does not tell it."""
+    try:
+        return question_count((Path(folder) / "IMPLEMENTME.md").read_text())
+    except (OSError, UnicodeDecodeError):
+        return 0
 
 
 def join_prs(looks, repos, ticks=()):

@@ -165,7 +165,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | One line item is big (new component, data or outside service) | `/irs:architecture T-n` |
 | Chunk looks done in plan.md, want to start building | `/irs:ready chunk N` |
 | Chunk ready (plan PR merged), or a wave's PRs merged | `/irs:shipit` |
-| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks you its questions. Then run `/irs:shipit` in the main folder. A run that still goes builds it by itself |
+| A wave item needs you | In its `<repo>-worktrees/T-n` folder, `/irs:implementme T-n` asks for your thoughts, then asks you its questions one at a time. Then run `/irs:shipit` in the main folder. A run that still goes builds it by itself |
 | You want to merge each PR yourself | `/irs:shipit auto-merge off` (on again: `auto-merge on`). See [Automatic merges](docs/shipit.md#automatic-merges) |
 | You want to read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` (off again: `approve-plans off`) |
 | The planning sessions ask too many or too few questions | `/irs:shipit edge-cases all\|key\|core` and `/irs:shipit flow all\|key\|core` (default: `key`). See [question tiers](docs/shipit.md#question-tiers-edge-cases-and-flow) |
@@ -210,7 +210,7 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 | Skill | File |
 |---|---|
 | grill | `skills/grill/SKILL.md`, plan.md template `skills/grill/plan-template.md` |
-| research | `skills/research/SKILL.md` (you ask), `ask.py` (grill and architecture ask the research agent) |
+| research | `skills/research/SKILL.md` (you ask), `ask.py` (a talk with you asks the research agent: grill, architecture, ready, the open questions of an item) |
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page templates `page/templates/` |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `rules/complete/planner-*.md`; before the session `skills/shipit/plan_hand.py`, `plan_input.py`; check of the plan `plan_check.py`; learn mode, question tiers, form of a question: `learn.md`, `tiers.md`, `asking.md` in `skills/implementme/` |

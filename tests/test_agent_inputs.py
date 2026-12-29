@@ -122,6 +122,8 @@ def test_irs_implementme_makes_the_branch_and_then_only_asks_the_open_questions(
     (app / "IMPLEMENTME.md").write_text(IMPLEMENTME.replace("- none", "- which colour?"))
     mode, text, _, prompt = plan_hand.prepare(app, [])
     assert mode == "planner-answer" and prompt == "Ask me the questions of T-1." and "<plan.md>" not in text
+    rules = (Path(__file__).resolve().parents[1] / "rules" / "complete" / "planner-answer.md").read_text()
+    assert rules.index("Tell me everything") < rules.index("ask.py --by implementme") < rules.index("one question in each message")
 
 
 def test_irs_implementme_never_touches_changes_of_the_owner(app):
