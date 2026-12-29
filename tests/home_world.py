@@ -117,6 +117,8 @@ for line in sys.stdin:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
     elif m["type"] == "control_response":
+        if "claude" in json.load(open(os.environ["USAGE"])).get("full", []):  # the limit comes after the answer of the owner
+            end(is_error=True, result="You've hit your session limit"); continue
         text("Reply: " + json.dumps(m["response"]["response"])); end()
     elif m["type"] == "control_request" and m["request"]["subtype"] == "interrupt":
         say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
@@ -196,6 +198,8 @@ for line in sys.stdin:
         say({"id": m["id"], **usage})
     elif how == "turn/steer" and "LATE" in m["params"]["input"][0]["text"]:  # the turn ended before the message came
         say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}); say({"id": m["id"], "error": {"code": -32600, "message": "no active turn to steer"}})
+    elif m.get("id") == 90 and "codex" in json.load(open(os.environ["USAGE"])).get("full", []):  # the limit comes after the answer of the owner
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "failed", "error": {"message": "You've hit your usage limit."}}}})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:

@@ -254,7 +254,7 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 |---|---|
 | The app knows it before your message | Your message goes to the next provider. A line in the chat says so. |
 | The turn of your message fails with the limit, and the agent did nothing yet | The app sends the same message to the next provider at once. You see the message one time. |
-| The turn fails with the limit after the agent wrote a text or used a tool | The chat moves. The app does not send the message again: the work could run two times. It tells the new agent at once to look at what is done, to continue, and to do nothing two times. |
+| The turn fails with the limit after the agent wrote a text, used a tool or asked you something | The chat moves. The app does not send the message again: the work could run two times. It tells the new agent at once to look at what is done, to continue, and to do nothing two times. |
 | Each provider is full | The chat says so, with the time when the first limit starts again. It goes on by itself then. |
 
 - **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
@@ -264,7 +264,7 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 #### A chat that a usage limit stopped
 No provider can run the chat at once -> the chat waits for the limit, and then goes on by itself. This is so with **Automatic** and with a provider that you selected. The note in the chat gives the time.
 - **The agent did nothing yet:** the app sends your messages again, with their images.
-- **The agent wrote a text or used a tool,** or it started the turn by itself: the app tells it to look at what is done, to continue, and to do nothing two times.
+- **The agent wrote a text, used a tool or asked you something,** or it started the turn by itself: the app tells it to look at what is done, to continue, and to do nothing two times.
 - **The time:** the app looks at the clock of your Mac, so the wait also holds after a restart of the app or after your Mac slept. It waits at least 5 minutes. No time in the message of the limit -> the app tries again after one hour.
 - **Still full at that time** -> the chat waits for the next limit. A chat that works at that time gets the message when it rests.
 - **The wait ends** when you or the lead agent write to the chat, or when you press **Stop**, **Clear** or **End**. An event from shipit does not end it.

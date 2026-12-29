@@ -82,7 +82,7 @@ class Chats:
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
                 "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
@@ -449,6 +449,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             with self.lock:
                 if kind == "ask":
                     live["asks"][data["id"]] = data
+                    live["did"] = True  # the question tool is a tool too, and the answer of the owner must not get lost
+                    self.waits.did(chat)
+                    if not self.all[chat]["started"]:
+                        self.update(chat, started=True)
                 else:
                     live["asks"].pop(data, None)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})

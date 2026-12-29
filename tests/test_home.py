@@ -2055,6 +2055,22 @@ def test_a_turn_that_did_work_continues_after_the_limit(provider, h, w, monkeypa
         assert len(sent_to(h, w, provider, chat, "HALF")) == 1
 
 
+@pytest.mark.parametrize("provider, word, reply", [("claude", "ASK", {"answers": {"Which color?": "Blue"}}), ("claude", "RUN", {"allow": True}), ("codex", "RUN", {"allow": True})])
+def test_a_turn_that_asked_the_owner_continues_after_the_limit(provider, word, reply, h, w, monkeypatch):
+    h.post("provider", {"provider": provider})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    h.post("send", {"chat": chat, "text": f"{word} and then merge"})
+    until(lambda: h.chats.about(chat)["asks"])
+    w.set_full(provider)
+    h.post("answer", {"chat": chat, "ask": h.chats.about(chat)["asks"][0]["id"], "reply": reply})
+    until(lambda: said(h, chat, "note") and not h.chats.about(chat)["busy"])
+    assert h.chats.all[chat]["wait"]["did"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+    assert len(sent_to(h, w, provider, chat, "and then merge")) == (0 if provider == "claude" else 1)
+
+
 def test_a_turn_that_the_agent_started_itself_gets_the_continue_message(h, w, monkeypatch):
     h.post("provider", {"provider": "claude"})
     chat = open_chat(h, w, "repo")
@@ -2079,6 +2095,7 @@ def test_the_wait_holds_after_a_restart_of_the_app(h, w, monkeypatch):
 def test_no_second_start_after_the_owner_or_the_lead_agent_acted(end, h, w, monkeypatch):
     chat = stopped(h, w, "claude")
     w.set_full()
+    assert h.chats.about(chat)["waits"]
     if end == "stop":
         h.post("interrupt", {"chat": chat})
     elif end == "clear":

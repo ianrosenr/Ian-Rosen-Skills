@@ -32,6 +32,7 @@ class LimitWait:
         wait = {"id": uuid.uuid4().hex, "at": time.time() + SOONEST, "did": old["did"] or did,
                 "sent": old["sent"] + [[entry, text, [f.name for f in files]] for entry, text, files in sent]}
         self.chats.update(chat, wait=wait)
+        self.chats.tell_about(chat)  # the window shows Stop for a chat that waits
         threading.Thread(target=self.plan, args=(chat, wait, said), daemon=True).start()
 
     def did(self, chat):
@@ -42,6 +43,7 @@ class LimitWait:
     def cancel(self, chat):
         if self.chats.all.get(chat, {}).pop("wait", None):
             self.chats.save()
+            self.chats.tell_about(chat)
 
     def current(self, chat, wait):
         """The wait of a chat as it is now, or None when it ended or a newer one replaced it."""
