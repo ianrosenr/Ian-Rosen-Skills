@@ -291,7 +291,7 @@ def test_a_typed_skill_starts_in_codex_with_the_text_of_the_skill(monkeypatch, c
     name, args, env = typed(monkeypatch, "grill", "chunk", "3")
     text = value(args, "developer_instructions")
     assert name == "codex" and args[0] == "codex" and args[-1] == "Start grill. chunk 3" and env["IRS_ROLE"] == "grill" and "/irs:grill chunk 3" not in args
-    assert args[args.index("-m") + 1] == providers.model("strong", "codex") and args[args.index("-a") + 1] == "on-request" and "projects" not in " ".join(a.split("=")[0] for a in args)
+    assert args[args.index("-m") + 1] == providers.model("strong", "codex") and args[args.index("-a") + 1] == "on-request" and value(args, "approvals_reviewer") == "auto_review" and "projects" not in " ".join(a.split("=")[0] for a in args)
     assert text.startswith("\n# grill\n") and "name: grill" not in text and f"This skill's directory: {ROOT / 'skills' / 'grill'}\n" in text
 
 

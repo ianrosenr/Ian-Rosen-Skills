@@ -7,7 +7,7 @@ The limits of a chat hold as for Claude (measured with Codex 0.166.0):
   provider_codex_hook.py approves only this hook. Another hook runs only after the owner approved it in Codex. Codex does not accept the hook -> the chat does not start.
 - The folder of the chat counts as trusted for this program only, so Codex reads its AGENTS.md and writes nothing in the config file of the owner (provider_codex.trust).
 - The commands get the environment of the chat. So `git push` fails in a chat that never pushes (contracts.session_env), and act.py has its key.
-- Codex has no tool list as Claude has. Its sandbox lets a chat change only its folder and the temporary folders. For another folder, Codex asks the owner.
+- Codex has no tool list as Claude has. Its sandbox lets a chat change only its folder and the temporary folders. For another folder, the automatic review of Codex decides (provider_codex.REVIEWER), as auto mode does in a Claude chat.
 - The network is on, as in a Claude chat: act.py talks to the app, and `gh` to GitHub.
 """
 
@@ -50,7 +50,7 @@ class CodexClient:
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
-        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules, **({"config": WORKS} if tools else {}), **self.model()}
+        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "approvalsReviewer": provider_codex.REVIEWER, "developerInstructions": rules, **({"config": WORKS} if tools else {}), **self.model()}
         start = lambda **more: self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {}), **more}, self.opened)  # noqa: E731
         if tools:
             start()

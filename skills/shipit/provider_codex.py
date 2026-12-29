@@ -36,6 +36,7 @@ USAGE_MESSAGES = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"n
 USAGE_OPTIONS = ["app-server", "--listen", "stdio://"]
 LENGTHS = {1440: "Daily limit", 10080: "Weekly limit", 43200: "Monthly limit"}  # minutes
 GUARD = f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'hooks' / 'agent_guard.py'))}"
+REVIEWER = "auto_review"  # who decides when a command wants to leave the sandbox: a second agent of Codex that looks at the risk, and not the owner each time. It is the auto mode of Codex
 HOOK = {"hooks.PreToolUse": [{"matcher": HOOKED, "hooks": [{"type": "command", "command": GUARD, "timeout": 10}]}]}  # provider_codex_hook.py approves it, and no other one
 # A headless session loads no plugin, no app and no instruction file: its prompt holds the project rules that it needs.
 ALONE = {"approval_policy": "never", "project_doc_max_bytes": 0, "features.plugins": False, "features.apps": False, "features.memories": False, "skills.include_instructions": False}
@@ -256,8 +257,8 @@ def usage(folder, ask=None):
 
 
 def typed(mode, model, prompt, rules_file):
-    """The command that starts the session of a typed skill. The owner is there, so Codex asks the owner before it leaves the sandbox."""
-    return ["codex", "-m", model, "-a", "on-request", *limits(mode, Path.cwd(), owner=True), *config({"developer_instructions": Path(rules_file).read_text()}), prompt]
+    """The command that starts the session of a typed skill. Before a command leaves the sandbox, the automatic review of Codex decides (REVIEWER)."""
+    return ["codex", "-m", model, "-a", "on-request", *config({"approvals_reviewer": REVIEWER}), *limits(mode, Path.cwd(), owner=True), *config({"developer_instructions": Path(rules_file).read_text()}), prompt]
 
 
 def transcript(session):

@@ -136,7 +136,7 @@ Measured on 2026-12-28 with codex-cli 0.166.0, in a test repo: a commit in a git
 - `irs grill` starts the program of the provider that `auto` gives, or of the provider that you named. When it is not the first provider, one line says why.
 - In Claude Code, the plugin gives the text of the skill (`/irs:grill`). In another program, `roles.py` gives the text of `SKILL.md` as the instructions of the session.
 - Each skill that you type has a contract in `rules/contracts.json`: grill, architecture, research, ready, implementme, retro, quick and ui. A test fails when a skill has none.
-- In Codex, a typed session runs in the same sandbox as an agent, and Codex asks you before a command leaves it (`-a on-request`).
+- In Codex, a typed session runs in the same sandbox as an agent, and a second agent of Codex checks each command that wants to leave it (`auto_review`).
 - The first time in a folder, Codex asks if you trust the folder. This is a question of Codex, not of shipit.
 - The texts still say "type `/irs:shipit`". In a terminal that is `shipit`, and `/irs:grill` is `irs grill`.
 - Measured on 2026-12-28: `irs grill` on Codex got the text of the skill, ran the first commands of the skill, and asked the first question of grill. A full talk on Codex was not done. The other skills were not started on real Codex: the tests check the start command of each one.

@@ -485,7 +485,7 @@ def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
         assert (x["role"], x["no_push"], x["no_edit"], x["key"]) == ("home", "1" if c.get("never_pushes") else None, "1" if c.get("never_edits") else None, None)  # the login of the owner, never a key
     assert contracts.MODES["home-lead"]["never_edits"] and contracts.MODES["home-work"]["never_pushes"] and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]
     start = codex_sent(w, "thread/start")[0]
-    assert start["config"] == {"sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"]) == ("workspace-write", "on-request")
+    assert start["config"] == {"sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"], start["approvalsReviewer"]) == ("workspace-write", "on-request", "auto_review")
 
     def guard(tool, command="", **env):  # what Codex gives the hook
         keep = {k: v for k, v in os.environ.items() if not k.startswith("IRS_")}
