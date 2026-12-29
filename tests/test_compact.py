@@ -6,7 +6,7 @@ import pytest
 
 from test_home import app, h, said, until, w  # noqa: F401
 from chats import LEAD  # noqa: E402
-from codex_client import CodexClient  # noqa: E402
+from codex_client import WORKS, CodexClient  # noqa: E402
 
 import compact  # noqa: E402
 
@@ -326,7 +326,7 @@ def test_the_program_gets_no_tool_and_the_words_of_the_owner(h, w, provider):  #
         starts = [m["params"] for m in w.calls("codex") if m.get("method") in ("thread/start", "thread/resume")]
         assert [(x["sandbox"], x["approvalPolicy"]) for x in starts] == [("workspace-write", "on-request"), ("read-only", "never"), ("read-only", "never")]
         off = {"web_search": "disabled", "features.apps": False, "features.plugins": False, "features.image_generation": False, "mcp_servers.mail.enabled": False}
-        assert [x.get("config") for x in starts] == [None, off, off] and [m["params"] for m in w.calls("codex") if m.get("method") == "config/read"] == [{"cwd": starts[0]["cwd"]}] * 2
+        assert [x.get("config") for x in starts] == [WORKS, off, off] and [m["params"] for m in w.calls("codex") if m.get("method") == "config/read"] == [{"cwd": starts[0]["cwd"]}] * 2
         last = [m["params"]["input"][0]["text"] for m in w.calls("codex") if m.get("method") == "turn/start"][-1]
         assert '"message 0"\n"message 1"' in last
 

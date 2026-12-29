@@ -1,10 +1,9 @@
 ---
 name: quick
 description: 'Quick flow for small tools. One talk settles architecture, logistics, security and cost. Then fresh sessions build the tool, check it, write an architecture page and open one PR. The PR merges by itself when it is safe. It starts from a terminal: typed in Claude Code, `/irs:quick` only gives the command. args: "[what the tool does]"'
-model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.0.1"
+  version: "2.0.2"
 ---
 
 # quick

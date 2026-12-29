@@ -120,7 +120,7 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
-        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""), (folder / "result.json").stat().st_mtime)):
+        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""))):
             if build.get("stopped"):
                 result["state"] = PAUSED
             elif time.time() >= again:
@@ -144,7 +144,7 @@ class Builds:
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
-            except ValueError as e:  # for example, Claude is not there
+            except ValueError as e:  # for example, the program is not there
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)

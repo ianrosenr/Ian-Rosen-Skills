@@ -15,13 +15,13 @@ irs home
 - Your browser stays logged in for one year. A new browser: press **Let this browser in**, then **Allow** in the dialog of your Mac.
 - `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start.
 - The app starts again by itself for a new version of the skills, but only when no chat and no run works.
-- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use your Claude login. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
-- You need Claude Code, `gh` (logged in) and Python 3.12 or later. Codex is optional.
+- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use the login of your programs. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
+- You need `gh` (logged in), Python 3.12 or later, and one of the two programs: Claude Code or Codex. [Which one works](#claude-and-codex) is your choice.
 
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | How much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
+| List on the left | How much of your plans is used, the provider of the agents, what waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
@@ -64,7 +64,9 @@ Click an item of a run of shipit under "Working" to see what the agents do on it
 - It shows the step now, when the step started, what the item must do, the link of the PR, and the newest actions of the agents. It reads them again every 3 seconds.
 - "Your comments on PR ..." opens too. There you see the start of the run, because shipit does not write the start of each step.
 - The item now waits for you -> its card opens in the same place. It ended in another way -> the pane shows the new state.
-- The actions come from the files that Claude Code keeps for each session (`~/.claude/projects/`). shipit itself writes no live text.
+- "Runs on" names the provider of the session that runs now. With Automatic, one item can have steps of Claude and steps of Codex.
+- The actions come from the record of each session, by the provider of that session and not by your choice. Claude Code keeps its files in `~/.claude/projects/`. For Codex, shipit writes the events of each session in the run folder ([providers.md](providers.md#see-what-a-codex-session-does-now)).
+- The events of Codex have no time. So the actions of one Codex session stay in their order, and they show at the time of the newest one.
 - You see the names of programs and files, and the sentences that an agent writes. You do not see full commands, search words or output, because they can hold a secret. The app also hides text that looks like a key, but it cannot know each form of a secret.
 
 ## Work chats
@@ -232,7 +234,54 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 ## Claude and Codex
 The app starts the `claude` and `codex` programs of your Mac, with the login that they have. It never reads or keeps a login. Signed out -> press **Sign in**: the program opens your browser. The app removes API keys from the environment of its chats, so a chat uses your plan and not a key.
 
-The lead agent is Claude. For a new item chat you choose Claude or Codex next to "Talk with". Later you cannot change it: the two programs do not share a conversation.
+### Who runs the agents
+A provider is the company whose program and models do the work: Claude (Anthropic) or Codex (OpenAI). "Provider" in the list on the left has the control "Agents run on". It has three choices, and your choice stays.
+
+| Choice | What it does |
+|---|---|
+| **Automatic** (the default) | The app and shipit select the provider at the start of each new chat and each new session of a build. Claude is first. From 90 % of a usage limit that counts for the model, the next provider gets the new work. The line below the control says who runs new work now, and why. |
+| **Claude** or **Codex** | That provider runs all new work. Nothing changes by itself. |
+
+A usage limit is the part of your plan that you can use in some hours or in one week. The top left corner shows the same numbers.
+
+**With Automatic, an open chat stays with its provider.** Two programs do not share a conversation, so a change costs the agent its memory. So a chat does not follow the numbers:
+- A chat, also the lead chat, keeps its provider when new work goes to the other one at 90 %.
+- A chat moves only when its provider is full: the usage limit is reached, or a turn ends with the error of the usage limit. Then the next provider takes the chat. This is the same for each kind of chat: the lead chat, an item chat, a chat about a repo, a work chat and a chat with the planning agent.
+- A chat does not move back when the limit starts again.
+- A chat whose provider is not installed or signed out moves in the same way.
+
+| When the provider of a chat is full | What happens |
+|---|---|
+| The app knows it before your message | Your message goes to the next provider. A line in the chat says so. |
+| The turn of your message fails with the limit, and the agent did nothing yet | The app sends the same message to the next provider at once. You see the message one time. |
+| The turn fails with the limit after the agent wrote a text or used a tool | The chat moves, but the app does not send the message again: the work could run two times. With your next message, the new agent learns that the work is not complete, and it looks at the state first. |
+| Each provider is full | The chat says so, with the time when the first limit starts again. Send your message again then. |
+
+- **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
+- **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
+- **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider.
+
+**When you select Claude or Codex:**
+
+| What | After the change |
+|---|---|
+| A new chat, a build, a review or the correction of a conflict that starts later | It uses that provider. shipit reads the same choice |
+| The lead chat | It moves to that provider. A lead agent that works now moves when it stops |
+| A chat that is open | It keeps its provider. It also stays when its provider is full: the chat then shows the error of the program |
+| A build that runs | It goes on with the agents that it has |
+
+- **Only an installed program** can be selected. A program that is signed out -> the app starts its sign-in, and your browser opens.
+- **The choice** is one line in `~/.config/shipit/provider`: `auto`, `claude` or `codex`. The terminal (`shipit provider <name>`) and the app read the same file. No file means `auto`.
+- **`IRS_PROVIDER`** in the environment of the app counts more than the file. Then you cannot change the choice in the window.
+- **One chat with the other provider:** for a new item chat, select it next to "Talk with".
+- **The numbers are some minutes old.** shipit reads the usage at most every 5 minutes, and the app reads the answer in the background. No click waits for it. So a provider can reach its limit before the app knows it: then the turn fails, and the chat moves as the table says.
+
+**What still needs Claude Code, or has its name:**
+- The update of the skills by itself: Claude Code updates the plugin. With only Codex, update the clone of the skills with `git pull`.
+- A Codex chat loads no plugin, so it has no `/irs:` commands. It gets the rules of its mode from the app, as a Claude chat does.
+- The folder of the app is `~/.claude/shipit/`. It is only a folder: the app works when Claude Code is not installed.
+- The app has one client for each provider (`home/claude_client.py`, `home/codex_client.py`), and `home/accounts.py`, `home/models.py` and `home/usage.py` know the login, the models and the usage of each program. A third provider needs these parts.
+- Claude chats run in auto mode, and their contract is a tool list. Codex has a sandbox. [What can happen without your yes](#what-can-happen-without-your-yes) has the differences.
 
 ### The model of a chat
 A model is the AI that answers, for example Opus or Sonnet. The line above the text box always shows the program and the model of the chat, for example "Claude · Opus 5.6". Select another model in the same place. The conversation stays, and the change is only for this chat.
@@ -245,7 +294,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | ... is in use | The program uses another model than the selected one |
 
 - **When a change starts:** with your next message. When Claude works, at its next step. When Codex works, after this turn. No work stops, and the list says it too.
-- **The default** is the model of `rules/contracts.json`, and for Codex the one of your Codex settings. Select the line with "(default)" to go back to it.
+- **The default** is the model of the level of the chat: `rules/contracts.json` has the level, and `rules/providers.json` has the model of that level for each provider. Select the line with "(default)" to go back to it.
 - Your choice stays after a restart of the app, and after **Clear context**.
 - **The list** comes from the installed programs, for your login. The app reads it each hour while a window is open, and this uses nothing of your plan. A Claude model with no auto mode is not on the list, because it would ask you about each command.
 - Your account cannot use the model -> the chat says so. Select another one.
@@ -253,12 +302,14 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 
 ## What can happen without your yes
 - **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review. A hook and a false push address stop a push by the agent of the chat.
-- **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
+- **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a chat, for Claude and for Codex (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
 - **Merge of a finished task:** a PR that only checks your task in `plan.md` merges by itself. To turn that off in a repo: `touch .git/irs-owner-merges`.
 - **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.
 - **Builds:** they start by themselves, and use your plan ([when](#when-a-build-starts-by-itself)). **Stop** turns that off for a repo.
 - **Claude chats** run in auto mode: a check allows normal work and blocks risky actions. A question about a command shows in the chat.
-- **Codex chats** can change files in their folder. For the network or another folder, Codex asks you in the chat.
+- **Codex chats** can change files in their folder and in the temporary folders, and they can use the network, as a Claude chat can. For another folder, a second agent of Codex checks the risk of the command and decides (`auto_review`). That is the auto mode of Codex. Before this version, Codex also asked for the network. Now the lead agent can talk to the app, and a chat can use `gh`.
+- **Codex and the hook:** Codex runs a hook only after you reviewed it in Codex. The app approves only `hooks/agent_guard.py`, for its own chats. Another hook still needs your review. Codex does not accept our hook -> the chat does not start. The app does not change your Codex settings: the folder of a chat counts as trusted only for that chat.
+- **Codex has no tool list.** The contract of the lead agent and of a work chat gives Claude no tool to edit a file. Codex always has its edit tool, so `hooks/agent_guard.py` blocks each call of it in these two chats (`never_edits`). Measured with Codex 0.166.0: the edit did not happen, and the shell still worked. The shell can still write a file, with Claude and with Codex: that is a rule in the text of the agent, not a lock.
 - **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask. That is a rule in its text, not a lock.
 - **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key. A chat starts only its own build.
 - **Cost:** each message uses your plan. When a run of shipit ends, the lead agent gets one message about it, but only after you used the lead chat one time. After **Clear context** it is quiet until you write again. A work chat uses your plan from its start.
@@ -273,6 +324,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
 | How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
 | The repos that you added | `~/.claude/shipit/repos.txt` |
+| The provider that you chose | `~/.config/shipit/provider` |
 | Output of the runs that the app started | `~/.claude/shipit/home/runs/` |
 | The build of a work chat: its instructions, steps and results | `.git/shipit/work/<name of the folder of the chat>/` in the repo |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |

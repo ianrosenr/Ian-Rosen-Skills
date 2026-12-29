@@ -97,7 +97,7 @@ class Conflicts:
             if kind == QUESTION and (state["main"] == main or self.same_conflict(repo, p, main, state)):
                 return QUESTION, state["text"]
             if kind in (FAILED, WORKS) and state["main"] == main:
-                again = usage_stop.again(state["text"], state["at"])
+                again = usage_stop.again(state["text"])
                 if not again:
                     return FAILED, state["text"] or "it stopped before its end"
                 if time.time() < again:

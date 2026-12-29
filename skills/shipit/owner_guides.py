@@ -12,7 +12,7 @@ from agent_input import block, message
 from contracts import MODES
 from plan_md import parse_plan
 from run_record import read_json, write_json
-from sessions import claude, stop_all
+from sessions import headless, stop_all
 from shell import Stop, run
 
 MODE = "owner-guide"
@@ -76,7 +76,7 @@ def add(top, common, out, show):
 
     def write(s, text, key):
         file = common / "shipit" / f"owner-{s['item']}-session.json"
-        ok, said, stats = claude(folder, MODE, text, file)
+        ok, said, stats = headless(folder, MODE, text, file)
         s.setdefault("sessions", {})["guide"] = stats
         if ok and (guide := guide_of(str((read_json(file) or {}).get("result") or ""))):
             write_json(common / "shipit" / f"owner-{s['item']}.json", {"key": key, "guide": guide})
