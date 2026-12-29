@@ -22,7 +22,6 @@
   #lead .term-place { --term-lead: inherit; --term-lead-grow: inherit; flex: var(--term-lead-grow, 1.2) 1 var(--term-lead, 0%); }
   #pane .term-place { --term-item: inherit; --term-item-grow: inherit; flex: var(--term-item-grow, 1.2) 1 var(--term-item, 0%); }
   #lead[data-term-lead] .term-place:not(:empty), #pane:is([data-card], [data-term-item]) .term-place:not(:empty) { min-height: 48px; }
-  #lead .head, #pane .head { flex-shrink: 0; flex-wrap: wrap; }
   #rail .repo { flex-wrap: wrap; }
 
   /* A group of the list: with a set height it scrolls inside itself. Its heading always shows. */

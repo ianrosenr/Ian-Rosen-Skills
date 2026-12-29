@@ -4,7 +4,7 @@ import re
 import pytest
 
 from home_world import PR, ROOT
-from test_home import call, h, until, w, wave  # noqa: F401 (fixtures)
+from test_home import call, h, models, until, w, wave  # noqa: F401 (fixtures)
 
 BORDERS = {"rail": "Width of the list", "pane": "Width of the open item", "card": "Height of the facts of the item",
            "term-lead": "Height of the commands of the lead agent", "term-item": "Height of the commands of the item"}
@@ -533,3 +533,103 @@ def test_a_middle_window_has_each_border_between_two_visible_parts(h, w, window,
     window.page.keyboard.press("Escape")
     window.page.locator("#lead .head").get_by_role("button", name="Terminal").click()
     assert window.box("#lead")["width"] >= 240 and window.border("term-lead").evaluate("x => x.checkVisibility()")
+
+
+# ---------------------------------------------------------------- the top bar of a chat
+
+# What is in the bar, the button Terminal first. Each entry: its box, and if something covers it.
+BAR = """(part) => {
+  const head = document.querySelector(part + " .head"), all = [...head.querySelectorAll("button, select, .with, .why:not(:empty)")];
+  const terminal = all.find((x) => x.textContent === "Terminal"), select = head.querySelector("select"), compact = all.find((x) => x.textContent === "Compact");
+  const row = (x) => { const a = x.getBoundingClientRect(), b = terminal.getBoundingClientRect(); return Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 4; };
+  const boxes = all.filter((x) => !x.matches(".with")).map((x) => x.getBoundingClientRect()), outer = document.querySelector(part).getBoundingClientRect();
+  return {
+    row: [select, compact].map(row),
+    inside: boxes.every((r) => r.width > 0 && r.left >= outer.left - 0.5 && r.right <= outer.right + 0.5),
+    apart: boxes.every((a, i) => boxes.slice(i + 1).every((b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)),
+    whole: [...head.querySelectorAll("button")].every((x) => x.scrollWidth <= x.clientWidth + 1),
+    text: head.querySelector(".with").textContent,
+  };
+}"""
+
+
+def open_chat(h, window, kind):
+    if kind == "lead":
+        return "lead", "#lead"
+    if kind == "item":
+        chat = item_chat(h)
+        window.open()
+    else:
+        chat = h.post("new", {"repo": "app", "provider": "claude"})["chat"]
+        window.page.reload()
+        window.page.locator("#rail button.row", has_text=h.chats.about(chat)["title"]).first.click()
+    window.page.locator("#pane .head select").wait_for()
+    return chat, "#pane"
+
+
+@pytest.mark.parametrize("kind", ["lead", "item", "work"])
+def test_the_model_and_compact_are_in_the_top_bar(h, window, kind):
+    window.page.set_viewport_size({"width": 2200, "height": 800})
+    _, part = open_chat(h, window, kind)
+    bar = window.page.locator(f"{part} .head")
+    assert bar.get_by_role("combobox", name="Model of this chat").count() == 1 and bar.get_by_role("button", name="Compact").count() == 1
+    assert window.page.locator(f"{part} .write").get_by_role("combobox").count() == 0 and window.page.locator(f"{part} .write").get_by_role("button", name="Compact").count() == 0
+    got = window.page.evaluate(BAR, part)
+    assert got["row"] == [True, True] and got["inside"] and got["apart"] and got["whole"], got
+    assert got["text"].startswith("Claude ·") and "selected, starts with your next message" in got["text"], got
+
+
+@pytest.mark.parametrize("width", [380, 721, 900, 1400])
+def test_a_narrow_top_bar_cuts_no_button_and_puts_none_on_another(h, window, width):
+    chat = item_chat(h)
+    window.open()
+    window.page.set_viewport_size({"width": width, "height": 800})
+    if width > 720:
+        window.drag("rail", 3000)
+    for part, tab in (("#pane", "pane"), ("#lead", "lead")):
+        if part == "#lead" and width <= 1080:
+            window.page.keyboard.press("Escape")
+            if width <= 720:
+                window.page.locator("#tabs button", has_text=re.compile("lead", re.I)).click()
+        window.page.locator(f"{part} .head select").wait_for()
+        got = window.page.evaluate(BAR, part)
+        assert got["inside"] and got["apart"] and got["whole"], (part, got)
+
+
+def test_the_model_list_and_the_focus_stay_when_the_window_draws_again(h, w, window):
+    item_chat(h)
+    window.open()
+    for n, part in enumerate(("#pane", "#lead")):
+        select = window.page.locator(f"{part} .head select")
+        select.focus()
+        select.evaluate("x => { x.dataset.same = 1; window.gone = 0; new MutationObserver((all) => { for (const m of all) for (const n of m.removedNodes) if (n === x || n.contains?.(x)) window.gone += 1; }).observe(document.body, { childList: true, subtree: true }); }")
+        window.page.locator("#pane .card").evaluate("card => { card.dataset.old = 1; }")
+        redraw(h, w, 41 + n)
+        window.page.wait_for_function("() => !document.querySelector('#pane .card[data-old]')")
+        assert select.evaluate("x => x === document.activeElement && x.dataset.same === '1' && window.gone === 0"), part
+        assert window.page.locator(f"{part} .head select").count() == 1
+
+
+def test_compact_in_the_top_bar_says_why_it_is_off(h, w, window, monkeypatch):
+    monkeypatch.setenv("COMPACT", "wait")
+    item_chat(h)
+    window.open()
+    h.post("send", {"chat": "lead", "text": "hello"})
+    until(lambda: not h.chats.about("lead")["busy"])
+    bar = window.page.locator("#lead .head")
+    bar.get_by_role("button", name="Compact").click()
+    bar.get_by_text("Compacts now").wait_for()
+    assert bar.get_by_role("button", name="Compact").is_disabled()
+    h.post("interrupt", {"chat": "lead"})
+    bar.get_by_text("Compacts now").wait_for(state="detached")
+    h.post("send", {"chat": "lead", "text": "WAIT"})
+    bar.get_by_text("You can compact when the agent stops").wait_for()
+    assert bar.get_by_role("button", name="Compact").is_disabled()
+    h.post("interrupt", {"chat": "lead"})
+
+
+def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
+    select = window.page.locator("#lead .head select")
+    select.select_option("sonnet")
+    until(lambda: h.chats.about("lead")["model"] == "sonnet")
+    window.page.locator("#lead .head").get_by_text("selected, starts with your next message").wait_for()

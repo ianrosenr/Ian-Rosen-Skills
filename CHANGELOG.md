@@ -4,6 +4,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 
 ## 2026-12-28: each section of shipit home can change its size, and a drag is fast
 Why: owner: "I want every section in the ui to be adjustable and snappy".
+- In each chat, the model selection and **Compact** are in the top bar, next to **Terminal**.
 - New borders: the commands panel (lead chat and item), each group of the list on the left, and the usage. Borders also work from 721px to 1080px wide. Smaller minimum sizes.
 - During a drag, the browser lays out only the messages on the screen. New `tests/measure_drag.py` measures the time of each frame.
 - No skill and no agent changed, so no version changed.

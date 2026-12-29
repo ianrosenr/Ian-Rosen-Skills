@@ -25,6 +25,8 @@ irs home
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
+The top bar of each chat has its program, its model, **Compact** (make the context smaller) and **Terminal**. In a narrow panel these go below the title, and wrap. An item with no chat yet has **Talk with** above its text box.
+
 To change the size of a section, drag its border. The border shows when the pointer is on it:
 | Border | Smallest size |
 |---|---|
@@ -143,7 +145,7 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## Compact a chat
-Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model.
+Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** in the top bar of the chat. It is in each chat, for Claude and Codex and for each model.
 - **What the agent keeps:** the goal, your decisions, what is done and open, the files and branches, and the open questions. Small details can get lost. Press the line "Compacted" to read the summary.
 - **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
@@ -239,7 +241,7 @@ The app starts the `claude` and `codex` programs of your Mac, with the login tha
 The lead agent is Claude. For a new item chat you choose Claude or Codex next to "Talk with". Later you cannot change it: the two programs do not share a conversation.
 
 ### The model of a chat
-A model is the AI that answers, for example Opus or Sonnet. The line above the text box always shows the program and the model of the chat, for example "Claude · Opus 5.6". Select another model in the same place. The conversation stays, and the change is only for this chat.
+A model is the AI that answers, for example Opus or Sonnet. The top bar of the chat always shows the program and the model of the chat, for example "Claude · Opus 5.6". Select another model in the same place. The conversation stays, and the change is only for this chat.
 
 | The line says | What it means |
 |---|---|

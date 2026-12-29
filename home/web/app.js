@@ -183,7 +183,7 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
-// The program and the model of a chat, always above its text box. The select is also the way to change the model.
+// The program and the model of a chat, always in its top bar. The select is also the way to change the model.
 const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
 
 function modelRow(chat) {
@@ -272,6 +272,26 @@ function drawTerminals() {
 
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
+// The controls of a chat in the top bar: its model and Compact. The same ones stay while the same chat is on the screen,
+// so an open model list and the focus stay when the window draws again.
+function chatBar(where, chat) {
+  if (!chat) return null;
+  const old = views.get(where);
+  if (old?.chat === chat && old.bar && (old.bar.model || !s.chats.has(chat))) return old.bar;
+  // No act() here: it turns the button on again before the compaction ends.
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const why = h("span", { className: "why", role: "status" }), model = s.chats.has(chat) ? modelRow(chat) : null;
+  return { el: h("span", { className: "slot" }, model?.el, compact, why), model, compact, why };
+}
+
+// A top bar: the title, the controls of the chat, the buttons. The element stays in the page. Only what is new changes.
+function headBar() {
+  const title = h("div"), chat = h("span", { className: "slot" }), buttons = h("span", { className: "slot" });
+  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, buttons));
+  return { el, draw: (titles, ...list) => { title.replaceChildren(...titles); buttons.replaceChildren(...list.filter(Boolean).flat()); },
+    controls: (bar) => { if (chat.firstChild !== (bar?.el || null)) chat.replaceChildren(...(bar ? [bar.el] : [])); } };
+}
+
 function chatView(where, chat, label, first) {
   // first: makes the chat when the owner sends the first message. Then `chat` is null.
   const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
@@ -308,14 +328,11 @@ function chatView(where, chat, label, first) {
     }
   } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  // No act() here: it turns the button on again before the compaction ends.
-  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
-  const why = h("span", { role: "status" });
-  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map(), term: h("div", { className: "term-place" }) };
-  if (chat && s.chats.has(chat)) view.model = modelRow(chat);
+  const bar = chatBar(where, chat);
+  const view = { chat, key, log, inner, box, strip, stop, live, works, bar, asks: new Map(), term: h("div", { className: "term-place" }) };
   views.set(where, view);
   drawImages(key);
-  return [log, commandBorders[where], view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, commandBorders[where], view.term, h("div", { className: "write" }, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -333,9 +350,11 @@ function drawChat(where) {
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;
-  v.model?.draw();
-  v.compact.disabled = Boolean(about?.busy || about?.asks.length);
-  v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  if (v.bar) {
+    v.bar.model?.draw();
+    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }
@@ -349,14 +368,15 @@ async function load(chat) {
   if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
 }
 
-const leadHead = h("header", { className: "head" });
+const leadHead = headBar(), paneHead = headBar();
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
-    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
+  leadHead.draw([h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")], terminalButton(LEAD),
+    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" }));
 }
 
 function drawLead() {
-  $("lead").replaceChildren(leadHead, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  $("lead").replaceChildren(leadHead.el, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  leadHead.controls(views.get("lead").bar);
   drawChat("lead");
 }
 
@@ -506,13 +526,16 @@ function drawPane(force = true) {
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
   if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
   const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
-  $("pane").replaceChildren(
-    h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? terminalButton(o.chat) : null,
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
-      c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
-      h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+  paneHead.draw([h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))],
+    chat ? terminalButton(o.chat) : null,
+    chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+    c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
+    h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close"));
+  // The top bar stays in the page, and all below it is new.
+  if (paneHead.el.parentNode !== $("pane")) $("pane").replaceChildren(paneHead.el);
+  while (paneHead.el.nextSibling) paneHead.el.nextSibling.remove();
+  paneHead.controls(c || chat ? views.get("pane").bar : null);
+  $("pane").append(...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
