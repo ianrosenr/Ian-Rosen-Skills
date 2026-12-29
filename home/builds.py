@@ -40,8 +40,8 @@ def inside(text):
 
 
 class Builds:
-    def __init__(self, chats):
-        self.chats, self.mine, self.lock = chats, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+    def __init__(self, chats, ended=lambda: None):
+        self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
 
     def of(self, chat):
         return self.chats.all.get(chat, {}).get("build")
@@ -135,6 +135,7 @@ class Builds:
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
+        self.ended()
 
     def context(self, chat):
         """What the agent of the chat must know with the next message of the owner."""

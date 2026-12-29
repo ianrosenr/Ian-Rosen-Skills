@@ -600,6 +600,15 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
     assert until(lambda: said(h, LEAD, "event"))[0].startswith("[shipit] The run in app ended with an error (exit code 1).") and "no network" in until(lambda: said(h, LEAD)[1:])[0]
 
 
+
+def test_the_end_of_a_run_of_the_app_tells_the_lead_agent_one_time(h, monkeypatch):
+    told = []
+    monkeypatch.setattr(h, "lead_event", told.append)
+    h.running["app"] = "10:00"  # the last look saw the run
+    h.run_ended("app", "", 0, "")
+    h.look()
+    assert told == ["The run in app ended."]
+
 def test_clear_context_starts_the_lead_chat_from_zero_and_keeps_the_old_messages(h, w):
     other = h.post("talk", {"card": "app:T-1"})["chat"]
     for chat in (LEAD, other):
