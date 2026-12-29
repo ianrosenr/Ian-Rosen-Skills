@@ -25,7 +25,7 @@ PATHS = {
     "test settings": ["*conftest.py", "*pytest.ini", "*tox.ini", "*setup.cfg", "*noxfile.py"],  # they can skip a test, so "CI passed" proves nothing
     "secret or login": ["*tokens.yaml", "*.env", "*.env.*", "*secret*", "*credential*"],
     "database migration": ["migrations/*", "*/migrations/*", "*alembic/*"],
-    "agent permissions": [".claude/*", "*/.claude/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json",
+    "agent permissions": [".claude/*", "*/.claude/*", ".codex/*", "*/.codex/*", "*AGENTS.md", "*CLAUDE.md", "*SKILL.md", "skills/*", "agents/*", "*/agents/*", "hooks/*", "*/hooks/hooks.json", ".claude-plugin/*", ".new-repo.json", "*.mcp.json",
                           "docs/outside-systems.md"],  # it holds commands that agents run
     "library change": ["*pyproject.toml", "*setup.py", "*.lock", "*package.json", "*package-lock.json", "*pnpm-lock.yaml", "*requirements*.txt", "*.npmrc", "*go.mod", "*go.sum", "*cargo.toml"],
     "changed decision": ["docs/adr/*", "docs/decisions-log.md", "docs/decisions.md"],
