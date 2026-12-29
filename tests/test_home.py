@@ -39,6 +39,9 @@ def w(tmp_path, monkeypatch):
     for k, v in world.env.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
+    monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
+    monkeypatch.delenv("IRS_PROVIDER", raising=False)
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
     monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
     world.lock = tmp_path / "wave.lock"
     return world
@@ -419,6 +422,138 @@ def test_a_codex_chat_answers_and_asks_before_a_command(h, w):
     assert start["sandbox"] == "workspace-write" and start["approvalPolicy"] == "on-request" and "# home-chat" in start["developerInstructions"]
 
 
+# ---------------------------------------------------------------- the provider of the agents
+
+
+@pytest.fixture
+def no_claude(w, monkeypatch):
+    """A Mac with no `claude` program, and the owner chose Codex. Put it before `h` in a test."""
+    (home_world.Path(w.env["PATH"].split(os.pathsep)[0]) / "claude").unlink()
+    for module in (claude_client, accounts, app, sys.modules["usage"]):
+        monkeypatch.setattr(module, "find", lambda name, real=module.find: None if name == "claude" else real(name))
+    providers.choose("codex")
+
+
+def codex_sent(w, how="turn/start"):
+    return [m["params"] for m in w.calls("codex") if m.get("method") == how]
+
+
+def test_with_codex_and_no_claude_program_the_lead_chat_a_new_chat_and_a_work_chat_answer(no_claude, h, w, skills):
+    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "codex", "fixed": False}
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    assert until(lambda: said(h, LEAD)) == ["Hello"] and until(lambda: not h.chats.about(LEAD)["busy"])
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi"})
+    item = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": item, "text": "hi"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    for x in (chat, item, work):
+        assert until(lambda: said(h, x)) == ["Hello"] and h.chats.all[x]["provider"] == "codex"
+    starts = {x["developerInstructions"].split("\n")[0]: x for x in codex_sent(w, "thread/start")}
+    assert {k: v["model"] for k, v in starts.items()} == {"# home-lead": "gpt-a", "# home-chat": "gpt-a", "# home-work": "gpt-b"}  # the model of the level of each contract
+    assert "<state>" in codex_sent(w)[0]["input"][0]["text"] and not w.calls("claude")
+    h.check_accounts()
+    assert [(a["installed"], a["signed_in"]) for a in h.get("start", {})["accounts"].values()] == [(False, False), (True, True)]  # the window shows that Claude is not there
+    h.post("clear", {})
+    h.post("send", {"chat": LEAD, "text": "again"})
+    until(lambda: said(h, LEAD) == ["Hello"])  # Clear context works with Codex too: a new thread
+    assert len([x for x in codex_sent(w, "thread/start") if x["developerInstructions"].startswith("# home-lead")]) == 2
+
+
+def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    until(lambda: said(h, LEAD) and said(h, work))
+    lead, chat = [x for x in w.calls("codex_start") if x["role"]]
+    hook = lead["args"][lead["args"].index("-c") + 1]
+    assert hook.startswith("hooks.PreToolUse=") and "hooks/agent_guard.py" in hook and "Bash" in hook  # each command goes through the hook
+    assert (lead["role"], lead["no_push"], lead["token"], lead["key"]) == ("home", None, h.doors.lead, None)  # the login of the owner, never a key
+    assert (chat["role"], chat["no_push"], chat["token"]) == ("home", "1", h.doors.key(work)) and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]  # a work chat never pushes
+    start = codex_sent(w, "thread/start")[0]
+    assert start["config"] == {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"]) == ("workspace-write", "on-request")
+    guard = lambda command, **env: subprocess.run([sys.executable, home_world.ROOT / "hooks" / "agent_guard.py"], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}), env={**os.environ, "IRS_ROLE": "home", **env}, capture_output=True, text=True).returncode  # noqa: E731
+    assert (guard("gh pr merge 7"), guard("git push origin work-1"), guard("git push origin work-1", IRS_NO_PUSH="1"), guard("git status")) == (2, 0, 2, 0)  # what Codex gives the hook
+
+
+def test_a_change_of_the_provider_is_for_new_chats_and_the_lead_chat_keeps_its_messages(h, w, monkeypatch):
+    told = []
+    monkeypatch.setattr(h.windows, "tell", told.append)
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    item = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": item, "text": "one"})
+    until(lambda: said(h, LEAD) and said(h, item) and not h.chats.about(LEAD)["busy"] and not h.chats.about(item)["busy"])
+    h.post("provider", {"provider": "codex"})
+    assert providers.current() == "codex" and {"type": "provider", "provider": {"now": "codex", "lead": "codex", "fixed": False}} in told
+    assert said(h, LEAD, "owner") == ["hello"] and "uses Codex from now on" in said(h, LEAD, "event")[0] and LEAD not in h.chats.live  # the messages stay, and the chat says what changed
+    h.post("send", {"chat": LEAD, "text": "and now?"})
+    until(lambda: said(h, LEAD)[1:] == ["Hello"] and not h.chats.about(LEAD)["busy"])
+    first = codex_sent(w)[0]["input"][0]["text"]
+    assert "<earlier-" in first and "owner: hello" in first and "agent: You said:" in first and "<state>" in first and first.endswith("and now?")
+    h.post("send", {"chat": LEAD, "text": "more"})
+    until(lambda: len(codex_sent(w)) == 2)
+    assert "<earlier-" not in codex_sent(w)[1]["input"][0]["text"]  # one time
+    h.post("send", {"chat": item, "text": "two"})  # an open chat keeps its provider and its conversation
+    until(lambda: len(said(h, item)) == 2)
+    assert h.chats.all[item]["provider"] == "claude" and len([c for c in w.calls("claude") if c["cwd"] == str(w.app.resolve())]) == 1
+    assert h.chats.all[h.post("new", {"repo": "app"})["chat"]]["provider"] == "codex"
+    assert h.chats.all[h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]]["provider"] == "codex" and h.post("talk", {"card": "app:T-1", "provider": "claude"})["chat"] == item
+    assert h.chats.all[LEAD]["session"] not in h.chats.all[LEAD]["old"] and len(h.chats.all[LEAD]["old"]) == 1  # progress.py: the old session is no agent of shipit
+
+
+def test_a_lead_chat_that_works_changes_its_provider_when_it_stops(h, w):
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    until(lambda: h.chats.about(LEAD)["busy"])
+    h.post("provider", {"provider": "codex"})
+    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "claude", "fixed": False} and h.chats.about(LEAD)["busy"]  # nothing stops
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: not h.chats.about(LEAD)["busy"])
+    h.follow_provider()  # the app does this every few seconds
+    assert h.get("start", {})["provider"]["lead"] == "codex"
+    providers.choose("claude")  # the owner changed it in a terminal
+    h.follow_provider()
+    assert h.get("start", {})["provider"] == {"now": "claude", "lead": "claude", "fixed": False}
+
+
+def test_only_an_installed_program_can_be_the_provider(h, w, monkeypatch):
+    monkeypatch.setattr(app, "find", lambda name: None)
+    with pytest.raises(ValueError, match="Codex is not installed on this Mac"):
+        h.post("provider", {"provider": "codex"})
+    with pytest.raises(ValueError, match="not known"):
+        h.post("provider", {"provider": "gemini"})
+    assert providers.current() == "claude" and not providers.CHOICE.exists()
+    monkeypatch.undo()
+
+
+def test_a_choice_that_cannot_start_says_so_or_counts_as_none(h, w, monkeypatch):
+    providers.choose("codex")  # in a terminal, and the program is gone
+    monkeypatch.setattr(sys.modules["codex_client"], "find", lambda name: None)
+    h.follow_provider()
+    with pytest.raises(ValueError, match="Codex is not installed on this Mac"):
+        h.post("send", {"chat": LEAD, "text": "hello"})
+    providers.CHOICE.write_text("no-such-provider\n")
+    assert h.get("start", {})["provider"]["now"] == "claude"
+    monkeypatch.setenv("IRS_PROVIDER", "codex")
+    assert h.get("start", {})["provider"] == {"now": "codex", "lead": "codex", "fixed": True}
+    with pytest.raises(ValueError, match="IRS_PROVIDER is set"):
+        h.post("provider", {"provider": "claude"})
+
+
+def test_a_provider_that_is_signed_out_starts_its_sign_in(h, w, monkeypatch):
+    started = []
+    monkeypatch.setattr(h.logins, "start", started.append)
+    h.accounts = {"codex": {"installed": True, "signed_in": False, "plan": ""}, "claude": {"installed": True, "signed_in": True, "plan": "max"}}
+    h.post("provider", {"provider": "codex"})
+    h.post("provider", {"provider": "claude"})
+    assert started == ["codex"] and providers.current() == "claude"
+
+
+def test_an_item_of_codex_agents_says_why_it_shows_no_single_action(h, w, wave):
+    wave("T-4: started: planning")
+    assert h.get("work", {"repo": "app", "item": "T-4"})["silent"] == ""
+    providers.choose("codex")
+    assert "cannot show the single actions of a Codex agent" in h.get("work", {"repo": "app", "item": "T-4"})["silent"]
+
+
 # ---------------------------------------------------------------- the commands of the terminal panel
 
 
@@ -771,7 +906,7 @@ def model(h, chat):
 def test_the_models_come_from_the_programs(h, models):
     assert models.about("claude")["list"] == [{"id": "opus", "real": "claude-opus-5-6", "name": "Opus 5.6"}, {"id": "sonnet", "real": "claude-sonnet-5-6", "name": "Sonnet 5.6"}, {"id": "gone", "real": "claude-gone-1", "name": "Gone 1"}]  # no "default", and none without auto mode
     assert [m["id"] for m in models.about("codex")["list"]] == ["gpt-a", "gpt-b"]
-    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {"claude": providers.model(contracts.MODES["home-chat"]["level"], "claude"), "codex": "gpt-a"}
+    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {name: providers.model(contracts.MODES["home-chat"]["level"], name) for name in ("claude", "codex")}
 
 
 def test_no_answer_keeps_the_last_list(h, models, monkeypatch):
@@ -871,10 +1006,8 @@ def test_a_codex_chat_changes_its_model_with_the_next_turn(h, w, models):
         h.post("model", {"chat": chat, "model": "opus"})
 
 
-def test_codex_goes_back_to_its_default_only_when_the_app_knows_it(h, w):
+def test_codex_goes_back_to_the_model_of_its_level(h, w):
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
-    with pytest.raises(ValueError, match="does not know the default model of Codex yet"):
-        h.post("model", {"chat": chat, "model": ""})
     h.models.read("codex")
     for choice, uses in (("gpt-b", "gpt-b"), ("", "gpt-a")):
         h.post("model", {"chat": chat, "model": choice})
@@ -994,6 +1127,7 @@ def test_codex_gets_the_images_as_files(h, w):
 
 def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
     monkeypatch.setenv("BLIND", "1")
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-x", "standard": "gpt-x"})
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.post("send", {"chat": chat, "text": "hi", "images": b64(PNG)})
     note = until(lambda: said(h, chat, "note"))[0]
@@ -1007,6 +1141,7 @@ def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
 @pytest.mark.parametrize("old, new, sent", [("", "gpt-a", False), ("gpt-a", "gpt-x", True)], ids=["the old one is blind", "the old one sees"])
 def test_an_image_in_a_codex_turn_needs_the_model_of_that_turn(h, w, monkeypatch, old, new, sent):
     monkeypatch.setenv("BLIND", "1")  # gpt-x, the model of the thread, cannot see images
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-x", "standard": "gpt-x"})
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.chats.open(chat)["client"].choose(old)
     h.chats.send(chat, "WAIT")

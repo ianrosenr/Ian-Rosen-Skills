@@ -42,7 +42,7 @@ from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
-from programs import NAMES  # noqa: E402
+from programs import NAMES, chosen, find  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
@@ -82,6 +82,7 @@ class Home:
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
+        self.provider_told = chosen()
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
 
@@ -152,6 +153,7 @@ class Home:
                     self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
+                self.follow_provider()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -191,7 +193,7 @@ class Home:
         for r in self.repos.values():
             r.refresh()
         self.look()
-        with suppress(ValueError):  # Claude is not there: the list in the window shows the end too
+        with suppress(ValueError):  # the program is not there: the list in the window shows the end too
             self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
 
     def run_ended(self, repo, pr, code, tail):
@@ -243,7 +245,35 @@ class Home:
 
     def all_models(self):
         """The models of each provider, and the default of a new chat."""
-        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (providers.model(MODES["home-chat"]["level"], "claude") if name == "claude" else "")} for name in NAMES}
+        return {name: {"list": self.models.about(name)["list"], "default": providers.model(MODES["home-chat"]["level"], name)} for name in NAMES}
+
+    # ------------------------------------------------------------ the provider
+
+    def provider_facts(self):
+        """now: the provider of each new chat and build. lead: the one of the lead chat. fixed: IRS_PROVIDER decides, so the owner cannot change it here."""
+        return {"now": chosen(), "lead": self.chats.all[LEAD]["provider"], "fixed": bool(os.environ.get("IRS_PROVIDER"))}
+
+    def follow_provider(self):
+        """The choice changed, here or in a terminal: the lead chat moves when it rests, and the windows get the news."""
+        now = chosen()
+        moved = self.chats.all[LEAD]["provider"] != now and self.chats.move(LEAD, now)
+        if moved:
+            self.told = None  # the new conversation gets the state again
+        if moved or now != self.provider_told:
+            self.provider_told = now
+            self.windows.tell({"type": "provider", "provider": self.provider_facts()})
+
+    def do_provider(self, data):
+        """The owner selects the provider of all new chats and builds. The builds of shipit read the same choice."""
+        name = self.provider(data)
+        if os.environ.get("IRS_PROVIDER"):
+            raise ValueError("IRS_PROVIDER is set for this app, and it counts more than your choice. Remove it, then start the app again")
+        if not find(name):
+            raise ValueError(f"{NAMES[name]} is not installed on this Mac")
+        providers.choose(name)
+        self.follow_provider()
+        if self.accounts.get(name, {}).get("signed_in") is False:
+            self.logins.start(name)
 
     def usage_changed(self, name, error):
         if error:
@@ -261,7 +291,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -272,6 +302,10 @@ class Home:
 
     def work_facts(self, name, item):
         """What the agents do now. item: T-<n>, or pr-<n> for the agents that correct a PR."""
+        facts = self.agent_facts(name, item)
+        return {**facts, "silent": "" if facts.get("lines") else progress.silent(chosen(), NAMES[chosen()])}
+
+    def agent_facts(self, name, item):
         repo, chats = self.repos[name], {x for c in list(self.chats.all.values()) for x in (c["session"], *c.get("old", []))}
         if item.startswith("pr-"):
             number = item.removeprefix("pr-")
@@ -295,7 +329,7 @@ class Home:
         if text or images:
             context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
             self.chats.send(data["chat"], text, context=context, images=images, typed=True)
-            self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
+            self.builds.given(data["chat"], context)  # not before: send() fails when the program is not there
 
     def do_model(self, data):
         """The owner selects the model of one chat. "": the default."""
@@ -379,7 +413,8 @@ class Home:
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
-        chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
+        first = self.chats.all.get(c["id"])  # the first chat of an item has the id of the item. A chat with another provider has its own id
+        chat = c["id"] if not first or first["provider"] == provider else f"{c['id']}:{provider}"
         return {"chat": self.chats.add(chat, c["name"], wt if wt.is_dir() else repo.folder, given=given, provider=provider, repo=repo.name, item=c["item"])}
 
     def do_questions(self, data):
@@ -433,9 +468,11 @@ class Home:
         return TOLD[before]
 
     def provider(self, data):
-        if data.get("provider", "claude") not in NAMES:
+        """The provider that the window names. None: the one that the owner chose for all new chats."""
+        name = data.get("provider") or chosen()
+        if name not in NAMES:
             raise ValueError("This provider is not known")
-        return data.get("provider", "claude")
+        return name
 
     def do_run(self, data):
         repo = self.repos[data["repo"]]

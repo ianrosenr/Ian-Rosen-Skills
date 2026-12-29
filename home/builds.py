@@ -131,7 +131,7 @@ class Builds:
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
-            except ValueError as e:  # for example, Claude is not there
+            except ValueError as e:  # for example, the program is not there
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
