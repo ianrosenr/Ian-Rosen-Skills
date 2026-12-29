@@ -63,7 +63,7 @@ def test_a_whole_item_is_built_on_codex_with_no_claude_program(tmp_path):
     assert (saved["provider"], saved["session_id"], saved["result"], saved["is_error"]) == ("codex", "id-impl-1", "ok", False)
     report = (w.R / "report.md").read_text()
     assert "| agent types | headless sessions of Codex, each" in report and "cost.py cannot read the session files of Codex" in report
-    assert "The cost is not complete: rules/providers.json has no price for" in report and "| impl-1 | not known | 2 |" in report  # the test table has no price
+    assert "The cost is not complete" not in report and "| impl-1 | not known |" not in report  # rules/providers.json has the prices
     assert "sessions with a cost that is not known" in w.out and "so the cost of its sessions is not known and their cost limit did not count" in w.out
 
 

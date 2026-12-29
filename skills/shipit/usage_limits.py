@@ -82,7 +82,7 @@ def mark_full(provider, model, until=0):
     """A session of this provider stopped at a usage limit. until: when the limit starts again, if the program said it. Return the time that counts."""
     if not until:
         resets = [r["resets"] for r in about(provider, fresh=True).get("limits") or [] if counts(r, model) and (r.get("percent") or 0) >= 99 and (r.get("resets") or 0) > time.time()]
-        until = min(resets, default=time.time() + NOT_KNOWN)
+        until = max(resets, default=time.time() + NOT_KNOWN)  # two full limits: the later one counts
     with kept() as data:
         data.setdefault(provider, {})["full_until"] = until
     return until

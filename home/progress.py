@@ -1,6 +1,7 @@
 """What the agents do now on one item, or on the comments of one PR: the facts for its page in the window. It only reads.
 
 The newest actions come from the files that Claude Code writes for each session, in ~/.claude/projects. shipit itself has no live text of an agent.
+The agents of another provider write no file that this script can read, so their actions do not show: `WRITES` names the providers that do. The step of shipit shows for each provider.
 A command, a search or an output can hold a secret, so none of them goes to the window: only the names of the programs and files, and what the agent wrote.
 """
 
@@ -21,6 +22,7 @@ SHOWN, FILES, TAIL = 40, 4, 1_000_000  # the newest actions, the newest sessions
 PROGRAM = re.compile(r"(?:^|[;&|(\n])\s*(?:(?:uv run|npx|pnpm exec) )?(cat|curl|docker|find|gh|git|grep|head|jq|ls|make|node|npm|pnpm|pytest|python3?|rg|ruff|sed|tail|uv|vitest)\b")
 SECRET = re.compile(r"\b(?:sk-|gh[a-z]_|github_pat_|xox[a-z]-|AKIA)[\w-]+|\bBearer\s+\S+|(?i:\b\w*(?:token|secret|password|api[_-]?key)\w*[\"']?\s*[=:]\s*)\S+|\b[A-Za-z0-9]{32,}\b")
 READS = {"cat", "find", "grep", "head", "ls", "rg", "tail"}
+WRITES = ("claude",)
 GROUPS = {"done": "merged", "waits": "starts after a merge", "next": "can start"}
 
 
@@ -76,6 +78,11 @@ def newest(folder, since, chats):
     files = sorted(((p.stat().st_mtime, p) for p in home.glob("*.jsonl") if p.stem not in chats), reverse=True)
     found = [a for at, p in files[:FILES] if at >= since for a in actions(p, folder) if a["at"] >= since]
     return sorted(found, key=lambda a: a["at"])[-SHOWN:]
+
+
+def silent(provider, name):
+    """Why the page shows no action, for a provider whose agents write no file that newest() reads. Else ""."""
+    return "" if provider in WRITES else f"The agents run on {name}. The app cannot show the single actions of a {name} agent yet. The step above is current."
 
 
 def of_item(repo, look, tid, chats):

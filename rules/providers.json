@@ -1,8 +1,17 @@
 {
- "about": "The one place that names a model. rules/contracts.json gives each mode a level (strong or standard), and this file gives the model of that level for each provider. The order of the providers is the order in which `auto` tries them (skills/shipit/providers.py). `default` is the provider of each session that was recorded before a session had a provider. usd_per_million: {model: {input, cached, output}}, for a program that reports tokens and no cost. writable: folders outside the repo that the sandbox of the program lets an agent write (the caches of test tools). docs/providers.md says how to add a provider.",
+ "about": "The one place that names a model. rules/contracts.json gives each mode a level (strong or standard), and this file gives the model of that level for each provider. The order of the providers is the order in which `auto` tries them (skills/shipit/providers.py). `default` is the provider of each session that was recorded before a session had a provider. usd_per_million: {model: {input, cached, output}}, for a program that reports tokens and no cost. The price counts for a request with at most 272,000 input tokens (developers.openai.com/api/docs/pricing, 2026-12-28). writable: folders outside the repo that the sandbox of the program lets an agent write (the caches of test tools). docs/providers.md says how to add a provider. docs/models.md has the reasons for each model.",
  "default": "claude",
  "providers": {
   "claude": {"name": "Claude", "program": "claude", "models": {"strong": "opus", "standard": "sonnet"}},
-  "codex": {"name": "Codex", "program": "codex", "writable": ["~/.cache", "~/Library/Caches", "~/.npm", "~/.cargo", "~/.local/share/uv"], "usd_per_million": {}, "models": {"strong": "gpt-6.3-astra", "standard": "gpt-6.2-sol"}}
+  "codex": {"name": "Codex", "program": "codex", "writable": ["~/.cache", "~/Library/Caches", "~/.npm", "~/.cargo", "~/.local/share/uv"], "usd_per_million": {
+    "gpt-6.3-astra": {"input": 8, "cached": 0.4, "output": 40},
+    "gpt-6.2-astra": {"input": 8, "cached": 0.4, "output": 40},
+    "gpt-6.2-sol": {"input": 2, "cached": 0.1, "output": 10},
+    "gpt-6.1-terra": {"input": 1, "cached": 0.05, "output": 5},
+    "gpt-6.1-sol": {"input": 2, "cached": 0.1, "output": 10},
+    "gpt-6-astra": {"input": 10, "cached": 1, "output": 50},
+    "gpt-6-sol": {"input": 2, "cached": 0.2, "output": 10},
+    "gpt-6-luna": {"input": 0.1, "cached": 0.01, "output": 0.5}
+   }, "models": {"strong": "gpt-6.3-astra", "standard": "gpt-6.2-sol"}}
  }
 }
