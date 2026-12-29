@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: tests share their slow setup
+Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
+- New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
+- implementer-build 1.4.0, implementer-fix 1.5.0, implementer-comments 1.3.0, implementer-fix-comments 1.4.0, quick-build 1.1.0: they get this part. An implementer puts a new fixture in the test file, because a change of `conftest.py` never merges by itself.
+- reviewer-round1 1.6.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: slow setup that is done again is a finding. So is a shared fixture that a test changes.
+- planner-wave 1.2.0, planner-hand 1.1.0: they name the fixtures to use under `reuse`.
+- No separate agent for tests: the implementer writes a test and then its code in one session. Two sessions need a handoff for each wrong test.
+
 ## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
 Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
 - shipit 2.15.0, new `usage_stop.py`: it reads the usage limit and its end from the last words of a session. A session that stops there gets no second prompt, because that cannot work.
