@@ -1,5 +1,6 @@
 """The borders that the owner drags in shipit home (home/web/layout.js), in a real browser. Run: uv run --with pytest --with playwright pytest tests/test_layout.py"""
 import re
+import time
 
 import pytest
 
@@ -442,6 +443,7 @@ def list_with_groups(h, w, window):
     h.usage.look(h.signed_in())
     for i in range(8):
         h.post("new", {"repo": "app", "provider": "claude"})
+        time.sleep(0.002)  # the id of a new chat is its time in ms
     window.page.reload()
     window.page.locator("#rail .usage h2").first.wait_for()
     window.page.locator('#rail [data-group="Chats"]').wait_for()
@@ -633,3 +635,10 @@ def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
     select.select_option("sonnet")
     until(lambda: h.chats.about("lead")["model"] == "sonnet")
     window.page.locator("#lead .head").get_by_text("selected, starts with your next message").wait_for()
+
+
+def test_a_status_message_does_not_put_compact_and_terminal_on_two_rows(h, window):
+    h.post("send", {"chat": item_chat(h), "text": "ASK"})
+    window.open()
+    window.page.locator("#pane .head").get_by_text("Answer the question first").wait_for()
+    assert window.page.evaluate(BAR, "#pane")["row"] == [True, True]

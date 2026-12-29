@@ -62,7 +62,7 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: auto; min-width: 0; max-width: 100%; }
 .slot { display: contents; }
 .tools .with { margin: 0; min-width: 0; }
-.tools .why { color: var(--soft); font-size: 13px; }
+.tools .why { order: 1; color: var(--soft); font-size: 13px; } /* after the buttons: Compact stays next to Terminal */
 .tools .why:empty { display: none; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s4); overscroll-behavior: contain; }
