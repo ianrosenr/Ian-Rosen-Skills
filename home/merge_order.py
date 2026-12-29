@@ -64,7 +64,7 @@ def sort(cards, before):
     while left:
         here = {c["url"].lower() for c in left if c["pr"]}
         # Each PR that it still waits for also waits for it: it waits for nothing, or only for its own circle.
-        card = next(c for c in left if not c["pr"] or all(c["url"].lower() in before[p] for p in before[c["url"].lower()] & here if p != c["url"].lower()))
+        card = next(c for c in left if not c["pr"] or all(c["url"].lower() in before[p] for p in before.get(c["url"].lower(), set()) & here if p != c["url"].lower()))
         left.remove(card)
         out.append(card)
     return out
@@ -72,16 +72,17 @@ def sort(cards, before):
 
 def prepare(looks, repos, item_branch, default_branch):
     """Find PR dependencies before conflict corrections change the cards."""
-    prs = {url_of(p): (repo, p) for repo in repos for p in repo.prs or []}
+    lists = [repo.prs or [] for repo in repos]  # one read: another thread can give a repo a new list at each moment
+    prs = {url_of(p): (repo, p) for repo, found in zip(repos, lists) for p in found}
     claimed = {c["url"].lower() for look in looks for c in look["cards"] if c["pr"]}
     edges = {url: set() for url in prs}
-    for look, repo in zip(looks, repos):
-        for url, need in stacked_and_named(repo.prs or [], partial(default_branch, repo)).items():
+    for look, repo, found in zip(looks, repos, lists):
+        for url, need in stacked_and_named(found, partial(default_branch, repo)).items():
             edges[url] |= need
         if not look["plan"]:
             continue
-        items = {url_of(p): f"T-{m[1]}" for p in repo.prs or [] if url_of(p) not in claimed and not p.get("isCrossRepository", True) and (m := item_branch.match(p["headRefName"])) and m[1]}
-        items |= {c["url"].lower(): c["item"] for c in look["cards"] if c["pr"]}
+        items = {url_of(p): f"T-{m[1]}" for p in found if url_of(p) not in claimed and not p.get("isCrossRepository", True) and (m := item_branch.match(p["headRefName"])) and m[1]}
+        items |= {c["url"].lower(): c["item"] for c in look["cards"] if c["pr"] and c["url"].lower() in prs}
         if len(items) > 1:
             for url, need in planned(items, repo.plan()).items():
                 edges[url] |= need
@@ -90,13 +91,13 @@ def prepare(looks, repos, item_branch, default_branch):
 
 
 def apply(looks, prepared):
-    """Sort the final cards and add the PRs to merge first."""
+    """Sort the final cards and add the PRs to merge first. A card of a PR that prepare() did not see has no order."""
     prs, edges, before = prepared
     for look in looks:
         look["cards"] = sort(look["cards"], before)
         for c in look["cards"]:
             url = c["url"].lower()
-            direct = edges[url] - {url} if c["pr"] else set()
+            direct = edges.get(url, set()) - {url} if c["pr"] else set()
             # The nearest ones: not a PR that another one of them needs already.
             near = [p for p in direct if not any(p in before[q] and q not in before[p] for q in direct - {p})]
             if near:

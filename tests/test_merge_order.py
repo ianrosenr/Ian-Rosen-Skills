@@ -27,11 +27,14 @@ def app(tmp_path, monkeypatch):
     (tmp_path / "plan.md").write_text(PLAN)
     repo = repos.Repo(tmp_path)
 
-    def look(prs, rows=(), conflict=False):
+    def look(prs, rows=(), conflict=False, at_prepare=None, at_apply=None):
+        # at_prepare, at_apply: the PRs that a refresh in another thread gives the repo before that step
         repo.prs = prs
         out = {"name": repo.name, "plan": True, "rows": [dict(r) for r in rows], "cards": []}
         looks = repos.join_prs([out], [repo])
+        repo.prs = prs if at_prepare is None else at_prepare
         prepared = merge_order.prepare(looks, [repo], repos.ITEM_BRANCH, repos.default_branch)
+        repo.prs = repo.prs if at_apply is None else at_apply
         if conflict:
             correction = conflicts.Conflicts(tmp_path / "corrections", lambda *_: None)
             correction.me = "me"
@@ -108,3 +111,16 @@ def test_a_conflict_card_added_after_join_has_order(app, monkeypatch, kind):
                rows=[{"item": "T-3", "group": "works"}], conflict=True)
     assert order(look) == [(7, ""), (11, ""), (8, "Merge #7 and #11 first"), (9, "Merge #8 first")]
     assert look["cards"][2]["first"][0]["url"] == "https://github.com/me/app/pull/7"
+
+
+def test_a_pr_that_closes_during_a_look_keeps_its_card(app):
+    look = app([pr(12, "t-2-b"), pr(11, "t-1-a")], at_prepare=[pr(11, "t-1-a")])
+    assert order(look) == [(12, ""), (11, "")]
+
+
+@pytest.mark.parametrize("step", ["at_prepare", "at_apply"])
+def test_a_pr_that_is_new_during_a_look_has_a_card_with_no_order(app, monkeypatch, step):
+    monkeypatch.setattr(conflicts.Conflicts, "about", lambda *args: (conflicts.QUESTION, "A question"))
+    new = {**pr(11, body="Merge after: #7"), "mergeable": "CONFLICTING", "author": {"login": "me"}}
+    look = app([pr(7)], conflict=True, **{step: [pr(7), new]})
+    assert [c["pr"]["number"] for c in look["cards"]] == [7, 11]
