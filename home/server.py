@@ -5,7 +5,9 @@ Then it has a cookie for one year. The app keeps only a hash of the cookie, so a
 The keys of the agents open only `/agent`: they cannot merge. Each Claude chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
 The key `lead`, the keys of the chats and their secret are in no file.
-A terminal of the window (terminals.py) opens only with the cookie: no key reaches it.
+A terminal of the window (terminals.py) needs the cookie and also the terminal key of that login: no key of an agent reaches it.
+A browser sends the cookie to each server on 127.0.0.1, whatever its port. So the terminal key is not a cookie: only the page of the app has it,
+in its storage, and sends it in a header. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
 """
 
 import base64
@@ -29,6 +31,8 @@ SAFE = {"Content-Security-Policy": "default-src 'self'; style-src-elem 'self' 'u
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 COOKIE = "shipit_home"
 YEAR = 365 * 24 * 3600
+TERMINAL_KEY = "X-Terminal-Key"
+LOCKED = "This browser cannot open a terminal yet."
 LIMIT = 1_000_000  # bytes of one request
 SEND_LIMIT = 28_000_000  # a message with images: 20 MB of images (pictures.py) as base64, and its text. nginx.conf has the same limit
 
@@ -63,7 +67,7 @@ class Windows:
 
 
 class Doors:
-    """Who can get in. file: the hashes of the cookies."""
+    """Who can get in. file: the hashes of the cookies, and of the terminal keys."""
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
@@ -96,11 +100,23 @@ class Doors:
 
     def new_cookie(self):
         cookie = secrets.token_urlsafe(32)
+        self.keep(cookie)
+        return cookie
+
+    def keep(self, login):
         with self.lock:
-            self.windows.add(self.mark(cookie))
+            self.windows.add(self.mark(login))
             self.file.touch(mode=0o600)
             self.file.write_text(json.dumps(sorted(self.windows)))
-        return cookie
+
+    def terminal_key(self, cookie):
+        """A new key that opens the terminals, only together with this cookie."""
+        key = secrets.token_urlsafe(32)
+        self.keep(f"{cookie} {key}")
+        return key
+
+    def opens_terminals(self, cookie, key):
+        return self.mark(f"{cookie} {key}") in self.windows
 
     def knows(self, cookie):
         return self.mark(cookie) in self.windows
@@ -125,7 +141,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() and allow_terminal() (each asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -146,9 +162,17 @@ def make_server(home, port=0):
             host = self.headers.get("Host")
             return host in (f"127.0.0.1:{self.server.server_port}", urlsplit(page.URL).netloc) and self.headers.get("Origin") in (None, f"http://{host}")
 
+        def cookie(self):
+            found = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+            return found.value if found else ""
+
         def owner(self):
-            cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
-            return bool(cookie) and home.doors.knows(cookie.value)
+            cookie = self.cookie()
+            return bool(cookie) and home.doors.knows(cookie)
+
+        def shell(self):
+            """True when this browser can use a terminal."""
+            return self.owner() and home.doors.opens_terminals(self.cookie(), self.headers.get(TERMINAL_KEY, ""))
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -165,6 +189,8 @@ def make_server(home, port=0):
             if url.path == "/events":
                 return self.events()
             if url.path == "/api/terminal_stream":
+                if not self.shell():
+                    return self.reply(403, {"error": LOCKED})
                 return self.terminal_stream(query)
             if url.path == "/api/image":
                 return self.image(query)
@@ -197,6 +223,12 @@ def make_server(home, port=0):
                 return self.reply(403, {"error": "You did not allow it."})
             if not self.owner() or not self.path.startswith("/api/"):
                 return self.reply(403, {"error": "This browser is not logged in."})
+            if self.path == "/api/unlock":  # the first "Terminal" of this browser
+                if self.headers.get("Origin") and home.allow_terminal():
+                    return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie())})
+                return self.reply(403, {"error": "You did not allow it."})
+            if self.path.startswith("/api/terminal_") and not self.shell():
+                return self.reply(403, {"error": LOCKED})
             self.answer(lambda: home.post(self.path[5:], data) or {})
 
         def image(self, query):

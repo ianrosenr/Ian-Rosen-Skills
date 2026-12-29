@@ -39,6 +39,19 @@ def start(program, argv, close):
         os._exit(127)
 
 
+def watch(child):
+    """A queue with an event when the program ends, or None when it ended already.
+
+    It does not reap the program. So macOS gives the pid to no other program while the guard runs, and end_all() ends only this terminal.
+    """
+    queue = select.kqueue()
+    try:
+        queue.control([select.kevent(child, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 0)
+    except ProcessLookupError:
+        return None
+    return queue
+
+
 def main(lifeline, report, program, *argv):
     child = start(program, list(argv), [lifeline, report])
     null = os.open(os.devnull, os.O_RDWR)  # only the program keeps the pty
@@ -47,9 +60,9 @@ def main(lifeline, report, program, *argv):
     for sign in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(sign, signal.SIG_IGN)
     tell(report, f"{child}\n".encode())
-    ended = False
+    exit_, ended = watch(child), False
     while not select.select([lifeline], [], [], 0.2)[0]:
-        if not ended and os.waitpid(child, os.WNOHANG)[0]:
+        if not ended and (exit_ is None or exit_.control(None, 1, 0)):
             ended = True
             tell(report, b"ended\n")
     end_all(child)

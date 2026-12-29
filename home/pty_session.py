@@ -35,14 +35,14 @@ def size_of(cols, rows):
     cols, rows = int(cols), int(rows)
     if not (2 <= cols <= 1000 and 1 <= rows <= 1000):
         raise ValueError("This size is not possible for a terminal")
-    return struct.pack("HHHH", rows, cols, 0, 0)
+    return cols, rows, struct.pack("HHHH", rows, cols, 0, 0)
 
 
 class Session:
     """command: the program and its arguments, or None for the login shell. changed: the condition that wakes the streams."""
 
     def __init__(self, folder, command, cols, rows, changed, on_end):
-        size = size_of(cols, rows)
+        self.cols, self.rows, size = size_of(cols, rows)
         shell = login_shell()
         program, argv = (command[0], list(command)) if command else (shell, ["-" + Path(shell).name])  # "-": a login shell
         self.shell = None if command else Path(shell).name
@@ -124,7 +124,7 @@ class Session:
         old = at < self.shown
         stop = min(end, at + PART, self.shown if old else end)
         self.shown = max(self.shown, stop)
-        return {"at": stop, "old": old, "reset": reset, "data": bytes(self.data[at - self.start:stop - self.start])}
+        return {"at": stop, "old": old, "reset": reset, "cols": self.cols, "rows": self.rows, "data": bytes(self.data[at - self.start:stop - self.start])}
 
     def write(self, data):
         """Input for the program. It waits when the program reads slowly, and gives up when it reads nothing."""
@@ -146,9 +146,10 @@ class Session:
                     raise ValueError("The program does not read its input")
 
     def resize(self, cols, rows):
-        size = size_of(cols, rows)
+        cols, rows, size = size_of(cols, rows)
         with self.writing:
             if not self.closed:
+                self.cols, self.rows = cols, rows
                 fcntl.ioctl(self.master, termios.TIOCSWINSZ, size)  # the system then sends SIGWINCH to the program
 
     def busy(self, rows):

@@ -1,11 +1,15 @@
 // The terminals of the window: real shells, drawn by xterm.js. Not the agent commands (agent_commands.js).
 // All terminals share one stream for their output. Input goes in order, one request at a time for each terminal.
 import { h } from "./markdown.js";
+import { arrange, movable } from "./panes.js";
 import { FitAddon } from "./xterm-fit.js";
 import { Terminal } from "./xterm.js";
 
 const PART = 65536; // characters of input in one request: far below the limit of the server, also when JSON makes it longer
 const SHOWN = "terminals-shown";
+// The key that opens the terminals. It is not a cookie: a browser sends a cookie to each server on 127.0.0.1.
+const KEY = "terminals-key", HEADER = "X-Terminal-Key";
+const key = () => localStorage.getItem(KEY) || "";
 const dock = document.getElementById("dock");
 const views = new Map(); // id -> {el, term, fit, at, ...}
 let list = [], current = null, stream = null, retry = null, ask, toast, changed;
@@ -13,13 +17,15 @@ let list = [], current = null, stream = null, retry = null, ask, toast, changed;
 const pick = h("select", { "aria-label": "Open terminals", onchange: () => show(pick.value) });
 let sure = null;
 const end = h("button", { type: "button", className: "btn small", title: "End the shell of this terminal and its programs", onclick: () => close() }, "Close terminal");
-const hide = h("button", { type: "button", className: "btn small plain", title: "Hide the panel. The programs go on", onclick: () => toggle(false) }, "Hide");
+const hide = h("button", { type: "button", className: "btn small plain", title: "Hide the pane. The programs go on", onclick: () => toggle(false) }, "Hide");
 const screens = h("div", { className: "screens" });
 
 // tools: ask(path, data), toast(text), and changed(), which draws the list on the left again.
 export function setUp(tools) {
   ({ ask, toast, changed } = tools);
-  dock.replaceChildren(h("header", { className: "head" }, pick, end, hide), screens);
+  const head = h("header", { className: "head" }, h("h2", {}, "Terminal"), pick, end, hide);
+  dock.replaceChildren(head, screens);
+  movable("terminal", dock, head);
   new ResizeObserver(() => fit()).observe(screens);
   document.addEventListener("visibilitychange", () => connect(true));
 }
@@ -32,22 +38,45 @@ export function set(terminals) {
   for (const [id, v] of views) if (!list.some((t) => t.id === id)) { v.term.dispose(); v.el.remove(); views.delete(id); }
   if (!list.some((t) => t.id === current)) current = list.at(-1)?.id || null;
   if (!list.length) toggle(false);
-  else if (dock.hidden && localStorage.getItem(SHOWN)) toggle(true); // it was open before the reload of the page
+  else if (dock.hidden && localStorage.getItem(SHOWN) && key()) toggle(true); // it was open before the reload of the page
   else draw();
   changed();
 }
 
+// A browser with no key, or with one that the app does not know: the owner allows it, in a dialog of the Mac.
+async function unlock() {
+  if (!key()) localStorage.setItem(KEY, (await ask("unlock", {})).terminals);
+}
+
+// A request of a terminal, with the key.
+async function call(path, data) {
+  try {
+    return await ask(path, data, { [HEADER]: key() });
+  } catch (error) {
+    if (error.status === 403) localStorage.removeItem(KEY);
+    throw error;
+  }
+}
+
 export async function open(repo) {
-  const { id } = await ask("terminal_open", { repo, cols: 80, rows: 24 }); // the panel gives its real size at once
-  if (!list.some((t) => t.id === id)) list = [...list, { id, repo, title: repo, ended: false }]; // the list of the app comes right after
+  const make = async () => { await unlock(); return call("terminal_open", { repo, cols: 80, rows: 24 }); }; // the pane gives its real size at once
+  const { id } = await make().catch((error) => { if (key()) throw error; return make(); });
+  if (!list.some((t) => t.id === id)) list = [...list, { id, repo, title: repo || "Terminal", ended: false }]; // the list of the app comes right after
   current = id;
   toggle(true);
   views.get(id)?.term.focus();
 }
 
-export function toggle(on) {
+export async function reveal() {
+  await unlock();
+  toggle(true);
+  views.get(current)?.term.focus();
+}
+
+function toggle(on) {
   dock.hidden = !on;
   localStorage.setItem(SHOWN, on ? "yes" : "");
+  arrange(); // the pane must be on the screen before xterm.js draws in it
   draw();
   connect();
   changed();
@@ -82,7 +111,7 @@ async function close() {
   if (sure?.id !== current) return arm(current);
   const id = current;
   arm(null);
-  try { await ask("terminal_close", { id }); } catch (error) { toast(error.message); }
+  try { await call("terminal_close", { id }); } catch (error) { toast(error.message); }
 }
 
 function view(id) {
@@ -104,7 +133,7 @@ async function send(v) {
       const cut = /[\uD800-\uDBFF]/.test(v.input[PART - 1] || "") ? PART - 1 : PART; // not in the middle of a character
       const data = v.input.slice(0, cut);
       v.input = v.input.slice(cut);
-      await ask("terminal_input", { id: v.id, data });
+      await call("terminal_input", { id: v.id, data });
     }
   } catch (error) {
     v.input = ""; // the rest of a paste would come with a hole
@@ -120,26 +149,50 @@ function fit() {
   const { cols, rows } = v.term, size = `${cols}x${rows}`;
   if (size === v.size) return;
   v.size = size;
-  ask("terminal_resize", { id: v.id, cols, rows }).catch(() => { v.size = ""; });
+  call("terminal_resize", { id: v.id, cols, rows }).catch(() => { v.size = ""; });
 }
 
-// The stream is open only while the panel is on the screen: a browser allows only 6 connections to the app.
+// The stream is open only while the pane is on the screen: a browser allows only 6 connections to the app.
 function connect() {
   const wanted = !dock.hidden && !document.hidden;
-  if (!wanted) { stream?.close(); stream = null; clearTimeout(retry); return; }
+  if (!wanted) { stream?.abort(); stream = null; clearTimeout(retry); return; }
   if (stream) return;
   clearTimeout(retry);
+  read((stream = new AbortController()));
+}
+
+// Not an EventSource: it cannot send the key.
+async function read(mine) {
   const at = [...views.values()].map((v) => `${v.id}:${v.at}`).join(",");
-  stream = new EventSource(`/api/terminal_stream?at=${encodeURIComponent(at)}`);
-  stream.onmessage = (e) => take(JSON.parse(e.data));
-  // Not the automatic new try of the browser: its address has old positions.
-  stream.onerror = () => { stream.close(); stream = null; retry = setTimeout(connect, 2000); };
+  try {
+    const r = await fetch(`/api/terminal_stream?at=${encodeURIComponent(at)}`, { headers: { [HEADER]: key() }, signal: mine.signal });
+    if (r.status === 403) {
+      localStorage.removeItem(KEY);
+      toggle(false);
+      return toast((await r.json()).error);
+    }
+    if (!r.ok) throw new Error();
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let text = "";
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      const events = (text + part.value).split("\n\n");
+      text = events.pop(); // not complete yet
+      for (const event of events) if (event.startsWith("data: ")) take(JSON.parse(event.slice(6)));
+    }
+  } catch {
+    // the app is closed, or this window closed the stream
+  }
+  if (stream !== mine) return; // closed on purpose
+  stream = null;
+  retry = setTimeout(connect, 2000);
 }
 
 function take(m) {
   const v = view(m.id), { term } = v;
   v.at = m.at;
   if (m.reset) term.write("\x1bc");
+  // A terminal that was not on the screen yet has the size of its program. The program wrote its output for that size.
+  term.write("", () => { if (!v.opened) term.resize(m.cols, m.rows); });
   // Output that a window got before can hold a question to the terminal. The answer of this time must not reach the shell.
   if (m.old) term.write("", () => { v.muted += 1; });
   term.write(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));

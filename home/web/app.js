@@ -2,7 +2,8 @@
 import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import * as shells from "./pty.js";
-import { AgentCommands } from "./agent_commands.js";
+import { clearCommands, closeCommands, commandsOf, reloadCommands, takeCommand, toggleCommands } from "./agent_commands.js";
+import { setItemOpen } from "./panes.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { asks, waiting, working } from "./waiting.js";
 
@@ -15,13 +16,12 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
-  commands: new Map(), // chat -> its panel "Agent commands", only while it is open
 };
 
-async function ask(path, data) {
-  const r = await fetch(`/api/${path}`, data ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : undefined);
+async function ask(path, data, headers) {
+  const r = await fetch(`/api/${path}`, data ? { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(data) } : undefined);
   const said = await r.json().catch(() => ({ error: "The app does not answer" }));
-  if (!r.ok) throw new Error(said.error || "error");
+  if (!r.ok) throw Object.assign(new Error(said.error || "error"), { status: r.status });
   return said;
 }
 
@@ -77,6 +77,7 @@ function drawRail() {
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
+    h("div", { className: "new-term" }, terminalButton(), shells.count() && shells.hidden() ? h("button", { type: "button", className: "btn small", onclick: act(shells.reveal) }, `Show terminals (${shells.count()})`) : null),
     usagePanel, // the same element each time
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
@@ -84,8 +85,7 @@ function drawRail() {
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
-      group("Repos", [shells.count() && shells.hidden() ? h("button", { type: "button", className: "btn small", onclick: () => toTerminal(() => shells.toggle(true)) }, `Show terminals (${shells.count()})`) : null, ...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
-        h("button", { type: "button", className: "btn small", title: `New terminal in the folder of ${r.name}`, onclick: act(() => toTerminal(() => shells.open(r.name))) }, "Terminal"),
+      group("Repos", [...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
@@ -250,35 +250,16 @@ function drawImages(key) {
   }
 }
 
-async function toggleCommands(chat) {
-  if (s.commands.delete(chat)) return drawCommands();
-  const t = new AgentCommands(() => ask(`commands?id=${encodeURIComponent(chat)}`));
-  s.commands.set(chat, t);
-  drawCommands();
-  await t.load();
+const commandsButton = (chat) => h("button", { type: "button", className: "btn small", "data-commands": chat, "aria-pressed": String(commandsOf() === chat), title: "Show each command of this agent, with its output. You only watch",
+  onclick: act(() => toggleCommands(chat, chat === LEAD ? "Lead agent" : s.chats.get(chat)?.title, () => ask(`commands?id=${encodeURIComponent(chat)}`))) }, "Agent commands");
+
+// The repo of what is open on the right, for a new terminal. None: the app takes the projects folder.
+function openRepo() {
+  const o = s.open, name = o?.work?.repo || card(o?.card)?.repo || s.chats.get(o?.chat)?.repo;
+  return s.repos.some((r) => r.name === name) ? name : "";
 }
 
-const commandsButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.commands.has(chat)), title: "Show each command of this agent, with its output. You only watch", onclick: act(async (e) => {
-  const work = toggleCommands(chat);
-  e.currentTarget.setAttribute("aria-pressed", String(s.commands.has(chat)));
-  await work;
-}) }, "Agent commands");
-
-// The terminal is under the lead agent. A small window shows one view at a time.
-function toTerminal(work) {
-  s.view = "lead";
-  drawTabs();
-  return work();
-}
-
-function drawCommands() {
-  for (const v of views.values()) {
-    const t = s.commands.get(v.chat);
-    if (v.term.firstChild === (t?.el || null)) continue; // the same element again would lose its scroll position
-    v.term.replaceChildren(...(t ? [t.el] : []));
-    t?.shown();
-  }
-}
+const terminalButton = () => h("button", { type: "button", className: "btn", title: "Open a new terminal", onclick: act(() => shells.open(openRepo())) }, "Terminal");
 
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
@@ -321,11 +302,11 @@ function chatView(where, chat, label, first) {
   // No act() here: it turns the button on again before the compaction ends.
   const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
   const why = h("span", { role: "status" });
-  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map(), term: h("div", { className: "term-place" }) };
+  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map() };
   if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
   drawImages(key);
-  return [log, view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -500,6 +481,7 @@ function drawPane(force = true) {
   const o = s.open, app = $("app");
   app.classList.toggle("open", Boolean(o));
   $("pane").hidden = !o;
+  setItemOpen(Boolean(o));
   drawTabs();
   if (force) drawLeadHead(); // it shows a second step too, and only one can be open
   if (!o) { views.delete("pane"); $("pane").replaceChildren(); paneDrawn = ""; return; }
@@ -515,7 +497,6 @@ function drawPane(force = true) {
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
   if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
-  const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
       chat ? commandsButton(o.chat) : null,
@@ -526,8 +507,6 @@ function drawPane(force = true) {
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
-  drawCommands();
-  for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
   if (onBorder) cardBorder.focus();
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
@@ -559,7 +538,7 @@ async function openPane(what, quiet = false) { // quiet: the app opens it, not t
 function drawTabs() {
   $("app").dataset.view = s.view;
   const tab = (id, text) => h("button", { type: "button", "aria-pressed": String(s.view === id), onclick: () => { s.view = id; drawTabs(); } }, text);
-  $("tabs").replaceChildren(...[tab("rail", waitCount() ? `Work (${waitCount()})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null].filter(Boolean));
+  $("tabs").replaceChildren(...[tab("rail", waitCount() ? `Work (${waitCount()})` : "Work"), tab("lead", "Lead agent"), s.open ? tab("pane", "Item") : null, terminalButton()].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- the events of the server
@@ -608,7 +587,7 @@ function take(m) {
     s.entries.get(m.chat)?.push(m.entry);
     soon(m.chat);
   } else if (m.type === "command") {
-    s.commands.get(m.chat)?.take(m.command);
+    takeCommand(m.chat, m.command);
   } else if (m.type === "delta") {
     s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
     soon(m.chat);
@@ -624,7 +603,7 @@ function take(m) {
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
-    s.commands.delete(m.chat);
+    closeCommands(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     news();
     drawRail();
@@ -634,7 +613,7 @@ function take(m) {
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);
     s.entries.set(m.chat, []);
-    s.commands.get(m.chat)?.clear();
+    clearCommands(m.chat);
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
@@ -648,7 +627,7 @@ async function start() {
   shells.set(all.terminals);
   s.entries.clear();
   s.live.clear();
-  for (const [chat, t] of s.commands) t.load().catch(() => s.commands.delete(chat));
+  reloadCommands();
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
   s.seen = ids(shown());

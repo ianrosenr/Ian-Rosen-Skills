@@ -7,7 +7,6 @@
   .card { flex: 0 1000 var(--card, auto); min-height: 72px; max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
   #pane .log { min-height: 120px; }
-  #pane .term-place:not(:empty) { flex: 1.2 1 120px; }
   #pane .head { flex-shrink: 0; }
 
   .border { display: block; z-index: 2; touch-action: none; }
@@ -19,10 +18,9 @@
   .border.of-rail::after { left: 1px; }
   .border.of-pane::after { left: 2px; }
   #app:not(.open) > .border.of-pane { display: none; }
-  .border.of-card, .border.of-dock { position: relative; height: 0; flex-shrink: 0; cursor: row-resize; }
-  .border.of-card::before, .border.of-dock::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 9px; }
-  .border.of-card::after, .border.of-dock::after { left: 0; right: 0; top: -1px; height: 2px; }
-  .border.of-dock:has(+ #dock[hidden]) { display: none; }
+  .border.of-card { position: relative; height: 0; flex-shrink: 0; cursor: row-resize; }
+  .border.of-card::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 9px; }
+  .border.of-card::after { left: 0; right: 0; top: -1px; height: 2px; }
   .border:hover::after, .border[data-on]::after { background: var(--accent); }
   .border:focus-visible { outline: none; }
   .border:focus-visible::after { background: var(--focus); }

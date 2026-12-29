@@ -4,12 +4,14 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 
 ## 2026-12-28: shipit home has real terminals in the window
 Why: owner, 2026-12-28: "i just want terminals to be able to be opened in this ui as needed [...] to type commands you tell me to run".
-- **Terminal** next to a repo opens your login shell in its folder, with xterm.js 6.0.0. More than one can be open. The border above it changes its height.
+- **Terminal**, at the top of the list, opens a new login shell with xterm.js 6.0.0. It starts in the repo of the open item or chat, else in the folder with your repos. More than one can be open.
+- "Terminal" and "Agent commands" are panes at the right edge or at the bottom, not parts of a chat. You drag a pane by its title bar, and you drag borders for its size. Place and size stay after a reload. Reason: the owner wants "the tmux feel". The move is its own part (`web/panes.js`), so chats and the list can use it later.
+- A terminal needs the login and a terminal key that only the page of the app has. At the first **Terminal** of a browser, a dialog of the Mac says that this browser can then run any command, and asks for **Allow**.
 - The programs go on after a reload. **Close terminal**, `irs home stop` and a crash of the app end them, also programs that ignore SIGHUP.
-- The app does not start again for a new version of the skills while a terminal has a program besides its shell.
+- The app does not start again for a new version of the skills while a terminal has a program besides its shell. It then closes the idle terminals. Reason: shipit restarts at once, but your program must not end by itself.
 - The old button and panel "Terminal" are now "Agent commands".
 - The Content-Security-Policy has `style-src-elem 'self' 'unsafe-inline'`, for xterm.js.
-- New `home/terminals.py`, `pty_session.py`, `pty_guard.py`, `pty_processes.py`, `web/pty.js`. `web/terminal.js` is now `web/agent_commands.js`.
+- New `home/terminals.py`, `pty_session.py`, `pty_guard.py`, `pty_processes.py`, `web/pty.js`, `web/panes.js`, `web/panes.css`. `web/terminal.js` is now `web/agent_commands.js`.
 
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:

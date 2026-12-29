@@ -202,11 +202,19 @@ class Home:
         self.windows.tell({"type": "state", **self.about()})
 
     def allow(self):
-        """Ask the owner, in a dialog of the Mac, if a new browser can get in. One dialog at a time."""
+        """Ask the owner if a new browser can get in."""
+        return self.dialog("A browser wants to open shipit home. It can then talk to your agents, merge PRs, and ask to run commands on this Mac. Did you press the button on the page now?")
+
+    def allow_terminal(self):
+        """Ask the owner if this browser can use terminals."""
+        return self.dialog('A browser wants a terminal in shipit home. This browser can then run any command on this Mac. Did you press \\"Terminal\\" now?')
+
+    def dialog(self, question):
+        """A dialog of the Mac with "No" and "Allow". True for "Allow". One dialog at a time."""
         if not self.asking.acquire(blocking=False):
             return False
         try:
-            text = 'display dialog "A browser wants to open shipit home. It can then talk to your agents and merge PRs. Did you press the button on the page now?" with title "shipit home" buttons {"No", "Allow"} default button "No" cancel button "No" giving up after 60'
+            text = f'display dialog "{question}" with title "shipit home" buttons {{"No", "Allow"}} default button "No" cancel button "No" giving up after 60'
             r = subprocess.run(["osascript", "-e", text], capture_output=True, text=True)
             return r.returncode == 0 and "button returned:Allow" in r.stdout
         finally:
@@ -293,8 +301,9 @@ class Home:
         return work(data)
 
     def do_terminal_open(self, data):
-        repo = self.repos[data["repo"]]
-        return {"id": self.terminals.open(repo.folder, repo.name, data["cols"], data["rows"])}  # no command from the page: it gets only the login shell
+        repo = self.repos[data["repo"]] if data.get("repo") else None  # none: the projects folder
+        folder, name = (repo.folder, repo.name) if repo else (self.root, self.root.name)
+        return {"id": self.terminals.open(folder, name, data["cols"], data["rows"])}  # no command from the page: it gets only the login shell
 
     def do_terminal_input(self, data):
         self.terminals.get(data["id"]).write(data["data"].encode(errors="replace"))

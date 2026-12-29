@@ -2,6 +2,8 @@
 import base64
 import fcntl
 import hashlib
+import http.client
+import json
 import re
 import signal
 import struct
@@ -207,6 +209,19 @@ time.sleep(60)
     until(lambda: not any(alive(p) for p in pids))
 
 
+def test_the_pid_of_an_ended_shell_stays_taken_until_close(ts, tmp_path):
+    """So Close ends no other program that got the same pid."""
+    key = ts.open(tmp_path, "app")
+    ready(ts, key)
+    shell = ts.get(key).pid
+    type_in(ts, key, "exit\r")
+    until(lambda: ts.list()[0]["ended"])
+    stat = ["/bin/ps", "-o", "stat=", "-p", str(shell)]
+    assert subprocess.run(stat, capture_output=True, text=True).stdout.startswith("Z") and not ts.busy()
+    ts.close(key)
+    until(lambda: not subprocess.run(stat, capture_output=True, text=True).stdout.strip())
+
+
 def test_the_output_that_is_kept_is_bounded_and_a_slow_window_starts_again(ts, tmp_path):
     key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "yes 0123456789 | head -c 4000000; echo the-end; sleep 30"])
     until(lambda: "the-end" in output(ts, key)[-100:], 30)  # nobody reads, and the program does not wait
@@ -234,8 +249,10 @@ ROUTES = [("POST", "/api/terminal_open", {"repo": "app", "cols": 80, "rows": 24}
           ("POST", "/api/terminal_resize", {"id": "x", "cols": 80, "rows": 24}), ("POST", "/api/terminal_close", {"id": "x"}), ("GET", "/api/terminal_stream", None), ("GET", "/api/start", None)]
 
 
-def cookie_of(h):
-    return call(h, "GET", h.enter().removeprefix(h.page))[2].split(";")[0]
+def login(h):
+    """The headers of a browser that can use a terminal."""
+    cookie = h.doors.new_cookie()
+    return {"Cookie": f"shipit_home={cookie}", "X-Terminal-Key": h.doors.terminal_key(cookie)}
 
 
 @pytest.mark.parametrize("method,path,data", ROUTES)
@@ -248,10 +265,47 @@ def test_only_the_cookie_of_the_owner_opens_a_route(h, home, method, path, data)
 
 @pytest.mark.parametrize("method,path,data", ROUTES[:-1])
 def test_a_wrong_host_or_origin_is_refused(h, home, method, path, data):
-    cookie = cookie_of(h)
+    owner = login(h)
     for headers in ({"Host": "evil.example"}, {"Origin": "http://evil.example"}, {"Origin": "null"}):
-        assert call(h, method, path, data, Cookie=cookie, **headers)[0] == 403, headers
+        assert call(h, method, path, data, **owner, **headers)[0] == 403, headers
     assert h.terminals.list() == []
+
+
+@pytest.mark.parametrize("method,path,data", ROUTES[:-1])
+def test_the_cookie_alone_opens_no_terminal_route(h, home, method, path, data):
+    """A browser sends the cookie to each server on 127.0.0.1, so another server can have it."""
+    mine, other = login(h), login(h)
+    for headers in ({"Cookie": mine["Cookie"]}, {**mine, "X-Terminal-Key": "wrong"}, {**mine, "X-Terminal-Key": other["X-Terminal-Key"]},
+                    {"X-Terminal-Key": mine["X-Terminal-Key"]}):
+        assert call(h, method, path, data, **headers)[0] == 403, headers
+    assert h.terminals.list() == []
+
+
+def test_only_the_dialog_of_the_terminal_gives_a_terminal_key(h, home):
+    h.allow, asked = lambda: True, []
+    h.allow_terminal = lambda: asked.append(1) and False
+    status, body, cookie = call(h, "POST", "/api/knock", {}, Origin=h.url)
+    assert status == 200 and "terminals" not in body and not asked
+    owner = {"Cookie": cookie.split(";")[0]}
+    keys = [h.doors.lead, h.doors.agent, h.doors.key("app:chat-1")]
+    for headers in ({}, owner, {**owner, "Origin": "http://evil.example"}, {**owner, "Origin": h.url, "Host": "evil.example"}, *({"Authorization": f"Bearer {k}", "Origin": h.url} for k in keys)):
+        assert call(h, "POST", "/api/unlock", {}, **headers)[0] == 403, headers
+    assert not asked  # none of them reached the dialog
+    status, body, _ = call(h, "POST", "/api/unlock", {}, **owner, Origin=h.url)  # "No"
+    assert status == 403 and "terminals" not in body and asked == [1]
+    h.allow_terminal = lambda: True
+    status, body, _ = call(h, "POST", "/api/unlock", {}, **owner, Origin=h.url)
+    assert status == 200
+    assert call(h, "POST", "/api/terminal_close", {"id": "x"}, **owner, **{"X-Terminal-Key": json.loads(body)["terminals"]})[0] == 200
+
+
+@pytest.mark.parametrize("name", ["allow", "allow_terminal"])
+def test_the_dialogs_say_what_the_browser_can_do(h, home, monkeypatch, name):
+    asked = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **_: asked.append(args[2]) or subprocess.CompletedProcess(args, 1, ""))
+    assert not getattr(h, name)()
+    words = 'run any command on this Mac. Did you press \\"Terminal\\" now?' if name == "allow_terminal" else "ask to run commands on this Mac"
+    assert words in asked[0] and 'default button "No"' in asked[0]
 
 
 @pytest.mark.parametrize("who", ["lead", "agent", "chat"])
@@ -285,11 +339,13 @@ def window(chrome, h, home):
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     page = context.new_page()
     x = Window(page)
-    x.h = h
+    x.h, x.asked = h, []
+    h.allow_terminal = lambda: x.asked.append(1) or True  # no real dialog in a test
     page.goto(h.enter())
     page.get_by_role("button", name="Terminal", exact=True).click()
     x.key = until(lambda: h.terminals.list())[0]["id"]
     ready(h.terminals, x.key)
+    assert x.asked == [1]  # one question, and no second click
     yield x
     context.close()
     h.terminals.stop()
@@ -364,25 +420,130 @@ def test_copy_and_paste_and_a_large_paste(window, tmp_path):
     assert out.read_text() == text
 
 
+def drag(p, at, to, drop=True):
+    p.mouse.move(*at)
+    p.mouse.down()
+    p.mouse.move(*to, steps=5)
+    if drop:
+        p.mouse.up()
+
+
+def middle(locator):
+    box = locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def place(p, selector):
+    return p.locator(selector).evaluate("e => e.parentElement.id")
+
+
 def test_the_borders_change_the_size_of_the_terminal(window):
     x, p = window, window.page
     until(lambda: size(x) != (80, 24))
     cols, rows = size(x)
-    border = p.get_by_role("separator", name="Height of the terminal")
-    at = border.bounding_box()
-    p.mouse.move(at["x"] + 100, at["y"] + 2)
-    p.mouse.down()
-    p.mouse.move(at["x"] + 100, at["y"] - 150, steps=5)
-    p.mouse.up()
+    at = p.get_by_role("separator", name="Width of the right column").bounding_box()
+    drag(p, (at["x"] + 4, 300), (at["x"] - 200, 300))
+    until(lambda: size(x)[0] > cols + 15)
+    p.get_by_role("button", name="Move to the bottom").click()
+    until(lambda: size(x)[1] < rows)
+    cols, rows = size(x)
+    at = p.get_by_role("separator", name="Height of the bottom panes").bounding_box()
+    drag(p, (at["x"] + 100, at["y"] + 4), (at["x"] + 100, at["y"] - 150))
     until(lambda: size(x)[1] > rows + 5)
-    rail = p.get_by_role("separator", name="Width of the list").bounding_box()
-    p.mouse.move(rail["x"] + 4, 300)
-    p.mouse.down()
-    p.mouse.move(rail["x"] + 250, 300, steps=5)
-    p.mouse.up()
-    until(lambda: size(x)[0] < cols - 15)
+    p.locator("#dock .screen:visible").click()
     run(x, "stty size", f"{size(x)[1]} {size(x)[0]}")
+    wanted = size(x)
+    p.reload()
+    until(lambda: p.locator("#bottom #dock .screen").is_visible())
+    time.sleep(0.5)
+    assert size(x) == wanted and not x.errors, x.errors
+
+
+def test_the_button_opens_a_shell_in_the_folder_of_what_is_open(window, tmp_path):
+    x, p = window, window.page
+
+    def folder(name):
+        run(x, f"pwd > {tmp_path / name}; echo wrote-$((1+1))", "wrote-2")
+        return (tmp_path / name).read_text().strip()
+
+    assert x.h.terminals.get(x.key).repo == x.h.root.name
+    assert folder("first") == str(x.h.root.resolve())
+    p.locator("#rail").get_by_role("button", name="Login page").first.click()
+    p.locator("#pane .card").wait_for()
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    second = x.h.terminals.list()[1]["id"]
+    ready(x.h.terminals, second)
+    until(lambda: p.locator("#dock .screen:visible textarea").evaluate("e => e === document.activeElement"))  # the cursor is in it
+    assert folder("second") == str(x.h.repos["app"].folder)
+
+
+def test_the_place_follows_what_is_open_until_the_owner_moves_the_pane(window):
+    x, p = window, window.page
+    assert place(p, "#dock") == "right"
+    assert p.locator("#dock").bounding_box()["x"] > p.locator("#lead").bounding_box()["x"]
+    run(x, "sleep 60 & echo started-$((1+1))", "started-2")
+    p.locator("#rail").get_by_role("button", name="Login page").first.click()
+    until(lambda: place(p, "#dock") == "bottom")
+    assert p.locator("#dock").is_visible() and x.h.terminals.busy()
+    for chat in ("#lead", "#pane"):  # nothing between the messages and the message box
+        assert p.locator(chat).evaluate("e => e.querySelector('.log').nextElementSibling.className") == "write"
+    head = p.locator("#dock .head h2")
+    drag(p, middle(head), (1380, 300), drop=False)
+    assert p.locator("#drop").is_visible() and p.locator("#drop").inner_text() == "Right"
+    p.keyboard.press("Escape")
+    p.mouse.up()
+    assert place(p, "#dock") == "bottom" and p.locator("#pane").is_visible() and not p.locator("#drop").is_visible()
+    drag(p, middle(head), (1380, 300))
+    assert place(p, "#dock") == "right"
+    assert p.locator("#dock").bounding_box()["x"] >= p.locator("#pane").bounding_box()["x"] + p.locator("#pane").bounding_box()["width"] - 2
+    assert p.evaluate("document.documentElement.scrollWidth") <= 1400
+    p.reload()
+    until(lambda: p.locator("#right #dock").is_visible())
+    drag(p, middle(head), (700, 880))
+    p.locator("#rail").get_by_role("button", name="Login page").first.click()
+    p.locator("#pane").get_by_role("button", name="Close").click()
+    assert place(p, "#dock") == "bottom"  # the place of the owner wins
+    drag(p, middle(head), (500, 300))  # not near an edge
+    assert place(p, "#dock") == "bottom" and not x.errors, x.errors
+
+
+def test_agent_commands_is_a_pane_beside_the_terminal(window):
+    x, p = window, window.page
+    button = p.locator("#lead").get_by_role("button", name="Agent commands")
+    button.click()
+    assert button.get_attribute("aria-pressed") == "true"
+    assert place(p, "#dock") == place(p, "#commands") == "right"
+    top = p.locator("#dock").bounding_box()["height"]
+    at = p.get_by_role("separator", name="Height of the upper pane").bounding_box()
+    drag(p, (at["x"] + 50, at["y"]), (at["x"] + 50, at["y"] - 100))
+    assert p.locator("#dock").bounding_box()["height"] < top - 80
+    drag(p, middle(p.locator("#commands .head h2")), (700, 880))
+    assert place(p, "#commands") == "bottom" and place(p, "#dock") == "right"
+    p.locator("#commands").get_by_role("button", name="Move to the right").click()
+    assert place(p, "#commands") == "right" and not p.locator("#bottom").is_visible()
+    p.locator("#commands").get_by_role("button", name="Close").click()
+    assert not p.locator("#commands").is_visible() and button.get_attribute("aria-pressed") == "false"
     assert not x.errors, x.errors
+
+
+@pytest.mark.parametrize("width,height", [(900, 700), (360, 640)])
+def test_a_small_window_has_the_pane_at_the_bottom_with_no_drag(window, width, height):
+    x, p = window, window.page
+    p.set_viewport_size({"width": width, "height": height})
+    until(lambda: place(p, "#dock") == "bottom")
+    assert p.get_by_role("button", name="Terminal", exact=True).is_visible()
+    assert not p.locator("#dock .turn").is_visible()
+    drag(p, middle(p.locator("#dock .head h2")), (width - 5, 100), drop=False)
+    assert not p.locator("#drop").is_visible()
+    p.mouse.up()
+    p.locator("#tabs").get_by_role("button", name="Work").click() if width <= 720 else None
+    p.locator("#rail").get_by_role("button", name="Login page").first.click()
+    p.locator("#pane .card").wait_for()
+    boxes = p.locator("#pane > *").evaluate_all("all => all.filter(e => e.getClientRects().length && e.role !== 'separator').map(e => [e.getBoundingClientRect().top, e.getBoundingClientRect().bottom, e.scrollHeight - e.clientHeight])")
+    assert all(above[1] <= below[0] + 1 for above, below in zip(boxes, boxes[1:])), boxes  # no part covers another one
+    assert width > 720 or boxes[1][2] <= 1, boxes  # the facts and buttons of the item are not cut
+    assert p.evaluate("document.documentElement.scrollWidth") <= width and not x.errors, x.errors
 
 
 def test_a_reload_shows_the_terminal_again_and_answers_no_old_query(window, tmp_path):
@@ -409,6 +570,34 @@ with open({str(tmp_path / 'answers')!r}, "ab", buffering=0) as f:
     assert x.h.terminals.busy()  # a closed window stops no program
 
 
+def test_a_reload_keeps_the_screen_of_a_terminal_that_is_not_selected(window):
+    x, p = window, window.page
+    p.get_by_role("button", name="Move to the bottom").click()
+    until(lambda: size(x)[0] > 120)
+    p.locator("#dock .screen:visible").click()
+    run(x, "for i in $(seq 100 160); do printf '%s %0110d END\\n' $i 0; done | less", ":")
+    before = screen(x)
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    p.reload()
+    pick = p.get_by_role("combobox", name="Open terminals")
+    until(lambda: pick.is_visible() and pick.input_value() == x.h.terminals.list()[1]["id"])
+    time.sleep(1)  # the output of both is there
+    pick.select_option(x.key)
+    until(lambda: screen(x) == before)
+
+
+def test_a_browser_from_before_the_terminals_asks_the_owner_again(window):
+    x, p = window, window.page
+    p.evaluate("localStorage.removeItem('terminals-key')")
+    x.asked.clear()
+    p.reload()
+    p.get_by_role("button", name="Show terminals (1)").click()
+    p.locator("#dock .screen:visible").click()
+    run(x, "echo back-$((4+4))", "back-8")
+    assert x.asked == [1] and not x.errors, x.errors
+
+
 def test_more_than_one_terminal_and_close(window, tmp_path):
     x, p = window, window.page
     run(x, "echo in-the-first", "in-the-first")
@@ -421,7 +610,7 @@ def test_more_than_one_terminal_and_close(window, tmp_path):
     p.get_by_role("button", name="Close terminal").click()
     assert len(x.h.terminals.list()) == 2  # one press only asks
     p.get_by_role("button", name="Yes, end its programs").click()
-    until(lambda: [t["title"] for t in x.h.terminals.list()] == ["app 2"])
+    until(lambda: [t["title"] for t in x.h.terminals.list()] == [f"{x.h.root.name} 2"])
     p.get_by_role("button", name="Hide").click()
     assert not p.locator("#dock").is_visible() and len(x.h.terminals.list()) == 1
     assert p.locator("#lead").get_by_role("button", name="Agent commands").is_visible()

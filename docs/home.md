@@ -21,12 +21,12 @@ irs home
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | How much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Terminal**, **Chat**, **Build** and **Stop** |
+| List on the left | **[Terminal](#terminals)** at its top. Then how much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Chat**, **Build** and **Stop** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
 To change the size of a panel, drag the border between two panels:
-- The borders are between the list and the lead agent, between the lead agent and the item, above the terminal, and below the facts of an item.
+- The borders are between the list and the lead agent, between the lead agent and the item, below the facts of an item, and at the edges of each [pane](#terminals).
 - With the keyboard, go to the border with `Tab`, then press the arrow keys.
 - Double click a border to get the normal size again.
 - The sizes stay after a reload. A window of 1080px or less has no borders and uses the normal sizes.
@@ -40,43 +40,51 @@ What an item shows:
 | A build stopped | The reason, and **Run shipit again** |
 
 ## Terminals
-A terminal is your own shell in the window, for example to run a command that an agent gives you. Press **Terminal** next to a repo. It opens your login shell in the folder of that repo, below the lead agent. It is a real terminal (a pty): colors, `Ctrl+C`, arrow keys, `less` and `claude` work. Copy with `Cmd+C` and paste with `Cmd+V`.
+A terminal is your own shell in the window, for example to run a command that an agent gives you. Press **Terminal**, at the top of the list on the left. A small window also has it in its bar at the bottom. It opens a new login shell with the cursor in it, and it belongs to no chat. It is a real terminal (a pty): colors, `Ctrl+C`, arrow keys, `less` and `claude` work. Copy with `Cmd+C` and paste with `Cmd+V`.
 
-"Terminal" is not **[Agent commands](#agent-commands)**: that panel only shows what an agent ran.
+The shell starts in the repo of the item or chat that is open on the right. None is open -> it starts in the folder with your repos.
 
-- **More than one:** press **Terminal** again. Change between them with the list at the top of the panel. **Hide** takes the panel off the screen, and **Show terminals** in the list on the left brings it back.
-- **Size:** drag the border above the terminal for the height. Drag the borders left and right of the lead agent for the width. The program gets the new size. The window of a phone has no borders.
-- **Reload or close the window:** the programs go on. The panel shows each terminal again with its recent output.
+"Terminal" is not **[Agent commands](#agent-commands)**: that pane only shows what an agent ran.
+
+- **More than one:** press **Terminal** again. Change between them with the list in the title bar of the pane. **Hide** takes the pane off the screen, and **Show terminals** at the top of the list on the left brings it back.
+- **Place:** "Terminal" and "Agent commands" are each a pane. With nothing open on the right, a pane is a column at the right edge, beside the lead agent. You open an item or a chat -> the pane moves to the bottom of the window, and its program goes on.
+- **Move a pane:** drag its title bar to the right edge or to the bottom edge. A colored area shows the target, and `Esc` stops the drag. The arrow button in the title bar does the same. After that, the pane stays where you put it.
+- **Size:** drag the border at the inner edge of a pane, or the border between two panes in one place. The program gets the new size. Place and size stay after a reload.
+- **Small window:** 1080px or less has no drag and no borders. The pane is at the bottom.
+- **Reload or close the window:** the programs go on. The pane shows each terminal again with its recent output.
 - **What ends a terminal:** **Close terminal**, then **Yes, end its programs**. Also `irs home stop`, a restart of your Mac, and a stop or a crash of the app. The end is for the shell and each program that it started, also a background job and a program that ignores SIGHUP (the signal of a closed terminal). A program that leaves the session by itself, as a server that makes itself a daemon does, can go on.
 - **The shell ends** (`exit`): the terminal stays in the list with its output until you close it.
 - **A new version of the skills:** the app starts again only when each terminal has only its shell. It then closes those idle terminals. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
 - **Environment:** the app makes it new: `TERM`, `LANG` (UTF-8), `HOME`, `USER`, `SHELL` and a short `PATH`. Your shell files add the rest, as in the Terminal app. No key and no `IRS_` value of the app is in it.
 - **Privacy:** what you type and what shows goes to no file, log, agent or chat. The app keeps the newest 1 MB of output of each terminal in memory. Your shell keeps its own history file.
-- **Who can use it:** only a browser with your login. No key of an agent opens a terminal.
+- **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key one time, at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. Press **Allow**, and the terminal opens.
 - Two windows show the same terminals. The size is the one of the window that set it last.
 
 ### Why it works like this
 These parts are new in the app, or different from shipit:
 | Part | Reason |
 |---|---|
+| Panes that you move (`web/panes.js`) | The owner wants a terminal beside the chat, not between its messages and its message box. The move is one part of its own, so chats and the list can use it later |
 | A pty for each terminal (`pty_session.py`) | shipit reads the output of its programs through a pipe. A shell and `claude` need a real terminal |
 | A process that owns each shell (`pty_guard.py`) | The runs of shipit go on when the app stops. A terminal must end, also after a crash. This process sees that the app is gone and ends the programs |
 | One stream for the output of all terminals, apart from `/events` | A browser allows only 6 connections to the app. A flood of output in `/events` would cut off the window |
 | Input, size, open and close are POSTs, no WebSocket | The HTTP server of the app and nginx already do them, with the same checks |
+| A terminal needs a second key, not only the login cookie | A browser sends a cookie to each server on `127.0.0.1`, whatever its port. Another server there must not get a shell. The page keeps the key in the storage of its own address and sends it in a header |
+| The page reads the stream with `fetch`, not with `EventSource` | `EventSource` cannot send a header |
 | Old output is marked | The page can answer a question of a program to the terminal. For output that shows a second time, no answer goes to the shell |
 | xterm.js in `home/web/` (`xterm-files.md` has the versions and hashes) | It draws the terminal. The page loads nothing from another server |
 | `style-src-elem 'self' 'unsafe-inline'` in the Content-Security-Policy | xterm.js writes style elements. Scripts still come only from the app |
 
 ## Agent commands
-Press **Agent commands** at the top of a chat to see each shell command of its agent, with its output. Press it again to close the panel. It works in each chat, with Claude and with Codex.
+Press **Agent commands** at the top of a chat to see each shell command of its agent, with its output. It opens a pane with the same place rules as a [terminal](#terminals), and both can be open. The pane shows one chat at a time: the button of another chat changes it. Press the button again, or **Close**, to close the pane. It works in each chat, with Claude and with Codex.
 - You only watch: there is no input line. Ask in the chat for a command. The agent runs it, and the same checks as before apply.
 - Each command shows its state: works, succeeded, failed (with its exit code), refused (with the reason, when there is one) or stopped. The output shows when the command ends.
-- A command shows each control character as its code, for example `\r` or `\x1b`. The panel removes color codes only from an output.
-- A command can succeed with exit code 1, for example `grep` with no match. The panel then shows the code.
-- The panel shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
+- A command shows each control character as its code, for example `\r` or `\x1b`. The pane removes color codes only from an output.
+- A command can succeed with exit code 1, for example `grep` with no match. The pane then shows the code.
+- The pane shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
 - Text that looks like a password or a key shows as `(hidden)`. This can miss one, for example a password alone on a line. It can also hide normal text, for example the value after `token =`.
 - **Clear context**, **End chat** and **Done** delete the commands that the app kept. The start of a command can still be in the old messages. Claude Code and Codex also keep their own records, with the output (`~/.claude/projects/`, `~/.codex/sessions/`). The app does not change those.
-- Not in the panel: commands from before this version, and commands of a helper that a Claude agent starts.
+- Not in the pane: commands from before this version, and commands of a helper that a Claude agent starts.
 
 ## How much of your plans is used
 The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
@@ -307,7 +315,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 
 The output of a terminal is in no file.
 
-Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
+Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login and of each terminal key, not the login or the key.
 
 ## Test a change of the app
 The test container shows the page and the app of one branch, with made-up data, while the real app runs. You need Docker Desktop, a macOS computer and this repo.

@@ -321,7 +321,7 @@ def terminal_of_the_item(h, window):
         run(h, chat, i)
     window.open()
     window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
-    term = window.page.locator("#pane .term")
+    term = window.page.locator("#commands .term")
     until(lambda: term.locator("article").count() >= 30)
     return chat, term
 
@@ -336,7 +336,7 @@ def test_large_facts_leave_room_for_the_terminal(h, window):
     window.open()
     window.drag("card", 3000)
     terminal_of_the_item(h, window)
-    assert window.box("#pane .term-place")["height"] > 119  # the browser divides the space in parts of a pixel
+    assert window.box("#commands .holds")["height"] > 119  # the browser divides the space in parts of a pixel
     assert_all_inside(window, 1400)
 
 
