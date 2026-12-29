@@ -19,45 +19,96 @@ PLAN = """# Plan
 """
 URL = "https://github.com/me/app/pull/7"
 PR = {"number": 7, "title": "T-1: Login page", "url": URL, "headRefName": "t-1-login", "headRefOid": "abc123", "additions": 40, "deletions": 3, "changedFiles": 2, "mergeable": "MERGEABLE",
-      "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}], "body": "## Summary\nA **form** for the login.\n\n| Result | Proof |\n|---|---|\n| It opens | `pytest` |\n\n<img src=x onerror=alert(1)>", "isDraft": False}
+      "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}], "body": "## Summary\nA **form** for the login.\n\n| Result | Proof |\n|---|---|\n| It opens | `pytest` |\n\n<img src=x onerror=alert(1)>", "isDraft": False, "isCrossRepository": False}
 RESULT = {"repo": "me/app", "titles": {"T-1": "Login page", "T-2": "Delete old files"}, "items": [
     {"item": "T-1", "state": "PR", "detail": f"{URL} | you review it: large: 433 changed code lines", "why": ["large: 433 changed code lines"], "gaps": []},
     {"item": "T-2", "state": "needs you", "detail": "answer the questions: run /irs:implementme T-2 in /w/app-worktrees/T-2; then /irs:shipit in /w/app. Found under Questions: Which files?"}]}
 
+# What both programs do with the two messages of home/compact.py. COMPACT: what goes wrong.
+COMPACT = r'''
+def compact(t, text, end, size, tool, wait):
+    """True when t is a message of a compaction."""
+    how, first = os.environ.get("COMPACT", ""), "Use exactly these headings" in t
+    if not first and "Answer now with one word: Ready" not in t:
+        return False
+    if how in (("crash",) if first else ("crash later",)):
+        sys.exit(3)
+    if how == "wait" and first:
+        wait(); return True
+    if how == "work" and not first:
+        tool(); return True
+    size(50000 if first else 60000 if how == "large" else 9000)
+    text("I cannot." if how == "bad" else "Here it is.\n" + "\n".join("## " + x + "\nfact " + x for x in ("Goal", "Decisions of the owner", "Done", "Open", "Files and branches", "Open questions", "Other facts")) if first else "Ready")
+    end(); return True
+'''
 CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys
+''' + COMPACT + r'''
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
 say = lambda o: print(json.dumps(o), flush=True)
+MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "gone": "claude-gone-1"}
+real = lambda m: MODELS.get(m, m)
+model = real(sys.argv[sys.argv.index("--model") + 1]) if "--model" in sys.argv else ""
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
 def text(t):
     for part in (t[:3], t[3:]):
         say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})
-    say({"type": "assistant", "message": {"content": [{"type": "text", "text": t}]}})
+    say({"type": "assistant", "message": {"model": model, "content": [{"type": "text", "text": t}]}})
 def end(**more):
     say({"type": "result", "subtype": "success", "is_error": False, **more}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 for line in sys.stdin:
     m = json.loads(line)
-    if m["type"] == "user":
+    if m["type"] == "control_request" and m["request"]["subtype"] == "initialize":
+        say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"models": [
+            {"value": "default", "resolvedModel": "claude-opus-5-6", "displayName": "Default (recommended)", "supportsAutoMode": True}, {"value": "opus", "resolvedModel": "claude-opus-5-6", "displayName": "Opus 5.6", "supportsAutoMode": True},
+            {"value": "sonnet", "resolvedModel": "claude-sonnet-5-6", "displayName": "Sonnet 5.6", "supportsAutoMode": True}, {"value": "gone", "resolvedModel": "claude-gone-1", "displayName": "Gone 1", "supportsAutoMode": True},
+            {"value": "claude-haiku-4-5", "resolvedModel": "claude-haiku-4-5", "displayName": "Haiku 4.5"}]}}})
+    elif m["type"] == "control_request" and m["request"]["subtype"] == "set_model":
+        if m["request"]["model"] == "gone":
+            say({"type": "control_response", "response": {"subtype": "error", "request_id": m["request_id"], "error": "Model 'gone' not found"}}); continue
+        model = real(m["request"]["model"])
+        say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"model": model}}})
+    elif m["type"] == "user":
         t = m["message"]["content"]
+        if isinstance(t, list):  # images
+            t = " ".join(p["text"] if p["type"] == "text" else f"<{p['source']['media_type']} {p['source']['data']}>" for p in t)
         if t == "/usage":
             limits = json.load(open(os.environ["USAGE"]))["claude"]
             say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
             end(); continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
-        if "ASK" in t:
+        size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
+        tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})
+        if compact(t, text, end, size, tool, lambda: None):
+            pass
+        elif "BACKGROUND" in t:
+            say({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1"}]}); text("It works."); end()
+        elif "ASK" in t:
             say({"type": "control_request", "request_id": "q1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [{"question": "Which color?", "options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": "Cold"}]}]}}})
         elif "RUN" in t:
             say({"type": "control_request", "request_id": "p1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm x"}}})
+        elif "PROPOSE" in t:
+            text("The PR is open.\n\nDo you want me to make a **test repo**?"); end()
         elif "SIGNEDOUT" in t:
             end(is_error=True, api_error_status=401)
         elif "CRASH" in t:
             sys.stderr.write("boom\n"); sys.exit(3)
         elif "WAIT" in t:
-            pass
+            say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Wait"}}]}})
+        elif model == "claude-gone-1":
+            end(is_error=True, result="There's an issue with the selected model (gone). It may not exist or you may not have access to it.")
+        elif "SHELL" in t:  # the messages of Claude Code 2.1.358
+            for n, (command, content, error, meta, more) in enumerate(json.loads(t.split("SHELL ")[1])):
+                say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"{len(t)}-{n}", "name": "Bash", "input": {"command": command}}]}})
+                if content is not None:
+                    say({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"{len(t)}-{n}", "content": content, "is_error": error}]}, "tool_result_meta": [{"id": f"{len(t)}-{n}", **meta}], "tool_use_result": more})
+                if isinstance(more, dict) and more.get("backgroundOutputPath"):
+                    say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
+            end()
         else:
-            say({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
+            say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
     elif m["type"] == "control_response":
         text("Reply: " + json.dumps(m["response"]["response"])); end()
@@ -65,29 +116,67 @@ for line in sys.stdin:
         say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 '''
 CODEX = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
+''' + COMPACT + r'''
 usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
     if usage:
         sys.stderr.write("Logged in using ChatGPT\n"); sys.exit()
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
+model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
 for line in sys.stdin:
     m = json.loads(line)
     with open(os.environ["LOG"], "a") as f:
         f.write(json.dumps({"codex": m}) + "\n")
     how = m.get("method")
+    if how in ("turn/start", "turn/steer"):  # images
+        m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
+    if how in ("thread/start", "thread/resume", "turn/start"):
+        model = m["params"].get("model", model)
     if how in ("thread/start", "thread/resume"):
-        say({"id": m["id"], "result": {"thread": {"id": "th-1"}}})
+        started = sum('"thread/start"' in x for x in open(os.environ["LOG"]))
+        say({"id": m["id"], "result": {"thread": {"id": m["params"].get("threadId") or f"th-{started}"}, "model": model}})
+    elif how == "thread/read":
+        say({"id": m["id"], "result": {"thread": {"id": "th-1", "model": model}}})
+    elif how == "model/list":
+        time.sleep(float(os.environ.get("SLOW_LIST", 0)))  # the next messages arrive before the answer
+        if os.environ.get("NO_LIST"):
+            say({"id": m["id"], "error": {"message": "no list"}}); continue
+        say({"id": m["id"], "result": {"data": [{"model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True}, {"model": "gpt-b", "displayName": "GPT-B", "hidden": False, "isDefault": False}, {"model": "gpt-secret", "displayName": "x", "hidden": True, "isDefault": False},
+            {"model": "other", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"]}, {"model": "gpt-x", "displayName": "x", "hidden": True, "isDefault": False, "inputModalities": ["text"] if os.environ.get("BLIND") else ["text", "image"]}]}})
+    elif how == "config/read":
+        say({"id": m["id"], "result": {"config": {"model": None, "mcp_servers": {"mail": {}}}}})
     elif how == "turn/start":
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
-        if "RUN" in m["params"]["input"][0]["text"]:
+        t = m["params"]["input"][0]["text"]
+        item = lambda how, **x: say({"method": f"item/{how}", "params": {"item": x}})
+        if compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
+                   lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
+            pass
+        elif "SHELL" in t:  # the messages of Codex 0.166.0
+            for n, more in enumerate(json.loads(t.split("SHELL ")[1])):
+                item = {"type": "commandExecution", "id": f"exec-{n}", "command": f"/bin/zsh -lc 'c{n}'", "status": "inProgress", "aggregatedOutput": None, "exitCode": None}
+                say({"method": "item/started", "params": {"item": item}})
+                if more:
+                    say({"method": "item/completed", "params": {"item": {**item, **more}}})
+        elif "WAIT" in t:
+            pass
+        elif "BACKGROUND" in t:
+            item("started", type="commandExecution", id="c1", command="sleep 99"); item("completed", type="agentMessage", text="It works."); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+        elif "RUN" in t:
             say({"id": 90, "method": "item/commandExecution/requestApproval", "params": {"command": "gh pr merge 7", "reason": "network"}})
+        elif "PROPOSE" in m["params"]["input"][0]["text"]:
+            say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Which color do you want?"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
         else:
             say({"method": "item/agentMessage/delta", "params": {"delta": "Hel"}})
             say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "Hello"}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
+    elif how == "turn/interrupt":
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "interrupted", "error": None}}})
     elif how == "account/rateLimits/read":
         say({"id": m["id"], **usage})
+    elif how == "turn/steer" and "LATE" in m["params"]["input"][0]["text"]:  # the turn ended before the message came
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}); say({"id": m["id"], "error": {"code": -32600, "message": "no active turn to steer"}})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:
@@ -99,6 +188,9 @@ with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
 if sys.argv[1:3] == ["pr", "list"]:
     print(open(os.environ["PRS"]).read())
+if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
+    left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
+    json.dump(left, open(os.environ["PRS"], "w"))
 if sys.argv[1:3] == ["api", "user"]:
     print("me")
 '''

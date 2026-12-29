@@ -2,6 +2,7 @@
 
 - An agent never pushes and never opens or merges a PR.
 - An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
+- The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
 shipit starts each agent as its own headless session. Its IRS_ROLE says who it is.
 build.py also compares the repo before and after each review.
@@ -54,6 +55,9 @@ def main() -> int:
         return 0
     if skips_hooks(command):
         print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
+        return 2
+    if agent == HOME and os.environ.get("IRS_NO_PUSH") and publishes(command):
+        print("A work chat never pushes and never opens a PR. Start the build with `act.py build`: it does both after a clean review.", file=sys.stderr)
         return 2
     if agent != HOME and publishes(command):
         print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)

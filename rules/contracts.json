@@ -1,8 +1,8 @@
 {
- "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. A change of a text or of a contract raises the version of its mode.",
+ "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.1.0",
+   "version": "1.3.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -12,12 +12,12 @@
    "rules": "replace",
    "budget_usd": 6,
    "minutes": 60,
-   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
+   "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "paths: out, page text"],
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix": {
-   "version": "1.2.0",
+   "version": "1.4.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -27,12 +27,12 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 60,
-   "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
+   "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "paths: out, page text"],
    "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-comments": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
@@ -47,7 +47,7 @@
    "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix-comments": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
@@ -62,7 +62,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -72,12 +72,12 @@
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
-   "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
+   "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer", "base, R, out, tools folder"],
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-round1-docs": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
@@ -87,11 +87,12 @@
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
+   "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer", "base, R, out"],
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
   },
   "reviewer-later": {
-   "version": "1.5.0",
+   "version": "1.6.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -101,7 +102,7 @@
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 45,
-   "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
+   "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "spec whole", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer, replies in a comment run", "prior findings", "fixed, disputed and notes of the fix", "comments in a comment run", "base, fix_base, R, out, tools folder"],
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
   },
@@ -163,11 +164,11 @@
    "returns": ["why", "time", "cost", "steps", "not_checked"]
   },
   "planner-wave": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "planner",
    "start": "headless",
    "job": "Write IMPLEMENTME.md: the complete task of one item",
-   "model": "opus",
+   "model": "sonnet",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read and Bash: the code and the searches. Write: IMPLEMENTME.md. Edit: the corrections after plan_check.py.",
    "rules": "append",
@@ -203,7 +204,7 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "retro": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "retro",
    "start": "typed",
    "job": "Find why one run was not clean, with the owner",
@@ -311,11 +312,11 @@
    "returns": ["findings file", "block of 25 lines"]
   },
   "conflict": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
-   "model": "opus",
+   "model": "sonnet",
    "tools": ["Read", "Bash"],
    "why_tools": "Read and Bash: the two sides of the conflict, edits by script, the checks of the repo. No question tool: the app asks the owner after the session.",
    "rules": "replace",
@@ -325,10 +326,10 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "home",
    "start": "typed",
-   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, and open a work chat",
+   "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
    "model": "opus",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
@@ -337,7 +338,7 @@
    "returns": ["reply to the owner"]
   },
   "home-chat": {
-   "version": "1.1.0",
+   "version": "1.4.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
@@ -349,16 +350,17 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "1.0.0",
+   "version": "2.1.0",
    "role": "home",
    "start": "typed",
-   "job": "Do a piece of work that the owner asked the lead agent for, in its own worktree, and open a PR",
-   "model": "opus",
-   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
-   "why_tools": "Read, Edit, Write and Bash: change the code, test it, push the branch and open the PR. AskUserQuestion: the decisions.",
+   "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
+   "model": "sonnet",
+   "tools": ["Read", "Bash", "AskUserQuestion"],
+   "why_tools": "Read and Bash: the code, git and gh to read, and act.py. AskUserQuestion: the decisions. No Edit and no Write: an implementer changes the code.",
+   "never_pushes": true,
    "rules": "append",
-   "prompt": ["its folder and branch", "the main folder", "the request"],
-   "returns": ["PR", "reply to the owner"]
+   "prompt": ["its folder and branch", "the main folder", "path of act.py and the id of the chat", "the proof script", "the request", "how a build ended"],
+   "returns": ["the instructions, for act.py build", "reply to the owner"]
   },
   "grill": {
    "role": "grill",

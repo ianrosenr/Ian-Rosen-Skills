@@ -4,9 +4,10 @@
 @media not all and (max-width: 1080px) {
   #app { position: relative; grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr); }
   #app.open { grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr) minmax(360px, var(--pane, calc((100% - var(--rail, 280px)) * 1.15 / 2.15))); }
-  .card { flex: 0 1 var(--card, auto); min-height: 72px; max-height: var(--card, 52%); align-content: start; }
+  .card { flex: 0 1000 var(--card, auto); min-height: 72px; max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
   #pane .log { min-height: 120px; }
+  #pane .term-place:not(:empty) { flex: 1.2 1 120px; }
   #pane .head { flex-shrink: 0; }
 
   .border { display: block; z-index: 2; touch-action: none; }

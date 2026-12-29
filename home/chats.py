@@ -1,5 +1,6 @@
 """The chats: the lead chat that is always there, and the separate ones. It keeps each message, so a chat continues after a restart."""
 
+import itertools
 import json
 import re
 import threading
@@ -7,28 +8,39 @@ import time
 import uuid
 from pathlib import Path
 
-from claude_client import ClaudeClient
+import pictures
+from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
-from contracts import claude_args, rules_text, session_env
+from commands import Commands
+from compact import Compaction, owner_words
+from contracts import MODES, claude_args, rules_text, session_env
+from question import asks_owner
 
 LEAD = "lead"
+PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
+NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
+SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
 SHOWN = 400  # the newest messages that the window gets
 
 
 class Chats:
-    """changed: called with an event for the window: {"type": "entry"|"delta"|"chat"|"gone", "chat": id, ...}.
-    args, env: what each Claude session gets, on top of its contract."""
+    """changed: called with an event for the window: {"type": "entry"|"command"|"delta"|"chat"|"gone", "chat": id, ...}.
+    models: a Models. args, env: what each Claude session gets, on top of its contract. lead_env: what only the lead chat gets, on top of env. key: gives the key of another chat."""
 
-    def __init__(self, folder, changed, args=(), env=None):
+    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None):
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
+        self.lead_env, self.key = lead_env or {}, key
+        self.models, self.changing = models, threading.Lock()  # changing: one change of a model at a time
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file = self.folder / "chats.json"
         try:
             self.all = json.loads(self.file.read_text())
         except (OSError, ValueError):
             self.all = {}
-        self.live = {}  # chat -> {client, busy, asks, used}
+        self.commands = Commands(self.folder)
+        self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf}. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
+        self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
 
     # ------------------------------------------------------------ the list
 
@@ -54,20 +66,49 @@ class Chats:
 
     def about(self, chat):
         c, live = self.all[chat], self.live.get(chat, {})
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": live.get("busy", False), "asks": list(live.get("asks", {}).values())}
+        build = c.get("build")  # builds.py: the agents that build the work of this chat
+        busy = live.get("busy", False) or bool(build)
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
+                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
+                "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
+
+    def tell_about(self, chat):
+        if chat in self.all:
+            self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def default(self, chat):
+        """The model of a chat when the owner chose none."""
+        c = self.all[chat]
+        return self.models.about("codex")["default"] if c["provider"] == "codex" else MODES.get(c["mode"], {}).get("model", "")
+
+    def question(self, chat):
+        """True when a separate chat ended its last message with a question, and nobody answered yet. The lead chat is always on the screen."""
+        if chat == LEAD:
+            return False
+        with self.lock:
+            if chat not in self.questions:
+                try:
+                    said = self.entries(chat)
+                except ValueError:  # a damaged file, for example half a line after a crash: the other chats must stay
+                    said = []
+                last = next((e for e in reversed(said) if e["role"] not in ("note", "sign_in", "compact", "event")), None)
+                self.questions[chat] = bool(last) and last["role"] == "agent" and asks_owner(last["text"])
+            return self.questions[chat]
 
     def list(self):
         with self.lock:
             return [self.about(c) for c in self.all]
 
     def remove(self, chat, wipe=False):
-        """Take a chat off the list. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
+        """Take a chat off the list, and delete its images. Its messages stay in the folder, its commands do not. wipe: a new chat with this id does not show them."""
         if chat == LEAD:
             raise ValueError("The lead chat stays")
         with self.lock:
             live = self.live.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
+            pictures.delete(self.images(chat))
+            self.commands.remove(self.path(chat).stem)
             if wipe:
                 self.put_away(chat)
         if live:
@@ -76,6 +117,7 @@ class Chats:
 
     def put_away(self, chat):
         """Keep the messages in a file that the window does not show."""
+        self.questions.pop(chat, None)
         if self.path(chat).exists():
             self.path(chat).rename(self.folder / f"{self.path(chat).stem}-{time.time_ns()}.jsonl")
 
@@ -84,15 +126,85 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.put_away(chat)
+            pictures.delete(self.images(chat))
+            self.commands.remove(self.path(chat).stem)
             self.update(chat, session=str(uuid.uuid4()), started=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
             live["client"].close()
 
+    def compact(self, chat):
+        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat."""
+        with self.lock:
+            if chat not in self.all:
+                raise ValueError("This chat is not there any more")
+            old = self.live.get(chat)
+            if old and old["asks"]:
+                raise ValueError("Answer the open question first. Then compact the chat")
+            if old and (old["busy"] or old.get("sending")):
+                raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
+            if old and old["client"].background:
+                raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
+            all_ = self.entries(chat, 0)  # 0: all of them
+            new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
+            answers = sum(e["role"] in ("agent", "tool") for e in new)
+            if not self.all[chat]["started"] or not answers or answers < 2 and sum(len(e["text"]) for e in new) < SHORT:
+                raise ValueError("This chat is too short to compact. Nothing changed")
+            live = self.live[chat] = {"client": None, "busy": True, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
+
+            def began(session):
+                live["session"] = session
+                self.keep(chat, session)
+
+            live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, began if fresh else lambda _: None, fresh, tools=False), owner_words(all_), lambda c: self.compacted(chat, live, c))
+        if old:
+            old["client"].close()
+        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def keep(self, chat, session):
+        """Remember a session that is not the one of the chat, so progress.py does not take it for an agent of shipit."""
+        with self.lock:
+            if chat in self.all:
+                self.update(chat, old=[*self.all[chat].get("old", []), session])
+
+    def compacted(self, chat, live, c):
+        with self.lock:
+            if self.live.get(chat) is not live:  # the owner cleared or ended the chat, or the app stops
+                return
+            del self.live[chat]
+            tokens = f" Context: {c.before:,} tokens before, {c.after:,} tokens after." if c.before and c.after else ""
+            if c.problem:
+                self.entry(chat, "note", f"The chat is not compacted: {c.problem}. The old conversation is still there, and you can go on.")
+            elif not c.smaller:
+                self.entry(chat, "compact", f"This chat is too short to compact: a summary does not make it smaller. Nothing changed.{tokens}")
+            else:
+                self.keep(chat, self.all[chat]["session"])
+                self.update(chat, session=live["session"], started=True)
+                self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
+            if c.later:
+                try:
+                    client = self.open(chat)["client"]
+                    for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
+                        run = list(run)
+                        client.send("\n\n".join(text for _, text, _ in run if text), [f for *_, files in run for f in files])
+                        self.busy(chat, True)
+                except ValueError as e:
+                    self.entry(chat, "note", f"The agent did not get your last message: {e}. Send it again.")
+            self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
     # ------------------------------------------------------------ the messages
 
     def path(self, chat):
         return self.folder / f"{re.sub(r'[^A-Za-z0-9._-]', '_', chat)}.jsonl"
+
+    def images(self, chat):
+        """The folder with the images of a chat."""
+        return self.folder / "images" / self.path(chat).stem
+
+    def image(self, chat, name):
+        if chat not in self.all:
+            raise ValueError("This chat is not there any more")
+        return pictures.load(self.images(chat), name)
 
     def entries(self, chat, limit=SHOWN):
         try:
@@ -101,46 +213,112 @@ class Chats:
             return []
         return [json.loads(x) for x in lines if x.strip()]
 
-    def entry(self, chat, role, text):
-        """role: owner, agent, tool, event (from shipit), note (from the app) or sign_in."""
-        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time()}
+    def entry(self, chat, role, text, images=(), **more):
+        """role: owner, lead (the lead agent wrote it for the owner), agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
+        images: the names of the files. more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({}). typed: the owner typed the text in the window."""
+        data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **({"images": list(images)} if images else {}), **more}
         with self.lock:
             with self.path(chat).open("a") as f:
                 f.write(json.dumps(data) + "\n")
+            self.questions.pop(chat, None)
         self.changed({"type": "entry", "chat": chat, "entry": data})
+
+    def ran(self, chat):
+        """The commands of the agent, for the terminal panel."""
+        with self.lock:
+            return self.commands.list(self.path(chat).stem)
+
+    def command(self, chat, data):
+        if data:
+            self.changed({"type": "command", "chat": chat, "command": data})
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context=""):
-        """context: facts for the agent that the owner does not see in the chat."""
+    def send(self, chat, text, role="owner", context="", images=(), **more):
+        """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
+        Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests"."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
-            live = self.live.get(chat) or self.open(chat)
+            live = self.live.get(chat)
+            if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
+                self.live.pop(chat)
+                live["client"].close()
+                self.stop_commands(chat)
+                live = None
+            live = live or self.open(chat)
             live["used"] = time.time()
-        self.entry(chat, role, text)
-        self.busy(chat, True)
+            before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
+            files = pictures.save(self.images(chat), images) if images else []
+            full = "\n\n".join(x for x in (context, text) if x)
+            self.entry(chat, role, text, [f.name for f in files], **more)
+            if isinstance(live["client"], Compaction):  # the message waits for its end
+                live["client"].later.append((role, full, files))
+                return before
+            self.busy(chat, True)
+            live["sending"] = live.get("sending", 0) + 1  # no compaction can start before the message goes
         try:
-            live["client"].send(f"{context}\n\n{text}" if context else text)
+            live["client"].send(full, files)
         except ValueError:
-            self.busy(chat, False)
+            with self.lock:
+                if self.live.get(chat) is live:
+                    self.busy(chat, False)
             raise
+        finally:
+            with self.lock:
+                live["sending"] -= 1
+        return before
+
+    def choose(self, chat, model):
+        """The model of this chat from now on. "": the default. The conversation stays."""
+        with self.changing:
+            with self.lock:
+                live, before = self.live.get(chat), self.all[chat].get("model", "")
+                self.update(chat, model=model)
+                if live and isinstance(live["client"], Compaction):  # its new conversation starts with the choice
+                    live = None
+                if live:
+                    used, live["late"] = live["model"], live["busy"]
+                    if not live["busy"]:
+                        live["model"] = ""  # no answer of the new one yet
+            problem = None
+            if live:
+                try:
+                    live["client"].choose(model or self.default(chat))  # not in the lock: the answer comes in event()
+                except ValueError as e:
+                    problem = e
+            with self.lock:
+                same = live and self.live.get(chat) is live  # else the program ended, or the owner cleared or ended the chat. The next program starts with the choice
+                if same and isinstance(problem, Refused):
+                    live["late"], live["model"] = False, live["model"] or used
+                    self.update(chat, model=before)
+                    self.entry(chat, "note", f"The model did not change: {problem}. Select another model.")
+                elif same and problem:
+                    live["deaf"] = True
+                if chat in self.all:
+                    self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def open(self, chat):
+        live = {"client": None, "busy": False, "asks": {}, "used": time.time(), "model": "", "late": False, "deaf": False}
+        live["client"] = self.program(chat, lambda kind, data: self.event(chat, live, kind, data), lambda session: self.update(chat, session=session))
+        self.live[chat] = live
+        return live
+
+    def program(self, chat, on_event, on_session, fresh=False, tools=True):
+        """Start the program of a chat with the rules of its mode. fresh: with a new conversation, and on_session gets its id. tools: False -> it can use none."""
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
-        live = {"client": None, "busy": False, "asks": {}, "used": time.time()}
-        on_event = lambda kind, data: self.event(chat, live, kind, data)  # noqa: E731
+        if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
+            rules += f"The proof script: {PROOF_SCRIPT}\n"
         if c["provider"] == "codex":
-            live["client"] = CodexClient(c["cwd"], rules, c["session"] or None, on_event, lambda thread: self.update(chat, session=thread))
-        else:
-            file = self.folder / f"{self.path(chat).stem}-rules.md"
-            file.write_text(rules)
-            live["client"] = ClaudeClient(c["cwd"], [*claude_args(c["mode"], file), *self.args], {**session_env(c["mode"]), **self.env}, c["session"], c["started"], on_event)
-        self.live[chat] = live
-        return live
+            return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools)
+        file, session = self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
+        file.write_text(rules)
+        if fresh:
+            on_session(session)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:
@@ -148,6 +326,8 @@ class Chats:
             if not live or live["busy"] == value:
                 return
             live["busy"], live["used"] = value, time.time()
+            if not value and live["late"]:  # the turn had no step after the change, so the new model did not answer yet
+                live["model"], live["late"] = "", False
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def event(self, chat, live, kind, data):
@@ -163,6 +343,16 @@ class Chats:
             if not self.all[chat]["started"]:
                 self.update(chat, started=True)  # now the program has a record that it can open again
             self.entry(chat, "agent" if kind == "text" else "tool", data)
+        elif kind == "model":
+            c = self.all[chat]
+            late = live["late"] and data != self.models.real(c["provider"], c.get("model") or self.default(chat))
+            if (data, late) != (live["model"], live["late"]):
+                live["model"], live["late"] = data, late
+                self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+        elif kind == "command":
+            self.command(chat, self.commands.start(self.path(chat).stem, **data))
+        elif kind == "command_end":
+            self.command(chat, self.commands.end(self.path(chat).stem, **data))
         elif kind == "busy":
             self.busy(chat, data)
         elif kind == "error":
@@ -179,7 +369,13 @@ class Chats:
         elif kind == "closed":
             with self.lock:
                 self.live.pop(chat, None)
+            self.stop_commands(chat)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def stop_commands(self, chat):
+        """The program of the chat ends, and its commands end with it."""
+        for data in self.commands.close(self.path(chat).stem):
+            self.command(chat, data)
 
     def answer(self, chat, ask, reply):
         live = self.live.get(chat)
@@ -192,7 +388,7 @@ class Chats:
             said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
         else:
             said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
-        self.entry(chat, "owner", said)
+        self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):
@@ -204,11 +400,16 @@ class Chats:
         with self.lock:
             old = [c for c, x in self.live.items() if not x["busy"] and not x["asks"] and time.time() - x["used"] > IDLE_MINUTES * 60]
             gone = [self.live.pop(c) for c in old]
+            for c in old:
+                self.stop_commands(c)
         for live in gone:
             live["client"].close()
 
     def stop(self):
         with self.lock:
+            for chat, live in self.live.items():
+                if isinstance(live["client"], Compaction) and live["client"].later:
+                    self.entry(chat, "note", "The app stopped before the agent got your last message. Send it again.")
             gone, self.live = list(self.live.values()), {}
         for live in gone:
             live["client"].close()

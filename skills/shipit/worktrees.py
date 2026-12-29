@@ -49,12 +49,15 @@ def move_to(wt, base):
 
 def solve_plan(folder):
     """Solve a conflict in plan.md, in a folder where the merge of main stopped: the plan.md of main, with the checks of the PR.
-    Return True, or False when the PR changes more there than checks."""
-    before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "MERGE_HEAD", cwd=folder), "HEAD"))
-    ids = plan_checks(before, ours)
-    if ids is None:
+    Return True, or False when the PR changes more there than checks, or a side has no plan.md."""
+    try:
+        before, ours = (run("git", "show", f"{ref}:plan.md", cwd=folder) for ref in (run("git", "merge-base", "HEAD", "MERGE_HEAD", cwd=folder), "HEAD"))
+        ids = plan_checks(before, ours)
+        if ids is None:
+            return False
+        run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
+    except Stop:  # plan.md is new on both sides, or one side deleted it
         return False
-    run("git", "checkout", "-q", "--theirs", "plan.md", cwd=folder)  # the plan.md of main
     with (folder / "plan.md").open(newline="") as f:  # keep each line end
         main = f.read()
     with (folder / "plan.md").open("w", newline="") as f:
@@ -134,6 +137,8 @@ def save_partial(wt, before, name):
     file = wt / "IMPLEMENTME.md"
     text = file.read_text() if file.exists() else None
     old = f"old/{branch}-{name}-{head[:7]}-{time.strftime('%H%M%S')}"
+    if run("git", "diff", "--name-only", "--diff-filter=U", cwd=wt):  # a merge stopped at a conflict: git makes no branch before each file is added
+        run("git", "add", "-A", "--", ":/", ":(top,exclude)IMPLEMENTME.md", cwd=wt)
     run("git", "checkout", "-q", "-b", old, cwd=wt)
     if dirty:
         try:

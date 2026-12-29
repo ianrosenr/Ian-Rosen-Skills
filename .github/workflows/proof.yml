@@ -1,0 +1,26 @@
+# The check `proof`: a PR shows in its section `## Proof` that the change works (skills/shipit/pr_proof.py).
+# It runs again when the text of the PR changes (`edited`). It is the same for each PR, from a person or from any tool.
+# The script reads the text of the PR from the event file, so no text of a PR is in a shell command here.
+name: proof
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge of the PR into its base, and its two parents
+          persist-credentials: false
+      - run: python3 skills/shipit/pr_proof.py ci

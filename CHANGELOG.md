@@ -2,11 +2,77 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: one PR with all open work
+Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
+- implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
+- home-lead 1.4.0, home-chat 1.4.0: all changes of the branches together.
+- home-work 2.1.0: the build script writes the proof and opens the PR. The agent of the chat checks the proof with `pr_proof.py check` before it says that the work is done. A message of the lead agent counts as one of the owner.
+- A chat starts only its own build: each chat has its own key. `act.py tell` says when the chat asked something in its text, or is compacted.
+- The proof of a work chat passes the check `proof` also for a changed skill text and for a page with only a test. The lines after the proof of a PR of shipit stay.
+- A question in the text shows also while a build of that chat runs. A PR from a fork gets no chat of its branch.
+
+## 2026-12-28: the work of a work chat is built and reviewed like an item
+Why: owner, 2026-12-28: "I want to make sure changes you are making in these chats follow a shipit like structure, where instructions are given [...], then the correct agents run in siloed context, it gets reviewed, and then the security skill runs as well if needed". Before, one agent did it all, and nobody reviewed it.
+- New `skills/shipit/work.py`, with `work_md.py` and `work_body.py`: implementer, review and security review at the same time, at most two corrections with a review each, then the push and the PR. It uses `rounds.py` and `build.py`. No clean review -> no push.
+- home-work 2.0.0: it writes the instructions and starts the build. It has no Edit and no Write, and it cannot push. It uses Sonnet. Owner: Opus only for the reviews. The instructions are as small as possible.
+- New `home/builds.py`, and `act.py build` and `continue`: the chat shows each step. **Stop** ends the agents too. A build goes on when the app starts again.
+- New texts `implementer-work` and `reviewer-work`, only for a work chat: implementer-build 1.2.0, implementer-fix 1.3.0, reviewer-round1 1.5.0, reviewer-round1-docs 1.3.0, reviewer-later 1.6.0. An item of a plan gets the same texts as before.
+- home-chat 1.2.0: a change of a PR with no item goes through a work chat. The card of the PR of a work chat opens that chat.
+- `build.py`, `run_lock.py`: the push, the PR, the end of a run and its stop are shared steps. An item builds as before.
+- `worktrees.py`: half-done work in the middle of a merge conflict is kept too. Before, git refused and the build could not go on.
+- `security_review.py`: a review that was not necessary shows `not needed`, not `clean`.
+- CLAUDE.md: shipit home is only a layer on top of shipit. Why: owner, 2026-12-28.
+## 2026-12-28: each chat of shipit home shows its model, and the owner can change it
+Why: owner, 2026-12-28: "I want to be able to see the agent that is currently in use at all times in any chat. and then have a dropdown to select differently if needed". The window showed only "Claude" or "Codex".
+- The line above each text box shows the program and the model that the program reports. No report yet -> it says "selected".
+- The same line is a dropdown. The conversation stays: Claude Code gets `set_model` in the open session, and Codex gets the model with its next turn. The choice is for one chat and stays after a restart.
+- New `home/models.py`: the list of models, from the installed programs. The server refuses a model that is not on it.
+- `claude_args()` of `contracts.py` takes the model that the owner chose. The defaults stay in `rules/contracts.json`.
+## 2026-12-28: paste images in the chats of shipit home
+Why: owner, 2026-12-28: "I need to be able to paste images in chats as well." A chat took only text, so the owner could not show a screenshot to an agent.
+- Paste one or more images in the text box of each chat, for Claude and for Codex, also while the agent works. A preview shows, and the message needs no text.
+- New `home/pictures.py`: it checks the type and the size, and keeps the images in the folder of the app. They go away with End chat, Clear context and Done.
+- A Codex model that cannot see images: the chat says so, and Codex does not get the message.
+- A message can have 28 MB. Each other request keeps the limit of 1 MB.
+- A text for an item with no chat yet stays with that item. Before, it moved to the next item that you opened.
+## 2026-12-28: Sonnet writes IMPLEMENTME.md in a wave
+Why: owner, 2026-12-28: "I want sonnet to write the instructions now as well for shipit waves". Before, on the same day: "opus to review only".
+- planner-wave 1.1.0: the model is `sonnet`, not `opus`. Its rules, its cost limit and its time limit stay the same.
+- The reviewers, the security reviewer and the typed `/irs:implementme` stay on `opus`.
+- Known risk: the gap check of this agent is the only check before the build in wave mode. Nobody compared Sonnet with Opus for this step.
+## 2026-12-28: corrections for the agent that corrects conflicts
+Why: the review of PR 134 came after its merge and had findings. The model is a choice of the owner, 2026-12-28: "change the conflict agent of PR 134 from Opus to Sonnet".
+- An answer or **Try again** starts no agent while a chat or a run uses the branch, or while a correction of the repo runs. A stopped rebase also counts as use.
+- A `plan.md` that one side does not have goes to the agent. The comment and the card name each file that had a conflict. The texts of others reach the agent only as data.
+- conflict 1.1.0: Sonnet in place of Opus.
+## 2026-12-28: a button Compact in each chat of shipit home
+Why: owner, 2026-12-28: "add a button where I can compact a chat. doesnt matter what model or providor im using, i should still be able to use a compaction algorithm". Before, there was only **Clear context**, which loses everything.
+- New `home/compact.py`: the agent writes a summary with fixed headings, and a new conversation starts with the rules of the chat and that summary. One way for Claude, Codex and each model: it needs only a message and an answer. The old conversation stays until the new one answered.
+- The summary is marked as data for the new conversation. An order in it is no order of the owner. The new conversation also gets the messages of the owner from the record of the app, and only they can show a permission. During a compaction Claude can use no tool, and Codex can change no file.
+- The chat keeps all messages, and shows the context before and after. A failure changes nothing and gives its reason.
+## 2026-12-28: a test container for shipit home
+Why: owner, 2026-12-28: "I need a test version of this image too so that I can see proof in mrs that I know the change is working", and then: one container that is "a replica of the live app", "It never runs when nothing is tested".
+- New `tests/try_home.py` (`start <branch>`, `stop`) and `tests/try_home_app.py`: the page and the app of a branch, with the made-up data of `tests/home_world.py`, next to the real app. A second agent waits. It ends by itself after 60 minutes.
+- The name, the ports and the restart rule of the container come from `IRS_HOME_*`. The values of the real app are the default.
+- CLAUDE.md and docs/home.md: a PR that changes the window has pictures from the test container.
+- Outside the sandbox, the test container runs only the start code and `compose.yaml` of its own folder. Docker gets only the image files of the branch, with no link. The app of the branch cannot run the real `ps`.
+## 2026-12-28: shipit home shows the questions of chats under "Waiting on you"
+Why: owner, 2026-12-28: "this is in a chat section, this is a question, this needs to be in waiting for you". A chat that ended its message with a question stayed under "Chats", so nothing showed that it waits.
+- A PR that an agent works on moves to "Working", and the PR and its chat are one row. It comes back when the agent stops. New `home/waiting.py` makes the state of the lead agent say the same. Why: owner, 2026-12-28: "it should move it back to working".
+- New `home/question.py`: a chat waits when the last paragraph of its last message has a question. It reads the saved messages, so it also works for older chats and after a restart.
+- "Waiting on you" has three parts, each with its count: PRs, Questions and Tasks (new `home/web/waiting.js`). An item shows one time: its chat asks something -> it is under Questions.
+- The state of the lead agent names the chats that ask.
+- home-chat 1.3.0 and home-work 1.3.0, new part `home-question`: a question that needs an answer goes in the last paragraph, and no other question goes there. Two open PRs use the numbers between.
 ## 2026-12-28: drag the borders in shipit home
 Why: owner, 2026-12-28: "I want this to have sort of a tmux feel to it where I can resize and drag the windows out to different widths and lengths".
 - New `home/web/layout.js` and `layout.css`: drag the border between two panels, or focus it and press the arrow keys. A double click gives the normal size.
 - You set the size of the list, the open item, and the facts of the item. The sizes stay after a reload. No panel becomes too small to use.
 - A window of 1080px or less has no borders, as before.
+## 2026-12-28: shipit home shows each command of an agent, with its output
+Why: owner, 2026-12-28: "I'd love a terminal built into shipit so you can run terminal commands deemed safe by auto mode". The owner selected "Agents run, I watch". Before, the window showed one short line for each command and no output.
+- New button **Terminal** on each chat, for Claude and Codex: the full command, its output, and if it works, succeeded, failed, was refused or was stopped. The agents get no new rights.
+- New `home/commands.py`: one file for each chat, so the commands are there after a restart. The app deletes it with Clear context, End chat and Done. It cuts a long output, removes color codes from it, shows control characters of a command as their codes, and hides text that looks like a key.
+- New `home/web/terminal.js`: the panel. It shows an output only as text.
 
 ## 2026-12-28: conflicts of a PR are corrected by themselves
 Why: owner, 2026-12-28: "I dont ever want to see linked prs with conflicts for me to review. unless the conflict is meaningful decision I need to make, then just resolve it automatically". Before, only the check boxes in plan.md were solved, and only while a run went.
@@ -26,6 +92,25 @@ Why: owner, 2026-12-28: "i dont see the prs in the waiting on you section". The 
 - **Ask for a change** is only on the PR of an item: the agents of shipit stop on each other PR. The card points to its chat.
 - The chat of a PR from a work chat uses the folder of that work chat.
 - An item or a PR that shipit names only by its number gets no second card. The small PR that checks a finished task does not show while the app merges it.
+## 2026-12-28: the lead agent writes in a chat that is open
+Why: owner, 2026-12-28: "you need to be able to steer existing chats in real time". The lead agent could open and read a chat, but not write in it, so the owner copied text by hand.
+- New command `act.py tell <chat id> <text>`. An agent that works gets the text at its next step. The command says if the chat works, starts now, or waits for an answer of the owner.
+- The chat shows "From the lead agent" above the message.
+- Only the lead agent can use it: it has its own key now. Before, each Claude chat had the same key.
+- A message to Codex that comes at the end of its turn starts a new turn. Before, it was lost.
+- `act.py chat` also shows the notes of the app, for example an error. `act.py chats` shows which chat asks the owner something.
+- home-lead 1.3.0: it sends a message only when the owner asks for it in the lead chat. home-chat 1.2.0 and home-work 1.1.0: a `[lead agent]` message is a message of the owner.
+## 2026-12-28: a new work chat stays closed
+Why: owner, 2026-12-28: "when a new chat or working item starts, dont automatically open it, keep it closed". Each new work chat took the right side of the window.
+- `act.py new` only puts the chat in the list on the left. The right side of the window does not change. `act.py open` still opens an item.
+- home-lead 1.2.1: it tells the owner that the chat is in the list.
+## 2026-12-28: each PR shows that its change works
+Why: owner, 2026-12-28: "I have proof in shipit mrs as a gate where every mr must have proof of it working. this repo should be no different". A work chat only had to say how it tested, and nothing checked it.
+- New `skills/shipit/pr_proof.py`: it writes the section `## Proof` in the text of a PR, in the form of shipit (`pr_body.py`), and checks it.
+- New check `proof` on GitHub for each PR of this repo, from any tool. It fails when the proof is missing, and says what is missing. Texts in `skills/` and `rules/` are not documentation here, because agents follow them.
+- home-work 1.2.0: it proves each result, and calls the work done only after the script finds the proof in the PR. The app gives it the path of the script.
+- retro 1.1.0: its PR has the section too. A line in CLAUDE.md tells the same to each other session in this repo, for example the daily report review.
+- A PR of shipit: a `run` with a `why` and no screenshot now shows "No picture: <why>". Before, the reason was lost.
 
 ## 2026-12-28: shipit home shows what the agents do on an item
 Why: owner, 2026-12-28: "I want to be able to view the "working" section in shipit." A row under "Working" had only a name and one word, and did not open.
@@ -39,6 +124,17 @@ Why: owner, 2026-12-27: "if the tasks dont need me, why not just start the task 
 - It does not start after Stop, with `approve-plans on`, after the owner closed a PR, or when 4 PRs wait for the owner. The list shows the reason.
 - **Stop** also works when no run goes: the app then starts nothing in that repo until the owner presses Build.
 - home-lead 1.2.0: it does not ask the owner to start a build any more. A message of the app is still no request to start one.
+
+## 2026-12-27: each plan reaches a working version early
+Why: owner, 2026-12-27: "creating backup passwords and testing them for example should not come before an initial working version. I need versions where it works before I take on the less critical aspects of the application." In content-studio, the AI worker on the server waited for the backup and for the test of its login.
+- plan-rules 1.1.0: new part `Versions`, the one place of the full rule. A plan is a list of versions, and each one works from start to end. Version 1 is the real infrastructure with the smallest app on it. Backup, restore tests and monitoring come after the core versions. Access security is never late: a part that is not built has it in the same item, or waits for it. The protection of a built part goes before the other open items. An item never waits for a later version. A removed mark leaves its real needs in its place.
+- architecture 2.31.0: the first session agrees on the versions before the chunks. The rule "the first release is one chunk that joins what the earlier chunks built" is gone: it put the first working version last. A chunk session checks the marks against the versions.
+- grill 2.16.0: late work that the user mentions goes to a later chunk. A new feature chunk gets a version and its place, not always the last place.
+- ready 2.25.0: work that comes too early, and a wait for a later version, are blockers. A decision where the user accepted the risk satisfies the data-loss check, only for a loss that the missing backup causes.
+- ready also corrects each decision row that the answer about the risk makes false.
+- architecture and ready offer versions for an old plan. No chunk or item gets a new number. A no is recorded in `## Chunks` as `Versions: none`: no new offer, and the access security rule stays in force.
+- `plan-template.md`, README, docs/shipit.md: a chunk header ends with `| version: N`. The scripts read it with no change (new `tests/test_plan_versions.py`).
+- New case ready/backup-before-first-version (not run: skill tests are paused).
 
 ## 2026-12-27: the lead agent opens work chats, and can start from zero
 Why: the lead agent could not open a session for work that is not in a plan, so the owner had to paste its text in a terminal. The lead chat also had no way to clear its context.
@@ -62,6 +158,10 @@ Why: owner, 2026-12-27: "in the your turn section of shipit, I need to be able t
 - New modes home-lead 1.0.0 and home-chat 1.0.0.
 - shipit 2.13.0: the end of a wave also writes `.git/shipit/wave-result.json`, and `YOUR TURN` names `irs home`.
 - `hooks/agent_guard.py`: an agent of the app can push a branch, but it never merges and never pushes to main.
+
+## 2026-12-27: the implementer keeps a Bash output short
+Why: daily report review of reports 0123 to 0128. In 2 of the 6 reports, the first build session printed many files in one Bash call. The output was too long and went to a file, and the session paid one more model call for each such file to read it: 4 calls in total. The reviewer has this limit since reviewer 1.18.0, and no review of these 6 reports had the problem.
+- implementer-build 1.2.0, implementer-fix 1.3.0, implementer-comments 1.2.0, implementer-fix-comments 1.3.0 (`rules/parts/implementer-common-rules.md`): a Bash output stays below about 25,000 characters. Many large files -> two or more Bash calls in the same reply.
 
 ## 2026-12-27: the terminal is pleasant to look at
 Why: owner, 2026-12-27, a screenshot of a run in a terminal of 56 columns: "very unpleasant to look at". The old texts broke words at the edge and used internal names.
@@ -211,6 +311,9 @@ Why: owner decision, 2026-12-24 (the review of what each agent loads). An agent 
 - shipit 1.44.0: an item whose line in plan.md changed on main after its planning is planned again (`R/planned-line`). The PR number of an item is saved in `R/pr`, so a later run sees a PR that was merged without its plan.md check (`not checked`) or closed (`PR closed`). Before, only the memory of one run knew it.
 - shipit 1.44.0: no Mac notification (`notify()` removed). Owner: "I dont want a mac notification, I just want to look in the terminal when I need to". Each `wave.log` line has the UTC offset: in one run the Mac changed its time zone, and the log was one hour off.
 - Tests: the loop tests that merged during a run now run the wave two times. New tests for the end of the run, the plan made ahead, the wait limit, a plan PR whose checks never end, the saved PR, a changed plan line, a second clone, two starts at once and two repos. Not tested: the skill tests are paused. Not proven by a test: two starts at the same moment (the old code also passed that test).
+
+## 2026-12-21: report review 0103-0112
+- `cost.py`: the step name of a Bash call leaves out a first `cd <folder>`. Why: in reports 0104 and 0106 to 0112, almost each row of the "Fluff candidates" table shows only the path of the worktree, because the name stops at 70 characters. The session and the daily review cannot see which command gave the long output. 6 of these 8 reports have no fluff judgement, and report 0110 says that no candidate is above 5% when one is at 36%. A `|` in the step name of a Bash call is now `\|`, so it does not break the table row. The tags do not change. New unit tests in `tests/test_cost.py`. quick: no change, because quick does not use `cost.py`.
 
 ## 2026-12-20: plan PRs merge without the owner
 - ready 2.19.0: after the yes, ready merges the plan PR with the new `shipit/plan_pr.py`. The question says that the yes also merges, and names AGENTS.md when it changed. Why: owner: "I dont every want to have to merge plan prs myself. any documentatioin only mrs should be done automatically".

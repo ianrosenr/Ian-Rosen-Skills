@@ -7,7 +7,8 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-URL, PORT = "http://127.0.0.1:4747", 4749  # the page in the container, and the app on the Mac (container/nginx.conf)
+# The page in the container, and the app on the Mac (container/). Only the test container sets other values (tests/try_home.py).
+URL, PORT = os.environ.get("IRS_HOME_PAGE", "http://127.0.0.1:4747"), int(os.environ.get("IRS_HOME_PORT", 4749))
 COMPOSE = Path(__file__).resolve().parent / "container" / "compose.yaml"
 
 

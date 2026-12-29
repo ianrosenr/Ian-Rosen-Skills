@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import pr_body  # noqa: E402
+import pr_proof  # noqa: E402
 
 RUN = {"item": "a run", "kind": "run", "did": "I ran it.", "command": "x", "output": "ok"}
 
@@ -31,3 +32,9 @@ def test_a_token_is_never_in_a_pr():
 
 def test_a_body_with_no_proof_section_gets_one():
     assert pr_body.replace_proof("Text\n", "## Proof\nnew") == "Text\n\n## Proof\nnew\n"
+
+
+def test_a_page_change_with_only_a_test_says_why_there_is_no_picture():
+    review = {"proof": [{"item": "a page", "kind": "test", "why": "no browser", "did": "I ran the test.", "command": "pytest", "output": "1 passed"}]}
+    text = pr_body.proof(review, True)
+    assert "No picture: no browser" in text and pr_proof.look(text, ["home/web/a.js"], True)[0] == []

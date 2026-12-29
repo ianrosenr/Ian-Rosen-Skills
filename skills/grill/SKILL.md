@@ -4,7 +4,7 @@ description: 'The "what" conversation. First time (no plan.md): your brain dump,
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.15.0"
+  version: "2.16.0"
 ---
 
 # grill
@@ -22,12 +22,12 @@ Test the flag in your first Bash call: `[ -e "$(git rev-parse --git-common-dir)/
 Read `../implementme/tiers.md` from this skill's directory at the start of each session, and run its command. It says which edge cases and which steps of the flow you ask about, and which ones you pick. It wins over each "ask" rule below. Handle the args `edge-cases <tier>` and `flow <tier>` as it says. The final reply has its status line.
 
 ## What a chunk is
-With a plan.md, read `plan-rules.md` in this skill's directory first: it has the exact form of a chunk, an action item and its marks.
+With a plan.md, read `plan-rules.md` in this skill's directory first: it has the exact form of a chunk, an action item and its marks, and the rule of the versions.
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
-- A chunk is one capability: something the user can see or check when it is done (a component, an integration, one decision, or the first release). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
-- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk next to it. Exceptions: a decision chunk, a new-repo chunk, the first release. More than 10 -> split.
+- A chunk is one capability: something the user can see or check when it is done (a component, an integration or one decision). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
+- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk of the same version next to it. Exceptions: a decision chunk, a new-repo chunk. More than 10 -> split.
 - Each chunk builds on the chunks before it.
-- A chunk has: a header `### Chunk N: <name> | status: <status>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
+- A chunk has: a header `### Chunk N: <name> | status: <status> | version: <N>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.
 - Status: `draft` -> `ready` (the user approves it with /irs:ready) -> `done` (its last action item is merged).
 - A chunk gets most of its action items in its own grill and architecture sessions. A later chunk can already hold action items for things the user asked for (see Rules).
@@ -85,7 +85,7 @@ Start (a `/irs:shipit` run can merge PRs while this session goes):
 Pick the chunk:
 - `chunk N` -> chunk N.
 - No arg -> the first chunk whose `- [ ] Grill session` is unchecked.
-- `<feature>` text -> add a new chunk at the end of `## Chunks`: name, description in the user's words, the two session items. Then use that chunk.
+- `<feature>` text -> add a new chunk: name, description in the user's words, the two session items. Its number is the next free one. Give it a version, and put it in the place of that version, not always last (plan-rules.md, `Versions`). Tell the user the version and why. Not clear how important the feature is -> ask. A plan with no versions -> put the chunk last. Then use that chunk.
 - plan.md has no chunks -> reply: run `/irs:architecture` first (it writes the chunks). Stop.
 
 Then run these steps on that chunk:
@@ -97,9 +97,10 @@ Goal: the chunk's action items, in as much step-by-step detail as the conversati
 4. Write the action items from what the user said, in order, after the two session items: `- [ ] T-n: <short name>: <what it adds, in plain words> so <why: what it unlocks or which part of the description it serves> | done: <what the user can see, run or check once it is merged>`. One PR per feature, end to end (plan-rules.md): store a field and return it in one item, not two; split only past the size limit. Put a blank line between two item lines. Name the concrete thing (which topic, which page, which data), not a category; no bare noun lists. Every detail traces to the conversation, except a marked pick.
    - Too vague: `T-9: Endpoint to read stored items per topic`
    - Clear: `T-9: Read stored items: an endpoint returns one topic's stored items, newest first, so the idea step and later consumers read them without touching storage | done: asking for topic "ai" returns the items T-7 stored`
+   - The user mentions late work (plan-rules.md, `Versions`) -> put its item in a chunk of a later version, not in this chunk. No such chunk -> add one. Tell the user where it went and why. The user asks to have it early -> follow the exception there.
 5. Questions: an answered one leaves the chunk (its answer lives in the description or an action item). One this chunk doesn't need -> move it to the chunk that does. One this chunk needs and the user left open -> keep it; /irs:ready blocks on it.
 6. Update the description if the conversation changed what happens. Tick `- [x] Grill session`.
 
 ### Done (not first time)
-- Report: chunk name, action items added, each pick in one line (UI, edge, flow), questions answered / moved / still open.
+- Report: chunk name, its version, action items added, late work moved to a later chunk, each pick in one line (UI, edge, flow), questions answered / moved / still open.
 - Next: `/irs:architecture chunk N`. If shipit opened this window: type `/exit`, and that session starts here by itself.
