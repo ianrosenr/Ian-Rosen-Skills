@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home merges a PR that only checks boxes
+Why: owner: such a PR waited for the owner to press Merge. The owner does not want to approve a check mark in `plan.md`.
+- shipit home merges by itself an open PR whose only change is new check marks in `plan.md`, when its checks pass (new `home/plan_merge.py`). Also a PR of a work chat. No run of shipit is necessary.
+- Never: a fork, a draft, a base other than `main`, failed or running checks, or any other change. `.git/irs-owner-merges` turns it off.
+- home-lead 1.5.0, home-work 2.2.0, home-chat 1.5.0: they say this exception. The agents still never merge a PR.
+
 ## 2026-12-28: `act.py done` also checks an item whose PR is merged
 Why: a chat of shipit home opened the PR of an item, and a chat never edits `plan.md`. The owner merged it on GitHub, and `act.py done` refused. So the box stayed open.
 - `act.py done <repo>:<item>` accepts a code item when GitHub shows its merged PR: base `main`, not from a fork, branch `t-<n>-...`, title `T-<n>: ...`. It also works when the item has no card. An owner task works as before.

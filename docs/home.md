@@ -173,7 +173,7 @@ Each open PR of your repos is on the list, for any branch and also in a repo wit
 - An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
 - A draft PR shows too. Its card says "Draft", and **Merge** is off.
 - The PR of a work chat shows as soon as it is open. It is under "Working" while the chat works. New code after you opened the card stops the merge.
-- The small PR that checks a finished task does not show while the app merges it.
+- A PR that only checks boxes in `plan.md` does not show while the app merges it ([how](#how-the-app-keeps-planmd-right)).
 
 An item leaves the list by itself:
 | Item | It leaves when |
@@ -221,6 +221,11 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 - **Merge button:** after the merge of an item, the app looks at main. The box of the item is not checked -> it checks it with a small PR.
 - **Merge on GitHub:** the app does not check the box by itself. A chat can run `act.py done <repo>:<item>`, and the app then checks it with a small PR.
   - It works only when GitHub shows a merged PR of the item: base `main`, not from a fork, a branch `t-<n>-...` and a title that starts with `T-<n>: `.
+- **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary.
+  - "Only checks boxes": the only file is `plan.md`, and the only change is new check marks. A chunk with each box checked can also get `status: done`.
+  - The app does not merge a draft, a PR from a fork, or a PR with a base other than `main`. In a repo with CI, it waits until the checks show and pass.
+  - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, or no check for 10 minutes.
+  - To turn it off in a repo: `touch .git/irs-owner-merges`. **Stop** does not turn it off.
 - **Done:** one change at a time, from the newest main, in its own folder. The PR changes only that box. At the end the app reads main again, and says "checked" only when main shows it.
 - **Chats:** the chat of an item never edits `plan.md`. A work chat edits it only when you ask for a change of the plan. These are rules in their texts, not locks.
 - **A problem** shows in the lead chat.
@@ -249,8 +254,8 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 
 ## What can happen without your yes
 - **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review. A hook and a false push address stop a push by the agent of the chat.
-- **Merge of code:** never. No chat merges. Only your button merges, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
-- **Merge of a finished task:** a PR that only checks your task in `plan.md` merges by itself. To turn that off in a repo: `touch .git/irs-owner-merges`.
+- **Merge of code:** never. No chat merges. Only your button merges code, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a Claude chat (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
+- **Merge of check marks:** the app merges by itself a PR that only checks boxes in `plan.md`. The agents never merge it. To turn that off in a repo: `touch .git/irs-owner-merges`.
 - **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.
 - **Builds:** they start by themselves, and use your plan ([when](#when-a-build-starts-by-itself)). **Stop** turns that off for a repo.
 - **Claude chats** run in auto mode: a check allows normal work and blocks risky actions. A question about a command shows in the chat.
@@ -274,7 +279,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `plan_merge.py` (merges a PR that only checks boxes), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 

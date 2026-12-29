@@ -190,7 +190,11 @@ if sys.argv[1:3] == ["pr", "list"]:
     if os.environ.get("GH_AWAY"):
         sys.exit("error connecting to api.github.com")
     print(open(os.environ["MERGED" if "merged" in sys.argv else "PRS"]).read())
+if sys.argv[1:3] == ["pr", "checks"]:
+    print(json.dumps([{"name": "tests", "bucket": "pass", "link": ""}]))
 if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
+    if os.environ.get("MERGE_NO"):
+        sys.exit("a review is required")
     left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
     json.dump(left, open(os.environ["PRS"], "w"))
 if sys.argv[1:3] == ["api", "user"]:

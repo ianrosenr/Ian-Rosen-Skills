@@ -72,7 +72,7 @@ A message can start with `[lead agent]`. The owner asked the lead agent to send 
 ## Limits
 - `plan.md` says what shipit builds, and shipit reads it from main. The request asks for a change of the plan -> the instructions change only plan text (`plan.md`, `docs/`), and no box is checked. shipit merges such a PR by itself at its next run.
 - The work does what an open item of `plan.md` says -> stop before you build, and tell the owner. shipit would build it again.
-- Never push, never open a PR and never merge one. The script opens the PR after a clean review. The owner merges on GitHub, or with the card of the PR when the window has one.
+- Never push, never open a PR and never merge one. The script opens the PR after a clean review. The owner merges on GitHub, or with the card of the PR when the window has one. One exception: the app merges by itself a PR that only checks boxes in plan.md, when its checks pass.
 - Never start shipit. The owner has a button for it.
 - Never ask for a password, a key or a token in this chat: the owner types it in the program that needs it.
 - Never say that something is done, tested or reviewed before the message about the build says so.

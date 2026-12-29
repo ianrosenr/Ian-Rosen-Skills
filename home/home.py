@@ -26,6 +26,7 @@ import accounts  # noqa: E402
 import actions  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import progress  # noqa: E402
@@ -71,6 +72,7 @@ class Home:
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
+        self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
@@ -91,6 +93,7 @@ class Home:
         all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        self.merges.show(looks, all_repos, set(self.ticks))
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
@@ -212,7 +215,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 

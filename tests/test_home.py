@@ -23,6 +23,7 @@ import claude_client  # noqa: E402
 import commands  # noqa: E402
 import contracts  # noqa: E402
 import home as app  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_tick  # noqa: E402
 import pictures  # noqa: E402
 import repos  # noqa: E402
@@ -807,6 +808,136 @@ def test_auto_merge_is_off_or_the_task_is_checked_already(w, tmp_path):
     (w.app / ".git" / "irs-owner-merges").touch()
     assert "auto-merge is off" in plan_tick.tick(w.app, "T-3") and not [c for c in w.calls("gh") if "merge" in c]
     assert plan_tick.tick(w.app, "T-99") == ""
+
+
+CI = "on: [pull_request]\njobs: {}\n"
+PASSED = [{"status": "COMPLETED", "conclusion": "SUCCESS"}]
+
+
+def box_pr(w, change=lambda text: text.replace("[ ] T-4", "[x] T-4"), files=(), **facts):
+    """A branch on the GitHub of on_github() that changes plan.md (and files), and its open PR."""
+    git(w.app, "checkout", "-qB", "box", "origin/main")
+    plan = w.app / "plan.md"
+    plan.write_bytes(change(plan.read_bytes().decode()).encode())
+    for name in files:
+        (w.app / name).write_text("x")
+        git(w.app, "add", name)
+    git(w.app, "commit", "-qam", "box")
+    git(w.app, "push", "-qf", "origin", "HEAD:refs/pull/8/head")
+    sha = git(w.app, "rev-parse", "HEAD")
+    git(w.app, "checkout", "-q", "main")
+    pr = {**PR, "number": 8, "url": "https://github.com/me/app/pull/8", "title": "Plan: a box", "headRefName": "box", "headRefOid": sha, "baseRefName": "main",
+          "changedFiles": 1 + len(files), "statusCheckRollup": PASSED, **facts}
+    w.set_prs([pr])
+    return pr
+
+
+def see(h):
+    """One round of the app: GitHub, the window, and the end of each merge."""
+    h.repos["app"].refresh()
+    h.look()
+    until(lambda: not h.merges.active())
+
+
+def merges(w):
+    return [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+
+
+def with_ci(w):
+    file = w.app / ".github" / "workflows" / "tests.yml"
+    file.parent.mkdir(parents=True)
+    file.write_text(CI)
+    git(w.app, "add", ".github")
+    git(w.app, "commit", "-qm", "ci")
+    git(w.app, "push", "-q", "origin", "main")
+
+
+@pytest.mark.parametrize("ci, rollup", [(True, PASSED), (False, [])])
+def test_the_app_merges_a_pr_that_only_checks_a_box(h, w, tmp_path, ci, rollup):
+    on_github(w, tmp_path)
+    if ci:
+        with_ci(w)
+    pr = box_pr(w, statusCheckRollup=rollup, headRefName="app/a-work-chat")
+    (w.app / "plan.md").write_text("the owner works here")
+    (h.repos["app"].common / "shipit" / "wave-stop").touch()  # `act.py stop` does not turn it off
+    see(h)
+    (call,) = merges(w)
+    assert call[2] == "8" and call[call.index("--match-head-commit") + 1] == pr["headRefOid"] and "--admin" not in call
+    assert "app:pr-8" not in cards(h) and not said(h, LEAD, "note") and (w.app / "plan.md").read_text() == "the owner works here"
+
+
+@pytest.mark.parametrize("make_pr", [
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("Delete old files", "Delete all files")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("\n", "\r\n")),
+    dict(change=lambda t: t.replace("Delete old files", "Delete all files")),
+    dict(files=("a.py",)),
+    dict(files=("a.py",), changedFiles=1),  # GitHub counts wrong: the app reads the files itself
+    dict(isCrossRepository=True),
+    dict(isDraft=True),
+    dict(baseRefName="dev"),
+])
+def test_the_app_leaves_each_other_pr_to_the_owner(h, w, tmp_path, make_pr):
+    on_github(w, tmp_path)
+    box_pr(w, **make_pr)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and not said(h, LEAD, "note")
+
+
+def test_a_pr_of_a_box_waits_for_its_checks_and_does_not_show(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    with_ci(w)
+    for rollup in ([], [{"status": "IN_PROGRESS"}]):  # new: GitHub shows no check yet
+        box_pr(w, statusCheckRollup=rollup)
+        see(h)
+        assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert "app:pr-8" not in cards(h)  # a check that runs has no time limit
+    box_pr(w, statusCheckRollup=[])
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "no check passed" in said(h, LEAD, "note")[0]
+
+
+def test_a_pr_of_a_box_that_cannot_merge_shows_again_and_the_lead_chat_says_why_one_time(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}])
+    see(h)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+    (note,) = said(h, LEAD, "note")
+    assert "PR #8 of app" in note and "checks failed" in note
+    again = plan_merge.PlanMerges(h.merges.file, pytest.fail, lambda: None)  # also after a new start of the app
+    again.show([{"cards": []}], [h.repos["app"]], set())
+    monkeypatch.setenv("MERGE_NO", "1")
+    box_pr(w, change=lambda t: t.replace("[ ] T-2", "[x] T-2"))  # a new commit
+    see(h)
+    see(h)
+    see(h)
+    assert len(merges(w)) == 1 and "app:pr-8" in cards(h)
+    assert "a review is required" in said(h, LEAD, "note")[1] and len(said(h, LEAD, "note")) == 2
+
+
+def test_the_off_file_and_a_task_that_is_checked_now(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w, headRefName="done-t-4")
+    h.ticks.add("app:T-4")  # plan_tick.py merges its own PR
+    see(h)
+    assert not merges(w) and not said(h, LEAD, "note")
+    h.ticks.clear()
+    (w.app / ".git" / "irs-owner-merges").touch()
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "Auto-merge is off" in said(h, LEAD, "note")[0]
+
+
+def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    with plan_tick.ONE:
+        h.look()  # it does not wait
+        assert h.merges.active() and not h.quiet() and not merges(w)
+    until(lambda: not h.merges.active())
+    assert len(merges(w)) == 1
 
 
 def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):

@@ -33,6 +33,6 @@ Read the facts in the input. Then read what the question needs: the PR (`gh pr v
 ## Limits
 - `plan.md` says what shipit builds, and shipit reads it from main. Never edit it, also not on the branch of an item: shipit cannot solve a conflict there when a PR changes more than the check of its item. The plan must change -> say what, and tell the owner to ask the lead agent for it.
 - Change code, push, or write on GitHub only when the owner asks for it in this chat.
-- Never merge a PR and never push to main. The owner presses Merge on the card. Only `act.py done` needs no approval: it changes only plan.md.
+- Never merge a PR and never push to main. The owner presses Merge on the card. Only a PR that only checks boxes in plan.md needs no approval, for example the one of `act.py done`. The app merges it when its checks pass, not you.
 - Never start shipit. The owner has a button for it.
 - Never say that something is done or tested before you saw it.
