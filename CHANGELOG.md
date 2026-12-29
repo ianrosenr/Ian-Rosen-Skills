@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: each section of shipit home can change its size, and a drag is fast
+Why: owner: "I want every section in the ui to be adjustable and snappy".
+- New borders: the commands panel (lead chat and item), each group of the list on the left, and the usage. Borders also work from 721px to 1080px wide. Smaller minimum sizes.
+- During a drag, the browser lays out only the messages on the screen. New `tests/measure_drag.py` measures the time of each frame.
+- No skill and no agent changed, so no version changed.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

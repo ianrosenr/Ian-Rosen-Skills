@@ -25,11 +25,21 @@ irs home
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
-To change the size of a panel, drag the border between two panels:
-- The borders are between the list and the lead agent, between the lead agent and the item, and below the facts of an item.
+To change the size of a section, drag its border. The border shows when the pointer is on it:
+| Border | Smallest size |
+|---|---|
+| Between the list and the lead agent | List 140px, lead agent 240px |
+| Between the lead agent and the item (window wider than 1080px) | Lead agent 240px, item 260px |
+| Below the facts of an item | Facts 40px, chat 60px |
+| Above an open commands panel, in the lead chat and in an item. Each one keeps its own size | Commands 48px, chat 60px |
+| Below your plan usage and below each group of the list | The heading of the group |
+
+- A group of the list with a set height has that height, also when it has less in it. More than that scrolls inside the group.
 - With the keyboard, go to the border with `Tab`, then press the arrow keys.
 - Double click a border to get the normal size again.
-- The sizes stay after a reload. A window of 1080px or less has no borders and uses the normal sizes.
+- The sizes stay after a reload. A window of 720px or less shows one part at a time. It has no borders and uses the normal sizes.
+- While you drag, the browser does not lay out the messages that are off the screen, so long chats stay fast. `uv run --with playwright python tests/measure_drag.py` measures the time of each frame.
+- A new panel gets a border with one call of `border()` in `home/web/layout.js`. Its CSS is in `home/web/layout.css`.
 
 What an item shows:
 | It waits because | Buttons |

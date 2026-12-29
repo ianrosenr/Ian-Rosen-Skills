@@ -1,14 +1,39 @@
-/* The borders that the owner drags (layout.js). A small window has none, and no size of the owner. */
+/* The borders that the owner drags (layout.js). A window of 720px or less shows one part at a time: it has no border, and no size of the owner. */
 .border { display: none; }
 
-@media not all and (max-width: 1080px) {
-  #app { position: relative; grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr); }
-  #app.open { grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr) minmax(360px, var(--pane, calc((100% - var(--rail, 280px)) * 1.15 / 2.15))); }
-  .card { flex: 0 1000 var(--card, auto); min-height: 72px; max-height: var(--card, 52%); align-content: start; }
+/* A variable that all elements inherit makes Chrome compute the style of each message again at each move. These reach only the elements that say `inherit`. */
+@property --rail { syntax: "*"; inherits: false; }
+@property --pane { syntax: "*"; inherits: false; }
+@property --card { syntax: "*"; inherits: false; }
+@property --term-lead { syntax: "*"; inherits: false; }
+@property --term-lead-grow { syntax: "*"; inherits: false; }
+@property --term-item { syntax: "*"; inherits: false; }
+@property --term-item-grow { syntax: "*"; inherits: false; }
+
+@media not all and (max-width: 720px) {
+  #app { position: relative; grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr); }
+  #pane { --card: inherit; --term-item: inherit; --term-item-grow: inherit; }
+  #lead { --term-lead: inherit; --term-lead-grow: inherit; }
+  .card { --card: inherit; flex: 0 1000 var(--card, auto); min-height: max(40px, min(72px, var(--card, 72px))); max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
+  #lead .log { min-height: 60px; }
   #pane .log { min-height: 120px; }
-  #pane .term-place:not(:empty) { flex: 1.2 1 120px; }
-  #pane .head { flex-shrink: 0; }
+  #pane[data-card] .log, #pane[data-term-item] .log { min-height: 60px; } /* the owner set a size, so the chat can get smaller */
+  #lead .term-place { --term-lead: inherit; --term-lead-grow: inherit; flex: var(--term-lead-grow, 1.2) 1 var(--term-lead, 0%); }
+  #pane .term-place { --term-item: inherit; --term-item-grow: inherit; flex: var(--term-item-grow, 1.2) 1 var(--term-item, 0%); }
+  #lead[data-term-lead] .term-place:not(:empty), #pane:is([data-card], [data-term-item]) .term-place:not(:empty) { min-height: 48px; }
+  #lead .head, #pane .head { flex-shrink: 0; flex-wrap: wrap; }
+  #rail .repo { flex-wrap: wrap; }
+
+  /* A group of the list: with a set height it scrolls inside itself. Its heading always shows. */
+  #rail > [data-group] { flex-shrink: 0; min-height: 19px; } /* never over the next one: the whole list scrolls */
+  #rail .usage .resets { white-space: normal; } /* a narrow list cuts no number */
+  #rail > [data-sized] { height: var(--size); max-height: calc(100dvh - 40px); overflow-y: auto; align-content: start; }
+  #rail > .group[data-sized] > h2 { position: sticky; top: 0; background: var(--side); }
+
+  /* During a drag, the browser does not lay out the messages that are off the screen. They keep their last height. */
+  .log > div > *, .term > div > article { contain-intrinsic-size: auto 100px; }
+  html[data-drag] .log > div > *, html[data-drag] .term > div > article { content-visibility: auto; }
 
   .border { display: block; z-index: 2; touch-action: none; }
   .border::after { content: ""; position: absolute; }
@@ -19,13 +44,27 @@
   .border.of-rail::after { left: 1px; }
   .border.of-pane::after { left: 2px; }
   #app:not(.open) > .border.of-pane { display: none; }
-  .border.of-card { position: relative; height: 0; flex-shrink: 0; cursor: row-resize; }
-  .border.of-card::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 9px; }
-  .border.of-card::after { left: 0; right: 0; top: -1px; height: 2px; }
+  .border.level { position: relative; height: 0; flex-shrink: 0; cursor: row-resize; }
+  .border.level::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 9px; }
+  .border.level::after { left: 0; right: 0; top: -1px; height: 2px; }
+  .border.of-group { margin-block: calc(var(--s5) / -2); } /* in the middle of the space between two groups */
+  .usage[hidden] + .border, .border:has(+ .term-place:empty) { display: none; }
   .border:hover::after, .border[data-on]::after { background: var(--accent); }
   .border:focus-visible { outline: none; }
   .border:focus-visible::after { background: var(--focus); }
   html[data-drag], html[data-drag] * { user-select: none !important; -webkit-user-select: none !important; }
   html[data-drag="width"], html[data-drag="width"] * { cursor: col-resize !important; }
   html[data-drag="height"], html[data-drag="height"] * { cursor: row-resize !important; }
+}
+
+/* From 721px to 1080px, the lead agent and the item share one column. */
+@media (min-width: 721px) and (max-width: 1080px) {
+  #app.open { grid-template-columns: minmax(140px, var(--rail, 260px)) minmax(240px, 1fr); }
+  #app.open[data-view="pane"] { grid-template-columns: minmax(140px, var(--rail, 260px)) minmax(260px, 1fr); }
+  .border.of-pane { display: none; }
+}
+
+@media not all and (max-width: 1080px) {
+  #app.open { grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr) minmax(260px, var(--pane, calc((100% - var(--rail, 280px)) * 1.15 / 2.15))); }
+  #pane .term-place { flex-basis: var(--term-item, 120px); }
 }

@@ -1,5 +1,5 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
-import { cardBorder } from "./layout.js";
+import { cardBorder, commandBorders, drawList } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
@@ -74,8 +74,8 @@ function drawRail() {
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
-  const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
-  $("rail").replaceChildren(
+  const focus = document.activeElement?.dataset?.key;
+  drawList([
     usagePanel, // the same element each time
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
@@ -93,8 +93,7 @@ function drawRail() {
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
     ].filter(Boolean),
-  );
-  $("rail").scrollTop = scroll;
+  ]);
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
 }
@@ -316,7 +315,7 @@ function chatView(where, chat, label, first) {
   if (chat && s.chats.has(chat)) view.model = modelRow(chat);
   views.set(where, view);
   drawImages(key);
-  return [log, view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, commandBorders[where], view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -501,7 +500,7 @@ function drawPane(force = true) {
   const typing = $("pane").contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? document.activeElement : null;
   const label = typing?.getAttribute("aria-label"), at = typing?.selectionStart, bodyOpen = $("pane").querySelector("details.pr")?.open, old = views.get("pane"), scroll = old && !nearEnd(old.log) ? old.log.scrollTop : null;
   paneDrawn = now;
-  const onBorder = document.activeElement === cardBorder;
+  const onBorder = [cardBorder, commandBorders.pane].find((x) => x === document.activeElement);
   const title = c?.name || chat?.title || "This item does not wait for you any more";
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
@@ -520,7 +519,7 @@ function drawPane(force = true) {
   drawTerminals();
   for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
-  if (onBorder) cardBorder.focus();
+  onBorder?.focus();
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
 }
 

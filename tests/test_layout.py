@@ -6,7 +6,8 @@ import pytest
 from home_world import PR, ROOT
 from test_home import call, h, until, w, wave  # noqa: F401 (fixtures)
 
-BORDERS = {"rail": "Width of the list", "pane": "Width of the open item", "card": "Height of the facts of the item"}
+BORDERS = {"rail": "Width of the list", "pane": "Width of the open item", "card": "Height of the facts of the item",
+           "term-lead": "Height of the commands of the lead agent", "term-item": "Height of the commands of the item"}
 PARTS = ["#rail", "#lead", "#pane", "#pane .card", "#pane .log"]
 
 
@@ -51,7 +52,8 @@ class Window:
 
     def grab(self, name, press=True):
         at = self.border(name).bounding_box()
-        x, y = (at["x"] + at["width"] / 2, at["y"] + 200) if name != "card" else (at["x"] + 100, at["y"] + 2)
+        upright = name in ("rail", "pane")
+        x, y = (at["x"] + at["width"] / 2, at["y"] + 200) if upright else (at["x"] + 100, at["y"] + at["height"] / 2)
         if press:
             self.page.mouse.move(x, y)
             self.page.mouse.down()
@@ -59,7 +61,8 @@ class Window:
 
     def drag(self, name, by):
         x, y = self.grab(name)
-        self.page.mouse.move(x + (by if name != "card" else 0), y + (by if name == "card" else 0), steps=5)
+        upright = name in ("rail", "pane")
+        self.page.mouse.move(x + (by if upright else 0), y + (0 if upright else by), steps=5)
         self.page.mouse.up()
 
     def open(self, name="Login page"):
@@ -137,7 +140,7 @@ def test_the_arrow_keys_and_a_double_click(window, name, more, less):
 
 def assert_all_inside(window, width, height=800):
     rail, lead, pane, card, log = window.boxes()
-    assert rail["width"] >= 200 and lead["width"] >= 320 and pane["width"] >= 360 and card["height"] >= 72 and log["height"] >= 120
+    assert rail["width"] >= 140 and lead["width"] >= 240 and pane["width"] >= 260 and card["height"] >= 40 and log["height"] >= 60
     assert rail["x"] == 0 and pane["x"] + pane["width"] <= width + 1 and log["y"] + log["height"] < height
     write = window.box("#pane .write")
     assert write["y"] + write["height"] <= height + 1
@@ -151,9 +154,9 @@ def test_a_very_far_drag_and_a_smaller_window_keep_all_panels(window):
     for name, by in (("card", -3000), ("pane", 3000), ("rail", -3000)):
         window.drag(name, by)
     assert_all_inside(window, 1400)
-    assert window.sizes() == (200, 360, 72)
+    assert window.sizes() == (140, 260, 40)
     window.drag("rail", 40)  # past the limit and back: no dead way
-    assert close(window.box("#rail")["width"], 240)
+    assert close(window.box("#rail")["width"], 180)
     for name, by in (("rail", 3000), ("pane", -3000), ("card", 3000)):
         window.drag(name, by)
     window.page.set_viewport_size({"width": 1100, "height": 800})
@@ -164,10 +167,8 @@ def test_a_very_far_drag_and_a_smaller_window_keep_all_panels(window):
 
 def test_the_sizes_stay_after_a_reload_and_a_small_window_does_not_use_them(window):
     window.open()
-    normal = {}
-    for width in (1000, 600):
-        window.page.set_viewport_size({"width": width, "height": 800})
-        normal[width] = window.boxes()
+    window.page.set_viewport_size({"width": 600, "height": 800})
+    normal = window.boxes()
     window.page.set_viewport_size({"width": 1400, "height": 800})
     for name, by in (("rail", 70), ("pane", -60), ("card", -80)):
         window.drag(name, by)
@@ -175,9 +176,8 @@ def test_the_sizes_stay_after_a_reload_and_a_small_window_does_not_use_them(wind
     window.page.reload()
     window.open()
     assert all(close(a, b) for a, b in zip(window.sizes(), mine))
-    for width in (1000, 600):
-        window.page.set_viewport_size({"width": width, "height": 800})
-        assert window.boxes() == normal[width] and window.page.get_by_role("separator").count() == 0
+    window.page.set_viewport_size({"width": 600, "height": 800})
+    assert window.boxes() == normal and window.page.get_by_role("separator").count() == 0
 
 
 @pytest.mark.parametrize("bad", ["x", "-5", "0", "Infinity", ""])
@@ -359,3 +359,177 @@ def test_a_terminal_at_its_end_stays_at_its_end(h, window):
     run(h, chat, 30)
     until(lambda: term.locator("article").count() == 31)
     assert term.evaluate(end) < 2
+
+
+def open_both_terminals(h, window):
+    chat = item_chat(h)
+    long_chat(h, "lead")
+    for of in (chat, "lead"):
+        for i in range(30):
+            run(h, of, i)
+    window.open()
+    for part in ("#lead", "#pane"):
+        window.page.locator(part).get_by_role("button", name="Terminal").click()
+        until(lambda: window.page.locator(f"{part} .term article").count() >= 30)
+    return chat
+
+
+def height(window, selector):
+    return window.box(selector)["height"]
+
+
+def test_the_commands_panel_has_a_border_in_the_lead_chat_and_in_the_item(h, window):
+    window.open()
+    assert window.page.get_by_role("separator", name=BORDERS["term-lead"]).count() == 0  # closed panel: no border
+    open_both_terminals(h, window)
+    lead, item = height(window, "#lead .term-place"), height(window, "#pane .term-place")
+    window.drag("term-lead", -100)
+    assert close(height(window, "#lead .term-place"), lead + 100) and close(height(window, "#pane .term-place"), item)
+    window.drag("term-item", 40)
+    assert close(height(window, "#pane .term-place"), item - 40) and close(height(window, "#lead .term-place"), lead + 100)
+    window.border("term-item").press("ArrowUp")
+    assert close(height(window, "#pane .term-place"), item - 24)
+    mine = height(window, "#lead .term-place"), height(window, "#pane .term-place")
+    window.page.reload()
+    window.open()
+    for part in ("#lead", "#pane"):
+        window.page.locator(part).get_by_role("button", name="Terminal").click()
+        window.page.locator(f"{part} .term article").first.wait_for()
+    assert close(height(window, "#lead .term-place"), mine[0]) and close(height(window, "#pane .term-place"), mine[1])
+    for name in ("term-lead", "term-item"):
+        window.page.mouse.dblclick(*window.grab(name, press=False))
+    assert close(height(window, "#lead .term-place"), lead) and close(height(window, "#pane .term-place"), item)
+
+
+def test_the_commands_border_keeps_the_reading_position(h, window):
+    open_both_terminals(h, window)
+    log, term = window.page.locator("#lead .log"), window.page.locator("#pane .term")
+    log.evaluate("log => { log.scrollTop = 900; }")
+    term.evaluate("term => { term.scrollTop = 300; }")
+    before = log.evaluate(TOP)
+    window.drag("term-lead", -120)
+    window.drag("term-item", -80)
+    after = log.evaluate(TOP)
+    assert after[0] == before[0] and abs(after[1] - before[1]) < 0.15 and abs(term.evaluate("t => t.scrollTop") - 300) < 3
+    term.evaluate("term => { term.scrollTop = term.scrollHeight; }")
+    window.drag("term-item", 60)
+    assert term.evaluate("t => t.scrollHeight - t.scrollTop - t.clientHeight") < 2
+
+
+def test_a_very_far_drag_of_the_commands_borders_leaves_each_border(h, window):
+    open_both_terminals(h, window)
+    for by, sizes in ((3000, 48), (-3000, None)):
+        for name, part in (("term-lead", "#lead"), ("term-item", "#pane")):
+            window.drag(name, by)
+            if sizes:
+                assert close(height(window, f"{part} .term-place"), sizes)
+            else:
+                assert height(window, f"{part} .log") >= 60 and height(window, f"{part} .term-place") > 200
+            assert window.border(name).evaluate("x => x.checkVisibility()") and window.box(f"{part} .write")["y"] + height(window, f"{part} .write") <= 801
+    assert height(window, "#pane .card") >= 40
+    for name, part in (("term-lead", "#lead"), ("term-item", "#pane")):  # and back
+        start = height(window, f"{part} .term-place")
+        window.drag(name, 100)
+        assert close(height(window, f"{part} .term-place"), start - 100)
+
+
+GROUPS = {"usage": "Height of the usage of your plans", "Waiting on you": "Height of Waiting on you", "Repos": "Height of Repos", "Chats": "Height of Chats"}
+
+
+def list_with_groups(h, w, window):
+    w.set_usage([{"kind": "session", "percent": 5, "resets_at": None}], None)
+    h.check_accounts()
+    h.usage.look(h.signed_in())
+    for i in range(8):
+        h.post("new", {"repo": "app", "provider": "claude"})
+    window.page.reload()
+    window.page.locator("#rail .usage h2").first.wait_for()
+    window.page.locator('#rail [data-group="Chats"]').wait_for()
+
+
+def group(window, name):
+    return window.page.locator(f'#rail [data-group="{name}"]')
+
+
+def drag_group(window, name, by):
+    border = window.page.get_by_role("separator", name=GROUPS[name])
+    border.scroll_into_view_if_needed()
+    at = border.bounding_box()
+    window.page.mouse.move(at["x"] + 50, at["y"])
+    window.page.mouse.down()
+    window.page.mouse.move(at["x"] + 50, at["y"] + by, steps=5)
+    window.page.mouse.up()
+
+
+def test_each_group_of_the_list_has_a_border(h, w, window):
+    list_with_groups(h, w, window)
+    for name in GROUPS:
+        normal = group(window, name).bounding_box()["height"]
+        drag_group(window, name, 40)  # longer than its content: it has that height
+        assert close(group(window, name).bounding_box()["height"], normal + 40), name
+        drag_group(window, name, -3000)
+        assert close(group(window, name).bounding_box()["height"], 19), name
+        drag_group(window, name, 60)
+        assert close(group(window, name).bounding_box()["height"], 79), name
+        drag_group(window, name, 3000)  # the border stays in the window
+        at = window.page.get_by_role("separator", name=GROUPS[name]).bounding_box()
+        assert 0 < at["y"] < 800, name
+        window.page.mouse.dblclick(at["x"] + 50, at["y"])
+        assert close(group(window, name).bounding_box()["height"], normal), name
+
+
+@pytest.mark.parametrize("width", [800, 1400])
+def test_no_group_of_the_list_draws_over_another_one(h, w, window, width):
+    list_with_groups(h, w, window)
+    window.page.set_viewport_size({"width": width, "height": 450})
+    window.drag("rail", -3000)
+    boxes = window.page.locator("#rail > [data-group]").evaluate_all("all => all.filter(x => !x.hidden).map(x => [x.getBoundingClientRect().top, x.getBoundingClientRect().bottom, x.scrollHeight - x.clientHeight, x.scrollWidth - x.clientWidth])")
+    assert all(a[1] <= b[0] + 1 for a, b in zip(boxes, boxes[1:])), boxes
+    assert all(tall <= 1 and wide <= 1 for _, _, tall, wide in boxes), boxes
+
+
+def test_a_redraw_of_the_list_keeps_the_sizes_the_scroll_and_the_focus(h, w, window):
+    list_with_groups(h, w, window)
+    drag_group(window, "Chats", -3000)
+    drag_group(window, "Chats", 80)
+    chats = group(window, "Chats")
+    chats.evaluate("g => { g.scrollTop = 40; g.dataset.old = 1; }")
+    border = window.page.get_by_role("separator", name=GROUPS["Chats"])
+    border.focus()
+    h.post("new", {"repo": "app", "provider": "claude"})
+    window.page.wait_for_function("() => !document.querySelector('#rail [data-group][data-old]')")
+    assert close(chats.bounding_box()["height"], 99) and chats.evaluate("g => g.scrollTop") == 40
+    assert border.evaluate("x => x === document.activeElement")
+    border.press("ArrowDown")
+    assert close(chats.bounding_box()["height"], 115)
+    window.page.reload()
+    until(lambda: close(chats.bounding_box()["height"], 115))
+    window.page.set_viewport_size({"width": 600, "height": 800})
+    window.page.locator("#tabs button").first.click()
+    assert chats.bounding_box()["height"] > 200 and window.page.get_by_role("separator").count() == 0
+
+
+@pytest.mark.parametrize("width", [721, 1000, 1080])
+def test_a_middle_window_has_each_border_between_two_visible_parts(h, w, window, width):
+    chat = item_chat(h)
+    run(h, chat, 0)
+    list_with_groups(h, w, window)
+    window.page.set_viewport_size({"width": width, "height": 800})
+    window.open()
+    assert window.page.get_by_role("separator", name=BORDERS["pane"]).count() == 0
+    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
+    window.page.locator("#pane .term article").wait_for()
+    for name, selector, by, side, want in (("rail", "#rail", -60, "width", -60), ("card", "#pane .card", -50, "height", -50), ("term-item", "#pane .term-place", -40, "height", 40)):
+        start = window.box(selector)[side]
+        window.drag(name, by)
+        assert close(window.box(selector)[side], start + want), name
+    start = group(window, "Chats").bounding_box()["height"]
+    drag_group(window, "Chats", -50)
+    assert close(group(window, "Chats").bounding_box()["height"], start - 50)
+    for name, by in (("rail", 3000), ("card", 3000), ("term-item", -3000)):
+        window.drag(name, by)
+    assert window.box("#pane")["width"] >= 260 and height(window, "#pane .log") >= 60 and height(window, "#pane .card") >= 40
+    assert window.box("#pane .write")["y"] + height(window, "#pane .write") <= 801
+    window.page.keyboard.press("Escape")
+    window.page.locator("#lead .head").get_by_role("button", name="Terminal").click()
+    assert window.box("#lead")["width"] >= 240 and window.border("term-lead").evaluate("x => x.checkVisibility()")
