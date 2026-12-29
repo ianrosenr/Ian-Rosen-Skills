@@ -3,7 +3,7 @@
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
 ## 2026-12-28: tests run in parallel
-- architecture 2.32.0, quick-talk 1.1.0: the default stack for new apps names pytest-xdist with `-n 4`.
+- architecture 2.32.0, quick-talk 1.2.0: the default stack for new apps names pytest-xdist with `-n 4`.
 - GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
 
 ## 2026-12-28: each typed skill in a full talk on real Codex
