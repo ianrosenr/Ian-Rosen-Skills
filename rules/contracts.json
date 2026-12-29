@@ -2,7 +2,7 @@
  "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -17,7 +17,7 @@
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix": {
-   "version": "1.5.0",
+   "version": "1.6.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -32,7 +32,7 @@
    "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-comments": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
@@ -47,7 +47,7 @@
    "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "implementer-fix-comments": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
@@ -228,7 +228,7 @@
    "returns": ["docs/quick/<slug>.md", "reply to the owner"]
   },
   "quick-build": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "quick-agent",
    "start": "headless",
    "job": "Build one whole small tool from its spec",
