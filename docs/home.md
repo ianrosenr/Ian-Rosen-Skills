@@ -54,7 +54,7 @@ Press **Terminal** at the top of a chat to see each shell command of its agent, 
 The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
 - Orange: 80 % or more. Red, on its back: the limit is full. A bird that stands: the number is old.
 - The app starts the installed program to get the numbers: `/usage` of Claude Code, and `account/rateLimits/read` of Codex. This starts no model and uses nothing of your plan. The names are the ones of the programs.
-- It reads them every 5 minutes, and one time more when a limit starts again. The servers limit how often a program can ask, so after a failure it waits 10 minutes, then 20, 40 and 60. No window is open -> it reads nothing.
+- It reads them every 5 minutes, and one time more when a limit starts again. The servers limit how often a program can ask, so after a failure it waits 10 minutes, then 20, 40 and 60. After a sleep of the Mac, the waits start again when the Mac is awake for 30 seconds. No window is open -> it reads nothing.
 - "Old numbers, from ..." -> the last read failed, or none came for 11 minutes. "Not known" -> there is no number, or its limit started again after the last read.
 - Your plan does not have a limit -> it does not show. Costs, credits and spend limits do not show.
 - An older Claude Code that gives no structured answer shows "Not known". Update it.

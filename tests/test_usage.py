@@ -1,5 +1,6 @@
 """Free tests of the usage in the app home/, with a false claude and codex. Run: uv run --with pytest pytest tests/test_usage.py"""
 import json
+import threading
 import time
 
 import pytest
@@ -154,3 +155,107 @@ def test_nobody_looks_so_the_app_reads_nothing(h, w, monkeypatch):  # noqa: F811
     with pytest.raises(SystemExit):
         h.watch()
     assert looks == [["claude", "codex"]]
+
+
+class Clock:
+    """A false clock for usage.py. As on the Mac, monotonic() stops during a sleep."""
+
+    def __init__(self):
+        self.wall, self.awake = 1_000_000.0, 500.0
+
+    def time(self):
+        return self.wall
+
+    def monotonic(self):
+        return self.awake
+
+    def sleep(self, seconds):
+        self.wall += seconds
+
+    def pass_awake(self, seconds):
+        self.wall, self.awake = self.wall + seconds, self.awake + seconds
+
+    def run(self, u, seconds):
+        """Stay awake, and look every 3 seconds, as watch() does."""
+        for _ in range(seconds // 3):
+            self.pass_awake(3)
+            u.look(u.names)
+            until(lambda: not u.hold.is_set() or not any(x["busy"] for x in u.all.values()))
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(usage, "time", c)
+    return c
+
+
+@pytest.fixture
+def failing(clock, tmp_path, monkeypatch):
+    """A Usage whose reads all fail. reads: the name of each read. hold: clear it to keep a read running."""
+    reads, hold = [], threading.Event()
+    hold.set()
+
+    def fail(name):
+        reads.append(name)
+        hold.wait(5)
+        raise OSError("no network")
+
+    for name in usage.NAMES:
+        monkeypatch.setitem(usage.READ, name, lambda folder, name=name: fail(name))
+    u = usage.Usage(tmp_path, lambda *a: None)
+    u.names, u.reads, u.hold = list(usage.NAMES), reads, hold
+    return u
+
+
+def fail_often(u, clock):
+    """Five failures of each provider, so the wait is the longest one."""
+    for _ in range(5):
+        clock.pass_awake(usage.MOST)
+        clock.run(u, 3)
+    assert [x["fails"] >= 5 for x in u.all.values()] == [True, True]
+    u.reads.clear()
+
+
+def test_after_a_sleep_each_provider_is_read_again_within_a_minute(failing, clock):
+    fail_often(failing, clock)
+    clock.sleep(20 * 60)
+    clock.run(failing, 60)
+    assert sorted(failing.reads) == sorted(usage.NAMES)
+
+
+def test_with_no_sleep_the_waits_grow_up_to_an_hour(failing, clock):
+    failing.names, waits = ["claude"], []
+    clock.run(failing, 3)
+    for _ in range(5):
+        waits.append(round((failing.all["claude"]["next"] - clock.time()) / 60))
+        n = len(failing.reads)
+        clock.run(failing, waits[-1] * 60 - 3)
+        assert len(failing.reads) == n
+        clock.run(failing, 3)
+        assert len(failing.reads) == n + 1
+    assert waits == [10, 20, 40, 60, 60]
+
+
+def test_short_wakes_cause_no_read_and_keep_the_wait(failing, clock):
+    fail_often(failing, clock)
+    before = {name: (x["fails"], x["next"]) for name, x in failing.all.items()}
+    for _ in range(3):
+        clock.sleep(17 * 60)
+        clock.run(failing, 9)
+    assert failing.reads == [] and {name: (x["fails"], x["next"]) for name, x in failing.all.items()} == before
+
+
+def test_a_read_that_runs_at_the_reset_does_not_start_again_and_its_failure_does_not_make_the_wait_long(failing, clock):
+    fail_often(failing, clock)
+    failing.hold.clear()
+    clock.sleep(usage.MOST)
+    clock.run(failing, 3)  # the time of each provider came, so a read starts and stays
+    until(lambda: len(failing.reads) == 2)
+    clock.sleep(20 * 60)
+    clock.run(failing, 60)  # the reset is in this time
+    assert len(failing.reads) == 2
+    failing.hold.set()
+    until(lambda: not any(x["busy"] for x in failing.all.values()))
+    clock.run(failing, 63)
+    assert sorted(failing.reads) == sorted([*usage.NAMES] * 2)
