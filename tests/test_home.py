@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -2201,3 +2202,118 @@ def test_a_pr_card_names_the_files_of_the_full_check(h, w):
         (run_dir / "proof-check.md").write_text("check")
     found = show(h, w, PR, other_pr(10))  # a PR that the last run names, and one that it does not
     assert [found[c]["pr"]["full_check"][0].endswith(f"{i}/proof-check.md") for c, i in (("app:T-1", "T-1"), ("app:pr-10", "T-9"))] == [True, True]
+
+
+# ---------------------------------------------------------------- a new repo while the app runs
+
+
+@pytest.fixture
+def listed(h, tmp_path):
+    """The app with a list of repos. The file is not there yet."""
+    h.file = tmp_path / "repos.txt"
+    return h.file
+
+
+def new_repo(folder, plan=False):
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q", "-b", "main")
+    if plan:
+        (folder / "plan.md").write_text("")
+    git(folder, "commit", "-qm", "one", "--allow-empty")  # a work chat starts from a commit
+    return folder.resolve()
+
+
+def test_the_watch_loop_shows_a_new_line_of_the_list_and_keeps_the_other_repos(h, w, listed, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "LOOK", 0.05)
+    before, old = h.repos["app"], h.repos
+    asked = []
+    monkeypatch.setattr(repos.Repo, "refresh", lambda self: asked.append(self.name))
+    monkeypatch.setattr(h, "start_builds", lambda: None)
+    monkeypatch.setattr(h, "start_corrections", lambda: None)
+    end, rest = threading.Event(), h.chats.rest
+
+    def last_step():
+        rest()
+        if end.is_set():
+            raise SystemExit  # the loop has no other end. This ends only its thread
+
+    monkeypatch.setattr(h.chats, "rest", last_step)
+    def watch():
+        with suppress(SystemExit):
+            h.watch()
+
+    loop = threading.Thread(target=watch, daemon=True)
+    loop.start()
+    until(lambda: asked)
+    folder = new_repo(tmp_path / "elsewhere" / "tool")
+    listed.write_text(f"~nobody-here/x\n\0bad\n{folder}\n")
+    until(lambda: "tool" in [r["name"] for r in h.state])
+    until(lambda: "tool" in asked, 5)  # its GitHub data at once, not after 60 seconds
+    assert h.repos["app"] is before and list(old) == ["app"]
+    assert "tool: shipit cannot build here" in h.short_state() and f"- tool: {folder} (GitHub: none)" in h.chats.all[LEAD]["given"]
+    assert h.agent("new", ["tool", "Fix it", "Do the work"]).startswith("The chat tool:")
+    end.set()
+    h.wake.set()
+    loop.join(10)
+    assert not loop.is_alive()
+
+
+def test_the_app_finds_a_new_repo_with_a_plan_in_the_shown_folder(h, w):
+    new_repo(w.root / "fresh", plan=True)
+    assert [r.name for r in h.add_repos()] == ["fresh"] and not h.add_repos()
+    h.look()
+    assert [(r["name"], r["plan"]) for r in h.state] == [("app", True), ("fresh", False)]  # an empty plan.md
+
+
+def test_a_second_repo_with_a_used_folder_name_does_not_replace_the_first(h, w, listed, tmp_path):
+    first, second = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "a" / "tool")
+    listed.write_text(f"{first}\n{second}\n{new_repo(tmp_path / 'c' / 'app')}\n")
+    assert [f for f in repos.find_repos(w.root, listed)] == sorted([first, w.app.resolve()])  # also at the start of the app
+    before = h.repos["app"]
+    h.add_repos()
+    assert h.repos["app"] is before and h.repos["tool"].folder == first
+
+
+def test_an_unreadable_folder_does_not_stop_the_other_repos(h, listed, tmp_path):
+    shut, open_one = new_repo(tmp_path / "shut"), new_repo(tmp_path / "open")
+    listed.write_text(f"{shut}\n{open_one}\n")
+    shut.chmod(0)
+    try:
+        assert [r.name for r in h.add_repos()] == ["open"]
+    finally:
+        shut.chmod(0o700)
+
+
+def ask_add(h, folder, cookie=True):
+    status, body, _ = call(h, "POST", "/api/add_repo", {"folder": folder}, **({"Cookie": f"shipit_home={h.doors.new_cookie()}"} if cookie else {}))
+    return status, json.loads(body)
+
+
+@pytest.mark.parametrize("before", [None, "# mine\n\n/gone/x", "# mine\n/gone/x\n"])
+def test_the_button_adds_a_folder_to_the_list_and_shows_the_repo(h, listed, tmp_path, monkeypatch, before):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = new_repo(tmp_path / "projects" / "tool")
+    if before is not None:
+        listed.write_text(before)
+    assert ask_add(h, "  ~/projects/tool ") == (200, {"repo": "tool"})
+    assert listed.read_text() == (f"{before.rstrip(chr(10))}\n" if before else "") + f"{folder}\n"
+    assert sorted(r["name"] for r in h.state) == ["app", "tool"] and h.wake.is_set()
+
+
+def test_the_button_needs_a_login(h, listed, tmp_path):
+    assert ask_add(h, str(new_repo(tmp_path / "tool")), cookie=False)[0] == 403
+    assert not listed.exists()
+
+
+def test_the_button_refuses_a_folder_that_cannot_be_a_new_repo(h, w, listed, tmp_path):
+    there, same_name = new_repo(tmp_path / "there"), new_repo(tmp_path / "other" / "app")
+    listed.write_text(f"{there}")
+    git(w.app, "worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt")
+    (tmp_path / "plain").mkdir()
+    cases = {str(tmp_path / "none"): "No folder", str(tmp_path / "plain"): "is not a git repo", str(tmp_path / "wt"): "is a worktree",
+             str(w.app): "is already there", str(there): "is already there", str(same_name): "Two repos with one folder name cannot both show",
+             "relative/folder": "full path", "": "full path", f"{there}\n{same_name}": "one line", "~nobody-here/x": "No folder"}
+    for folder, message in cases.items():
+        status, said_ = ask_add(h, folder)
+        assert status == 400 and message in said_["error"], folder
+    assert listed.read_text() == str(there) and list(h.repos) == ["app"]

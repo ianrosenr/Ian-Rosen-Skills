@@ -30,10 +30,25 @@ def has_plan(folder):
 
 
 def find_repos(root, file=None):
-    """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count."""
-    lines = file.read_text().splitlines() if file and file.exists() else []
-    typed = {Path(x.strip()).expanduser().resolve() for x in lines if x.strip() and not x.strip().startswith("#")}
-    return sorted({p for p in Path(root).resolve().iterdir() if (p / ".git").is_dir() and has_plan(p)} | {p for p in typed if (p / ".git").is_dir()})
+    """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count.
+    One repo for each folder name: the one in the folder wins, then the first line of the file. A bad line or a folder that the app cannot read does not count."""
+    found = {}
+
+    def take(folder, typed):
+        with suppress(OSError, RuntimeError, ValueError):  # RuntimeError: ~name, and no user has this name. ValueError: a line that is no path
+            p = Path(folder).expanduser().resolve()
+            next(p.iterdir())  # the app must be able to read it
+            if (p / ".git").is_dir() and (typed or has_plan(p)):
+                found.setdefault(p.name, p)
+
+    with suppress(OSError):
+        for p in sorted(Path(root).resolve().iterdir()):
+            take(p, False)
+    with suppress(OSError):
+        for line in file.read_text(errors="replace").splitlines() if file else []:
+            if line.strip() and not line.strip().startswith("#"):
+                take(line.strip(), True)
+    return sorted(found.values())
 
 
 def git(folder, *args):

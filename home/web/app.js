@@ -85,12 +85,13 @@ function drawRail() {
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
-      group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
+      group("Repos", [...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
         r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
-      `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+        s.repos.length ? null : h("p", { className: "empty" }, `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+        h("div", { className: "repo" }, h("button", { type: "button", className: "btn small", onclick: act(addRepo) }, "Add repo"))]),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
@@ -100,6 +101,11 @@ function drawRail() {
   $("rail").scrollTop = scroll;
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
+}
+
+async function addRepo() {
+  const folder = prompt("Folder of the repo, for example ~/Projects/my-app");
+  if (folder?.trim()) toast(`${(await ask("add_repo", { folder })).repo} is on the list now.`);
 }
 
 // Who runs all new chats and builds: the app selects it ("auto"), or one provider. The same elements stay, so an open list stays open.

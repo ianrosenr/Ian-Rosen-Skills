@@ -60,7 +60,7 @@ def main(folder):
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     (folder / "home").mkdir()
-    home = app.Home(folder / "home", w.root, app.page.PORT)
+    home = app.Home(folder / "home", w.root, app.page.PORT, folder / "home" / "repos.txt")  # the button "Add repo" writes it
     home.page = app.page.URL
     for r in home.repos.values():
         r.refresh()

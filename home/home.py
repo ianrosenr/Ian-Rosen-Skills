@@ -31,6 +31,7 @@ import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import providers  # noqa: E402
 import progress  # noqa: E402
+import repo_list  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
 import waiting  # noqa: E402
@@ -65,6 +66,7 @@ LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 class Home:
     def __init__(self, folder, root, port=0, file=None):
         self.root, self.windows, self.doors = Path(root), Windows(), Doors(folder / "browsers.json")
+        self.folder, self.file, self.adding = folder, file, threading.RLock()  # adding: one look for new repos at a time
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
@@ -74,19 +76,37 @@ class Home:
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
-        act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                            {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
         self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
-        for chat, c in list(self.chats.all.items()):
-            if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
-                self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
+        self.give_repos(self.repos)
+
+    def give_repos(self, new):
+        """Put the facts of the repos in the input of the chats: each work chat of the new ones, and the list of the lead chat."""
+        for chat, c in list(self.chats.all.items()):
+            if c["mode"] == WORK and c["repo"] in new:  # a new version of the skills is in another folder
+                self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
-        self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
+        self.chats.update(LEAD, cwd=str(self.folder), given=f"act.py: python3 {HERE / 'act.py'}\nThe repos of the owner:\n{names or '- none'}")
+
+    def add_repos(self):
+        """Add each repo that is new on the list or in the folder, and return them. A repo that the app has stays the same object."""
+        with self.adding:
+            new = []
+            for f in repos.find_repos(self.root, self.file):
+                if f.name not in self.repos:
+                    try:
+                        new.append(repos.Repo(f))
+                    except (OSError, subprocess.SubprocessError) as e:  # the next look tries again
+                        print(f"new repo {f}: {type(e).__name__}: {e}", file=sys.stderr)
+            if new:  # a new dict: another thread can read the old one now
+                self.repos = {r.name: r for r in sorted([*self.repos.values(), *new], key=lambda r: r.folder)}
+                self.give_repos({r.name for r in new})
+            return new
 
     # ------------------------------------------------------------ the state
 
@@ -149,6 +169,8 @@ class Home:
                 if self.windows.queues:  # nobody looks -> no read
                     self.usage.look(self.signed_in())
                     self.models.look(self.signed_in())
+                if self.add_repos():
+                    asked = -GITHUB  # a new repo gets its GitHub data at once
                 if time.monotonic() - asked >= GITHUB:
                     self.refresh()
                     self.conflicts.refresh()
@@ -483,6 +505,15 @@ class Home:
         if name not in NAMES:
             raise ValueError("This provider is not known")
         return name
+
+    def do_add_repo(self, data):
+        """The owner types the folder of a repo: it goes on the list, and the window shows it."""
+        with self.adding:
+            folder = repo_list.add(data["folder"], self.file, self.root, [r.folder for r in self.repos.values()])
+            self.add_repos()
+        self.look()
+        self.wake.set()  # ask GitHub at once
+        return {"repo": folder.name}
 
     def do_run(self, data):
         repo = self.repos[data["repo"]]
