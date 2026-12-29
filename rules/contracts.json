@@ -406,6 +406,15 @@
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the plan, its checks, git and gh. Edit and Write: plan.md. AskUserQuestion: the gaps and the yes.",
    "rules": "skill"
+  },
+  "ui": {
+   "role": "ui",
+   "start": "typed",
+   "job": "Find and fix the interface faults of a web page, with the owner",
+   "level": "strong",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "Read, Edit and Write: the files of the page. Bash: the dev server, the browser checks and git. AskUserQuestion: a fix that changes the design.",
+   "rules": "skill"
   }
  }
 }
