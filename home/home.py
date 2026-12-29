@@ -34,15 +34,15 @@ import service  # noqa: E402
 import waiting  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
+from builds import ENDS, Builds  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
-from builds import Builds  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
 from programs import NAMES  # noqa: E402
-from run_record import read_json, write_json  # noqa: E402
+from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
@@ -439,18 +439,36 @@ class Home:
     def stop_chat(self, chat, text=None):
         """Stop, for the lead agent. It waits until the build is gone and the agent rests. The text goes only then: a turn that stops can lose it."""
         self.check_message(chat, text)
-        ran = [name for name, runs in (("the build", self.builds.of(chat)), ("the agent", self.chats.live.get(chat, {}).get("busy"))) if runs]
-        self.do_interrupt({"chat": chat})
-        end = time.monotonic() + STOP_WAIT
+        end = time.monotonic() + STOP_WAIT  # from here: the lock of the builds can be busy for a long time
+        late = f"The stop is not finished after {STOP_WAIT} seconds{', so the text is not sent' if text else ''}. Run the command again later"
+        if not self.builds.lock.acquire(timeout=STOP_WAIT):
+            raise ValueError(late)
+        try:
+            build, busy = self.builds.of(chat), self.chats.live.get(chat, {}).get("busy")
+            self.chats.interrupt(chat)
+            self.builds.stop(chat, hold=True)  # a result that starts the agent again would start a turn that nobody stops
+        finally:
+            self.builds.lock.release()
         while True:
-            self.builds.look()
-            with self.builds.lock:  # not between the end of a build and the message of the app to the agent
-                if not self.builds.of(chat) and not self.chats.live.get(chat, {}).get("busy"):
-                    break
+            done = False
+            if self.builds.lock.acquire(timeout=max(0, end - time.monotonic())):
+                try:
+                    self.builds.look_chat(chat)  # only this chat: the build of another one can take long
+                    done = not self.builds.of(chat) and not self.chats.live.get(chat, {}).get("busy")
+                finally:
+                    self.builds.lock.release()
+            if done and (text is None or time.monotonic() <= end):
+                break
             if time.monotonic() > end:
-                raise ValueError(f"The stop is not finished after {STOP_WAIT} seconds{', so the text is not sent' if text else ''}. Run the command again later")
+                raise ValueError(late)
             time.sleep(0.1)
-        said = f"Stopped: {' and '.join(ran)}." if ran else "Nothing ran in this chat."
+        result = (read_json(Path(build["place"]) / "result.json") or {}) if build else {}
+        itself = bool(build) and result.get("pid") == build["pid"] and result["state"] != PAUSED  # it ended before the stop could reach it
+        ran = [name for name, runs in (("the build", build and not itself), ("the agent", busy)) if runs]
+        said = f"Stopped: {' and '.join(ran)}." if ran else "" if itself else "Nothing ran in this chat."
+        if itself:
+            where = result.get("url") or result.get("reason")
+            said = f"The build ended by itself, so the stop did not end it. Its result: {ENDS.get(result['state'], result['state'])}{f' ({where})' if where else ''}. {said}".strip()
         if text is None:
             return said
         told = self.tell(chat, text)

@@ -3,6 +3,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from contextlib import suppress
 
 import pytest
@@ -249,6 +251,42 @@ def test_stop_chat_does_not_send_the_text_when_the_stop_does_not_finish(h, chat,
     monkeypatch.setattr(app, "STOP_WAIT", 0.5)
     r = stop_chat(h, x, "go on")
     assert r.returncode == 1 and "not finished" in r.stderr and "not sent" in r.stderr and not said(h, x, "lead")
+
+
+@pytest.mark.parametrize("words", [[], ["go on"]])
+def test_stop_chat_says_when_the_build_ended_by_itself(h, chat, words):
+    x = chat()
+    h.builds.start(x, TASK)
+    build = h.builds.of(x)
+    until(lambda: not h.builds.runs(x, build))  # the app did not look yet
+    before = len(said(h, x))
+    r = stop_chat(h, x, *words)
+    assert r.returncode == 0 and "ended by itself" in r.stdout and "The build is ready" in r.stdout and "pull/9" in r.stdout
+    assert "Stopped:" not in r.stdout and not h.builds.of(x) and "[shipit] The build is ready." in said(h, x, "event")
+    if words:
+        assert '"state": "pr"' in until(lambda: [t for t in said(h, x) if "go on" in t])[0]
+    else:
+        assert not h.chats.about(x)["busy"] and len(said(h, x)) == before and '"state": "pr"' in h.chats.all[x]["facts"]
+
+
+def test_stop_chat_keeps_its_time_limit_when_the_builds_are_busy(h, chat, monkeypatch):
+    x = chat()
+    monkeypatch.setattr(app, "STOP_WAIT", 0.5)
+    taken, free = threading.Event(), threading.Event()
+
+    def hold():  # as the look at a dead build of another chat does
+        with h.builds.lock:
+            taken.set()
+            free.wait(30)
+    other = threading.Thread(target=hold)
+    other.start()
+    taken.wait(5)
+    start = time.monotonic()
+    r = stop_chat(h, x, "late text")
+    took = time.monotonic() - start
+    free.set()
+    other.join()
+    assert r.returncode == 1 and "not sent" in r.stderr and took < 10 and not said(h, x, "lead")
 
 
 @pytest.mark.parametrize("who", ["this chat", "item chat", "shared"])

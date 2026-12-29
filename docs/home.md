@@ -118,6 +118,7 @@ You can write in a chat yourself, or ask the lead agent, for example "tell the l
 
 You can also ask the lead agent to stop a chat. It uses `act.py stop-chat <chat id>`, which does the same as **Stop** in that chat, and says what stopped.
 - With a text, `act.py stop-chat <chat id> "<text>"`, the agent of the chat gets the text after the stop is finished. So the chat can start a new build at once.
+- The build ended by itself before the stop -> the command says so, with its result. The result does not start the agent: it goes with the next message.
 - The stop is not finished after 80 seconds -> the text is not sent, and the command says so.
 - Only the lead agent can use it.
 
