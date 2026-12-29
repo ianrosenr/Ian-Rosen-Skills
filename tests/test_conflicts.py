@@ -498,6 +498,16 @@ def test_a_question_of_a_conflict_is_under_questions(h, w):
     h.turn()
     assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
 
+def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
+    w.conflict()
+    run_dir = w.app / ".git" / "shipit" / "T-1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text('{"pr": "7"}')
+    (run_dir / "proof-check.md").write_text("check")
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    assert str(run_dir / "proof-check.md") in (w.tmp / "log.prompt").read_text()
+
 
 def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w):
     w.conflict()

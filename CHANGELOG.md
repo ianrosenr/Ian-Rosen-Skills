@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: short PR text with one real run
+Why: owner: the Done-when text in the PR was very complicated.
+- A PR of shipit, of a comment run and of a work chat has a summary, one real run (`## Proof: a real run` or `## Proof: no real run`) and `## Before you merge`.
+- The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures (`skills/shipit/stored_check.py`).
+- `pr_proof.py` accepts the new form. The old form still passes.
+- reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
+- retro 1.1.1: the new section names.
+- The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
+
 ## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
 Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
 - shipit 2.15.0, new `usage_stop.py`: it reads the usage limit and its end from the last words of a session. A session that stops there gets no second prompt, because that cannot work.

@@ -70,7 +70,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 
 ## Proof (verdict `clean`)
 No earlier review gave a proof that counts: prove each item now.
-The owner reads this in the PR. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code. In comment mode, also give one for each comment that changed the code.
+This is the full check. The owner can read it in a local file. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code. In comment mode, also give one for each comment that changed the code.
 - A Done-when item that changes only documentation gets an entry with only `item` and the kind `docs`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
   1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action. A person can see the effect on a page -> use that page in a real browser and add a screenshot (see Browser). Your instructions have no Browser part -> read `reviewer-ui.md` in the `tools` folder first.
@@ -81,6 +81,8 @@ The owner reads this in the PR. Use the change yourself, as the owner would, and
 - A `run` uses temporary data outside the repo.
 - Put no secret or personal data in `output`.
 - The output shows that the item does not work -> it is a finding, not a proof.
+
+{{reviewer-real-run}}
 
 ## Does the owner need to review? (build mode only, verdict `clean`)
 Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change that is proven and not critical can merge without their review.
@@ -105,6 +107,8 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
+ "real_run":{"did":"<what was real>","steps":[{"step":"...","result":"..."}],"command":"...","output":"...","example":"...","screenshot":"<R>/proof-1.png","why":"<why no picture>","none":"<only with no real run: why>"},
+ "before_you_merge":["<a migration, deletion, known limit, or what the real run did not cover>"],
  "proof":[{"item":"Done when 1: <its text>","kind":"run|test|none|docs","did":"<what you did and saw>","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind test or none, or no browser>","fails_without":"<command> -> <its fail line at base>"}],
  "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},
  "notes":["false text: <file>: \"<the exact words>\" | <what is true, and where you saw it>"],
