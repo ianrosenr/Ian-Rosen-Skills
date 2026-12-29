@@ -28,10 +28,14 @@ import pictures  # noqa: E402
 import providers  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
+import chosen  # noqa: E402
 import usage_limits  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
 from question import asks_owner  # noqa: E402
+
+
+IN_A_THREAD = chosen.Chosen.look  # what the app does. tests/conftest.py replaces it for each test
 
 
 @pytest.fixture
@@ -723,6 +727,7 @@ def test_a_provider_that_the_owner_selected_keeps_its_chats_also_when_it_is_full
 def test_a_slow_reading_of_the_usage_blocks_no_request_and_not_the_start_of_the_app(h, w, monkeypatch, tmp_path):
     gate, asked = threading.Event(), []
     monkeypatch.setattr(usage_limits, "about", lambda provider, fresh=False: (asked.append(provider), gate.wait(60), {"ready": True, "limits": None})[2])  # shipit waits for the lock of the usage file
+    monkeypatch.setattr(chosen.Chosen, "look", IN_A_THREAD)
     start = time.monotonic()
     h.follow_provider()  # the loop of the app starts the reading in a thread
     until(lambda: asked)
