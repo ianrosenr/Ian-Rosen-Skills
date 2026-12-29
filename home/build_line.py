@@ -21,7 +21,7 @@ def step(lines, words):
         elif m := AGENT.fullmatch(line):
             label, said = m[1], m[2]
             name = words(f"{label}: ").partition(":")[0]
-            if said.startswith("the checks"):  # a result: the step stays
+            if said.startswith(("the checks", "it ran on ")):  # a result, or the provider of a session: the step stays
                 continue
             running.pop(label, None)
             if said.startswith("first the checks"):

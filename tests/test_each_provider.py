@@ -147,12 +147,14 @@ def test_a_reviewer_cannot_use_the_edit_tool(tmp_path, name):
     assert r["state"] == "pr" and w.tried() == {"review-1": {"edit tool": True}} and (w.app / "README.md").read_text() == "read\n", w.out
 
 
-def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, name):
+@pytest.mark.parametrize("chosen", ["by name", "auto"])
+def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, name, chosen):
     """What shipit home reads from a build: steps.log for the line and the chat, and the run folder for the steps of a page."""
     from test_work import Chat
 
     assert name in FAKES
-    w = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN}, provider=name)
+    others = {p: 95 for p in NAMES if p != name}  # near their limits, so `auto` selects this provider
+    w = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN}, **({"provider": name} if chosen == "by name" else {"provider": "auto", "usage": others}))
     (w.app / "AGENTS.md").write_text("## Checks\n- `true`\n")
     w.git("add", "AGENTS.md")
     w.git("commit", "-q", "-m", "checks")
@@ -164,6 +166,9 @@ def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, 
     assert sorted(said) == sorted(wanted), lines
     names = [build_line.step(lines[:n], builds.words) for n in range(1, len(lines) + 1)]
     assert {"Building", "Review 1: checks of the repo", "Review 1", build_line.GITHUB} <= set(names), lines
+    assert all(names[n] == names[n - 1] for n, x in enumerate(lines) if ": it ran on " in x), lines
+    working = ["security-1: started", "review-1: started", f"review-1: it ran on {providers.name(name)}, because of a limit"]
+    assert build_line.step(working, builds.words) == "Review 1"  # review 1 can still work: shipit can ask it for its answer again
     assert sorted(text for _, text in item_steps.of_run(w.place)) == sorted(["The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: no problem found.", "Security review: no problem found.", "The PR is open."])
     state = json.loads((w.place / "state.json").read_text())
     assert state["pr_at"] and state["checks_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
