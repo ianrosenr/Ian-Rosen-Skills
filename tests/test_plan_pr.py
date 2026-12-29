@@ -75,6 +75,14 @@ def test_a_held_plan_pr_does_not_merge(repo, hold, more):
     assert not calls(repo, "pr", "merge")
 
 
+def test_a_pr_from_a_fork_never_merges_alone(repo):
+    """Anyone can open one, also with the branch name and the code of a held PR."""
+    fork = {**pr("plan.md"), "headRefName": "docs-x", "isCrossRepository": True}
+    assert plan_pr.merge_open([fork, {**fork, "headRefName": "plan-chunk-3"}], "", repo) == ([], False)
+    (repo.parent / "prs.json").write_text(json.dumps([{**pr("plan.md"), "isCrossRepository": True}]))
+    assert plan_pr.merge_chunk(3, repo, timeout=0)[0] is False and not calls(repo, "pr", "merge")
+
+
 def test_a_code_file_failed_checks_or_the_off_file_leave_the_pr_for_the_owner(repo):
     ok, why = plan_pr.merge(pr("plan.md", "src/app/main.py"), repo, timeout=0)
     assert not ok and "src/app/main.py" in why

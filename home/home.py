@@ -94,7 +94,7 @@ class Home:
         all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
-        looks = [self.checked.split(x) for x in held.mark(looks, all_repos, self.chats.all)]
+        looks = [self.checked.split(x) for x in held.mark(looks, self.repos, self.chats.all)]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
@@ -192,7 +192,7 @@ class Home:
     def refresh(self):
         """Ask GitHub about all repos at the same time. The looks wait for it."""
         with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
-            list(pool.map(lambda r: (r.refresh(), held.tidy(r)), self.repos.values()))
+            list(pool.map(lambda r: (r.refresh(), held.tidy(r, self.repos)), self.repos.values()))
 
     def tell_lead(self, text):
         self.refresh()
@@ -468,7 +468,7 @@ class Home:
         if c["pr"]["sha"] != data["sha"]:
             raise ValueError("The PR has new code since you opened it. Read it again")
         repo, pr = self.repos[c["repo"]], c["pr"]
-        if hold := holds.find(repo.common, number=pr["number"], branch=pr["branch"], item=c["item"], fork=pr["fork"]):  # the file, not the last look
+        if hold := held.on_card(c, self.repos):  # the file, not the last look
             raise ValueError(f"This PR is {holds.said(hold)}. End the hold first")
         actions.merge(c["url"], data["sha"])
         if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():

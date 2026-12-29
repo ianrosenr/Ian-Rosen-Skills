@@ -3,6 +3,8 @@
 shipit home writes it for the lead agent (home/held.py). shipit reads it at the moment of each merge.
 The file is {"holds": [...]}. A hold has `reason`, and what it is on: `pr` (a number), or for a PR that is not there yet `item` (T-<n>) or `branch`.
 `after` is the address of a PR that must merge first, or "".
+`in` is the name of the other repo that builds the item. The hold moves to that repo when the PR opens.
+`closed` marks a hold whose PR was closed without a merge. It shows nowhere, and it stops the merge of that PR when the PR opens again.
 """
 
 import json
@@ -30,7 +32,9 @@ def save(common, holds):
 
 def match(hold, number=0, branch="", item="", fork=False):
     """True when the hold is on this PR or building item. A hold that knows its PR matches only that number.
-    A PR from a fork names no item and no branch of this repo."""
+    A PR from a fork names no item and no branch of this repo. A closed hold matches only the number of its PR."""
+    if hold.get("closed"):
+        return bool(number) and int(number) == hold.get("pr")
     if number and hold.get("pr"):
         return int(number) == hold["pr"]
     if fork:

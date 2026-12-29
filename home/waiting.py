@@ -8,6 +8,10 @@ def asks(chat):
     return bool(chat["asks"] or chat["question"])
 
 
+def has_question(card):
+    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question"
+
+
 def card_of(chat, cards):
     """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card.
     A PR from a fork gets a chat only by the card id."""
@@ -24,6 +28,8 @@ def card_line(card, cards, chats, runs):
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
+    if card.get("held") and has_question(card):
+        return f"{wait} On hold: {card['held']['reason']}"
     if is_pr and card.get("held"):
         return f"  on hold, does not wait for the owner: {head} On hold: {card['held']['reason']}"
     if is_pr and (busy := next((c for c in mine if c["busy"]), None)):

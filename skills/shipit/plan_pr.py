@@ -6,6 +6,7 @@ It merges only when all of these are true:
 - each changed file is plan text: plan.md, a file under docs/, a README.md, the root AGENTS.md or the root CLAUDE.md;
 - the checks pass, or the repo has no CI;
 - shipit home has no hold on it (holds.py);
+- it is not from a fork;
 - the file `.git/irs-owner-merges` does not exist.
 It never uses `--admin`, so a rule of the repo (for example a required review) still stops it.
 It prints one line: `plan PR: merged #<n>` or `plan PR: not merged: <why>`. wave.py and ahead.py use merge() too.
@@ -43,10 +44,10 @@ def gh(cwd, *args):
 
 def find(n, cwd=None):
     """The open plan PR of chunk n as {number, headRefName, headRefOid, files}, or (None, why)."""
-    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefName,headRefOid,files")
+    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefName,headRefOid,files,isCrossRepository")
     if code:
         return None, f"gh pr list failed: {out[-300:]}"
-    prs = json.loads(out or "[]")
+    prs = [p for p in json.loads(out or "[]") if not p.get("isCrossRepository")]
     return (prs[0], "") if prs else (None, f"no open PR for the branch {BRANCH}{n}")
 
 
@@ -83,6 +84,7 @@ def merge_open(open_prs, main_plan, top):
     """Merge each open PR of only plan text that can merge. Return (a summary line for each one, True while shipit can still move one)."""
     waits = False
     notes = []
+    open_prs = [p for p in open_prs if not p.get("isCrossRepository")]  # anyone can open a fork PR, also with the text of a held PR
     local = run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/{BRANCH}*", cwd=top).splitlines()
     on_github = [p["headRefName"] for p in open_prs if p["headRefName"].startswith(BRANCH)]
     for branch in sorted({*local, *on_github}):

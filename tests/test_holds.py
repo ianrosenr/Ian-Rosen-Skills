@@ -8,6 +8,7 @@ import pytest
 
 from home_world import PR, URL
 from test_builds import WORK, act, chat  # noqa: F401
+from test_home import git  # noqa: F401
 from test_home import app, cards, h, lists, make, needs_node, other_pr, repos, show, skills, until, w, wave  # noqa: F401
 
 import builds  # noqa: E402
@@ -152,12 +153,24 @@ def test_a_hold_goes_away_with_its_own_pr_and_stays_with_no_answer(h, w, state):
     w.set_prs([])
     github(w, {URL: state})
     refresh(h)
-    assert not kept(h)
+    assert [x.get("closed") for x in kept(h)] == ([True] if state == "CLOSED" else [])  # a closed PR can open again
+    assert "hold:" not in h.short_state() and "No hold on" in lead(h, "release", "app:T-1").stderr
+
+
+def test_a_pr_that_was_closed_and_opens_again_is_still_held(h, w):
+    lead(h, "hold", URL, "old")
+    w.set_prs([])
+    github(w, {URL: "CLOSED"})
+    refresh(h)
+    assert holds.find(h.repos["app"].common, number=7) and not holds.find(h.repos["app"].common, number=8, item="T-1", branch="t-1-login")
+    w.set_prs([PR])
+    refresh(h)
+    assert cards(h)["app:T-1"]["held"]["reason"] == "old" and "closed" not in kept(h)[0]
 
 
 def test_an_item_hold_goes_away_when_its_pr_ended_before_the_app_saw_it(h, w):
     lead(h, "hold", "app:T-4", "old")
-    old = {"state": "CLOSED", "headRefName": "t-4-search", "createdAt": "2000-01-01T00:00:00Z", "isCrossRepository": False}
+    old = {"number": 9, "state": "CLOSED", "headRefName": "t-4-search", "createdAt": "2000-01-01T00:00:00Z", "isCrossRepository": False}
     github(w, every=[old])
     refresh(h)
     assert kept(h)  # a PR from before the hold
@@ -184,3 +197,70 @@ def test_a_hold_stays_after_a_restart_of_the_app(h, w, tmp_path):
     finally:
         second.chats.stop()
         second.server.server_close()
+
+
+# ------------------------------------------------------------ an item that builds in another repo
+
+LIB = "https://github.com/me/lib/pull/7"
+
+
+@pytest.fixture
+def lib(h, w):
+    """A second repo, me/lib, that builds T-4 of the plan of app. The PR of app:T-1 is there too, with the number of an app PR."""
+    folder = w.root / "lib"
+    folder.mkdir()
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", "https://github.com/me/lib.git")
+    plan = w.app / "plan.md"
+    plan.write_text(plan.read_text().replace("T-4: Search", "T-4: Search (repo: lib)"))
+    h.repos["lib"] = repos.Repo(folder)
+    h.repos["lib"].prs = [{**PR, "url": LIB}]
+    result = w.app / ".git" / "shipit" / "wave-result.json"
+    result.write_text(result.read_text().replace(URL, LIB))
+    h.repos["app"].prs = [other_pr(7, "work-other")]  # the same number, and nothing to do with T-1
+    h.look()
+    return h.repos["lib"]
+
+
+@pytest.mark.parametrize("word", [LIB, "app:T-1"])
+def test_a_hold_on_a_pr_in_another_repo_holds_that_card_only(h, w, lib, word):
+    assert lead(h, "hold", word, "old").returncode == 0
+    assert cards(h)["app:T-1"]["held"]["reason"] == "old" and "held" not in cards(h)["app:pr-7"]
+    assert not kept(h) and holds.load(lib.common)[0]["pr"] == 7
+    with pytest.raises(ValueError, match="on hold: old"):
+        h.post("merge", {"card": "app:T-1", "sha": "abc123"})
+    assert not [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+    assert lead(h, "release", word).returncode == 0 and not holds.load(lib.common)
+
+
+def built(**more):
+    return {**PR, "number": 31, "url": "https://github.com/me/lib/pull/31", "title": "T-4: Search", "headRefName": "t-4-search", "body": "plan.md is in me/app.", **more}
+
+
+def test_a_hold_on_a_building_item_moves_to_its_pr_in_the_other_repo(h, lib, monkeypatch):
+    assert lead(h, "hold", "app:T-4", "old").returncode == 0
+    assert [(x["item"], x["in"]) for x in kept(h)] == [("T-4", "lib")]
+    lib.prs = [built()]
+    held.tidy(h.repos["app"], h.repos)
+    assert not kept(h) and [(x["pr"], x["branch"], x["item"]) for x in holds.load(lib.common)] == [(31, "t-4-search", "")]
+    lib.prs = []
+    monkeypatch.setattr(held, "gh", lambda *a: {"state": "MERGED"})
+    held.tidy(lib, h.repos)
+    assert not holds.load(lib.common)
+
+
+@pytest.mark.parametrize("state, left", [("MERGED", []), ("CLOSED", [True])])
+def test_a_hold_on_an_item_ends_when_its_pr_in_the_other_repo_ended_first(h, lib, monkeypatch, state, left):
+    lead(h, "hold", "app:T-4", "old")
+    monkeypatch.setattr(held, "gh", lambda *a: [built(state=state, createdAt="2999-01-01T00:00:00Z")])
+    held.tidy(h.repos["app"], h.repos)
+    assert not kept(h) and [x.get("closed") for x in holds.load(lib.common)] == left
+
+
+@needs_node
+def test_a_held_pr_with_a_question_about_its_conflict_stays_under_questions(h):
+    lead(h, "hold", URL, "old")
+    cards(h)["app:T-1"]["conflict"] = {"kind": "question", "text": "Keep red or blue?"}
+    assert lists(h)["Questions"] == ["app:T-1", "app:T-2"]
+    state = h.short_state()
+    assert f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed Keep red or blue? On hold: old" in state

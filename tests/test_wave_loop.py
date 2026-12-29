@@ -602,6 +602,28 @@ def test_a_hold_stops_the_merge_also_after_the_verdict_no_reason_for_the_owner(w
     assert "on hold: old length" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
 
 
+def test_a_fork_pr_with_the_branch_name_of_a_held_item_is_not_its_pr(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.app / ".git" / "irs-owner-merges").touch()
+    w.start()
+    w.end()
+    (w.app / ".git" / "irs-owner-merges").unlink()
+    prs = json.loads((w.tmp / "prs.json").read_text())
+    holds.save(w.app / ".git", [{"pr": prs[0]["number"], "item": "T-1", "reason": "old length", "after": "", "id": 1}])
+    (w.tmp / "prs.json").write_text(json.dumps([{**prs[0], "number": 99, "url": "https://x/pull/99", "isCrossRepository": True}, *prs]))
+    w.start()
+    assert states(w.end()) == {"T-1": "PR open"} and not w.gh("pr", "merge")
+
+
+def test_the_end_of_a_run_says_a_hold_also_on_a_pr_that_shipit_does_not_check(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})  # no CI: shipit does not come to the check of the hold
+    holds.save(w.app / ".git", [{"item": "T-1", "reason": "old length", "after": "", "id": 1}])
+    w.start()
+    out = w.end()
+    assert "on hold: old length" in out["items"][0]["detail"]
+
+
 def test_a_hold_that_comes_a_moment_before_the_merge_stops_it(world):
     w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
     critical_list(w)

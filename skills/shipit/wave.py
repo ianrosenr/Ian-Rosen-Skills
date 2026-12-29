@@ -25,6 +25,7 @@ Each other open PR of only plan text (not an item PR, not a draft) merges the sa
 
 import json
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -35,7 +36,9 @@ import decisions_md
 import plan_pr
 from failure_report import fact, failure_report, save_failure_report, stopped_next
 from implementme_md import bad_touch, compared, questions, questions_none, touch_files, warnings
+import holds
 from item_prs import ItemPrs
+from wave_report import HELD
 from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
 from run_record import PR, SETTLED, archive, can_continue, read_json, write_json
@@ -162,7 +165,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft", cwd=top))
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft,isCrossRepository", cwd=top))
         run("git", "fetch", "-q", "--prune", "origin", cwd=top)
         if not again and run("git", "branch", "--show-current", cwd=top) == "main":
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
@@ -202,7 +205,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         approve_plans = (common / "irs-approve-plans").exists() or (common / "irs-review").is_file()  # irs-review: the old name. A folder is from an old hook
 
         def pr_here(tid):
-            return next((p for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-")), None)
+            return next((p for p in open_prs if p["headRefName"].startswith(f"t-{tid[2:]}-") and not p.get("isCrossRepository")), None)  # anyone can name the branch of a fork
 
         done = {t for t, i in items.items() if i["done"]} | merged
         ahead = {t: a for t, a in find_ahead(chunks, wave, done, {t for t in wave if t not in elsewhere and pr_here(t)}).items() if t not in elsewhere and not pr_here(t)}
@@ -426,6 +429,17 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         for tid in tick:
             detail = "the PRs of this run check it in plan.md" if carried else "no PR of this run checks it in plan.md: the next PR of an item here does, or check it by hand"
             summary.append({"item": tid, "state": f"merged in {elsewhere[tid]}", "detail": detail})
+        for s in summary:  # care() does not come to each PR, and the end of the run must not tell the owner to merge a held one
+            pull = re.search(r"/pull/(\d+)", s["detail"]) if s["state"].startswith("PR") else None
+            if not pull or HELD.search(s["detail"]):
+                continue
+            tid, number = s["item"], int(pull[1])
+            if tid in elsewhere:  # the PR is in the other repo. Before shipit home sees it, its hold is still here, on the item
+                hold = (holds.find(commons[tid], number=number) if tid in commons else None) or next((h for h in holds.load(common) if not h.get("pr") and holds.match(h, item=tid)), None)
+            else:
+                hold = holds.find(common, number=number, item=tid)
+            if hold:
+                s["detail"] += f" | {holds.said(hold)}"
         order = {t: i for i, t in enumerate(wave)}
         summary.sort(key=lambda s: order.get(s["item"], -1))
         for s in summary:

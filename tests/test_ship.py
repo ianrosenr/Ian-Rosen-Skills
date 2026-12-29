@@ -217,6 +217,15 @@ def test_each_pr_has_its_link_one_line_to_check_and_its_merge_command():
     assert "--repo me/app" in wave_report.render(out, "cd /app && shipit", width=60)
 
 
+@pytest.mark.parametrize("state", ["PR open", "PR, CI failed", "PR, conflict"])
+def test_the_end_of_a_run_never_tells_the_owner_to_merge_a_held_pr(state):
+    url = "https://github.com/me/app/pull/7"
+    items = [{"item": "T-1", "state": state, "detail": f"{url} | on hold: old length", "why": ["x"], "test": "zsh t.sh"}]
+    text = wave_report.render({"items": items, "repo": "me/app"}, "shipit", width=90)
+    assert "On hold: old length" in text and "Do not merge it" in text and url in text
+    assert "gh pr merge" not in text and "zsh t.sh" not in text and "Merge it" not in text
+
+
 def test_the_test_script_runs_in_a_copy_and_deletes_it(one):
     one.git("checkout", "-q", "-b", "pr")
     (one.app / "only-in-pr").touch()

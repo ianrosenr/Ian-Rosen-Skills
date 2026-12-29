@@ -19,7 +19,7 @@ function place(card, cards, chats, runs) {
   const mine = chats.filter((x) => cardOf(x, cards) === card), asker = mine.find(asks);
   if (asker) return { part: "Questions", chat: asker };
   const busy = isPr(card) && mine.find((x) => x.busy);
-  if (busy || (isPr(card) && card.held)) return { part: "Working", chat: busy };
+  if (busy || (isPr(card) && card.held && !hasQuestion(card))) return { part: "Working", chat: busy };
   if (isPr(card) && runs.some((r) => r.repo === card.repo && String(r.pr) === String(card.pr?.number))) return { part: null };
   return { part: hasQuestion(card) ? "Questions" : isPr(card) ? "PRs" : "Tasks" };
 }
@@ -32,7 +32,7 @@ export function waiting(cards, chats, runs) {
 }
 
 export function working(cards, chats) {
-  // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on, and the PRs on hold. others: the chats that work and are not in such a row.
+  // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on, and the PRs on hold with no question. others: the chats that work and are not in such a row.
   const rows = cards.map((card) => ({ card, ...place(card, cards, chats, []) })).filter((i) => i.part === "Working").map(({ card, chat }) => ({ card, chat }));
   return { rows, others: chats.filter((x) => x.busy && !asks(x) && !rows.some((i) => i.chat === x)) };
 }

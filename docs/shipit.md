@@ -191,6 +191,7 @@ A PR merges alone only when all of these are true. One "no", or one unknown answ
 7. All checks on GitHub passed on the newest `main`. Make your test check required (see [Before you start](#before-you-start)): else GitHub can say "ready" before a late check starts.
 8. Nobody wrote a comment or a review on the PR.
 9. shipit home has no hold on the PR ([a PR on hold](home.md#a-pr-on-hold)). A hold also stops the merge of a plan PR and of a PR of only plan text.
+10. The PR is not from a fork. shipit never merges a PR from a fork by itself, also not a plan PR or a PR of only plan text.
 
 Critical changes always wait for you:
 - deploy files, GitHub workflows, and scripts (also each new file that can run);

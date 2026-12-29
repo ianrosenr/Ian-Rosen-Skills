@@ -198,7 +198,7 @@ A hold is for a PR that is not ready, for example because you changed a decision
 - You change a decision in the lead chat -> the lead agent holds each open PR and building item that uses the old one, and tells you why.
 - A held PR is not under "Waiting on you". It is under "Working" as "On hold: <reason>". Its card has no **Merge**, and has **End the hold**. A held PR whose chat asks a question stays under "Questions".
 - No automatic merge of shipit merges it. A hold posts nothing on GitHub, and you can still merge the PR there yourself.
-- A hold ends when you or the lead agent end it, when its PR is merged or closed, or after the PR that must merge first is merged.
+- A hold ends when you or the lead agent end it, when its PR is merged or closed, or after the PR that must merge first is merged. A PR that was closed and opens again is on hold again.
 - The holds are in `.git/shipit/holds.json` of the repo, so they stay after a restart.
 
 ## When a build starts by itself
