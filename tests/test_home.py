@@ -65,7 +65,7 @@ def h(w, tmp_path):
     x.look()
     x.chosen.read()  # the app does both in its loop, and never in a request
     x.follow_provider()
-    threading.Thread(target=x.server.serve_forever, daemon=True).start()
+    threading.Thread(target=x.server.serve_forever, args=(0.01,), daemon=True).start()
     yield x
     x.chats.stop()
     x.server.shutdown()
@@ -1440,7 +1440,7 @@ def test_the_server_gives_an_image_only_to_the_owner_also_after_a_restart(h, w, 
     for wrong in (f"chat={LEAD}&name=../../chats.json", f"chat={LEAD}&name={name[:-3]}gif", f"chat=../images/{LEAD}&name={name}", f"chat={LEAD}"):
         assert call(h, "GET", f"/api/image?{wrong}", Cookie=cookie)[0] == 404
     again = app.Home(tmp_path / "home", w.root)
-    threading.Thread(target=again.server.serve_forever, daemon=True).start()
+    threading.Thread(target=again.server.serve_forever, args=(0.01,), daemon=True).start()
     c = http.client.HTTPConnection("127.0.0.1", again.server.server_port, timeout=5)
     c.request("GET", path, headers={"Cookie": cookie})
     r = c.getresponse()
