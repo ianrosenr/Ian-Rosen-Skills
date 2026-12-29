@@ -31,13 +31,15 @@ def has_plan(folder):
 
 def find_repos(root, file=None):
     """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count.
+    A link in the folder keeps its own name.
     One repo for each folder name: the one in the folder wins, then the first line of the file. A bad line or a folder that the app cannot read does not count."""
     found = {}
 
     def take(folder, typed):
         with suppress(OSError, RuntimeError, ValueError):  # RuntimeError: ~name, and no user has this name. ValueError: a line that is no path
-            p = Path(folder).expanduser().resolve()
-            next(p.iterdir())  # the app must be able to read it
+            p = Path(folder).expanduser()
+            p = p.resolve() if typed else p  # the app knows a repo by its name, so a link in the folder keeps its name
+            next(p.iterdir(), None)  # the app must be able to read it
             if (p / ".git").is_dir() and (typed or has_plan(p)):
                 found.setdefault(p.name, p)
 
@@ -122,10 +124,14 @@ class Repo:
 
     def refresh(self):
         """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
-        with suppress(subprocess.TimeoutExpired):
+        with suppress(OSError, subprocess.TimeoutExpired):  # OSError: the folder is gone
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             self.prs = prs
+
+    def unread(self):
+        """The look of a repo that the app cannot read, when it has no older one."""
+        return {"name": self.name, "folder": str(self.folder), "plan": False, "running": False, "started": "", "rows": [], "cards": [], "checked": [], "stopped": False, "hold": ""}
 
     def look(self):
         """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""

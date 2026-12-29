@@ -2317,3 +2317,52 @@ def test_the_button_refuses_a_folder_that_cannot_be_a_new_repo(h, w, listed, tmp
         status, said_ = ask_add(h, folder)
         assert status == 400 and message in said_["error"], folder
     assert listed.read_text() == str(there) and list(h.repos) == ["app"]
+
+
+def test_an_empty_folder_does_not_stop_the_look_for_repos(h, w, listed, tmp_path):
+    (w.root / "empty").mkdir()
+    (tmp_path / "bare").mkdir()
+    tool = new_repo(tmp_path / "tool")
+    listed.write_text(f"{tmp_path / 'bare'}\n{tool}\n")
+    assert [r.name for r in h.add_repos()] == ["tool"]
+
+
+def test_a_link_in_the_shown_folder_keeps_its_name(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    for name in ("api", "web"):
+        (root / name).symlink_to(new_repo(tmp_path / "src" / name / "main", plan=True))
+    assert [f.name for f in repos.find_repos(root)] == ["api", "web"]
+
+
+def test_a_repo_that_the_app_cannot_read_does_not_stop_the_others(h, w):
+    text, folder, link, shut = (new_repo(w.root / name, plan=True) for name in ("text", "folder", "link", "shut"))
+    (text / "plan.md").write_bytes(b"caf\xe9")
+    (folder / "plan.md").unlink()
+    (folder / "plan.md").mkdir()
+    (link / "plan.md").unlink()
+    (link / "plan.md").symlink_to(link / "none")
+    (shut / ".git").chmod(0)
+    try:
+        h.add_repos()
+        h.look()
+        h.start_builds()
+    finally:
+        (shut / ".git").chmod(0o700)
+    found = {r["name"]: r for r in h.state}
+    assert {"app", "text", "folder", "link", "shut"} == set(found) and found["app"]["plan"]
+
+
+def test_a_repo_whose_folder_is_gone_keeps_its_last_look_and_does_not_stop_the_others(h, w):
+    gone = new_repo(w.root / "gone", plan=True)
+    h.add_repos()
+    h.look()
+    before = next(r for r in h.state if r["name"] == "gone")
+    shutil.rmtree(gone)
+    new_repo(w.root / "later", plan=True)
+    h.add_repos()
+    h.refresh()
+    h.look()
+    h.start_builds()
+    found = {r["name"]: r for r in h.state}
+    assert set(found) == {"app", "gone", "later"} and found["gone"] == before

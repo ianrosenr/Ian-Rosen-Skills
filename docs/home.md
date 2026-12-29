@@ -13,6 +13,7 @@ irs home
 - To add a repo with no `plan.md`, or one in another folder, press **Add repo** under **Repos**, and type its folder. The path starts with `/` or `~`. The app writes it on a new line of `~/.claude/shipit/repos.txt`. You can also write that line yourself.
 - The app shows a new repo within about 10 seconds, with no restart. That is true for a new line of the list, and for a new repo with a `plan.md` in your folder.
 - Two repos with one folder name cannot both show. The app keeps the one that it has. At its start, the one in your folder wins, then the first line of the list.
+- A repo that the app cannot read, or whose folder is gone, does not stop the other repos. It keeps its last state in the window.
 - The app does not remove a repo while it runs. Delete its line, then run `irs home stop` and `irs home`.
 - shipit cannot build in a repo with no `plan.md`, but you can open chats there.
 - You can close the terminal after that. `launchd`, the program of macOS that starts background jobs, keeps the app on.

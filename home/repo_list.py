@@ -20,7 +20,7 @@ def add(text, file, root, have):
             raise ValueError(f"{folder} is a worktree, not the main folder of a repo. Add the main folder")
         if not (folder / ".git").is_dir():
             raise ValueError(f"{folder} is not a git repo")
-        next(folder.iterdir())
+        next(folder.iterdir(), None)
     except RuntimeError as e:  # ~name, and no user has this name
         raise ValueError(f"No folder {text}") from e
     except OSError as e:

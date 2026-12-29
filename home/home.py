@@ -70,6 +70,7 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.broken = set()  # the repos that the last look could not read
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -111,18 +112,32 @@ class Home:
     # ------------------------------------------------------------ the state
 
     def look(self):
-        """Read each repo, and tell the windows when something changed."""
-        all_repos, chats = list(self.repos.values()), self.busy_chats()
-        looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
+        """Read each repo, and tell the windows when something changed. A repo that the app cannot read keeps its last look."""
+        known, chats = self.repos, self.busy_chats()
+        all_repos, looks, broken = [], [], set()
+        for repo in known.values():
+            try:
+                look = {**repo.look(), "stopped": (repo.common / "shipit" / "wave-stop").exists()}
+            except Exception as e:  # one repo must not stop the others
+                broken.add(repo.name)
+                if repo.name not in self.broken:
+                    print(f"look at {repo.name}: {type(e).__name__}: {e}", file=sys.stderr)
+            else:
+                all_repos.append(repo)
+                looks.append(look)
+        self.broken = broken
+        looks = repos.join_prs(looks, all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
-            look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
             if before and not look["running"] and not any(a["repo"] == look["name"] for a in self.runs.active()):  # a run from a terminal. follow() tells the others
                 self.lead_event(f"The run in {look['name']} ended.")
+        if broken:
+            old, new = {x["name"]: x for x in self.state}, {x["name"]: x for x in looks}
+            looks = [new.get(n) or old.get(n) or r.unread() for n, r in known.items()]
         if looks != self.state:
             self.state = looks
             self.windows.tell({"type": "state", **self.about()})
@@ -141,7 +156,7 @@ class Home:
         busy = {c["id"] for c in self.chats.list() if c["busy"]}
         for look in self.state:
             name, repo = look["name"], self.repos[look["name"]]
-            if not look["plan"] or any(a["repo"] == name and not a["pr"] for a in self.runs.active()) or any(t.startswith(f"{name}:") for t in self.ticks):
+            if name in self.broken or not look["plan"] or any(a["repo"] == name and not a["pr"] for a in self.runs.active()) or any(t.startswith(f"{name}:") for t in self.ticks):
                 continue  # ticks: a merged item that is not checked in plan.md yet would build again
             if items := self.auto.due(repo, look, busy):
                 with suppress(ValueError):  # a run from a terminal was first
