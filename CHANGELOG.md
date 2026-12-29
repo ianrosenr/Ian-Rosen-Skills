@@ -2,6 +2,20 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit runs on each provider
+Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be less dependent on claude as the only provider to run shipit." Guide: docs/providers.md.
+- `shipit provider <name>` chooses the program that runs each agent and each typed skill on this Mac. No choice: Claude, as before.
+- `sessions.headless()` is the one start of a headless session. Each provider has one adapter, `skills/shipit/provider_<name>.py`. New: `provider_claude.py` (the code that was in `contracts.py`, `sessions.py` and `roles.py`) and `provider_codex.py`.
+- Codex: the same hook stops a push, a PR and `--no-verify`. A sandbox limits the folders. A thread stops a session at the cost limit of its contract, with the prices of `rules/providers.json`.
+- Each session records its provider. One more prompt to a session goes only to the program that started it.
+- Reports: the row `agent types` names the provider. A cost that is not known is not shown as 0.
+- `roles.py` updates the skills with `git pull` when the program of the provider does not install them.
+- CLAUDE.md has the rule: nothing specific to one provider outside its adapter. AGENTS.md is a link to CLAUDE.md.
+- grill 2.16.1, architecture 2.31.1, ready 2.25.1, research 1.10.2, implementme 2.0.1, quick 2.0.2, retro 2.0.1, shipit 2.14.1: no `model:` line. The modes grill, architecture, ready and research have a `level` in `rules/contracts.json`.
+- planner-wave 1.1.1, planner-hand 1.0.1, planner-answer 1.0.1, research-agent 1.0.1, asking.md 1.0.1: the texts name no tool of one program ("your question tool", "your tool that writes a file").
+- Messages for the owner say "your coding agent", not "Claude". The PR of quick ends with "Built by /irs:quick".
+- A change of `.codex/` is an agent permission: the PR does not merge by itself.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
