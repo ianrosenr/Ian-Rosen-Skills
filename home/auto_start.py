@@ -45,13 +45,12 @@ class AutoStart:
         return ""
 
     @staticmethod
-    def stopped_at_limit(repo, card):
+    def stopped_at_limit(card):
         """When the item of a card can start again after a usage limit, or 0 when no limit stopped it."""
-        file = repo.common / "shipit" / "wave-result.json"
-        return usage_stop.again(card["detail"], file.stat().st_mtime) if card["state"] == "failed" and file.exists() else 0
+        return usage_stop.again(card["detail"]) if card["state"] == "failed" else 0
 
     def limit(self, repo, look):
-        return max((self.stopped_at_limit(repo, c) for c in look["cards"]), default=0)
+        return max((self.stopped_at_limit(c) for c in look["cards"]), default=0)
 
     @staticmethod
     def with_pr(repo):
@@ -69,7 +68,7 @@ class AutoStart:
 
         def free(tid):
             card = cards.get(tid)
-            if card and not self.stopped_at_limit(repo, card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
+            if card and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
             return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid))
 

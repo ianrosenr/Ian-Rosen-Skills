@@ -16,6 +16,7 @@ from test_security_review import FIX, SECURITY
 sys.path.insert(0, str(SHIPIT))
 import pr_body  # noqa: E402
 import pr_proof  # noqa: E402
+import providers  # noqa: E402
 import work_body  # noqa: E402
 import work_md  # noqa: E402
 from contracts import MODES  # noqa: E402
@@ -111,8 +112,8 @@ def test_only_the_reviews_use_opus(chat):
     c.work()
     used = {x["label"]: x["args"][x["args"].index("--model") + 1] for x in c.all_calls()}
     assert used == {"impl-1": "sonnet", "security-1": "opus", "review-1": "opus", "impl-2": "sonnet", "review-2": "opus"}
-    assert used == {label: MODES[mode]["model"] for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
-    assert MODES["home-work"]["model"] == "sonnet"  # the work chat itself, which writes the instructions
+    assert used == {label: providers.model(MODES[mode]["level"], "claude") for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
+    assert MODES["home-work"]["level"] == "standard"  # the work chat itself, which writes the instructions
 
 
 def test_a_finding_goes_to_an_implementer_and_the_pr_does_not_name_a_security_finding(chat):
@@ -377,7 +378,8 @@ def test_only_the_reviewed_commit_goes_to_github(chat):
 
 
 @pytest.mark.parametrize("killed", [False, True])
-def test_stop_run_ends_the_build_and_its_agents(chat, killed):
+def test_stop_run_ends_the_build_and_its_agents(chat, killed, monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
     c = chat({"impl-1": CODE, "review-1": {**CLEAN, "sleep": 60}, "security-1": {"sleep": 60}})
     (c.place / "instructions.md").write_text(TASK)
     p = subprocess.Popen([sys.executable, str(SHIPIT / "work.py")], cwd=c.app, env=c.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

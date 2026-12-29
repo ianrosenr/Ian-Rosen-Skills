@@ -1,7 +1,6 @@
 ---
 name: architecture
 description: 'The "how" conversation. First time (plan.md has no chunks): settles with you the versions (each one works from start to end), how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
-model: opus
 disable-model-invocation: true
 metadata:
   version: "2.32.0"

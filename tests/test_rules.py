@@ -36,7 +36,7 @@ def test_each_mode_has_a_contract_and_each_contract_a_text():
 @pytest.mark.parametrize("mode", WITH_TEXT)
 def test_a_contract_is_complete(mode):
     c = MODES[mode]
-    assert re.fullmatch(r"\d+\.\d+\.\d+", c["version"]) and c["model"] in ("opus", "sonnet") and c["why_tools"] and len(set(c["tools"])) == len(c["tools"])
+    assert re.fullmatch(r"\d+\.\d+\.\d+", c["version"]) and c["level"] in ("strong", "standard") and c["why_tools"] and len(set(c["tools"])) == len(c["tools"])
     assert (c["start"] == "headless") == ("budget_usd" in c) == ("minutes" in c)
 
 

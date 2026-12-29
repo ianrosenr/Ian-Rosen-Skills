@@ -10,8 +10,8 @@
 - Mark each fact: `documented` (a source says it), `observed` (you ran a test: give the command), or `not confirmed`.
 
 ## Tools and limits
-- `WebSearch` and `WebFetch`: for pages.
-- `Bash`: `curl` for a raw file that `WebFetch` would shorten (an OpenAPI file, a package index entry, a source file), `gh` to read a public repo, and commands that read files of this repo. Save downloads only in your scratchpad folder.
+- Your web tools (search, and fetch when you have it): for pages.
+- Your shell tool: `curl` for a page when you have no fetch tool, and for a raw file that a fetch tool would shorten (an OpenAPI file, a package index entry, a source file), `gh` to read a public repo, and commands that read files of this repo. Save downloads only in your scratchpad folder.
 - A test that runs code -> only in the scratchpad folder, with no account, no secret and no cost. Parse downloaded data with `python3 -I`.
 - Never: change an account, a cluster or a cloud project; call a paid API; start a container with extra rights; install a tool on the machine; read a secret.
 - A fact needs such a test -> do not run it. Describe the test in the findings as a step for the owner: the command, what it proves and what it costs.

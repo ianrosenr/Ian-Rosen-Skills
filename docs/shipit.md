@@ -15,7 +15,7 @@ This guide tells you how to set up a repo for shipit, how to run it, and what to
 | `after:` mark | The end of an item line, for example `(after: T-10)`. It names the items that must be merged first. |
 | Wave | The items that can start now: their chunk is ready, and every item in their `after:` mark is checked off on `main`. |
 | Worktree | A second working folder for the same git repo, with its own branch. Each item in a wave gets one, so items do not change each other's files. |
-| Headless session | A Claude Code session that runs without a chat window (`claude -p`). It starts empty, so it costs less. |
+| Headless session | A session of your provider (Claude Code, or another program: [providers.md](providers.md)) that runs without a chat window. It starts empty, so it costs less. |
 | Run folder | `.git/shipit/T-<n>/`. shipit keeps the full record of each run here. It is never committed. |
 
 ## Before you start
@@ -273,7 +273,7 @@ A second agent looks only for security holes in the change. It works at the same
 shipit runs at most three reviews. It leaves out the second one when the first one found only text defects and the fix changed only text files. Three reviews do not settle it -> the item stops, and it gets no PR. False text is a finding in round 1. In rounds 2 and 3 it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text at all.
 
 The branch, the folder and the report stay. shipit does not build the item again by itself: in the past, a build from zero made new code with new defects. You have two ways:
-- Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask Claude to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
+- Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask your coding agent to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
 - Build it from zero: `git worktree remove --force <repo>-worktrees/T-<n>`, then `/irs:shipit`.
 
 An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there. That build starts from zero. The commits of the earlier build stay on a branch `old/...`.
@@ -289,8 +289,9 @@ A command with only settings changes them and builds nothing. To build, run `/ir
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
 | Merge small, proven PRs without you (on by default) | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-owner-merges` (the file means off) |
 | Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
+| The provider: the program that runs the agents and the typed skills. `auto` (the default): shipit chooses it for each session from the usage of each plan | `shipit provider codex` or `shipit provider claude` | `shipit provider auto` | `~/.config/shipit/provider`: one choice for this Mac. See [providers.md](providers.md) |
 
-These files are inside `.git`, so they apply only to this clone and are never committed.
+The files inside `.git` apply only to this clone and are never committed.
 
 ### Question tiers: `edge-cases` and `flow`
 

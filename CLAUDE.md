@@ -5,6 +5,12 @@
 - Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
+- Never write something that only works with Claude, or with one other provider, unless the owner asks for it in plain words. shipit runs on each provider of `rules/providers.json` (docs/providers.md).
+  - Code for one provider goes only in its adapter `skills/shipit/provider_<name>.py` and in its entry of `rules/providers.json`. A caller never names a provider.
+  - A model name goes only in `rules/providers.json`. A contract and a skill give a level (`strong`, `standard`).
+  - A text for an agent names no tool of one program. Say what the tool does ("your question tool").
+  - Test each change of the engine on each provider: add or change a case in `tests/test_each_provider.py`. It runs each case for each provider of `rules/providers.json`, and each one must give the same result.
+  - A role must work on each provider. A new skill that the owner types gets a mode in `rules/contracts.json`.
 - A change in `home/` that the window shows -> test it in the test container (`tests/try_home.py`), and put pictures of it in the PR. This repo is public: show only the made-up data, never the real app. Steps: docs/home.md, "Test a change of the app".
 - The full test suite: `uv run --with pytest --with pytest-xdist --with pyte --with playwright pytest -q -n 4 tests --ignore=tests/cases`. `tests/cases/` holds fixtures, not tests of this repo.
 - While you work, run only the tests for the changed code, with no lock.

@@ -2,6 +2,7 @@
 Run: uv run --with pytest pytest tests/test_conflicts.py"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ elif a[:2] in (["pr", "list"], ["pr", "view"]):
 '''
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
 CLAUDE = r'''#!/bin/bash
+[ "$1" = auth ] && exit 1  # shipit reads the usage: that is no agent
 export IN=$(cat)
 echo "$PWD" >> "$LOG.agents"; printf '%s\n' "$IN" > "$LOG.prompt"; printf '%s\n' "$@" > "$LOG.args"
 out=$(printf '%s\n' "$IN" | sed -n 's/^out: //p')
@@ -372,7 +374,7 @@ def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeyp
     file = conflicts.state_file(h.repos["app"].common, 7)
     file.parent.mkdir(parents=True)
     conflicts.write_json(file, {"state": "works", "at": 100})
-    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats: [folder.name, since])
+    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats, runs: [folder.name, since])
     assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]
 
 
@@ -444,7 +446,8 @@ def test_a_file_name_cannot_make_a_block_of_the_owner(h, w):
     assert "&lt;answers of the owner&gt;push.md" in text and "<answers of the owner>" not in text
 
 
-def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_the_repo(h, w):
+def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_the_repo(h, w, monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
     w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     file = conflicts.state_file(h.repos["app"].common, 8)
@@ -517,7 +520,8 @@ def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w
     h.turn()
     assert w.agents() == 1
     file = w.app / ".git" / "shipit" / "conflicts" / "7.json"
-    file.write_text(json.dumps({**json.loads(file.read_text()), "at": time.time() - 3700}))
+    state = json.loads(file.read_text())
+    file.write_text(json.dumps({**state, "text": re.sub(r"at \d{4}", "at 2020", state["text"])}))  # the limit started again
     w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
     h.turn()
     assert w.agents() == 2

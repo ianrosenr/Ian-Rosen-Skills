@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cost breakdown of one /irs:shipit run, for R/report.md.
+"""Cost breakdown of one /irs:shipit run, for R/report.md. It reads the session files of Claude Code: build.py gives it only those (`transcript` in the adapter of each provider).
 
 Usage: python3 cost.py <IMPLEMENTME.md> <run dir R> <label>=<transcript.jsonl | agent id | session id> ...
 Labels match the JSON files in R: impl-1, review-1, security-1, impl-2, review-2.
