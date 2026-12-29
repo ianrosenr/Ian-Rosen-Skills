@@ -7,6 +7,7 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 - The chat gets one short message for each major step only, and one after 15 minutes with no progress.
 - The page of an item shows only the major steps. The single actions are behind **Details**.
 - shipit keeps in `state.json` when each agent started, if the checks of the repo passed, and when the PR opened.
+- home-work 2.1.1: it no longer says that the chat shows each step.
 
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
