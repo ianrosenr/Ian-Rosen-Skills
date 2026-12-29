@@ -1,10 +1,11 @@
-"""A temporary app repo with a fake `claude` and a fake `gh`, for the free tests of skills/shipit/build.py. It is not a test file.
+"""A temporary app repo with a fake `claude`, a fake `codex` and a fake `gh`, for the free tests of skills/shipit/build.py. It is not a test file.
 
 The fake agent finds its label in the prompt (`out: <R>/impl-1.json`) and does what cfg.json says for that label:
   files: {path: text or null (delete)} to commit, dirty: files to change with no commit, answer: its JSON (null: it writes none), sleep: seconds,
   resumed: its JSON when shipit asks again, fail: the session ends with an error.
 The security agent has the label security-1, and its answer is its last reply. `calls()` leaves it out: it runs at the same time as review-1.
 A planning session writes IMPLEMENTME.md.
+The fake `codex` does the same work as the fake `claude`. It prints the events of `codex exec --json`, and `tokens` in cfg.json is what it reports.
 """
 import json
 import os
@@ -64,6 +65,17 @@ if answer is not None and label != "learn":
     (state.parent / f"{label}.json").write_text(json.dumps(answer).replace("$R", str(state.parent)))
 print(json.dumps({"result": "ok", "total_cost_usd": 1, "num_turns": 3, "duration_ms": 60000, "session_id": f"id-{label}"}))
 '''
+
+# The same agent in the form of the other program: `resume <id>` as words, and one event per line.
+FAKE_CODEX = (FAKE_CLAUDE.replace('"--resume"', '"resume"').replace("print(json.dumps(", "say((").replace('"role": os.environ.get("IRS_ROLE"),', '"role": os.environ.get("IRS_ROLE"), "push": os.environ.get("GIT_CONFIG_VALUE_0"),')
+              .replace("tmp, prompt = ", """def say(reply):
+    known = json.loads((tmp / "cfg.json").read_text())
+    print(json.dumps({"type": "thread.started", "thread_id": reply.get("session_id", "id-plan")}))
+    print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "command": "true"}}))
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": reply["result"]}}))
+    print(json.dumps({"type": "turn.completed", "usage": known.get("tokens", {"input_tokens": 1000, "cached_input_tokens": 400, "output_tokens": 100})}))
+tmp, prompt = """))
+NO_PROGRAM = '#!/bin/sh\ntouch "$FAKE/$(basename "$0")-ran"\nexit 1\n'  # in place of a program that this Mac does not have: a test sees when something starts it
 
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, subprocess, sys
@@ -142,12 +154,16 @@ def found(*findings, **more):
 
 
 class World:
-    def __init__(self, tmp, cfg, branch="t-1-x"):
+    def __init__(self, tmp, cfg, branch="t-1-x", provider=None):
+        """provider: the one that the owner chose. Then the Mac has no program `claude`."""
         self.tmp, self.app = tmp, tmp / "app"
-        self.env = {**os.environ, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp), "FAKE": str(tmp),
+        self.env = {**{k: v for k, v in os.environ.items() if k != "IRS_PROVIDER"}, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp), "FAKE": str(tmp),
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         (tmp / "bin").mkdir()
-        for name, text in (("claude", FAKE_CLAUDE), ("gh", FAKE_GH), ("caffeinate", "#!/bin/sh\n")):
+        if provider:
+            (tmp / ".config" / "shipit").mkdir(parents=True)
+            (tmp / ".config" / "shipit" / "provider").write_text(provider + "\n")
+        for name, text in (("claude", NO_PROGRAM if provider else FAKE_CLAUDE), ("codex", FAKE_CODEX), ("gh", FAKE_GH), ("caffeinate", "#!/bin/sh\n")):
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         self.git("init", "-q", "--bare", "-b", "main", "app.git", cwd=tmp)
