@@ -51,7 +51,7 @@ def test_the_image_build_changes_only_the_port_of_the_app():
 def test_the_test_app_answers_only_at_its_own_address(monkeypatch):
     monkeypatch.setattr(page, "URL", try_home.SETTINGS["IRS_HOME_PAGE"])
     s = server.make_server(None)
-    threading.Thread(target=s.serve_forever, daemon=True).start()
+    threading.Thread(target=s.serve_forever, args=(0.01,), daemon=True).start()
     said = {}
     for host in ("localhost:4757", "127.0.0.1:4747"):
         c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5)
