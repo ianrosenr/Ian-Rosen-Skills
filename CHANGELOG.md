@@ -2,6 +2,17 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home works with each provider, and one control changes it
+Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decided to switch providers tomorrow, I want the path of least resistance possible", and "include the ui as well. I primarily use the ui for development now". Before, the lead chat and each work chat were always Claude, and a Codex chat had no limit of its contract.
+- New control "Provider" in the list on the left. It shows the provider in use, and changes it for each new chat and each new build (`providers.choose`). Only an installed program can be selected. A program that is signed out starts its sign-in.
+- The lead chat moves to the new provider when it rests. Its messages stay, a line in the chat says what changed, and the new agent gets the last messages with the next message. An open chat keeps its provider.
+- A chat with no named provider uses the choice of the owner: the lead chat, a work chat, a chat about a repo, and a chat with the planning agent. Before, it was Claude.
+- The default model of a Codex chat is the model of its level (`providers.model`), as for Claude. Before, it was the model of the Codex settings. The choice of the owner for one chat still counts more.
+- `home/codex_client.py`: a Codex chat gets the environment of its contract, so a work chat cannot push. Each command goes through `hooks/agent_guard.py`, so no Codex chat merges. The network is on, so the lead agent can talk to the app. Measured with Codex 0.166.0. docs/home.md, "What can happen without your yes", has the limits that are left.
+- **Clear context** starts a new conversation with Codex too.
+- An item of Codex agents says why it shows no single action (`home/progress.py` reads only the files of Claude Code).
+- New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
