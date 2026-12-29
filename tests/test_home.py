@@ -1690,6 +1690,17 @@ def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_pa
     assert auto() == 2
 
 
+def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(auto, h, w):
+    assert auto() == 1
+    limit = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: You've hit your 5-hour limit"}  # no time in the text: one hour
+    w.set_result({**RESULT, "items": [*RESULT["items"], limit]})
+    assert auto() == 1 and "usage limit" in h.state[0]["hold"]
+    file = w.app / ".git" / "shipit" / "wave-result.json"
+    os.utime(file, (time.time() - 3700,) * 2)
+    assert auto() == 2 and auto() == 2  # that start wrote no new result, so the app does not try for ever
+    assert "press Build" in h.state[0]["hold"]
+
+
 def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
     show(h, w, PR, *(other_pr(n) for n in range(20, 25)))
     assert auto() == 1

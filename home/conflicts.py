@@ -1,6 +1,6 @@
 """Decides when the app corrects the conflict of an open PR with main, and what the owner sees of it. conflict_pr.py does the work in its own process.
 
-One start for each pair of commits (the PR and main), so a correction that fails never repeats. Only PRs of the owner, from a branch in a repo of the owner.
+One start for each pair of commits (the PR and main), so a correction that fails never repeats. Only a usage limit is different: it starts again after the limit. Only PRs of the owner, from a branch in a repo of the owner.
 """
 
 import subprocess
@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import conflict_pr
+import usage_stop
 from actions import gh
 from conflict_pr import CORRECTED, FAILED, QUESTION, WORKS, automatic, in_use, state_file
 from contracts import ROOT
@@ -96,7 +97,11 @@ class Conflicts:
             if kind == QUESTION and (state["main"] == main or self.same_conflict(repo, p, main, state)):
                 return QUESTION, state["text"]
             if kind in (FAILED, WORKS) and state["main"] == main:
-                return FAILED, state["text"] or "it stopped before its end"
+                again = usage_stop.again(state["text"], state["at"])
+                if not again:
+                    return FAILED, state["text"] or "it stopped before its end"
+                if time.time() < again:
+                    return OFF, f"Your usage limit is reached. The app corrects it by itself after {usage_stop.clock(again)}."
         if (repo.common / "shipit" / "wave-stop").exists():
             return OFF, "You pressed Stop in this repo, so the app does not correct it."
         item = ITEM_BRANCH.match(branch)

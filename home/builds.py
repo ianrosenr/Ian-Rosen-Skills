@@ -11,6 +11,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import usage_stop
 import work_md
 from board import stage
 from contracts import ROOT
@@ -119,6 +120,18 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
+        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""), (folder / "result.json").stat().st_mtime)):
+            if build.get("stopped"):
+                result["state"] = PAUSED
+            elif time.time() >= again:
+                return self.run(chat, {**build, "starts": 0, "waits": 0}, go_on=True)
+            else:
+                if not build.get("waits"):
+                    step = f"Your usage limit is reached. The build goes on by itself after {usage_stop.clock(again)}"
+                    self.chats.entry(chat, "event", f"{step}.")
+                    self.chats.update(chat, build={**build, "waits": again, "step": step})
+                    self.chats.tell_about(chat)
+                return
         self.tell(chat, result)
 
     def tell(self, chat, result):
