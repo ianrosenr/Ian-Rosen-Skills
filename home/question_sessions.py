@@ -5,10 +5,12 @@ A step is (chunk, next session). The chat of a step has it in `step` until plan.
 
 import threading
 import time
+from pathlib import Path
 
 import ahead
 from chats import LEAD
 from contracts import MODES
+from implementme_md import questions_none
 from plan_md import parse_plan
 from repos import git, has_plan
 
@@ -61,7 +63,8 @@ class Sessions:
         with self.lock:
             busy, (first, waits, stale) = self.busy(), self.plan(repo)
             chats = self.of(repo)
-            active = next((c for c in chats if c["id"] in busy), None)
+            # A step stays while its chat works. It also stays while the folder is not on main: that plan.md is of another branch
+            active = next((c for c in chats if c["id"] in busy), None) or (chats[0] if chats and not ahead.on_main(repo.folder) else None)
             step = first and {k: first[k] for k in ("n", "name", "next")}
             for c in [] if active else chats:
                 if not step or (c["step"]["n"], c["step"]["next"]) != (step["n"], step["next"]):
@@ -72,6 +75,19 @@ class Sessions:
             if not step or waits is not None or stale:
                 return None
             return row(repo, step, next((c["id"] for c in self.of(repo)), ""))
+
+    def items(self, looks):
+        """The chat of the questions of an item is finished when its item has no question any more. New questions then get a new chat."""
+        open_cards = {c["id"] for look in looks for c in look["cards"] if c["questions"]}
+        for c in self.chats.list():
+            if not c["id"].endswith(":questions"):
+                continue
+            chat = self.chats.all[c["id"]]
+            if c["id"].removesuffix(":questions") not in open_cards:
+                if answered(Path(chat["cwd"])):
+                    self.chats.update(c["id"], done=True)
+            elif chat.get("done") and not (c["busy"] or c["asks"]):
+                self.chats.remove(c["id"], wipe=True)
 
     def start(self, repo, n, then):
         """Start the session of the row in a new chat, or give the chat that it has. Return the chat."""
@@ -136,11 +152,22 @@ class Sessions:
                 return
             self.stuck.pop(repo.name, None)
             if why:  # one time for each head: only a merge gives it
-                self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}.")
+                self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}. "
+                                              f"You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-{n}` in {repo.folder}.")
         finally:
             self.running.discard(repo.name)
             self.keep_lock(repo)
             self.wake()
+
+
+def answered(folder):
+    """True when the plan of the item has no open question, or there is no plan."""
+    try:
+        return questions_none((folder / "IMPLEMENTME.md").read_text())
+    except FileNotFoundError:
+        return True
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def row(repo, step, chat):

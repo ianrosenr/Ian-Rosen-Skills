@@ -48,9 +48,10 @@ def find(n, cwd=None):
     return (prs[0], "") if prs else (None, f"no open PR for the branch {BRANCH}{n}")
 
 
-def merge(pr, cwd=None, timeout=570):
+def merge(pr, cwd=None, timeout=570, stay_on_main=False):
     """Merge one plan PR. pr: {number, headRefOid, files}. timeout 0: do not wait for the checks.
-    Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner."""
+    Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner.
+    stay_on_main: the folder must still be on main after the checks. `gh pr merge --delete-branch` can else switch its branch."""
     number = str(pr["number"])
     common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd, capture_output=True, text=True).stdout.strip()
     if common and (Path(cwd or ".") / common / OFF).exists():
@@ -61,6 +62,8 @@ def merge(pr, cwd=None, timeout=570):
     state, failed = wait_checks(number, cwd, timeout)
     if state in ("failed", "pending"):
         return False, f"#{number}: {line(state, failed, timeout)}"
+    if stay_on_main and subprocess.run(["git", "branch", "--show-current"], cwd=cwd, capture_output=True, text=True).stdout.strip() != "main":
+        return False, f"#{number}: the folder is not on the branch main"
     code, out = gh(cwd, "pr", "merge", number, "--squash", "--delete-branch", "--match-head-commit", pr["headRefOid"])
     if code:
         _, now = gh(cwd, "pr", "view", number, "--json", "state", "-q", ".state")
@@ -74,7 +77,7 @@ def merge_chunk(n, cwd=None, timeout=570, head=None):
     pr, why = find(n, cwd)
     if pr and head and pr["headRefOid"] != head:
         return False, f"#{pr['number']}: the PR does not have the same last commit as your local branch {BRANCH}{n}"
-    return merge(pr, cwd, timeout) if pr else (False, why)
+    return merge(pr, cwd, timeout, stay_on_main=head is not None) if pr else (False, why)
 
 
 def merge_open(open_prs, main_plan, top):

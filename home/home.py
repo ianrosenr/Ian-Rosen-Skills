@@ -95,6 +95,7 @@ class Home:
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
+        self.sessions.items(looks)
         for look in looks:
             look["session"] = self.sessions.show(self.repos[look["name"]])
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()

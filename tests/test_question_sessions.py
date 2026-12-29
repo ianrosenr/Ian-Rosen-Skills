@@ -13,8 +13,11 @@ from test_home import git, h, lists, needs_node, on_github, said, until, w  # no
 import actions  # noqa: E402
 import ahead  # noqa: E402
 import home  # noqa: E402
+import repos  # noqa: E402
+import run_report  # noqa: E402
 import ship  # noqa: E402
 import waiting  # noqa: E402
+import wave  # noqa: E402
 
 PLAN = home_world.PLAN + """### Chunk 2: Search | status: draft
 - [ ] Grill session
@@ -113,6 +116,7 @@ def test_one_merge_for_each_branch_head_and_a_merge_of_the_owner_counts(h, w, tm
     follow(h)
     follow(h, fresh=True)
     assert tries == [2] and "a check failed" in h.chats.entries("lead")[-1]["text"] and plan(w, h, DONE) is None
+    assert "git branch -D plan-chunk-2" in h.chats.entries("lead")[-1]["text"]
     git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")  # the owner merges it
     follow(h, fresh=True)
     assert tries == [2] and plan(w, h, (w.app / "plan.md").read_text())["n"] == 3
@@ -314,3 +318,84 @@ def test_the_check_mark_starts_the_session_and_opens_its_chat(item, calls):
             f"{function}; await startSession({json.dumps(item)}); console.log(JSON.stringify(calls))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
     assert json.loads(r.stdout) == calls
+
+
+def test_a_branch_change_during_the_checks_stops_the_merge(h, w, tmp_path, monkeypatch):
+    with_plan_branch(w, tmp_path, h)
+    head, gh_calls = git(w.app, "rev-parse", "plan-chunk-2").strip(), []
+    pr = {"number": 9, "headRefOid": head, "files": [{"path": "plan.md"}]}
+    monkeypatch.setattr(ahead.plan_pr, "find", lambda *_: (pr, ""))
+    monkeypatch.setattr(ahead.plan_pr, "wait_checks", lambda *_: (git(w.app, "checkout", "-q", "plan-chunk-2"), ("passed", []))[1])
+    monkeypatch.setattr(ahead.plan_pr, "gh", lambda cwd, *args: (gh_calls.append(args), (0, ""))[1])
+    follow(h)
+    assert not gh_calls and not h.sessions.tried and git(w.app, "branch", "--show-current").strip() == "plan-chunk-2"
+
+
+def test_an_older_branch_does_not_end_the_step_of_a_session_chat(h, w):
+    for branch, text in (("main", ASKED), ("old-fix", PLAN)):
+        if branch != "main":
+            git(w.app, "checkout", "-qb", branch)
+        (w.app / "plan.md").write_text(text)
+        git(w.app, "add", "plan.md")
+        git(w.app, "commit", "-qm", "plan")
+    git(w.app, "checkout", "-q", "main")
+    chat = click(h, plan(w, h, ASKED))
+    rests(h, chat)
+    git(w.app, "checkout", "-q", "old-fix")
+    h.look()
+    git(w.app, "checkout", "-q", "main")
+    assert plan(w, h, ASKED)["chat"] == chat and ahead.lock(w.app) is None
+
+
+def with_item(w, h, folder, state, detail):
+    w.set_result({"repo": "me/app", "titles": {"T-2": "Delete old files"}, "items": [{"item": "T-2", "state": state, "detail": detail.format(folder)}]})
+    plan(w, h, PLAN)
+    return next((c for r in h.state for c in r["cards"] if c["item"] == "T-2"), None)
+
+
+ASK = "answer the questions: run /irs:implementme T-2 in {}; then /irs:shipit in /w/app."
+
+
+def test_new_questions_of_an_item_get_a_new_chat(h, w, tmp_path, monkeypatch):
+    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("home-chat", "", (), "Ask me."))
+    file, chat = tmp_path / "IMPLEMENTME.md", "app:T-2:questions"
+    file.write_text("## Questions\n- Which files?\n")
+    with_item(w, h, tmp_path, "needs you", ASK)
+    h.post("questions", {"card": "app:T-2"})
+    rests(h, chat)
+    h.look()
+    assert chat in h.chats.all  # the question is still open
+    file.write_text("## Questions\n- none\n")
+    h.look()
+    assert not any(c["item"] == "T-2" for r in h.state for c in r["cards"]) and chat in h.chats.all
+    file.write_text("## Questions\n- A new question?\n")
+    h.look()
+    assert chat not in h.chats.all
+    h.post("questions", {"card": "app:T-2"})
+    rests(h, chat)
+    assert said(h, chat, "owner") == ["Ask me."]
+
+
+@pytest.mark.parametrize("detail", [
+    ASK,
+    run_report.next_step({"state": "andon", "mode": "build", "folder": "{}", "item": "T-2", "pr": None}),
+    wave.build_line("T-2", {"state": "failing", "reason": "a test fails", "next": run_report.next_step({"state": "failing", "mode": "build", "folder": "{}", "item": "T-2", "pr": None})})["detail"]])
+def test_each_text_of_shipit_gives_the_folder_of_the_item(detail):
+    assert repos.ASKED.search(detail.format("/w/app-worktrees/T-2"))[3] == "/w/app-worktrees/T-2"
+
+
+@pytest.mark.parametrize("state, questions, count", [("failing", "- none", None), ("failing", "- Which?", 1), ("andon", "- none", 1), ("needs you", "- Which?", 1)])
+def test_a_card_has_questions_only_when_one_waits(h, w, tmp_path, state, questions, count):
+    (tmp_path / "IMPLEMENTME.md").write_text(f"## Questions\n{questions}\n")
+    card = with_item(w, h, tmp_path, state, "the reason. /irs:implementme T-2 in {}, then `/irs:shipit` there")
+    assert (card["questions"] and card["questions"]["count"]) == count and card["detail"].startswith("the reason")
+
+
+def test_the_session_for_a_question_of_a_build_has_the_order_of_the_app(h, w, monkeypatch):
+    card = {"id": "app:T-2", "repo": "app", "item": "T-2", "name": "Search", "questions": {"item": "T-2", "plan": "", "folder": str(w.app)}}
+    monkeypatch.setattr(h, "find_card", lambda _: card)
+    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("planner-hand", "input", (), "Plan T-2."))
+    h.post("questions", {"card": "app:T-2"})
+    rests(h, "app:T-2:questions")
+    rules = rules_of(w.calls("claude")[0])
+    assert rules.index("Tell me everything") < rules.index("ask.py --by implementme") < rules.index("one question in each message") and "{skills}" not in rules

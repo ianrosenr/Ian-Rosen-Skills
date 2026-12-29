@@ -4,6 +4,8 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 
 ## 2026-12-28: a question session asks for your thoughts first, then one question in each message
 Why: owner, 2026-12-28: "first it asks me if I have any thoughts, then reesearch then questions [...] the first question appears well formattted".
+- shipit home: the session for a question of a build has the same order (new rules `home/item_rules.md` 1.0.0).
+- shipit home: new questions of an item get a new chat. A failed build with no question shows its reason.
 - planner-answer 1.1.0: the session of the open questions of an item asks for your thoughts, does research, then asks one question in each message. Its research file is next to its notes file.
 - research-agent 1.0.1: the path of `File:` wins. `research/ask.py` also serves `ready` and `implementme`.
 - shipit home: architecture and ready sessions follow the same order (`home/session_rules.md` 1.0.0). A grill session behaves as before.

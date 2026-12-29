@@ -15,7 +15,7 @@ from commands import Commands
 from compact import Compaction, owner_words
 from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from question import asks_owner
-from session_rules import session_rules
+from session_rules import item_rules, session_rules
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
@@ -324,6 +324,8 @@ class Chats:
         skill = is_skill(c["mode"])
         compacted = fresh or bool(c.get("old"))  # the new conversation does not have the message that loaded the skill
         rules = session_rules(MODES[c["mode"]]["role"], compacted) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        if c["mode"] == "planner-hand":  # the app starts it only from "Question sessions"
+            rules += item_rules()
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         if c["provider"] == "codex":

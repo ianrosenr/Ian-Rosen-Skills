@@ -42,17 +42,18 @@ What an item shows:
 ## Question sessions
 "Waiting on you" has a part "Question sessions". No session in it starts by itself. It counts in the total. It shows:
 - the next planning session of each repo with a `plan.md`: grill ("Answer questions"), architecture ("Choose the design") or ready ("Check the plan"), for the first draft chunk of the `plan.md` in the main folder;
-- each item whose planning agent has questions. It shows only here, also while its chat asks. Its row and its card give the number of questions, not their text.
+- each item with open questions, and each item whose build asked a question. It shows only here, also while its chat asks. Its row and its card give the number of questions, not their text.
 
-In each session, the agent first says what the session is about, and asks only for your thoughts. Then it researches. Then it asks one question in each message. The app adds this order to architecture and ready sessions. A grill session and the session of an item have it in their own rules.
+In each session, the agent first says what the session is about, and asks only for your thoughts. Then it researches. Then it asks one question in each message. The app adds this order to architecture and ready sessions, and to the session for a question of a build. A grill session and the session for open questions have it in their own rules.
 
 Press the check mark of a row to start it. The session runs in a new chat, which opens. Its row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session. A click on the row of an item opens the item and starts nothing.
 
-- The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row, and waits for your check mark.
+- The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row, and waits for your check mark. While the main folder is on another branch, a started session stays.
+- You answered all questions of an item -> it leaves this part, and shipit can build it. New questions come later -> the row has a check mark again, and the app takes the old chat off the list.
 - While the chat of a session works or asks you, the repo gets no new row.
 - The main folder is on another branch than `main` -> the check mark of a planning session starts nothing. Each of these sessions begins on `main`, and the app does not take you off your branch.
 - **End chat** before the step is done -> the row has its check mark again.
-- A plan branch (`plan-chunk-<N>`) waits -> no new session shows. The app gets the newest `main` in your main folder, and merges the plan PR when its checks pass. It does this only while that folder is on `main`: it never takes you off another branch. It merges only a PR with the same last commit as your local branch. It tries one time for each new commit on the branch. It did not merge -> the lead chat gives the reason. Merge the PR on GitHub: the app sees this within one minute.
+- A plan branch (`plan-chunk-<N>`) waits -> no new session shows. The app gets the newest `main` in your main folder, and merges the plan PR when its checks pass. It does this only while that folder is on `main`: it never takes you off another branch. It merges only a PR with the same last commit as your local branch. It tries one time for each new commit on the branch. It did not merge -> the lead chat gives the reason. Merge the PR on GitHub: the app sees this within one minute. You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-<N>` in your main folder.
 - A terminal window with the sessions of the repo is open (from a `shipit` that you started) -> the check mark starts nothing. Continue in that window.
 - While the app has a session chat that is not finished, a `shipit` in your terminal starts no session of that repo. Finish the session, or press **End chat**.
 - A run of shipit that the app starts opens no terminal window for a session. A run from your terminal does, as before.

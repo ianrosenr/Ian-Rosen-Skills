@@ -359,7 +359,7 @@ def merge_plan(plan, n, merge=True, head=None):
         return "", "", ""
     merged, why = plan_pr.merge_chunk(n, plan.parent, head=head)  # /irs:ready merges it. This is for a plan PR that is still open
     if not merged:
-        return "", "", why
+        return None if head is not None and not on_main(plan.parent) else ("", "", why)
     if head is not None and not on_main(plan.parent):  # the owner changed the branch while the checks ran
         return "", why, ""
     return update_main(plan.parent), why, ""  # else the old plan.md shows the chunk as a draft, and ready starts again
