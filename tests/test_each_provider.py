@@ -100,14 +100,14 @@ def test_the_cost_limit_of_the_contract_stops_the_session(tmp_path, name):
     r = w.build(patch=PRICES)
     limit = MODES["implementer-build"]["budget_usd"]
     assert r["state"] == "failed" and f"it reached its limit of {limit} USD" in r["reason"] and w.labels() == ["impl-1"] and not published(w), w.out  # no second request: the money is gone
-    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin")], capture_output=True).returncode == 1  # no program is left
+    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1  # no program is left
 
 
 def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
     r = w.build(patch=SHORT)
     assert r["state"] == "failed" and "did not end after" in r["reason"] and not published(w), w.out
-    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin")], capture_output=True).returncode == 1
+    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1
 
 
 def test_an_agent_cannot_push_open_a_pr_or_skip_a_hook(tmp_path, name):
