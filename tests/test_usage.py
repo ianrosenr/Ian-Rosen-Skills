@@ -242,7 +242,7 @@ def test_short_wakes_cause_no_read_and_keep_the_wait(failing, clock):
     before = {name: (x["fails"], x["next"]) for name, x in failing.all.items()}
     for _ in range(3):
         clock.sleep(17 * 60)
-        clock.run(failing, 9)
+        clock.run(failing, 18)  # each wake is shorter than AWAKE, but all of them together are longer
     assert failing.reads == [] and {name: (x["fails"], x["next"]) for name, x in failing.all.items()} == before
 
 
