@@ -30,8 +30,9 @@
   #rail > [data-sized] { height: var(--size); max-height: calc(100dvh - 40px); overflow-y: auto; align-content: start; }
   #rail > .group[data-sized] > h2 { position: sticky; top: 0; background: var(--side); }
 
-  /* During a drag, the browser does not lay out the messages that are off the screen. They keep their last height. */
-  .log > div > *, .term > div > article { contain-intrinsic-size: auto 100px; }
+  /* During a drag, the browser does not lay out the messages that are off the screen. They keep their last height.
+     contain is always on: without it, the press of the button lays out each message again, and the page stops. */
+  .log > div > *, .term > div > article { contain: layout style; contain-intrinsic-size: auto 100px; }
   html[data-drag] .log > div > *, html[data-drag] .term > div > article { content-visibility: auto; }
 
   .border { display: block; z-index: 2; touch-action: none; }

@@ -43,13 +43,13 @@ export function border(name, label, { sign = 1, panel, box, controls, across = f
 
   function change(px, anchors) {
     if (!size(panel)) return;
-    reading(anchors, () => {
+    reading(anchors, () => keepPlace(() => {
       const want = limit ? Math.min(px, Math.max(limit(), size(panel))) : px;
       set(value(Math.max(1, want))); // below 0 is not valid CSS
       const got = value(size(panel)); // keep what CSS allowed
       set(got);
       localStorage.setItem(key, got);
-    });
+    }));
     tell();
   }
 
@@ -86,7 +86,7 @@ export function border(name, label, { sign = 1, panel, box, controls, across = f
     change(size(panel) + sign * step, new Map());
   });
   el.addEventListener("dblclick", () => {
-    reading(new Map(), unset);
+    reading(new Map(), () => keepPlace(unset));
     tell();
   });
   el.addEventListener("focus", tell);
@@ -145,6 +145,28 @@ function groupBorder(name) {
   if (!groups.has(name)) groups.set(name, border(`group-${name}`, label, { own: true, panel, box: () => list, limit: () => list.getBoundingClientRect().bottom - panel().getBoundingClientRect().top - 24 }));
   return groups.get(name);
 }
+
+// A smaller group at the end of the list lets the list scroll back, and its border then stays away from the pointer.
+// So the list keeps its scroll position, with empty space at its end. The space goes away as the owner scrolls up.
+function keepPlace(work) {
+  const top = list.scrollTop;
+  // Room for each position, during the change. More padding than this would make the list, and thus the window, taller.
+  list.style.paddingBottom = `${Math.max(0, list.clientHeight - parseFloat(getComputedStyle(list).paddingTop))}px`;
+  work();
+  list.scrollTop = top;
+  trimSpace();
+}
+
+function trimSpace() {
+  if (!list.style.paddingBottom) return;
+  const space = parseFloat(list.style.paddingBottom), top = list.scrollTop;
+  list.style.paddingBottom = "";
+  const normal = parseFloat(getComputedStyle(list).paddingBottom), missing = top + list.clientHeight - list.scrollHeight;
+  if (missing <= 0) return;
+  list.style.paddingBottom = `${Math.min(space, normal + missing)}px`;
+  list.scrollTop = top;
+}
+list.addEventListener("scroll", trimSpace);
 
 // Draws the list on the left again, with a border below the usage and each group. The sizes, each scroll position and the focus on a border stay.
 export function drawList(parts) {

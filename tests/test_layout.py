@@ -480,6 +480,22 @@ def test_each_group_of_the_list_has_a_border(h, w, window):
         assert close(group(window, name).bounding_box()["height"], normal), name
 
 
+def test_the_border_of_a_group_follows_the_pointer_at_the_end_of_the_list(h, w, window):
+    list_with_groups(h, w, window)
+    window.page.set_viewport_size({"width": 1400, "height": 450})
+    rail = window.page.locator("#rail")
+    for name in ("Chats", "Repos"):
+        rail.evaluate("x => { x.scrollTop = x.scrollHeight; }")
+        assert rail.evaluate("x => x.scrollTop") > 20
+        border = window.page.get_by_role("separator", name=GROUPS[name])
+        start, tall = border.bounding_box()["y"], group(window, name).bounding_box()["height"]
+        drag_group(window, name, -20)
+        assert close(group(window, name).bounding_box()["height"], tall - 20), name
+        assert close(border.bounding_box()["y"], start - 20), name
+    rail.evaluate("x => { x.scrollTop = 0; }")  # the empty space goes away when it is off the screen
+    until(lambda: not rail.evaluate("x => x.style.paddingBottom"))
+
+
 @pytest.mark.parametrize("width", [800, 1400])
 def test_no_group_of_the_list_draws_over_another_one(h, w, window, width):
     list_with_groups(h, w, window)
