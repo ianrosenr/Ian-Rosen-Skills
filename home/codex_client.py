@@ -3,7 +3,7 @@
 The start of the program and its first messages follow Infinitary (appServer.ts), MIT: LICENSE-infinitary.
 
 The limits of a chat hold as for Claude (measured with Codex 0.166.0):
-- Each shell command goes through hooks/agent_guard.py first. The hook comes with the start options, so the settings of the owner stay as they are.
+- Each shell command and each call of the edit tool goes through hooks/agent_guard.py first (provider_codex.HOOKED). So a chat that must not change a file cannot use the edit tool (IRS_NO_EDIT). The hook comes with the start options, so the settings of the owner stay as they are.
   Codex runs a hook only after a review by the owner. `bypass_hook_trust` turns that review off for this conversation, also for other hooks of the owner that had no review.
 - The commands get the environment of the chat. So `git push` fails in a chat that never pushes (contracts.session_env), and act.py has its key.
 - Codex has no tool list as Claude has. Its sandbox lets a chat change only its folder and the temporary folders. For another folder, Codex asks the owner.
@@ -13,18 +13,15 @@ The limits of a chat hold as for Claude (measured with Codex 0.166.0):
 import itertools
 import json
 import re
-import shlex
 import subprocess
-import sys
 import threading
 from contextlib import suppress
-from pathlib import Path
 
+import provider_codex
 from programs import clean_env, find
 
 ENDS = {"completed": "ok", "failed": "failed", "declined": "refused"}  # the states of commands.py
-GUARD = Path(__file__).resolve().parents[1] / "hooks" / "agent_guard.py"
-HOOK = f'hooks.PreToolUse=[{{matcher="^(Bash|exec_command)$", hooks=[{{type="command", command={json.dumps(f"{shlex.quote(sys.executable)} {shlex.quote(str(GUARD))}")}}}]}}]'  # TOML
+HOOK = provider_codex.config({"hooks.PreToolUse": provider_codex.ALONE["hooks.PreToolUse"]})[1]  # the same hook as a headless session has
 WORKS = {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True}  # the settings of a conversation that can use tools
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
