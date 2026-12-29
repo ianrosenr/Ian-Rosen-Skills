@@ -1022,6 +1022,18 @@ def test_a_merge_try_that_changes_nothing_waits_and_in_the_end_the_pr_shows_agai
     assert len(merges(w)) == 1
 
 
+def test_the_limit_of_the_tries_does_not_count_while_the_checks_run(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    pr = box_pr(w)
+    w.set_prs([{**pr, "statusCheckRollup": [{"status": "IN_PROGRESS"}]}])  # a second workflow started
+    h.repos["app"].prs = [pr]  # the app does not see it yet, so it tries
+    h.look()
+    until(lambda: not h.merges.active())
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
+
+
 def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):
     h.post("done", {"card": "app:T-2"})
     h.look()

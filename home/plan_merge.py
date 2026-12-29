@@ -8,7 +8,6 @@ import re
 import subprocess
 import threading
 import time
-from contextlib import suppress
 
 import plan_pr
 import plan_tick
@@ -125,6 +124,9 @@ class PlanMerges:
                 card = next((c for c in look["cards"] if c["url"].lower() == p["url"].lower()), None)
                 if p["mergeable"] == "CONFLICTING" and not card:
                     continue  # an agent corrects it now (conflicts.py)
+                ready = passed(repo, p)
+                if not ready:  # it waits for GitHub: the limit of the tries does not count this time
+                    self.idle.pop((repo.name, p["number"]), None)
                 if why := self.cannot(repo, p):
                     self.tell(repo, p, why)
                     continue
@@ -135,7 +137,7 @@ class PlanMerges:
                     self.tell(repo, p, f"The app could not merge it for {LIMIT // 60} minutes: {why}")
                 else:
                     look["cards"] = [c for c in look["cards"] if c is not card]
-                if passed(repo, p) and (tried != p["headRefOid"] or time.monotonic() - last >= PAUSE):
+                if ready and (tried != p["headRefOid"] or time.monotonic() - last >= PAUSE):
                     self.start(repo, p)
 
     def cannot(self, repo, p):
