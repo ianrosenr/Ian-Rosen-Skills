@@ -13,7 +13,7 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be les
 - `shipit provider auto` (the default): shipit chooses the provider at the start of each session. Owner, 2026-12-28: "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting." The first signed-in provider of `rules/providers.json` below 90 % of its usage limits runs the session (`providers.resolve()`).
 - A session that stops at a usage limit runs again from its start on the next provider. Its provider counts as full until its limit starts again. Half-done work of a build goes to an `old/` branch.
 - `skills/shipit/usage_limits.py` keeps the usage of each provider in `~/.config/shipit/usage.json`. The adapter of each provider reads it (`usage()`), and shipit home uses the same reader.
-- reviewer-round1 1.6.1, reviewer-round1-docs 1.4.1, reviewer-later 1.7.1, reviewer-comments 1.5.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
+- reviewer-round1 1.7.1, reviewer-round1-docs 1.4.1, reviewer-later 1.8.1, reviewer-comments 1.6.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
 - New mode `ui` in `rules/contracts.json`: `irs ui` starts the ui skill on each provider.
 - A headless Codex session writes its events to `session-<label>-events.jsonl` while it runs. `provider_codex.actions()` makes short steps of them.
 - `tests/test_each_provider.py` runs the same cases for each provider of `rules/providers.json`. `tests/test_auto_provider.py` tests the choice and the usage limit.
@@ -46,6 +46,13 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decid
 - An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
 - `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
 - New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+## 2026-12-28: tests are safe to run in parallel, and slow tests are found
+Why: the owner asked for the useful parts of an article about pytest speed (https://medium.com/@ayoubebounaga/optimizing-test-execution-time-with-pytest-from-bottlenecks-to-speed-gains-7cd9d2b4bca5). Parallel tests that share a port or a file fail at random.
+- `rules/parts/test-setup.md`: each test has its own port, files and database. Tests that must share one get `xdist_group`, which works only with `--dist loadgroup`. New tests run one time with `--durations=5`.
+- implementer-build 1.5.0, implementer-fix 1.6.0, implementer-comments 1.4.0, implementer-fix-comments 1.5.0, quick-build 1.2.0: they get these rules.
+- reviewer-round1 1.7.0, reviewer-later 1.8.0, reviewer-comments 1.6.0: a shared fixed resource is a finding. So is a group mark that does nothing.
+- Not used: `pytest-order`. The rule stays that no test depends on the order.
+
 ## 2026-12-28: tests share their slow setup
 Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
 - New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
