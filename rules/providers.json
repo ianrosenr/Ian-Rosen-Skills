@@ -1,0 +1,8 @@
+{
+ "about": "The one place that names a model. rules/contracts.json gives each mode a level (strong or standard), and this file gives the model of that level for each provider. `default` counts until the owner chooses a provider (skills/shipit/providers.py).",
+ "default": "claude",
+ "providers": {
+  "claude": {"name": "Claude", "program": "claude", "models": {"strong": "opus", "standard": "sonnet"}},
+  "codex": {"name": "Codex", "program": "codex", "models": {"strong": "gpt-6.3-astra", "standard": "gpt-6.2-sol"}}
+ }
+}

@@ -28,6 +28,7 @@ import page  # noqa: E402
 import pictures  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
+import providers  # noqa: E402
 import progress  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
@@ -242,7 +243,7 @@ class Home:
 
     def all_models(self):
         """The models of each provider, and the default of a new chat."""
-        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (MODES["home-chat"]["model"] if name == "claude" else "")} for name in NAMES}
+        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (providers.model(MODES["home-chat"]["level"], "claude") if name == "claude" else "")} for name in NAMES}
 
     def usage_changed(self, name, error):
         if error:

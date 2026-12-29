@@ -25,6 +25,7 @@ import contracts  # noqa: E402
 import home as app  # noqa: E402
 import plan_tick  # noqa: E402
 import pictures  # noqa: E402
+import providers  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
 import waiting  # noqa: E402
@@ -770,7 +771,7 @@ def model(h, chat):
 def test_the_models_come_from_the_programs(h, models):
     assert models.about("claude")["list"] == [{"id": "opus", "real": "claude-opus-5-6", "name": "Opus 5.6"}, {"id": "sonnet", "real": "claude-sonnet-5-6", "name": "Sonnet 5.6"}, {"id": "gone", "real": "claude-gone-1", "name": "Gone 1"}]  # no "default", and none without auto mode
     assert [m["id"] for m in models.about("codex")["list"]] == ["gpt-a", "gpt-b"]
-    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {"claude": contracts.MODES["home-chat"]["model"], "codex": "gpt-a"}
+    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {"claude": providers.model(contracts.MODES["home-chat"]["level"], "claude"), "codex": "gpt-a"}
 
 
 def test_no_answer_keeps_the_last_list(h, models, monkeypatch):

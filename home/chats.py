@@ -13,6 +13,7 @@ from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from commands import Commands
 from compact import Compaction, owner_words
+import providers
 from contracts import MODES, claude_args, rules_text, session_env
 from question import asks_owner
 
@@ -79,7 +80,7 @@ class Chats:
     def default(self, chat):
         """The model of a chat when the owner chose none."""
         c = self.all[chat]
-        return self.models.about("codex")["default"] if c["provider"] == "codex" else MODES.get(c["mode"], {}).get("model", "")
+        return self.models.about("codex")["default"] if c["provider"] == "codex" else providers.model(MODES[c["mode"]]["level"], "claude") if "level" in MODES.get(c["mode"], {}) else ""
 
     def question(self, chat):
         """True when a separate chat ended its last message with a question, and nobody answered yet. The lead chat is always on the screen."""

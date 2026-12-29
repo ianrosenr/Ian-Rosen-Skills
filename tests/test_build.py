@@ -14,6 +14,7 @@ import pytest
 from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHIPIT, World, found
 
 sys.path.insert(0, str(SHIPIT))
+import providers  # noqa: E402
 from contracts import MODES, rules_text  # noqa: E402
 from implementme_md import warnings  # noqa: E402
 
@@ -53,7 +54,7 @@ def test_each_agent_gets_only_its_tools_and_its_inputs(world):
     for call, mode in zip(calls, ("implementer-build", "reviewer-round1", "implementer-fix", "reviewer-later"), strict=True):
         a, c = call["args"], MODES[mode]
         option = lambda name: a[a.index(name) + 1]  # noqa: E731
-        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == c["model"] and option("--max-budget-usd") == str(c["budget_usd"])
+        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == providers.model(c["level"], "claude") and option("--max-budget-usd") == str(c["budget_usd"])
         assert Path(option("--system-prompt-file")).read_text() == rules_text(mode) and "**/CLAUDE.md" in option("--settings") and "--agent" not in a
     build, review, fixing, second = (c["prompt"] for c in calls)
     fix_base = json.loads((w.R / "state.json").read_text())["agents"]["impl-2"]["before"]

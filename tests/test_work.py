@@ -13,6 +13,7 @@ from build_world import BUG, CLEAN, CODE, DOCS, PROOF, SHIPIT, World, found
 from test_security_review import FIX, SECURITY
 
 sys.path.insert(0, str(SHIPIT))
+import providers  # noqa: E402
 import work_body  # noqa: E402
 import work_md  # noqa: E402
 from contracts import MODES  # noqa: E402
@@ -106,8 +107,8 @@ def test_only_the_reviews_use_opus(chat):
     c.work()
     used = {x["label"]: x["args"][x["args"].index("--model") + 1] for x in c.all_calls()}
     assert used == {"impl-1": "sonnet", "security-1": "opus", "review-1": "opus", "impl-2": "sonnet", "review-2": "opus"}
-    assert used == {label: MODES[mode]["model"] for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
-    assert MODES["home-work"]["model"] == "sonnet"  # the work chat itself, which writes the instructions
+    assert used == {label: providers.model(MODES[mode]["level"], "claude") for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
+    assert MODES["home-work"]["level"] == "standard"  # the work chat itself, which writes the instructions
 
 
 def test_a_finding_goes_to_an_implementer_and_the_pr_does_not_name_a_security_finding(chat):
