@@ -372,7 +372,7 @@ def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeyp
     file = conflicts.state_file(h.repos["app"].common, 7)
     file.parent.mkdir(parents=True)
     conflicts.write_json(file, {"state": "works", "at": 100})
-    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats: [folder.name, since])
+    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats, runs: [folder.name, since])
     assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]
 
 
