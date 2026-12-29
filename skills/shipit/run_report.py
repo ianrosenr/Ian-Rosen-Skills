@@ -4,7 +4,7 @@ report-template.md has the format of the report. check_report.py in the private 
 """
 
 from contracts import MODES
-from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, PAUSED, PR, STOPPED
+from run_record import ANDON, BUILT, FAILED, FAILING, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED
 
 RESULTS = {NOT_CLEAN: "not clean", ANDON: "andon", FAILING: "not clean", FAILED: "not clean"}
 
@@ -128,6 +128,8 @@ def next_step(r):
         ANDON: f"Answer the question: `/irs:implementme {item}` in {folder}. Then `/irs:shipit` there." if r["mode"].startswith("build") else f"Answer the question in a comment on the PR. Then `/irs:shipit {r['pr']}` again.",
         FAILING: f"Read the reason. The plan is wrong -> correct it with `/irs:implementme {item}` in {folder}, then `/irs:shipit` there: it builds the item again.",
         FAILED: "Repair the cause that the reason names. Then `/irs:shipit` again: it continues at the step that failed.",
+        BUILT: "Review and merge the PR that it is built on. Then `/irs:shipit` opens the PR of this item.",
+        OUTDATED: "Nothing: `/irs:shipit` plans and builds the item again.",
         PAUSED: "`/irs:shipit` again: it continues at the next step.",
         STOPPED: "Do what the reason says. Then `/irs:shipit` again.",
     }[r["state"]]

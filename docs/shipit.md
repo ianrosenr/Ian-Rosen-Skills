@@ -103,7 +103,7 @@ To talk to Claude about an item, open `http://127.0.0.1:4747` (set it up one tim
 |---|---|---|
 | `PR` | The item passed review. Its PR is open. | Review the PR on GitHub and merge it. |
 | `merged` | The PR of the item was merged during the run, by shipit or by you. The line says `merged by shipit` when you did not. | Nothing. |
-| `planned` | Its plan is ready, and the PR that it needs is still open. | Review and merge that PR. Then `/irs:shipit` builds it. |
+| `planned` | The PR that it needs is still open. The line says if the item is only planned, or also built and reviewed. | Review and merge that PR. Then `/irs:shipit` opens the PR of this item, or builds it. |
 | `PR, conflict` | The PR and `main` changed the same lines. | Nothing. The app shipit home corrects it by itself, and asks you only about a real decision ([home.md](home.md#when-a-pr-gets-a-conflict)). The app does not run -> `irs home`. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
@@ -319,6 +319,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 
 - shipit never pushes to `main`. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges). Each critical or unclear PR waits for you. With automatic merges off, your merge is always the last gate.
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action can stop that item. The other items continue.
+- **An item on an open PR:** shipit builds and reviews at most one item on each PR that waits for you, and nothing on that second item. The second item gets its own PR only after you merge the first one, so you cannot merge them in the wrong order. You change the first PR before its merge -> the second item gets a new review. The change is in the same lines -> shipit plans and builds the second item again, and its old work stays in a branch `old/...`. It takes one of the 4 places.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
 - A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
