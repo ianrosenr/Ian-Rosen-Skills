@@ -224,7 +224,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 - **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary.
   - "Only checks boxes": the only file is `plan.md`, and the only change is new check marks. A chunk with each box checked can also get `status: done`.
   - The app does not merge a draft, a PR from a fork, or a PR with a base other than `main`. In a repo with CI, it waits until the checks show and pass.
-  - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, or no check for 10 minutes.
+  - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, no check for 10 minutes, or no answer of GitHub for 10 minutes.
   - To turn it off in a repo: `touch .git/irs-owner-merges`. **Stop** does not turn it off.
 - **Done:** one change at a time, from the newest main, in its own folder. The PR changes only that box. At the end the app reads main again, and says "checked" only when main shows it.
 - **Chats:** the chat of an item never edits `plan.md`. A work chat edits it only when you ask for a change of the plan. These are rules in their texts, not locks.

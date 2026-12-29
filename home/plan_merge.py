@@ -4,18 +4,21 @@ Owner, 2026-12-27: "merges that just change the plan are always allowed to go wi
 The merge is the one of shipit (plan_pr.py): it never uses --admin, and the file `.git/irs-owner-merges` turns it off.
 """
 
+import re
 import subprocess
 import threading
 import time
+from contextlib import suppress
 
 import plan_pr
 import plan_tick
 from checks import has_ci, runs_on_pr
-from plan_md import plan_checks
+from plan_md import ITEM, parse_plan, plan_checks
 from repos import checks, open_prs
 from run_record import read_json, write_json
 
 LIMIT = 600  # seconds that a PR can wait with no check that runs, before it goes back to the owner
+PAUSE = 60  # seconds before the next try, after a fetch or a merge try that changed nothing
 
 
 def read(folder, *args):
@@ -24,11 +27,25 @@ def read(folder, *args):
     return r.stdout.decode() if r.returncode == 0 else None
 
 
-def only_checks(folder, number, sha):
+def fetch(folder, ref):
+    """True when git got the ref from GitHub."""
+    try:
+        return read(folder, "fetch", "-q", "--no-write-fetch-head", "origin", ref) is not None
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def no_other_line(before, after, ids):
+    """True when each changed line is the line of a newly checked item, or the status of its chunk. plan_checks() does not see a changed `(pr: ...)` mark."""
+    chunks = {c["n"] for c in parse_plan(after) if any(i["id"] in ids for i in c["items"])}
+    old, new = before.split("\n"), after.split("\n")
+    return len(old) == len(new) and all(
+        a == b or ((item := ITEM.match(b)) and item[2] in ids) or ((chunk := re.match(r"### Chunk (\d+):", b)) and int(chunk[1]) in chunks) for a, b in zip(old, new))
+
+
+def only_checks(folder, sha):
     """True when the commit of the PR only checks boxes in plan.md, seen from its merge base with main. None: git cannot read it now."""
     try:
-        if read(folder, "cat-file", "-e", f"{sha}^{{commit}}") is None:
-            read(folder, "fetch", "-q", "--no-write-fetch-head", "origin", f"pull/{number}/head")
         base = (read(folder, "merge-base", "origin/main", sha) or "").strip()
         changed = read(folder, "diff", "--raw", "--no-renames", base, sha) if base else None
         if changed is None:
@@ -36,7 +53,9 @@ def only_checks(folder, number, sha):
         rows = [x.split() for x in changed.splitlines()]  # :<old mode> <new mode> <old> <new> <status> <path>
         if len(rows) != 1 or rows[0][4:] != ["M", "plan.md"] or rows[0][0] != f":{rows[0][1]}" or not rows[0][1].startswith("100"):
             return False  # another file, or plan.md is not the same kind of file any more
-        return bool(plan_checks(read(folder, "show", f"{base}:plan.md"), read(folder, "show", f"{sha}:plan.md")))
+        before, after = read(folder, "show", f"{base}:plan.md"), read(folder, "show", f"{sha}:plan.md")
+        ids = plan_checks(before, after)
+        return bool(ids) and no_other_line(before, after, ids)
     except UnicodeDecodeError:
         return False
     except (OSError, subprocess.TimeoutExpired):
@@ -62,10 +81,13 @@ def passed(repo, p):
 
 class PlanMerges:
     def __init__(self, file, say, ended):
-        """file: the commits that the lead chat heard about. say: called with a text for the lead chat. ended: called after a merge try."""
+        """file: the commits that the lead chat heard about. say: called with a text for the lead chat.
+        ended: called after a merge, a refusal, or when a fetched commit only checks boxes."""
         self.file, self.say, self.ended = file, say, ended
         self.told = read_json(file) or {}  # "<repo>#<PR>" -> its commit
         self.boxes = {}  # (folder, commit) -> only_checks()
+        self.fetched = {}  # (folder, commit) -> when its last fetch started
+        self.idle = {}  # (repo, PR) -> (its commit, first and last try that changed nothing, why)
         self.since = {}  # (repo, PR) -> (its commit, since when it waits)
         self.refused = {}  # (repo, PR) -> (its commit, why the merge failed). That commit is not tried again
         self.now, self.lock = set(), threading.Lock()
@@ -75,10 +97,22 @@ class PlanMerges:
             return bool(self.now)
 
     def only_checks(self, repo, p):
+        """What is known now. A commit that git cannot read yet is fetched in a thread, so look() never waits for the network."""
         key = (repo.folder, p["headRefOid"])
-        if key not in self.boxes and (found := only_checks(repo.folder, p["number"], p["headRefOid"])) is not None:
-            self.boxes[key] = found
+        if key not in self.boxes:
+            if (found := only_checks(*key)) is not None:
+                self.boxes[key] = found
+            elif time.monotonic() - self.fetched.get(key, -PAUSE) >= PAUSE:
+                self.fetched[key] = time.monotonic()
+                threading.Thread(target=self.fetch_pr, args=(repo.folder, p["number"], p["headRefOid"]), daemon=True).start()
         return self.boxes.get(key, False)
+
+    def fetch_pr(self, folder, number, sha):
+        fetch(folder, f"pull/{number}/head")
+        if (found := only_checks(folder, sha)) is not None:
+            self.boxes[(folder, sha)] = found
+            if found:
+                self.ended()
 
     def show(self, looks, repos, ticks):
         """Take each PR that the app merges off the cards, and start its merge. One that cannot merge keeps its card.
@@ -94,17 +128,24 @@ class PlanMerges:
                 if why := self.cannot(repo, p):
                     self.tell(repo, p, why)
                     continue
-                look["cards"] = [c for c in look["cards"] if c is not card]
-                if passed(repo, p):
+                tried, first, last, why = self.idle.get((repo.name, p["number"]), (None, 0, 0, ""))
+                if tried != p["headRefOid"]:
+                    look["cards"] = [c for c in look["cards"] if c is not card]
+                elif time.monotonic() - first > LIMIT:  # it shows again, and the app still tries
+                    self.tell(repo, p, f"The app could not merge it for {LIMIT // 60} minutes: {why}")
+                else:
+                    look["cards"] = [c for c in look["cards"] if c is not card]
+                if passed(repo, p) and (tried != p["headRefOid"] or time.monotonic() - last >= PAUSE):
                     self.start(repo, p)
 
     def cannot(self, repo, p):
         """Why the PR goes back to the owner, or "" while the app can still merge it."""
         key, sha = (repo.name, p["number"]), p["headRefOid"]
         said = checks(p)
-        if self.since.get(key, (None,))[0] != sha or said == "running":
-            self.since[key] = (sha, time.monotonic())
-        if (repo.common / plan_pr.OFF).exists():
+        off = (repo.common / plan_pr.OFF).exists()
+        if self.since.get(key, (None,))[0] != sha or said in ("running", "failed") or off or p["mergeable"] == "CONFLICTING":
+            self.since[key] = (sha, time.monotonic())  # the limit counts from the end of such a cause
+        if off:
             return f"Auto-merge is off (.git/{plan_pr.OFF})."
         if p["mergeable"] == "CONFLICTING":
             return "It has a conflict with main."
@@ -115,7 +156,7 @@ class PlanMerges:
         with self.lock:
             if key in self.now:
                 return ""
-        if said != "running" and time.monotonic() - self.since[key][1] > LIMIT:
+        if said != "running" and time.monotonic() - self.since[key][1] > LIMIT and not passed(repo, p):
             return f"GitHub did not let it merge for {LIMIT // 60} minutes: no check passed, or GitHub does not say that it can merge."
         return ""
 
@@ -138,18 +179,39 @@ class PlanMerges:
 
     def merge(self, repo, number, sha):
         key = (repo.name, number)
+        nothing, changed = "", False  # nothing: why this try changed nothing. A later try can work
         try:
             with plan_tick.ONE:  # one change of a plan at a time
                 prs = open_prs(repo.github)  # it can be a draft now, or have a failed check
                 p = next((p for p in prs or [] if p["number"] == number), None)
-                if p and p["headRefOid"] == sha and may(p) and passed(repo, p) and only_checks(repo.folder, number, sha):  # read it again: no cache here
+                if prs is None:
+                    nothing = "GitHub did not answer."
+                elif not (p and p["headRefOid"] == sha and may(p) and passed(repo, p)):
+                    nothing = "GitHub does not show it as ready to merge."
+                elif not fetch(repo.folder, "+refs/heads/main:refs/remotes/origin/main"):  # an old main hides a line that the PR takes back
+                    nothing = "git could not fetch main."
+                elif (found := only_checks(repo.folder, sha)) is None:  # read it again: no cache here
+                    nothing = "git could not read its commit."
+                elif not found:
+                    self.boxes[(repo.folder, sha)], changed = False, True  # main moved: the owner decides
+                else:
                     merged, why = plan_pr.merge({"number": number, "headRefOid": sha, "files": [{"path": "plan.md"}]}, repo.folder, timeout=0)
-                    if not merged and "checks: not done" not in why:
-                        self.refused[key] = (sha, why)
+                    if not merged and "checks: not done" in why:
+                        nothing = "Its checks are not done."
+                    else:
+                        changed = True
+                        if not merged:
+                            self.refused[key] = (sha, why)
                 repo.refresh()  # else the merged PR shows as a card for some seconds
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
-            self.refused[key] = (sha, str(e))
+            self.refused[key], changed = (sha, str(e)), True
         finally:
+            if nothing:
+                now, (tried, first) = time.monotonic(), self.idle.get(key, (None, 0))[:2]
+                self.idle[key] = (sha, first if tried == sha else now, now, nothing)
+            else:
+                self.idle.pop(key, None)
             with self.lock:
                 self.now.discard(key)
-        self.ended()
+        if changed:  # else the watch loop asks GitHub again at once, and starts this again
+            self.ended()

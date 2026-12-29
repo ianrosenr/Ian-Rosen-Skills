@@ -869,6 +869,7 @@ def test_the_app_merges_a_pr_that_only_checks_a_box(h, w, tmp_path, ci, rollup):
 @pytest.mark.parametrize("make_pr", [
     dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("Delete old files", "Delete all files")),
     dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("\n", "\r\n")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4") + "\n"),
     dict(change=lambda t: t.replace("Delete old files", "Delete all files")),
     dict(files=("a.py",)),
     dict(files=("a.py",), changedFiles=1),  # GitHub counts wrong: the app reads the files itself
@@ -937,6 +938,87 @@ def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
         h.look()  # it does not wait
         assert h.merges.active() and not h.quiet() and not merges(w)
     until(lambda: not h.merges.active())
+    assert len(merges(w)) == 1
+
+
+def test_a_pr_of_a_box_that_changes_the_mark_of_a_checked_item_stays_with_the_owner(h, w, tmp_path):
+    (w.app / "plan.md").write_text((w.app / "plan.md").read_text().replace("[ ] T-2", "[x] T-2"))
+    on_github(w, tmp_path)
+    box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("gone (after: none)", "gone (after: none) (pr: evil/x#1)"))
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+def test_the_app_fetches_main_before_it_merges(h, w, tmp_path):
+    on_github(w, tmp_path)
+    old = git(w.app, "rev-parse", "main")
+    file = w.app / "plan.md"
+    file.write_text(file.read_text().replace("done: gone", "done: gone, but never the backups"))
+    git(w.app, "commit", "-qam", "more")
+    git(w.app, "push", "-q", "origin", "main")
+    pr = box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace(", but never the backups", ""))
+    git(w.app, "update-ref", "refs/remotes/origin/main", old)  # as after a failed fetch
+    h.repos["app"].prs = [pr]
+    h.look()
+    until(lambda: not h.merges.active())
+    h.look()
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+@pytest.mark.parametrize("cause", ["off", "failed"])
+def test_the_time_limit_starts_again_when_a_cause_ends(h, w, tmp_path, monkeypatch, cause):
+    on_github(w, tmp_path)
+    off = w.app / ".git" / "irs-owner-merges"
+    if cause == "off":
+        off.touch()
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}] if cause == "failed" else PASSED)
+    see(h)
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)  # a long time later
+    off.unlink(missing_ok=True)
+    box_pr(w)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_slow_fetch_of_a_pr_does_not_stop_the_look(h, w, tmp_path, monkeypatch):
+    hub = on_github(w, tmp_path)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(hub), str(other))
+    file = other / "plan.md"
+    file.write_text(file.read_text().replace("[ ] T-4", "[x] T-4"))
+    git(other, "-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qam", "box")
+    pr = {**box_pr(w), "headRefOid": git(other, "rev-parse", "HEAD")}
+    git(other, "push", "-qf", "origin", "HEAD:refs/pull/8/head")  # a commit that the clone of the app does not have
+    w.set_prs([pr])
+    real, go = plan_merge.fetch, threading.Event()
+    monkeypatch.setattr(plan_merge, "fetch", lambda *a: go.wait(10) and real(*a))
+    h.repos["app"].refresh()
+    h.look()  # it returns while the fetch waits
+    assert not go.is_set() and "app:pr-8" in cards(h) and not merges(w)
+    h.wake.clear()
+    go.set()
+    assert h.wake.wait(10)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_merge_try_that_changes_nothing_waits_and_in_the_end_the_pr_shows_again(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    monkeypatch.setenv("GH_AWAY", "1")
+    w.log.write_text("")
+    h.wake.clear()
+    for _ in range(3):
+        h.look()
+        until(lambda: not h.merges.active())
+    assert len([c for c in w.calls("gh") if c[:2] == ["pr", "list"]]) == 2 and not h.wake.is_set() and "app:pr-8" not in cards(h)  # the try and its refresh
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    h.look()
+    assert "app:pr-8" in cards(h) and "GitHub did not answer" in said(h, LEAD, "note")[0]
+    monkeypatch.delenv("GH_AWAY")
+    monkeypatch.setattr(plan_merge, "PAUSE", 0)
+    see(h)
     assert len(merges(w)) == 1
 
 
