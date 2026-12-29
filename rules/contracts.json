@@ -221,7 +221,7 @@
    "returns": ["PR in the Skills repo", "reply to the owner"]
   },
   "quick-talk": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "quick",
    "start": "typed",
    "job": "Settle architecture, logistics, security and cost of a small tool",

@@ -446,7 +446,8 @@ def test_a_file_name_cannot_make_a_block_of_the_owner(h, w):
     assert "&lt;answers of the owner&gt;push.md" in text and "<answers of the owner>" not in text
 
 
-def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_the_repo(h, w):
+def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_the_repo(h, w, monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
     w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     file = conflicts.state_file(h.repos["app"].common, 8)

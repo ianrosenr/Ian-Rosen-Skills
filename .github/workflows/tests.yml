@@ -1,0 +1,33 @@
+# Runs the full test suite of this repo on each PR, in parallel. It is the same command as in CLAUDE.md.
+# The live skill cases (tests/run.py, the workflow skill-tests) are not part of it. tests/cases/ holds fixtures.
+# The runner image has git, Node.js and Google Chrome. tests/test_layout.py skips without Chrome.
+name: tests
+
+on:
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv and zsh, and give git a name for the commits of the tests
+        run: |
+          pip install -q uv
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          git config --global user.name tests
+          git config --global user.email tests@users.noreply.github.com
+      - run: uv run --with pytest --with pytest-xdist --with pyte --with playwright pytest -q -n 4 -rs tests --ignore=tests/cases
