@@ -25,6 +25,8 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import held  # noqa: E402
+import holds  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
 import plan_hand  # noqa: E402
@@ -92,7 +94,7 @@ class Home:
         all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
-        looks = [self.checked.split(x) for x in looks]
+        looks = [self.checked.split(x) for x in held.mark(looks, all_repos, self.chats.all)]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
@@ -169,6 +171,7 @@ class Home:
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
+            lines += held.lines(self.repos[r["name"]])
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
@@ -189,7 +192,7 @@ class Home:
     def refresh(self):
         """Ask GitHub about all repos at the same time. The looks wait for it."""
         with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
-            list(pool.map(lambda r: r.refresh(), self.repos.values()))
+            list(pool.map(lambda r: (r.refresh(), held.tidy(r)), self.repos.values()))
 
     def tell_lead(self, text):
         self.refresh()
@@ -464,11 +467,18 @@ class Home:
             raise ValueError("GitHub did not give the facts of this PR yet. Wait one minute")
         if c["pr"]["sha"] != data["sha"]:
             raise ValueError("The PR has new code since you opened it. Read it again")
+        repo, pr = self.repos[c["repo"]], c["pr"]
+        if hold := holds.find(repo.common, number=pr["number"], branch=pr["branch"], item=c["item"], fork=pr["fork"]):  # the file, not the last look
+            raise ValueError(f"This PR is {holds.said(hold)}. End the hold first")
         actions.merge(c["url"], data["sha"])
-        repo = self.repos[c["repo"]]
         if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
             self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
         self.wake.set()
+
+    def do_release(self, data):
+        """The owner ends the hold on a card."""
+        held.release(self.repos, self.chats.all, self.state, self.find_card(data["card"])["id"])
+        self.look()
 
     def do_conflict(self, data):
         """The owner answers the question of an agent about a conflict, or starts it one more time (no answer)."""
@@ -540,6 +550,12 @@ class Home:
             if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")
             return self.tell(*words)
+        if do in ("hold", "release"):
+            if caller != LEAD:
+                raise ValueError("Only the lead agent can hold a PR or end a hold")
+            said = (held.put if do == "hold" else held.release)(self.repos, self.chats.all, self.state, *words)
+            self.look()
+            return said
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

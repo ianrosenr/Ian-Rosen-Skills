@@ -24,6 +24,8 @@ def card_line(card, cards, chats, runs):
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
+    if is_pr and card.get("held"):
+        return f"  on hold, does not wait for the owner: {head} On hold: {card['held']['reason']}"
     if is_pr and (busy := next((c for c in mine if c["busy"]), None)):
         return f"  works: {head} the chat {busy['id']} works on it"
     if is_pr and pr and any(r["repo"] == card["repo"] and str(r["pr"]) == str(pr["number"]) for r in runs):

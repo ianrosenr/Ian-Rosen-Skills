@@ -13,7 +13,7 @@ from plan_md import check_items, plan_checks
 from shell import Stop, run
 
 ONE = threading.Lock()  # one change of a plan at a time: two of them would conflict on lines near each other
-FILES = "number,url,headRefOid,files"
+FILES = "number,url,headRefName,headRefOid,files"
 
 
 def open_pr(top, plan, tid):
@@ -48,7 +48,7 @@ def new_pr(top, tid):
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
     text = f"The owner did {tid} and pressed Done in shipit home, or told a chat that it is done. This PR only checks its box in plan.md. The app merges it when its checks pass."
     url = run("gh", "pr", "create", "--head", branch, "--base", "main", "--title", f"Plan: {tid} done", "--body", text, cwd=top)
-    return {"number": url.rsplit("/", 1)[-1], "url": url, "headRefOid": sha, "files": [{"path": "plan.md"}]}
+    return {"number": url.rsplit("/", 1)[-1], "url": url, "headRefName": branch, "headRefOid": sha, "files": [{"path": "plan.md"}]}
 
 
 def main_plan(top):

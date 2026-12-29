@@ -53,6 +53,8 @@ def main(folder):
     import actions
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
+    old = "https://github.com/me/app/pull/9"
+    w.set_prs([home_world.PR, {**home_world.PR, "number": 9, "url": old, "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}])
     (folder / "home").mkdir()
     home = app.Home(folder / "home", w.root, app.page.PORT)
     home.page = app.page.URL
@@ -61,6 +63,7 @@ def main(folder):
     home.look()
     for job in (home.server.serve_forever, home.check_accounts, home.watch):
         threading.Thread(target=job, daemon=True).start()
+    home.agent("hold", [old, "It still has the video length that you no longer pick"], app.LEAD)
     home.do_send({"chat": app.LEAD, "text": "What waits for me, and what do I do first?"})
     home.work("app", "Correct the text of the login page", "ASK the owner for the color of the button.")
     home.work("app", "Make the search faster", "WAIT until the tests end.")

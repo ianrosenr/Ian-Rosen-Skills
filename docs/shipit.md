@@ -190,6 +190,7 @@ A PR merges alone only when all of these are true. One "no", or one unknown answ
 6. The change has a test, and at most 300 changed code lines. A change of text only needs no test. A PR of only text can also merge after a clean text fix (`clean after round 1 (text fix)`). An ADR, AGENTS.md or CLAUDE.md in it still waits for you.
 7. All checks on GitHub passed on the newest `main`. Make your test check required (see [Before you start](#before-you-start)): else GitHub can say "ready" before a late check starts.
 8. Nobody wrote a comment or a review on the PR.
+9. shipit home has no hold on the PR ([a PR on hold](home.md#a-pr-on-hold)). A hold also stops the merge of a plan PR and of a PR of only plan text.
 
 Critical changes always wait for you:
 - deploy files, GitHub workflows, and scripts (also each new file that can run);

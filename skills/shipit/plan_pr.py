@@ -5,6 +5,7 @@ Owner: "any documentatioin only mrs should be done automatically". wave.py also 
 It merges only when all of these are true:
 - each changed file is plan text: plan.md, a file under docs/, a README.md, the root AGENTS.md or the root CLAUDE.md;
 - the checks pass, or the repo has no CI;
+- shipit home has no hold on it (holds.py);
 - the file `.git/irs-owner-merges` does not exist.
 It never uses `--admin`, so a rule of the repo (for example a required review) still stops it.
 It prints one line: `plan PR: merged #<n>` or `plan PR: not merged: <why>`. wave.py and ahead.py use merge() too.
@@ -16,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import holds
 from checks import line, wait_checks
 from plan_md import plan_landed
 from shell import run
@@ -40,8 +42,8 @@ def gh(cwd, *args):
 
 
 def find(n, cwd=None):
-    """The open plan PR of chunk n as {number, headRefOid, files}, or (None, why)."""
-    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefOid,files")
+    """The open plan PR of chunk n as {number, headRefName, headRefOid, files}, or (None, why)."""
+    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefName,headRefOid,files")
     if code:
         return None, f"gh pr list failed: {out[-300:]}"
     prs = json.loads(out or "[]")
@@ -49,7 +51,7 @@ def find(n, cwd=None):
 
 
 def merge(pr, cwd=None, timeout=570):
-    """Merge one plan PR. pr: {number, headRefOid, files}. timeout 0: do not wait for the checks.
+    """Merge one plan PR. pr: {number, headRefName, headRefOid, files}. timeout 0: do not wait for the checks.
     Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner."""
     number = str(pr["number"])
     common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd, capture_output=True, text=True).stdout.strip()
@@ -61,6 +63,8 @@ def merge(pr, cwd=None, timeout=570):
     state, failed = wait_checks(number, cwd, timeout)
     if state in ("failed", "pending"):
         return False, f"#{number}: {line(state, failed, timeout)}"
+    if common and (hold := holds.find(Path(cwd or ".") / common, number=number, branch=pr.get("headRefName", ""))):  # after the wait: a hold can come in it
+        return False, f"#{number}: {holds.said(hold)}"
     code, out = gh(cwd, "pr", "merge", number, "--squash", "--delete-branch", "--match-head-commit", pr["headRefOid"])
     if code:
         _, now = gh(cwd, "pr", "view", number, "--json", "state", "-q", ".state")
@@ -93,6 +97,8 @@ def merge_open(open_prs, main_plan, top):
             waits = waits or ok or "checks: not done" in why  # after a merge here, the next look reads the new main
             if ok:
                 notes.append({"item": f"chunk {n}", "state": "plan merged", "detail": f"{why}: merged by shipit; the items of the chunk start at the next look"})
+            elif ": on hold: " in why:
+                notes.append({"item": f"chunk {n}", "state": "plan PR", "detail": f"{why}. shipit does not merge it"})
             elif "checks: not done" in why:
                 notes.append({"item": f"chunk {n}", "state": "plan PR, checks run", "detail": f"#{pr['number']}: shipit merges it when its checks pass"})
             else:
@@ -112,7 +118,8 @@ def merge_open(open_prs, main_plan, top):
         if ok:
             notes.append({"item": f"PR {why}", "state": "docs merged", "detail": f"{branch}: only plan text, merged by shipit"})
         elif "checks: not done" not in why:
-            notes.append({"item": f"PR #{pr['number']}", "state": "docs PR", "detail": f"{why}. shipit did not merge it: review and merge it"})
+            todo = "shipit does not merge it" if ": on hold: " in why else "shipit did not merge it: review and merge it"
+            notes.append({"item": f"PR #{pr['number']}", "state": "docs PR", "detail": f"{why}. {todo}"})
     return notes, waits
 
 

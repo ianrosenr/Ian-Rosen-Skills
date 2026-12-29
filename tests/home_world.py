@@ -186,11 +186,18 @@ GH = r'''#!/usr/bin/env python3
 import json, os, sys
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
-if sys.argv[1:3] == ["pr", "list"]:
+if sys.argv[1:3] == ["pr", "list"] and "all" not in sys.argv:
     print(open(os.environ["PRS"]).read())
 if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
     left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
     json.dump(left, open(os.environ["PRS"], "w"))
+if sys.argv[1:3] == ["pr", "view"] or sys.argv[1:3] == ["pr", "list"] and "all" in sys.argv:
+    seen = os.environ["PRS"] + ".seen"  # {"states": {PR address: state}, "all": [the PRs of each state]}. No file: GitHub gives no answer
+    if not os.path.exists(seen):
+        sys.exit("error connecting to api.github.com")
+    seen = json.load(open(seen))
+    print(json.dumps({"state": seen["states"].get(sys.argv[3], "OPEN")} if sys.argv[2] == "view" else seen.get("all", [])))
+    sys.exit()
 if sys.argv[1:3] == ["api", "user"]:
     print("me")
 '''

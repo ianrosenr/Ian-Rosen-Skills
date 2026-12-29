@@ -3,6 +3,7 @@
 import json
 
 import automerge
+import holds
 from failure_report import fact
 from plan_md import plan_checks
 from run_record import result
@@ -45,6 +46,9 @@ class ItemPrs:
             return "PR, conflict", self.conflicts[tid][1], False, False
         if not automerge.git(self.top, "ls-tree", "--name-only", "origin/main", ".github/workflows/"):
             return None, "you review it: the repo has no checks", False, False
+        target = {"number": pr["number"], "branch": branch, "item": tid}
+        if hold := holds.find(self.common, **target):  # before the kept verdicts: a hold can come after one
+            return "PR", holds.said(hold), False, False
         live = not (self.common / "irs-owner-merges").exists()
         key = (head, main, live)
         if self.verdicts.get(tid, ("",))[0] == key:
@@ -79,6 +83,8 @@ class ItemPrs:
             else:
                 if (self.common / "irs-owner-merges").exists():
                     return None, "", False, True  # the owner turned it off a moment ago
+                if hold := holds.find(self.common, **target):  # it came a moment ago
+                    return "PR", holds.said(hold), False, False
                 try:
                     run("gh", "pr", "merge", number, "--squash", "--match-head-commit", head, cwd=self.top)
                 except Stop as e:
