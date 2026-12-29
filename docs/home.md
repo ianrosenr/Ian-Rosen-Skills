@@ -146,7 +146,7 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 **Clear context** is different: the agent then forgets all of it.
 
 ## How "Waiting on you" works
-The app reads the list again every 3 seconds, and asks GitHub once a minute.
+The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.
 
 The list has three parts. Each part shows its count, and a part with nothing in it does not show:
 | Part | What is in it |
@@ -192,6 +192,8 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
+**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer does not continue by itself: send it a message.
+
 It does not start a build when:
 - you pressed **Stop** in that repo. **Build** turns the automatic starts on again;
 - `approve-plans` is on, because a start approves each plan that waits;
@@ -209,7 +211,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
 - **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
-- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**.
+- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. A chat of the PR that works and the PR are one row under "Working". In the other cases the PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
 - **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo with no `plan.md`. A correction that runs comes to its end.

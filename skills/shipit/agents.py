@@ -4,6 +4,9 @@ An agent that is done never runs a second time: state.json has its label, and it
 An agent that was stopped in the middle runs again. Its half-done work goes to a branch `old/...` first.
 """
 
+import time
+
+import usage_stop
 from contracts import MODES
 from repo_state import differences, new_files, repo_state
 from run_record import FAILED, NOT_CLEAN, PAUSED, End, read_json
@@ -63,7 +66,7 @@ class Agents:
         self.say(f"{label}: started")
         said, stopped = self.start(label, text)
         data = answer(mode, out)
-        if not data and not stopped:
+        if not data and not stopped and not usage_stop.again(said, time.time()):  # at a usage limit one more prompt cannot work
             self.note(f"{label} gave no valid JSON, so shipit asked for it one more time")
             data = self.ask(label, f"Your work is done, but {out} has no valid JSON: {'the file does not have the form of your Return part' if out.exists() else 'there is no file'}.\n"
                                    f"Save your JSON there now, in the form of your Return part. Check it with `python3 -m json.tool {out} >/dev/null && echo saved`.\nDo no other work: run no test and read no file.")
