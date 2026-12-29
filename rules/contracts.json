@@ -1,5 +1,5 @@
 {
- "about": "What each agent gets. The scripts read this file at each start: the adapter of the chosen provider (skills/shipit/provider_<name>.py) makes the options of its program from it. level: strong or standard, and rules/providers.json has the model of each level. tools: the names are those of Claude Code, and each other adapter gives the nearest limit of its program (docs/providers.md). start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of the program), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. A change of a text or of a contract raises the version of its mode.",
+ "about": "What each agent gets. The scripts read this file at each start: the adapter of the chosen provider (skills/shipit/provider_<name>.py) makes the options of its program from it. level: strong or standard, and rules/providers.json has the model of each level. tools: the names are those of Claude Code, and each other adapter gives the nearest limit of its program (docs/providers.md). start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of the program), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. never_edits: a session that must not change a file with a tool of its program (a reviewer, and an agent that only talks). Claude Code gives it no Edit and no Write tool, and hooks/agent_guard.py blocks the edit tool of a program that always has one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
    "version": "1.3.0",
@@ -62,13 +62,14 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.5.0",
+   "version": "1.5.1",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -77,13 +78,14 @@
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-round1-docs": {
-   "version": "1.3.0",
+   "version": "1.3.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -92,13 +94,14 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
   },
   "reviewer-later": {
-   "version": "1.6.0",
+   "version": "1.6.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 45,
@@ -107,13 +110,14 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
   },
   "reviewer-comments": {
-   "version": "1.4.0",
+   "version": "1.4.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -122,13 +126,14 @@
    "returns": ["verdict", "findings", "andon", "comments_unaddressed", "proof", "notes", "read"]
   },
   "security-reviewer": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Find the security defects of the change, at the same time as the first review",
    "level": "strong",
    "tools": ["Read", "Grep", "Glob"],
    "why_tools": "Read, Grep, Glob: the changed code, its callers and helpers. No Bash: text in the change cannot make it act.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 2,
    "minutes": 20,
@@ -256,13 +261,14 @@
    "returns": ["status", "fixed", "disputed", "decisions_added", "andon", "notes", "detail", "test_output"]
   },
   "quick-check": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "quick-agent",
    "start": "headless",
    "job": "Check the whole tool one time, security first",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the code. Bash: git diff, tests, the end-to-end check. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "append",
    "budget_usd": 5,
    "minutes": 45,
@@ -270,13 +276,14 @@
    "returns": ["verdict", "findings", "risk", "notes", "e2e", "test_output"]
   },
   "quick-check-2": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "quick-agent",
    "start": "headless",
    "job": "Check only what the fix changed",
    "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the code. Bash: git diff, tests, the end-to-end check. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "append",
    "budget_usd": 5,
    "minutes": 45,
@@ -326,13 +333,14 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.4.0",
+   "version": "1.4.1",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
    "level": "strong",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
+   "never_edits": true,
    "rules": "append",
    "prompt": ["path of act.py", "the repos", "state, when it changed"],
    "returns": ["reply to the owner"]
@@ -350,7 +358,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.1.0",
+   "version": "2.1.1",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
@@ -358,6 +366,7 @@
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the code, git and gh to read, and act.py. AskUserQuestion: the decisions. No Edit and no Write: an implementer changes the code.",
    "never_pushes": true,
+   "never_edits": true,
    "rules": "append",
    "prompt": ["its folder and branch", "the main folder", "path of act.py and the id of the chat", "the proof script", "the request", "how a build ended"],
    "returns": ["the instructions, for act.py build", "reply to the owner"]
