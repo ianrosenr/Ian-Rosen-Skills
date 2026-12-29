@@ -4,7 +4,14 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 
 ## 2026-12-28: shipit runs on each provider
 Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be less dependent on claude as the only provider to run shipit." Guide: docs/providers.md.
-- `shipit provider <name>` chooses the program that runs each agent and each typed skill on this Mac. No choice: Claude, as before.
+- `shipit provider <name>` names the program that runs each agent and each typed skill on this Mac. No choice: `auto`.
+- `shipit provider auto` (the default): shipit chooses the provider at the start of each session. Owner, 2026-12-28: "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting." The first signed-in provider of `rules/providers.json` below 90 % of its usage limits runs the session (`providers.resolve()`).
+- A session that stops at a usage limit runs again from its start on the next provider. Its provider counts as full until its limit starts again. Half-done work of a build goes to an `old/` branch.
+- `skills/shipit/usage_limits.py` keeps the usage of each provider in `~/.config/shipit/usage.json`. The adapter of each provider reads it (`usage()`), and shipit home uses the same reader.
+- reviewer-round1 1.5.1, reviewer-round1-docs 1.3.1, reviewer-later 1.6.1, reviewer-comments 1.4.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
+- New mode `ui` in `rules/contracts.json`: `irs ui` starts the ui skill on each provider.
+- A headless Codex session writes its events to `session-<label>-events.jsonl` while it runs. `provider_codex.actions()` makes short steps of them.
+- `tests/test_each_provider.py` runs the same cases for each provider of `rules/providers.json`. `tests/test_auto_provider.py` tests the choice and the usage limit.
 - `sessions.headless()` is the one start of a headless session. Each provider has one adapter, `skills/shipit/provider_<name>.py`. New: `provider_claude.py` (the code that was in `contracts.py`, `sessions.py` and `roles.py`) and `provider_codex.py`.
 - Codex: the same hook stops a push, a PR and `--no-verify`. A sandbox limits the folders. A thread stops a session at the cost limit of its contract, with the prices of `rules/providers.json`.
 - Each session records its provider. One more prompt to a session goes only to the program that started it.

@@ -289,7 +289,7 @@ A command with only settings changes them and builds nothing. To build, run `/ir
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
 | Merge small, proven PRs without you (on by default) | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-owner-merges` (the file means off) |
 | Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
-| The provider: the program that runs the agents and the typed skills | `shipit provider codex` | `shipit provider claude` | `~/.config/shipit/provider`: one choice for this Mac. See [providers.md](providers.md) |
+| The provider: the program that runs the agents and the typed skills. `auto` (the default): shipit chooses it for each session from the usage of each plan | `shipit provider codex` or `shipit provider claude` | `shipit provider auto` | `~/.config/shipit/provider`: one choice for this Mac. See [providers.md](providers.md) |
 
 The files inside `.git` apply only to this clone and are never committed.
 

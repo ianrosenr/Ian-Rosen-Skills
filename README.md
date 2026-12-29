@@ -14,7 +14,7 @@ Working on the skills themselves: `claude --plugin-dir ~/Projects/Skills` loads 
 
 Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest).
 
-Another provider than Claude Code runs the agents and the typed skills after one command, `shipit provider codex`. How to change, the limits of each provider, and how to add one: [docs/providers.md](docs/providers.md).
+shipit chooses the provider of each session by itself (Claude Code or Codex), from the usage of each plan. Each agent and each typed skill works on each provider. `shipit provider codex` names one provider. The rule of the choice, the limits of each provider, and how to add one: [docs/providers.md](docs/providers.md).
 
 ## The flow
 Two files drive everything in the app repo:
