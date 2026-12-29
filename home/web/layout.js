@@ -5,7 +5,7 @@ const app = document.getElementById("app"), pane = document.getElementById("pane
 
 // sign: 1 when the panel grows as the border moves right or down. panel, box: the size is a percent of box.
 function border(name, label, sign, panel, box, controls) {
-  const across = name !== "card", side = across ? "width" : "height", key = `size-${name}`;
+  const across = name === "rail" || name === "pane", side = across ? "width" : "height", key = `size-${name}`;
   const el = h("div", { className: `border of-${name}`, role: "separator", tabIndex: 0, "aria-label": label, "aria-orientation": across ? "vertical" : "horizontal", "aria-controls": controls, "aria-valuemin": 0, "aria-valuemax": 100 });
   const size = (of) => of()?.getBoundingClientRect()[side] || 0; // 0: not on the screen
   const tell = () => { if (size(panel)) el.setAttribute("aria-valuenow", Math.round(size(panel) / size(box) * 100)); };
@@ -95,6 +95,8 @@ function reading(anchors, work) {
 const rail = border("rail", "Width of the list", 1, () => document.getElementById("rail"), () => app, "rail");
 const item = border("pane", "Width of the open item", -1, () => pane, () => app, "pane");
 const card = border("card", "Height of the facts of the item", 1, () => pane.querySelector(".card"), () => pane);
+const dock = border("dock", "Height of the terminal", -1, () => document.getElementById("dock"), () => document.getElementById("mid"), "dock");
+document.getElementById("dock").before(dock.el);
 document.getElementById("rail").after(rail.el);
 pane.before(item.el);
 rail.tell();

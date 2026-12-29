@@ -1,7 +1,8 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
 import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
-import { Terminal } from "./terminal.js";
+import * as shells from "./pty.js";
+import { AgentCommands } from "./agent_commands.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { asks, waiting, working } from "./waiting.js";
 
@@ -14,7 +15,7 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
-  terminals: new Map(), // chat -> its terminal panel, only while it is open
+  commands: new Map(), // chat -> its panel "Agent commands", only while it is open
 };
 
 async function ask(path, data) {
@@ -83,12 +84,13 @@ function drawRail() {
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
-      group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
+      group("Repos", [shells.count() && shells.hidden() ? h("button", { type: "button", className: "btn small", onclick: () => toTerminal(() => shells.toggle(true)) }, `Show terminals (${shells.count()})`) : null, ...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
+        h("button", { type: "button", className: "btn small", title: `New terminal in the folder of ${r.name}`, onclick: act(() => toTerminal(() => shells.open(r.name))) }, "Terminal"),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
-        r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
-      `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+        r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop")))
+      ].filter(Boolean), `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
@@ -248,23 +250,30 @@ function drawImages(key) {
   }
 }
 
-async function toggleTerminal(chat) {
-  if (s.terminals.delete(chat)) return drawTerminals();
-  const t = new Terminal(() => ask(`commands?id=${encodeURIComponent(chat)}`));
-  s.terminals.set(chat, t);
-  drawTerminals();
+async function toggleCommands(chat) {
+  if (s.commands.delete(chat)) return drawCommands();
+  const t = new AgentCommands(() => ask(`commands?id=${encodeURIComponent(chat)}`));
+  s.commands.set(chat, t);
+  drawCommands();
   await t.load();
 }
 
-const terminalButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.terminals.has(chat)), title: "Show each command of this agent, with its output", onclick: act(async (e) => {
-  const work = toggleTerminal(chat);
-  e.currentTarget.setAttribute("aria-pressed", String(s.terminals.has(chat)));
+const commandsButton = (chat) => h("button", { type: "button", className: "btn small", "aria-pressed": String(s.commands.has(chat)), title: "Show each command of this agent, with its output. You only watch", onclick: act(async (e) => {
+  const work = toggleCommands(chat);
+  e.currentTarget.setAttribute("aria-pressed", String(s.commands.has(chat)));
   await work;
-}) }, "Terminal");
+}) }, "Agent commands");
 
-function drawTerminals() {
+// The terminal is under the lead agent. A small window shows one view at a time.
+function toTerminal(work) {
+  s.view = "lead";
+  drawTabs();
+  return work();
+}
+
+function drawCommands() {
   for (const v of views.values()) {
-    const t = s.terminals.get(v.chat);
+    const t = s.commands.get(v.chat);
     if (v.term.firstChild === (t?.el || null)) continue; // the same element again would lose its scroll position
     v.term.replaceChildren(...(t ? [t.el] : []));
     t?.shown();
@@ -352,7 +361,7 @@ async function load(chat) {
 
 const leadHead = h("header", { className: "head" });
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
+  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), commandsButton(LEAD),
     twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
 }
 
@@ -509,7 +518,7 @@ function drawPane(force = true) {
   const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
   $("pane").replaceChildren(
     h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? terminalButton(o.chat) : null,
+      chat ? commandsButton(o.chat) : null,
       chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
@@ -517,7 +526,7 @@ function drawPane(force = true) {
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
-  drawTerminals();
+  drawCommands();
   for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
   if (onBorder) cardBorder.focus();
@@ -599,7 +608,7 @@ function take(m) {
     s.entries.get(m.chat)?.push(m.entry);
     soon(m.chat);
   } else if (m.type === "command") {
-    s.terminals.get(m.chat)?.take(m.command);
+    s.commands.get(m.chat)?.take(m.command);
   } else if (m.type === "delta") {
     s.live.set(m.chat, (s.live.get(m.chat) || "") + m.text);
     soon(m.chat);
@@ -615,16 +624,17 @@ function take(m) {
   } else if (m.type === "gone") {
     s.chats.delete(m.chat);
     s.entries.delete(m.chat);
-    s.terminals.delete(m.chat);
+    s.commands.delete(m.chat);
     if (s.open?.chat === m.chat) openPane(s.open.card ? { card: s.open.card } : null);
     news();
     drawRail();
     drawTabs();
-  } else if (m.type === "said") toast(m.text);
+  } else if (m.type === "terminals") shells.set(m.terminals);
+  else if (m.type === "said") toast(m.text);
   else if (m.type === "clear") {
     s.chats.set(m.chat, m.about);
     s.entries.set(m.chat, []);
-    s.terminals.get(m.chat)?.clear();
+    s.commands.get(m.chat)?.clear();
     s.live.delete(m.chat);
     drawRail();
     soon(m.chat);
@@ -635,9 +645,10 @@ async function start() {
   const all = await ask("start");
   Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
+  shells.set(all.terminals);
   s.entries.clear();
   s.live.clear();
-  for (const [chat, t] of s.terminals) t.load().catch(() => s.terminals.delete(chat));
+  for (const [chat, t] of s.commands) t.load().catch(() => s.commands.delete(chat));
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
   s.seen = ids(shown());
@@ -668,9 +679,11 @@ function connect() {
     if (events.readyState === EventSource.CLOSED) setTimeout(connect, 5000); // an answer with an error: the browser does not try again by itself
   };
 }
+shells.setUp({ ask, toast, changed: drawRail });
 connect();
 
 document.addEventListener("keydown", (e) => {
+  if (e.target.closest?.(".xterm")) return; // each key belongs to the program in the terminal
   if (e.key === "Escape" && s.open) openPane(null);
   if (e.key === "/" && !/^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); s.view = "lead"; drawTabs(); views.get("lead")?.box.focus(); }
 });

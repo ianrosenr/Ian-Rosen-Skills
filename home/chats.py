@@ -224,7 +224,7 @@ class Chats:
         self.changed({"type": "entry", "chat": chat, "entry": data})
 
     def ran(self, chat):
-        """The commands of the agent, for the terminal panel."""
+        """The commands of the agent, for "Agent commands"."""
         with self.lock:
             return self.commands.list(self.path(chat).stem)
 

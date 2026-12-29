@@ -418,7 +418,7 @@ def test_a_codex_chat_answers_and_asks_before_a_command(h, w):
     assert start["sandbox"] == "workspace-write" and start["approvalPolicy"] == "on-request" and "# home-chat" in start["developerInstructions"]
 
 
-# ---------------------------------------------------------------- the commands of the terminal panel
+# ---------------------------------------------------------------- the commands for "Agent commands"
 
 
 def shell(h, chat, *ran):

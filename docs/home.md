@@ -13,20 +13,20 @@ irs home
 - To add a repo with no `plan.md`, or one in another folder, write its folder on a new line of `~/.claude/shipit/repos.txt`. Then run `irs home stop` and `irs home`: the app reads the list at its start. shipit cannot build in a repo with no `plan.md`, but you can open chats there.
 - You can close the terminal after that. `launchd`, the program of macOS that starts background jobs, keeps the app on.
 - Your browser stays logged in for one year. A new browser: press **Let this browser in**, then **Allow** in the dialog of your Mac.
-- `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start.
-- The app starts again by itself for a new version of the skills, but only when no chat and no run works.
+- `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start. Each [terminal](#terminals) ends, with its programs.
+- The app starts again by itself for a new version of the skills, but only when no chat and no run works, and no [terminal](#terminals) has a program besides its shell.
 - Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use your Claude login. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
 - You need Claude Code, `gh` (logged in) and Python 3.12 or later. Codex is optional.
 
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | How much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Build** and **Stop** |
+| List on the left | How much of your plans is used, what waits for you, what works, what can start, your chats, your repos with **Terminal**, **Chat**, **Build** and **Stop** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
 To change the size of a panel, drag the border between two panels:
-- The borders are between the list and the lead agent, between the lead agent and the item, and below the facts of an item.
+- The borders are between the list and the lead agent, between the lead agent and the item, above the terminal, and below the facts of an item.
 - With the keyboard, go to the border with `Tab`, then press the arrow keys.
 - Double click a border to get the normal size again.
 - The sizes stay after a reload. A window of 1080px or less has no borders and uses the normal sizes.
@@ -39,8 +39,36 @@ What an item shows:
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
 
-## The terminal panel
-Press **Terminal** at the top of a chat to see each shell command of its agent, with its output. Press it again to close the panel. It works in each chat, with Claude and with Codex.
+## Terminals
+A terminal is your own shell in the window, for example to run a command that an agent gives you. Press **Terminal** next to a repo. It opens your login shell in the folder of that repo, below the lead agent. It is a real terminal (a pty): colors, `Ctrl+C`, arrow keys, `less` and `claude` work. Copy with `Cmd+C` and paste with `Cmd+V`.
+
+"Terminal" is not **[Agent commands](#agent-commands)**: that panel only shows what an agent ran.
+
+- **More than one:** press **Terminal** again. Change between them with the list at the top of the panel. **Hide** takes the panel off the screen, and **Show terminals** in the list on the left brings it back.
+- **Size:** drag the border above the terminal for the height. Drag the borders left and right of the lead agent for the width. The program gets the new size. The window of a phone has no borders.
+- **Reload or close the window:** the programs go on. The panel shows each terminal again with its recent output.
+- **What ends a terminal:** **Close terminal**, then **Yes, end its programs**. Also `irs home stop`, a restart of your Mac, and a stop or a crash of the app. The end is for the shell and each program that it started, also a background job and a program that ignores SIGHUP (the signal of a closed terminal). A program that leaves the session by itself, as a server that makes itself a daemon does, can go on.
+- **The shell ends** (`exit`): the terminal stays in the list with its output until you close it.
+- **A new version of the skills:** the app starts again only when each terminal has only its shell. It then closes those idle terminals. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
+- **Environment:** the app makes it new: `TERM`, `LANG` (UTF-8), `HOME`, `USER`, `SHELL` and a short `PATH`. Your shell files add the rest, as in the Terminal app. No key and no `IRS_` value of the app is in it.
+- **Privacy:** what you type and what shows goes to no file, log, agent or chat. The app keeps the newest 1 MB of output of each terminal in memory. Your shell keeps its own history file.
+- **Who can use it:** only a browser with your login. No key of an agent opens a terminal.
+- Two windows show the same terminals. The size is the one of the window that set it last.
+
+### Why it works like this
+These parts are new in the app, or different from shipit:
+| Part | Reason |
+|---|---|
+| A pty for each terminal (`pty_session.py`) | shipit reads the output of its programs through a pipe. A shell and `claude` need a real terminal |
+| A process that owns each shell (`pty_guard.py`) | The runs of shipit go on when the app stops. A terminal must end, also after a crash. This process sees that the app is gone and ends the programs |
+| One stream for the output of all terminals, apart from `/events` | A browser allows only 6 connections to the app. A flood of output in `/events` would cut off the window |
+| Input, size, open and close are POSTs, no WebSocket | The HTTP server of the app and nginx already do them, with the same checks |
+| Old output is marked | The page can answer a question of a program to the terminal. For output that shows a second time, no answer goes to the shell |
+| xterm.js in `home/web/` (`xterm-files.md` has the versions and hashes) | It draws the terminal. The page loads nothing from another server |
+| `style-src-elem 'self' 'unsafe-inline'` in the Content-Security-Policy | xterm.js writes style elements. Scripts still come only from the app |
+
+## Agent commands
+Press **Agent commands** at the top of a chat to see each shell command of its agent, with its output. Press it again to close the panel. It works in each chat, with Claude and with Codex.
 - You only watch: there is no input line. Ask in the chat for a command. The agent runs it, and the same checks as before apply.
 - Each command shows its state: works, succeeded, failed (with its exit code), refused (with the reason, when there is one) or stopped. The output shows when the command ends.
 - A command shows each control character as its code, for example `\r` or `\x1b`. The panel removes color codes only from an output.
@@ -255,6 +283,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 - **Codex chats** can change files in their folder. For the network or another folder, Codex asks you in the chat.
 - **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask. That is a rule in its text, not a lock.
 - **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key. A chat starts only its own build.
+- **Terminals:** only you open one and type in it. No agent gets its input or its output. An agent that works on your Mac can still do what its own commands allow.
 - **Cost:** each message uses your plan. When a run of shipit ends, the lead agent gets one message about it, but only after you used the lead chat one time. After **Clear context** it is quiet until you write again. A work chat uses your plan from its start.
 
 ## Where things are
@@ -262,7 +291,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 |---|---|
 | Chats and their messages | `~/.claude/shipit/home/chats/`. **End chat** takes a chat off the list, and its messages stay there |
 | The images that you sent | `~/.claude/shipit/home/chats/images/`, one folder for each chat |
-| The commands of a chat, for the terminal panel | `~/.claude/shipit/home/chats/<chat>.commands`. The app deletes the file with **Clear context**, **End chat** and **Done** |
+| The commands of a chat, for **Agent commands** | `~/.claude/shipit/home/chats/<chat>.commands`. The app deletes the file with **Clear context**, **End chat** and **Done** |
 | The items that you checked off | `~/.claude/shipit/home/checked.json` |
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
 | How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
@@ -272,9 +301,11 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands for **Agent commands**), `terminals.py` (the terminals of the window), `pty_session.py` (one terminal), `pty_guard.py` (ends it), `pty_processes.py` (its processes), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
+
+The output of a terminal is in no file.
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
 
@@ -302,5 +333,5 @@ An agent that changes the window does this in its own folder:
 
 ## Limits
 - No planning sessions in the window yet: `irs grill`, `irs architecture` and `irs ready` still run in a terminal.
-- A build that starts here also opens the terminal with the next planning session, as `shipit` does.
+- A build that starts here also opens the Terminal app of your Mac with the next planning session, as `shipit` does.
 - A repo that ran shipit before version 2.13.0 shows its open PRs and your tasks. Questions and stopped builds show after its next run.

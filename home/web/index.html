@@ -9,12 +9,16 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="layout.css">
 <link rel="stylesheet" href="usage.css">
+<link rel="stylesheet" href="xterm.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <div id="app">
   <nav id="rail" aria-label="Work"></nav>
-  <main id="lead" aria-label="Lead agent"></main>
+  <div id="mid">
+    <main id="lead" aria-label="Lead agent"></main>
+    <section id="dock" aria-label="Terminal" hidden></section>
+  </div>
   <section id="pane" aria-label="Item" hidden></section>
   <div id="tabs" role="group" aria-label="Views"></div>
 </div>

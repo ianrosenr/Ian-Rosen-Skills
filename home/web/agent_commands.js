@@ -1,4 +1,4 @@
-// The terminal panel of a chat: each command of the agent, with its output. It only shows. All texts go in as text, never as HTML.
+// The panel "Agent commands" of a chat: each command of the agent, with its output. It only shows. All texts go in as text, never as HTML.
 import { h } from "./markdown.js";
 
 const SHOWN = 100; // as home/commands.py
@@ -19,7 +19,7 @@ function fill(row, c) {
     c.state === "refused" && c.output ? h("p", { className: "empty" }, "It did not run. The reason:") : null, output(c)].filter(Boolean));
 }
 
-export class Terminal {
+export class AgentCommands {
   // get: asks the app for the commands of the chat.
   constructor(get) {
     this.get = get;

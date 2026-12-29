@@ -46,6 +46,7 @@ from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
+from terminals import Terminals  # noqa: E402
 from usage import Usage  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
@@ -70,6 +71,7 @@ class Home:
         self.usage = Usage(folder, self.usage_changed)
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
+        self.terminals = Terminals(lambda all_: self.windows.tell({"type": "terminals", "terminals": all_}))
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         act = HERE / "act.py"
         self.server = make_server(self, port)
@@ -211,8 +213,9 @@ class Home:
             self.asking.release()
 
     def quiet(self):
-        """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        """True when nothing breaks if the app starts again. An idle terminal does not count: the app closes it."""
+        return (not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+                and not self.terminals.busy())
 
     # ------------------------------------------------------------ the logins
 
@@ -260,7 +263,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS, "terminals": self.terminals.list()}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -288,6 +291,19 @@ class Home:
         if not work:
             raise ValueError(f"not known: {path}")
         return work(data)
+
+    def do_terminal_open(self, data):
+        repo = self.repos[data["repo"]]
+        return {"id": self.terminals.open(repo.folder, repo.name, data["cols"], data["rows"])}  # no command from the page: it gets only the login shell
+
+    def do_terminal_input(self, data):
+        self.terminals.get(data["id"]).write(data["data"].encode(errors="replace"))
+
+    def do_terminal_resize(self, data):
+        self.terminals.get(data["id"]).resize(data["cols"], data["rows"])
+
+    def do_terminal_close(self, data):
+        self.terminals.close(data["id"])
 
     def do_send(self, data):
         text, images = data["text"].strip(), pictures.read(data.get("images", []))
@@ -623,6 +639,7 @@ def serve(root):
     except KeyboardInterrupt:
         print("shipit home stops.", flush=True)
     finally:
+        home.terminals.stop()
         home.chats.stop()
         home.logins.stop()
         running.unlink(missing_ok=True)

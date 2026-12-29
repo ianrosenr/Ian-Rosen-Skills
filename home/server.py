@@ -5,6 +5,7 @@ Then it has a cookie for one year. The app keeps only a hash of the cookie, so a
 The keys of the agents open only `/agent`: they cannot merge. Each Claude chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
 The key `lead`, the keys of the chats and their secret are in no file.
+A terminal of the window (terminals.py) opens only with the cookie: no key reaches it.
 """
 
 import base64
@@ -24,7 +25,7 @@ from chats import LEAD
 
 WEB = Path(__file__).resolve().parent / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
-SAFE = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+SAFE = {"Content-Security-Policy": "default-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 COOKIE = "shipit_home"
 YEAR = 365 * 24 * 3600
@@ -124,7 +125,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -163,6 +164,8 @@ def make_server(home, port=0):
                 return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
                 return self.events()
+            if url.path == "/api/terminal_stream":
+                return self.terminal_stream(query)
             if url.path == "/api/image":
                 return self.image(query)
             if url.path.startswith("/api/"):
@@ -212,15 +215,31 @@ def make_server(home, port=0):
             except Exception as e:  # a ValueError has a text for the owner
                 self.reply(400, {"error": str(e) or type(e).__name__})
 
+        def stream_head(self):
+            """The start of server-sent events."""
+            self.close_connection = True
+            self.send_response(200)
+            for name, value in {**SAFE, "Content-Type": "text/event-stream", "Connection": "close"}.items():
+                self.send_header(name, value)
+            self.end_headers()
+
+        def terminal_stream(self, query):
+            """The output of all terminals, on one connection of the window. It has no queue, so a flood cuts nothing off."""
+            self.connection.settimeout(60)  # a window that reads nothing does not hold this thread for all time
+            try:
+                stream = home.terminals.stream(query.get("at", ""))
+                self.stream_head()
+                for event in stream:
+                    self.wfile.write(b": alive\n\n" if event is None else f"data: {json.dumps(event)}\n\n".encode())
+                    self.wfile.flush()
+            except OSError:
+                pass  # the window closed
+
         def events(self):
             """Server-sent events: the browser connects again by itself."""
             q = home.windows.add()
-            self.close_connection = True
             try:
-                self.send_response(200)
-                for name, value in {**SAFE, "Content-Type": "text/event-stream", "Connection": "close"}.items():
-                    self.send_header(name, value)
-                self.end_headers()
+                self.stream_head()
                 while True:
                     try:
                         event = q.get(timeout=15)

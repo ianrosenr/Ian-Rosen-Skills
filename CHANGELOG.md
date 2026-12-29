@@ -2,6 +2,15 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home has real terminals in the window
+Why: owner, 2026-12-28: "i just want terminals to be able to be opened in this ui as needed [...] to type commands you tell me to run".
+- **Terminal** next to a repo opens your login shell in its folder, with xterm.js 6.0.0. More than one can be open. The border above it changes its height.
+- The programs go on after a reload. **Close terminal**, `irs home stop` and a crash of the app end them, also programs that ignore SIGHUP.
+- The app does not start again for a new version of the skills while a terminal has a program besides its shell.
+- The old button and panel "Terminal" are now "Agent commands".
+- The Content-Security-Policy has `style-src-elem 'self' 'unsafe-inline'`, for xterm.js.
+- New `home/terminals.py`, `pty_session.py`, `pty_guard.py`, `pty_processes.py`, `web/pty.js`. `web/terminal.js` is now `web/agent_commands.js`.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

@@ -320,7 +320,7 @@ def terminal_of_the_item(h, window):
     for i in range(30):
         run(h, chat, i)
     window.open()
-    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
     term = window.page.locator("#pane .term")
     until(lambda: term.locator("article").count() >= 30)
     return chat, term

@@ -1,0 +1,430 @@
+"""Free tests of the terminals of shipit home: real shells in a pty. Run: uv run --with pytest --with playwright pytest tests/test_home_terminals.py"""
+import base64
+import fcntl
+import hashlib
+import re
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+
+import pytest
+
+from home_world import ROOT
+from test_home import call, h, make, until, w  # noqa: F401 (fixtures)
+from test_layout import Window, chrome  # noqa: F401 (fixture)
+
+import pty_processes  # noqa: E402
+import pty_session  # noqa: E402
+import server  # noqa: E402
+from chats import LEAD  # noqa: E402
+from terminals import Terminals  # noqa: E402
+
+WEB = ROOT / "home" / "web"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """An empty home folder with a made-up prompt, so no test reads the files of the owner."""
+    folder = make(tmp_path / "me")
+    (folder / ".zshrc").write_text("PROMPT='me@mac app %% '\n")
+    monkeypatch.setenv("HOME", str(folder))
+    return folder
+
+
+@pytest.fixture
+def ts(home):
+    x = Terminals(lambda list_: None)
+    yield x
+    x.stop()
+
+
+def output(t, key):
+    return bytes(t.get(key).data).decode(errors="replace")
+
+
+def ready(t, key):
+    """The shell reads its input now."""
+    until(lambda: "% " in output(t, key) or "$ " in output(t, key))
+    until(lambda: not t.busy())
+
+
+def type_in(t, key, text):
+    t.get(key).write(text.encode())
+
+
+def alive(pid):
+    r = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return bool(r.stdout.strip()) and "Z" not in r.stdout
+
+
+def pid_in(file):
+    return int(until(lambda: file.exists() and file.read_text().strip()))
+
+
+# A program that ignores SIGHUP and writes its pid.
+STUBBORN = "sh -c 'trap \"\" HUP; echo $$ > {}; while :; do sleep 1; done'"
+
+
+def test_a_given_command_runs_in_a_given_folder(ts, tmp_path):
+    key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "pwd; echo end-of-$((1+1)); sleep 30"])
+    until(lambda: "end-of-2" in output(ts, key))
+    assert str(tmp_path.resolve()) in output(ts, key) and ts.busy()
+
+
+def test_the_login_shell_runs_in_the_folder_with_a_new_environment(ts, tmp_path, monkeypatch):
+    for name in ("IRS_HOME_TOKEN", "ANTHROPIC_API_KEY", "GH_TOKEN"):
+        monkeypatch.setenv(name, "secret-value")
+    key = ts.open(tmp_path, "app")
+    ready(ts, key)
+    type_in(ts, key, "env; pwd; echo login=$options[login] 0=$0; echo done-$((1+1))\r")
+    until(lambda: "done-2" in output(ts, key))
+    text = output(ts, key)
+    assert str(tmp_path.resolve()) in text and "TERM=xterm-256color" in text and "LANG=en_US.UTF-8" in text
+    assert "secret-value" not in text and "IRS_" not in text
+    if pty_session.login_shell().endswith("zsh"):
+        assert "login=on" in text
+
+
+def test_two_terminals_are_apart_and_their_names_count(ts, tmp_path):
+    one, two = ts.open(tmp_path, "app"), ts.open(tmp_path, "app")
+    assert [x["title"] for x in ts.list()] == ["app 1", "app 2"]
+    ready(ts, one)
+    ts.close(one)
+    assert [x["id"] for x in ts.list()] == [two]
+    with pytest.raises(ValueError, match="closed"):
+        ts.get(one)
+
+
+def test_ctrl_c_and_a_new_size_reach_the_program(ts, tmp_path):
+    key = ts.open(tmp_path, "app", 100, 30)
+    ready(ts, key)
+    type_in(ts, key, "stty size; sleep 60\r")
+    until(lambda: "30 100" in output(ts, key) and ts.busy())
+    type_in(ts, key, "\x03")
+    until(lambda: not ts.busy())
+    ts.get(key).resize(132, 41)
+    type_in(ts, key, "stty size\r")
+    until(lambda: "41 132" in output(ts, key))
+    for wrong in ((0, 10), (10, 5000), ("x", 1)):
+        with pytest.raises(ValueError):
+            ts.get(key).resize(*wrong)
+
+
+def test_close_ends_the_shell_and_also_programs_that_ignore_sighup(ts, tmp_path):
+    key = ts.open(tmp_path, "app")
+    ready(ts, key)
+    shell = ts.get(key).pid
+    type_in(ts, key, STUBBORN.format(tmp_path / "back") + " &\r")
+    back = pid_in(tmp_path / "back")
+    type_in(ts, key, "nohup " + STUBBORN.format(tmp_path / "nohup") + " >/dev/null 2>&1 &\r")
+    nohup = pid_in(tmp_path / "nohup")
+    type_in(ts, key, STUBBORN.format(tmp_path / "front") + "\r")
+    front = pid_in(tmp_path / "front")
+    ts.close(key)
+    assert not any(alive(p) for p in (shell, back, nohup, front))
+
+
+def test_with_no_list_of_processes_close_still_ends_the_session(home, tmp_path, monkeypatch):
+    fake = tmp_path / "no-ps.py"
+    fake.write_text(f"""import runpy, sys
+sys.path.insert(0, {str(ROOT / 'home')!r})
+import pty_processes
+pty_processes.PS = "/no/ps"
+runpy.run_path({str(pty_session.GUARD)!r}, run_name="__main__")
+""")
+    monkeypatch.setattr(pty_session, "GUARD", fake)
+    ts = Terminals(lambda list_: None)
+    key = ts.open(tmp_path, "app")
+    until(lambda: "% " in output(ts, key))
+    type_in(ts, key, STUBBORN.format(tmp_path / "back") + " &\r" + STUBBORN.format(tmp_path / "front") + "\r")
+    pids = [ts.get(key).pid, pid_in(tmp_path / "back"), pid_in(tmp_path / "front")]
+    ts.close(key)
+    until(lambda: not any(alive(p) for p in pids))
+
+
+@pytest.mark.parametrize("command", ["sleep 60", "sleep 60 &", "nohup sleep 60 >/dev/null 2>&1 &", "exec sleep 60"])
+def test_a_program_besides_the_shell_is_busy(ts, tmp_path, command):
+    key = ts.open(tmp_path, "app")
+    ready(ts, key)
+    assert not ts.busy()
+    type_in(ts, key, command + "\r")
+    until(ts.busy)
+    time.sleep(0.5)
+    assert ts.busy()
+
+
+def test_a_job_that_stays_after_the_shell_ended_is_busy_until_close(ts, tmp_path):
+    key = ts.open(tmp_path, "app")
+    ready(ts, key)
+    type_in(ts, key, "nohup " + STUBBORN.format(tmp_path / "job") + " >/dev/null 2>&1 &\r")
+    job = pid_in(tmp_path / "job")
+    type_in(ts, key, "exit\r")
+    type_in(ts, key, "exit\r")  # zsh asks one time when jobs run
+    until(lambda: ts.list()[0]["ended"])
+    assert ts.busy() and alive(job)
+    ts.close(key)
+    assert not alive(job)
+
+
+def test_not_known_counts_as_busy(ts, tmp_path, monkeypatch):
+    ready(ts, ts.open(tmp_path, "app"))
+    monkeypatch.setattr(pty_processes, "PS", str(tmp_path / "no-ps"))
+    assert ts.busy()
+
+
+def test_an_idle_terminal_lets_the_app_restart_and_a_background_job_does_not(h, home):
+    assert h.quiet()
+    key = h.post("terminal_open", {"repo": "app", "cols": 80, "rows": 24})["id"]
+    try:
+        ready(h.terminals, key)
+        assert h.quiet()
+        h.post("terminal_input", {"id": key, "data": "sleep 60 &\r"})
+        until(lambda: not h.quiet())
+    finally:
+        h.terminals.stop()
+    assert h.quiet() and h.terminals.list() == []
+
+
+@pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGTERM])
+def test_a_crash_or_a_signal_of_the_app_ends_all_terminals(home, tmp_path, how):
+    code = f"""import sys, time, signal
+sys.path.insert(0, {str(ROOT / 'home')!r})
+from terminals import Terminals
+t = Terminals(lambda l: None)
+key = t.open({str(tmp_path)!r}, "app")
+time.sleep(1)
+t.get(key).write({(STUBBORN.format(tmp_path / 'job') + ' &' + chr(13) + STUBBORN.format(tmp_path / 'front') + chr(13)).encode()!r})
+print(t.get(key).pid, flush=True)
+time.sleep(60)
+"""
+    app = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    pids = [int(app.stdout.readline()), pid_in(tmp_path / "job"), pid_in(tmp_path / "front")]
+    app.send_signal(how)
+    app.wait()
+    until(lambda: not any(alive(p) for p in pids))
+
+
+def test_the_output_that_is_kept_is_bounded_and_a_slow_window_starts_again(ts, tmp_path):
+    key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "yes 0123456789 | head -c 4000000; echo the-end; sleep 30"])
+    until(lambda: "the-end" in output(ts, key)[-100:], 30)  # nobody reads, and the program does not wait
+    session = ts.get(key)
+    assert len(session.data) <= pty_session.KEPT
+    part = session.part(10)
+    assert part["reset"] and len(part["data"]) <= pty_session.PART
+
+
+def test_output_that_a_window_got_before_is_marked_old(ts, tmp_path):
+    key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "echo first; sleep 1; echo second; sleep 30"])
+    stream = ts.stream("", quiet=5)
+    first = next(stream)
+    assert not first["old"] and b"first" in base64.b64decode(first["data"])
+    again = next(ts.stream("", quiet=5))  # for example a reload of the page
+    assert again["old"] and b"first" in base64.b64decode(again["data"])
+    new = next(stream)
+    assert not new["old"] and b"second" in base64.b64decode(new["data"])
+    assert next(ts.stream(f"{key}:{new['at']}", quiet=0.1)) is None
+
+
+# ---------------------------------------------------------------- the routes
+
+ROUTES = [("POST", "/api/terminal_open", {"repo": "app", "cols": 80, "rows": 24}), ("POST", "/api/terminal_input", {"id": "x", "data": "ls\r"}),
+          ("POST", "/api/terminal_resize", {"id": "x", "cols": 80, "rows": 24}), ("POST", "/api/terminal_close", {"id": "x"}), ("GET", "/api/terminal_stream", None), ("GET", "/api/start", None)]
+
+
+def cookie_of(h):
+    return call(h, "GET", h.enter().removeprefix(h.page))[2].split(";")[0]
+
+
+@pytest.mark.parametrize("method,path,data", ROUTES)
+def test_only_the_cookie_of_the_owner_opens_a_route(h, home, method, path, data):
+    keys = [h.doors.lead, h.doors.agent, h.doors.key("app:chat-1"), h.doors.key(LEAD)]
+    for headers in [{}, {"Cookie": "shipit_home=wrong"}, *({"Authorization": f"Bearer {k}"} for k in keys)]:
+        assert call(h, method, path, data, **headers)[0] == 403, headers
+    assert h.terminals.list() == []
+
+
+@pytest.mark.parametrize("method,path,data", ROUTES[:-1])
+def test_a_wrong_host_or_origin_is_refused(h, home, method, path, data):
+    cookie = cookie_of(h)
+    for headers in ({"Host": "evil.example"}, {"Origin": "http://evil.example"}, {"Origin": "null"}):
+        assert call(h, method, path, data, Cookie=cookie, **headers)[0] == 403, headers
+    assert h.terminals.list() == []
+
+
+@pytest.mark.parametrize("who", ["lead", "agent", "chat"])
+def test_no_key_reaches_a_terminal_through_the_agent_route(h, home, who):
+    key = {"lead": h.doors.lead, "agent": h.doors.agent, "chat": h.doors.key("app:chat-1")}[who]
+    for do in ("terminal_open", "terminal_input", "terminal_resize", "terminal_close", "terminal_stream", "terminals"):
+        status, body, _ = call(h, "POST", "/agent", {"do": do, "words": []}, Authorization=f"Bearer {key}")
+        assert status == 400 and "not known" in body
+    assert h.terminals.list() == []
+
+
+def test_the_xterm_files_have_the_hashes_that_are_written_down():
+    rows = re.findall(r"^\| `([^`]+)` \|.*\| `([0-9a-f]{64})` \|$", (WEB / "xterm-files.md").read_text(), re.M)
+    assert {n for n, _ in rows} == {p.name for p in WEB.glob("xterm*") if p.name != "xterm-files.md"}
+    for name, digest in rows:
+        assert hashlib.sha256((WEB / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_nginx_and_the_app_give_the_same_content_security_policy():
+    policy = server.SAFE["Content-Security-Policy"]
+    assert f'add_header Content-Security-Policy "{policy}" always;' in (ROOT / "home" / "container" / "nginx.conf").read_text()
+    assert "script-src" not in policy and "default-src 'self';" in policy
+
+
+# ---------------------------------------------------------------- the window, in a real browser
+
+
+@pytest.fixture
+def window(chrome, h, home):
+    context = chrome.new_context(viewport={"width": 1400, "height": 900})
+    context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page = context.new_page()
+    x = Window(page)
+    x.h = h
+    page.goto(h.enter())
+    page.get_by_role("button", name="Terminal", exact=True).click()
+    x.key = until(lambda: h.terminals.list())[0]["id"]
+    ready(h.terminals, x.key)
+    yield x
+    context.close()
+    h.terminals.stop()
+
+
+def screen(x):
+    return x.page.locator("#dock .screen:visible .xterm-rows").inner_text().replace("\xa0", " ")
+
+
+def run(x, command, result):
+    x.page.keyboard.type(command)
+    x.page.keyboard.press("Enter")
+    until(lambda: result in screen(x))
+
+
+def size(x):
+    s = x.h.terminals.get(x.key)
+    rows, cols = struct.unpack("HHHH", fcntl.ioctl(s.master, termios.TIOCGWINSZ, bytes(8)))[:2]
+    return cols, rows
+
+
+def test_the_owner_types_and_sees_colors_and_keys_work(window, tmp_path):
+    x, p = window, window.page
+    run(x, "printf '\\033[31mred\\033[0m\\n'; echo sum-$((2+3))", "sum-5")
+    colors = p.locator("#dock .xterm-rows span", has_text="red").last.evaluate("e => getComputedStyle(e).color")
+    plain = p.locator("#dock .xterm-rows span", has_text="sum-5").last.evaluate("e => getComputedStyle(e).color")
+    assert colors != plain
+    run(x, "echo arrows-$((1+1))", "arrows-2")
+    p.keyboard.press("ArrowUp")
+    p.keyboard.press("Enter")
+    until(lambda: screen(x).count("arrows-2") >= 2)
+    p.keyboard.type("sleep 60")
+    p.keyboard.press("Enter")
+    until(x.h.terminals.busy)
+    p.keyboard.press("Control+c")
+    until(lambda: not x.h.terminals.busy())
+    p.locator("#rail").get_by_role("button", name="Login page").first.click()  # an open item: Escape closes it, but not from the terminal
+    p.locator("#dock .screen:visible").click()
+    p.keyboard.type("cat -v")
+    p.keyboard.press("Enter")
+    until(x.h.terminals.busy)
+    p.keyboard.press("Escape")
+    p.keyboard.press("Enter")
+    until(lambda: "^[" in screen(x))
+    assert p.locator("#pane").is_visible()
+    p.keyboard.press("Control+d")
+    until(lambda: not x.h.terminals.busy())
+    run(x, "seq 1 500 | less", ":")
+    p.keyboard.press("G")
+    until(lambda: "500" in screen(x) and "(END)" in screen(x))
+    p.keyboard.press("q")
+    until(lambda: not x.h.terminals.busy())
+    assert not x.errors, x.errors
+
+
+def test_copy_and_paste_and_a_large_paste(window, tmp_path):
+    x, p = window, window.page
+    run(x, "echo copy-this-word", "copy-this-word")
+    row = p.locator("#dock .xterm-rows > div", has_text=re.compile("^copy-this-word")).first.bounding_box()
+    p.mouse.dblclick(row["x"] + 20, row["y"] + row["height"] / 2)
+    p.keyboard.press("Meta+c")
+    until(lambda: "copy" in p.evaluate("navigator.clipboard.readText()"))
+    text = "".join(f"line {n} äöü€\n" for n in range(20000))  # more than one request can hold
+    out = tmp_path / "pasted"
+    run(x, f"stty -echo; cat > {out}; echo cat-$((3+3))", "cat >")
+    until(x.h.terminals.busy)
+    p.evaluate("t => navigator.clipboard.writeText(t)", text)
+    p.keyboard.press("Meta+v")
+    until(lambda: out.exists() and out.stat().st_size >= len(text.encode()), 30)
+    p.keyboard.press("Control+d")
+    until(lambda: "cat-6" in screen(x))
+    assert out.read_text() == text
+
+
+def test_the_borders_change_the_size_of_the_terminal(window):
+    x, p = window, window.page
+    until(lambda: size(x) != (80, 24))
+    cols, rows = size(x)
+    border = p.get_by_role("separator", name="Height of the terminal")
+    at = border.bounding_box()
+    p.mouse.move(at["x"] + 100, at["y"] + 2)
+    p.mouse.down()
+    p.mouse.move(at["x"] + 100, at["y"] - 150, steps=5)
+    p.mouse.up()
+    until(lambda: size(x)[1] > rows + 5)
+    rail = p.get_by_role("separator", name="Width of the list").bounding_box()
+    p.mouse.move(rail["x"] + 4, 300)
+    p.mouse.down()
+    p.mouse.move(rail["x"] + 250, 300, steps=5)
+    p.mouse.up()
+    until(lambda: size(x)[0] < cols - 15)
+    run(x, "stty size", f"{size(x)[1]} {size(x)[0]}")
+    assert not x.errors, x.errors
+
+
+def test_a_reload_shows_the_terminal_again_and_answers_no_old_query(window, tmp_path):
+    x, p = window, window.page
+    # A program that asks the terminal what it is, and keeps each byte that comes back.
+    program = tmp_path / "ask.py"
+    program.write_text(f"""import os, tty, select
+tty.setraw(0)
+os.write(1, b"\\x1b[c\\x1b[6n asked\\r\\n")
+with open({str(tmp_path / 'answers')!r}, "ab", buffering=0) as f:
+    while select.select([0], [], [], 8)[0]:
+        f.write(os.read(0, 100))
+""")
+    run(x, f"{sys.executable} {program}", "asked")
+    answers = tmp_path / "answers"
+    until(lambda: answers.exists() and b"c" in answers.read_bytes())
+    time.sleep(0.5)
+    before = answers.read_bytes()
+    p.reload()  # the panel opens again by itself
+    until(lambda: "asked" in screen(x))
+    time.sleep(1)
+    assert answers.read_bytes() == before and x.h.terminals.busy()
+    p.close()
+    assert x.h.terminals.busy()  # a closed window stops no program
+
+
+def test_more_than_one_terminal_and_close(window, tmp_path):
+    x, p = window, window.page
+    run(x, "echo in-the-first", "in-the-first")
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    pick = p.get_by_role("combobox", name="Open terminals")
+    until(lambda: pick.input_value() == x.h.terminals.list()[1]["id"])
+    pick.select_option(x.key)
+    until(lambda: "in-the-first" in screen(x))
+    p.get_by_role("button", name="Close terminal").click()
+    assert len(x.h.terminals.list()) == 2  # one press only asks
+    p.get_by_role("button", name="Yes, end its programs").click()
+    until(lambda: [t["title"] for t in x.h.terminals.list()] == ["app 2"])
+    p.get_by_role("button", name="Hide").click()
+    assert not p.locator("#dock").is_visible() and len(x.h.terminals.list()) == 1
+    assert p.locator("#lead").get_by_role("button", name="Agent commands").is_visible()
+    p.get_by_role("button", name="Show terminals (1)").click()
+    assert p.locator("#dock").is_visible()
+    assert not x.errors, x.errors
