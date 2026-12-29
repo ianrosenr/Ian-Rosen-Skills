@@ -77,13 +77,18 @@ def headless(run, mode, model, rules, wt, env, limit, prompt, out, add_dir=None,
         reply = json.loads(stdout)
         said, numbers, ok, over = str(reply.get("result") or ""), stats(reply), ended_well and not reply.get("is_error"), reply.get("subtype") == "error_max_budget_usd"
         if not ok and not over and USAGE_LIMIT.search(said):
-            until = re.search(r"\|(\d{10})\b", said)
-            numbers["full"] = int(until[1]) if until else 0
+            numbers["full"] = limit_end(reply.get("session_id"), said)
         out.write_text(json.dumps({**reply, "provider": NAME}))
         return ok, said, numbers, over
     except (ValueError, TypeError, AttributeError):  # no JSON, or JSON of another form
         out.write_text(stdout or stderr)
         return False, stderr or stdout, {}, False
+
+
+def limit_end(session, said=""):
+    """When the usage limit that stopped a session starts again, in seconds. said: the error of the session. 0: Claude Code did not say it."""
+    until = re.search(r"\|(\d{10})\b", said)
+    return int(until[1]) if until else 0
 
 
 def signed_in():

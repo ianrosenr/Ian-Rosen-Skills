@@ -14,6 +14,7 @@ import providers
 import run_lock
 import usage_limits
 from contracts import MODES, ROOT, rules_text, session_env
+from run_record import write_json
 
 RUNNING = set()  # the sessions of this process that run now
 CLOSED = []  # not empty: stop_all() ran, so no session starts any more
@@ -76,7 +77,7 @@ def stop_all():
 
 def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provider=None, on_full=None):
     """One headless session, as the contract of its mode says (rules/contracts.json). Save its JSON; return (ok, last part of its reply, session stats).
-    providers.resolve() gives its provider and its model. The JSON has `provider`, `session_id` and `result` for each provider.
+    providers.resolve() gives its provider and its model. `<out>-start.json` has both from the start of the session. The JSON has `provider`, `session_id` and `result` for each provider.
     The stats have `provider` and `model`, `why` when the provider is not the first one, `stopped` when the session reached its cost limit, and `full` when its provider reached its usage limit.
     A fresh session that stops at a usage limit runs again from its start on the next provider, each provider one time. on_full(stats): runs before that, so the caller can keep half-done work.
     resume: the id of an earlier session that gets this prompt. provider: the one that started that session: an id goes only to its own program, so there is no other provider for it."""
@@ -85,6 +86,8 @@ def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provide
         now, model, why = providers.resolve(mode, provider, tried)
         if problem := providers.missing(now):
             return False, problem + (" It started this session, so only it can continue the session." if resume else f" Choose another one: shipit provider <{'|'.join([providers.AUTO, *providers.PROVIDERS])}>"), {}
+        if out.parent.is_dir():  # shipit home shows who runs the step now, and reads its actions
+            write_json(out.with_name(f"{out.stem}-start.json"), {"provider": now, "model": model})
         ok, said, stats, over = one(wt, mode, prompt, out, added, add_dir, resume, now, model)
         if not stats:
             return False, said[-400:], {}

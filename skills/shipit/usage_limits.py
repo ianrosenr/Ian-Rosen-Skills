@@ -61,14 +61,23 @@ def counts(limit, model):
     return not limit.get("model") or short(limit["model"]) in short(model) or short(model) in short(limit["model"])
 
 
-def percent(provider, model):
-    """The highest use of the limits that count for a model, in percent. 100 while the provider is marked as full. None: not known."""
-    x = about(provider)
+def used(x, model):
+    """The same as percent(), from an answer of about(). It reads no file, so it does not wait."""
     if x.get("full_until", 0) > time.time():
         return 100
     if x.get("limits") is None:
         return None
     return max([r["percent"] for r in x["limits"] if counts(r, model) and r.get("percent") is not None], default=0)  # a limit with no number does not count
+
+
+def ends(x, model):
+    """When the full limits that count for a model start again, from an answer of about(). 0: the program did not say it."""
+    return max([r["resets"] for r in x.get("limits") or [] if counts(r, model) and (r.get("percent") or 0) >= 99 and (r.get("resets") or 0) > time.time()], default=0)  # two full limits: the later one counts
+
+
+def percent(provider, model):
+    """The highest use of the limits that count for a model, in percent. 100 while the provider is marked as full. None: not known."""
+    return used(about(provider), model)
 
 
 def full_until(provider):
@@ -81,8 +90,7 @@ def full_until(provider):
 def mark_full(provider, model, until=0):
     """A session of this provider stopped at a usage limit. until: when the limit starts again, if the program said it. Return the time that counts."""
     if not until:
-        resets = [r["resets"] for r in about(provider, fresh=True).get("limits") or [] if counts(r, model) and (r.get("percent") or 0) >= 99 and (r.get("resets") or 0) > time.time()]
-        until = max(resets, default=time.time() + NOT_KNOWN)  # two full limits: the later one counts
+        until = ends(about(provider, fresh=True), model) or time.time() + NOT_KNOWN
     with kept() as data:
         data.setdefault(provider, {})["full_until"] = until
     return until

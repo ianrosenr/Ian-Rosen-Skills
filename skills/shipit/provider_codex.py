@@ -104,8 +104,8 @@ def spent(session):
     return next((total for payload in counts(session) if (total := (payload.get("info") or {}).get("total_token_usage"))), {})
 
 
-def limit_end(session):
-    """When the usage limit that stopped a session starts again, in seconds. 0: Codex did not say it."""
+def limit_end(session, said=""):
+    """When the usage limit that stopped a session starts again, in seconds. said: the error of the session, which has no time. 0: Codex did not say it."""
     for payload in counts(session):
         ends = [w["resets_at"] for w in map((payload.get("rate_limits") or {}).get, ("primary", "secondary")) if w and (w.get("used_percent") or 0) >= 99 and w.get("resets_at")]
         return max(ends, default=0)  # two full limits: the later one counts
