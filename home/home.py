@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import merge_order  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
 import plan_hand  # noqa: E402
@@ -90,7 +91,9 @@ class Home:
         """Read each repo, and tell the windows when something changed."""
         all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
+        order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        merge_order.apply(looks, order)
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()

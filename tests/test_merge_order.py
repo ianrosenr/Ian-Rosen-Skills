@@ -1,6 +1,8 @@
 """The order of the PR cards of shipit home, when one PR must be merged before another (home/merge_order.py)."""
 import home_world  # noqa: F401  (puts home/ on the path)
 import pytest
+import conflicts
+import merge_order
 import repos
 import waiting
 
@@ -25,10 +27,16 @@ def app(tmp_path, monkeypatch):
     (tmp_path / "plan.md").write_text(PLAN)
     repo = repos.Repo(tmp_path)
 
-    def look(prs, rows=()):
+    def look(prs, rows=(), conflict=False):
         repo.prs = prs
         out = {"name": repo.name, "plan": True, "rows": [dict(r) for r in rows], "cards": []}
-        return repos.join_prs([out], [repo])[0]
+        looks = repos.join_prs([out], [repo])
+        prepared = merge_order.prepare(looks, [repo], repos.ITEM_BRANCH, repos.default_branch)
+        if conflict:
+            correction = conflicts.Conflicts(tmp_path / "corrections", lambda *_: None)
+            correction.me = "me"
+            correction.show(looks, [repo], [], set())
+        return merge_order.apply(looks, prepared)[0]
 
     return look
 
@@ -85,3 +93,18 @@ def test_the_state_line_says_which_pr_is_first(app):
     look = app([pr(2, base="b1"), pr(1)])
     first, second = (waiting.card_line(c, look["cards"], [], []) for c in look["cards"])
     assert "Merge" not in first and f"{look['cards'][1]['url']} (Merge #1 first) checks none" in second
+
+
+def test_a_long_number_makes_no_order(app):
+    assert order(app([pr(2, body="Merge after: #1" + "0" * 5000), pr(1)])) == [(2, ""), (1, "")]
+
+
+@pytest.mark.parametrize("kind", [conflicts.QUESTION, conflicts.FAILED])
+def test_a_conflict_card_added_after_join_has_order(app, monkeypatch, kind):
+    monkeypatch.setattr(conflicts.Conflicts, "about", lambda *args: (kind, "A question"))
+    p = pr(8, "t-3-search", body="Merge after: #7")
+    p.update(mergeable="CONFLICTING", author={"login": "me"})
+    look = app([p, pr(9, base="t-3-search"), pr(7), pr(11, "t-1-a")],
+               rows=[{"item": "T-3", "group": "works"}], conflict=True)
+    assert order(look) == [(7, ""), (11, ""), (8, "Merge #7 and #11 first"), (9, "Merge #8 first")]
+    assert look["cards"][2]["first"][0]["url"] == "https://github.com/me/app/pull/7"

@@ -6,7 +6,7 @@ from functools import partial
 from plan_md import parse_plan
 from pr_body import marked
 
-LINE = re.compile(r"(?:- )?Merge after: #(\d+)(?!\w)")
+LINE = re.compile(r"(?:- )?Merge after: #([0-9]+)(?!\w)")
 
 
 def url_of(pr):
@@ -15,7 +15,7 @@ def url_of(pr):
 
 def stacked_and_named(prs, default):
     """{url: URLs} of one GitHub repo, from the base branch and from the text of each PR. default() is called only when a base is the branch of a PR."""
-    heads, numbers = {}, {p["number"]: url_of(p) for p in prs}
+    heads, numbers = {}, {str(p["number"]): url_of(p) for p in prs}
     for p in prs:
         if not p.get("isCrossRepository", True):
             heads.setdefault(p["headRefName"], []).append(url_of(p))
@@ -23,7 +23,7 @@ def stacked_and_named(prs, default):
     for p in prs:
         base = p.get("baseRefName")
         need = set(heads[base]) if base in heads and base != default() else set()
-        need |= {numbers[int(m[1])] for line, kind in marked(p["body"]) if kind == "text" and (m := LINE.match(line)) and int(m[1]) in numbers}
+        need |= {numbers[m[1].lstrip("0")] for line, kind in marked(p["body"]) if kind == "text" and (m := LINE.match(line)) and m[1].lstrip("0") in numbers}
         out[url_of(p)] = need
     return out
 
@@ -70,9 +70,8 @@ def sort(cards, before):
     return out
 
 
-def apply(looks, repos, item_branch, default_branch):
-    """Sort the cards of each look, and give each card that must wait "order" (the words) and "first" (the PRs to merge first: label and url).
-    item_branch: matches the branch of the PR of an item. default_branch(repo): its name."""
+def prepare(looks, repos, item_branch, default_branch):
+    """Find PR dependencies before conflict corrections change the cards."""
     prs = {url_of(p): (repo, p) for repo in repos for p in repo.prs or []}
     claimed = {c["url"].lower() for look in looks for c in look["cards"] if c["pr"]}
     edges = {url: set() for url in prs}
@@ -87,7 +86,13 @@ def apply(looks, repos, item_branch, default_branch):
             for url, need in planned(items, repo.plan()).items():
                 edges[url] |= need
     before = {url: reach(url, edges) for url in prs}
-    for look, repo in zip(looks, repos):
+    return prs, edges, before
+
+
+def apply(looks, prepared):
+    """Sort the final cards and add the PRs to merge first."""
+    prs, edges, before = prepared
+    for look in looks:
         look["cards"] = sort(look["cards"], before)
         for c in look["cards"]:
             url = c["url"].lower()
