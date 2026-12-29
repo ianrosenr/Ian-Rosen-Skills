@@ -1,8 +1,8 @@
 {
- "about": "The one place that names a model. rules/contracts.json gives each mode a level (strong or standard), and this file gives the model of that level for each provider. `default` counts until the owner chooses a provider (skills/shipit/providers.py).",
+ "about": "The one place that names a model. rules/contracts.json gives each mode a level (strong or standard), and this file gives the model of that level for each provider. `default` counts until the owner chooses a provider (skills/shipit/providers.py), and it is the provider of each session that was recorded before the choice was there. usd_per_million: {model: {input, cached, output}}, for a program that reports tokens and no cost. writable: folders outside the repo that the sandbox of the program lets an agent write (the caches of test tools). docs/providers.md says how to add a provider.",
  "default": "claude",
  "providers": {
   "claude": {"name": "Claude", "program": "claude", "models": {"strong": "opus", "standard": "sonnet"}},
-  "codex": {"name": "Codex", "program": "codex", "models": {"strong": "gpt-6.3-astra", "standard": "gpt-6.2-sol"}}
+  "codex": {"name": "Codex", "program": "codex", "writable": ["~/.cache", "~/Library/Caches", "~/.npm", "~/.cargo", "~/.local/share/uv"], "usd_per_million": {}, "models": {"strong": "gpt-6.3-astra", "standard": "gpt-6.2-sol"}}
  }
 }
