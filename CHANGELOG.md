@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: the lead agent can stop a chat
+Why: owner, 2026-12-28: "you should be able to stop the chats yourself".
+- home-lead 1.5.0: `act.py stop-chat <chat id> ["<text>"]` does the same as **Stop** in a separate chat. With a text, the agent gets it after the stop. Only when the owner asks for it.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
