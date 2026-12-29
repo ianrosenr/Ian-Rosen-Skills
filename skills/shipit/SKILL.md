@@ -3,7 +3,7 @@ name: shipit
 description: "Builds the ready items of plan.md, builds one IMPLEMENTME.md, or answers the review comments of a PR. shipit is a script, not a session: it starts the agents, checks what they return and opens the PRs. Typed in Claude Code, `/irs:shipit` only gives the command for a terminal. args: \"[PR#] [auto-merge on|off] [approve-plans on|off] [learn on|off] [edge-cases all|key|core] [flow all|key|core]\""
 disable-model-invocation: true
 metadata:
-  version: "2.16.1"
+  version: "2.16.2"
 ---
 
 # shipit

@@ -103,6 +103,15 @@ def test_the_cost_limit_of_the_contract_stops_the_session(tmp_path, name):
     assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1  # no program is left
 
 
+def test_a_usage_limit_before_the_first_token_does_not_say_that_a_price_is_missing(tmp_path, name):
+    """A session that stops at its usage limit before its first model call reports no tokens. The price table is complete, so the report must not name a missing price."""
+    w = world(tmp_path, name, {"impl-1": {**CODE, "full": [name], "no_tokens": True}})
+    r = w.build(patch=PRICES)
+    report = (w.R / "report.md").read_text()
+    assert r["state"] == "failed" and "usage limit" in r["reason"] and f"impl-1 stopped on {name}: it reached its usage limit." in report, w.out
+    assert "no price" not in report and "The cost is not complete" not in report
+
+
 def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
     r = w.build(patch=SHORT)
