@@ -1,24 +1,43 @@
 """One conversation with the installed Codex, through `codex app-server`: one JSON object per line. It gives the same events as claude_client.py.
 
 The start of the program and its first messages follow Infinitary (appServer.ts), MIT: LICENSE-infinitary.
+
+The limits of a chat hold as for Claude (measured with Codex 0.166.0):
+- Each shell command goes through hooks/agent_guard.py first. The hook comes with the start options, so the settings of the owner stay as they are.
+  Codex runs a hook only after a review by the owner. `bypass_hook_trust` turns that review off for this conversation, also for other hooks of the owner that had no review.
+- The commands get the environment of the chat. So `git push` fails in a chat that never pushes (contracts.session_env), and act.py has its key.
+- Codex has no tool list as Claude has. Its sandbox lets a chat change only its folder and the temporary folders. For another folder, Codex asks the owner.
+- The network is on, as in a Claude chat: act.py talks to the app, and `gh` to GitHub.
 """
 
 import itertools
 import json
 import re
+import shlex
 import subprocess
+import sys
 import threading
 from contextlib import suppress
+from pathlib import Path
 
 from programs import clean_env, find
 
 ENDS = {"completed": "ok", "failed": "failed", "declined": "refused"}  # the states of commands.py
+GUARD = Path(__file__).resolve().parents[1] / "hooks" / "agent_guard.py"
+HOOK = f'hooks.PreToolUse=[{{matcher="^(Bash|exec_command)$", hooks=[{{type="command", command={json.dumps(f"{shlex.quote(sys.executable)} {shlex.quote(str(GUARD))}")}}}]}}]'  # TOML
+WORKS = {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True}  # the settings of a conversation that can use tools
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
 
 class CodexClient:
-    def __init__(self, cwd, rules, thread, on_event, on_thread, choice="", tools=True):
-        """choice: the model, or "" for the one of Codex. thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing, and has no MCP server, app, plugin or web search."""
+    @staticmethod
+    def new_session():
+        """Codex gives the id of a new conversation at its start."""
+        return ""
+
+    def __init__(self, cwd, rules, thread, on_event, on_thread, choice="", tools=True, env=None):
+        """choice: the model, or "" for the one of Codex. thread: the id of an earlier conversation, or None. on_thread: gets the id of a new one. tools: False -> it can change nothing, and has no MCP server, app, plugin or web search.
+        env: the environment of the chat. The hook and each command get it."""
         path = find("codex")
         if not path:
             raise ValueError("Codex is not installed on this Mac")
@@ -29,12 +48,12 @@ class CodexClient:
         self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
         self.commands = {}  # {command that works now: its thread}
-        self.p = subprocess.Popen([path, "app-server", "--listen", "stdio://"], cwd=cwd, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.p = subprocess.Popen([path, "app-server", "-c", HOOK, "--listen", "stdio://"], cwd=cwd, env=clean_env(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)
         self.write({"method": "initialized"})
-        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules, **self.model()}
+        limits = {"cwd": str(cwd), "sandbox": "workspace-write" if tools else "read-only", "approvalPolicy": "on-request" if tools else "never", "developerInstructions": rules, **({"config": WORKS} if tools else {}), **self.model()}
         start = lambda **more: self.request("thread/resume" if thread else "thread/start", {**limits, **({"threadId": thread} if thread else {}), **more}, self.opened)  # noqa: E731
         if tools:
             start()
@@ -114,7 +133,7 @@ class CodexClient:
         name = (turn and self.sent) or self.model().get("model") or self.reported  # a turn that runs keeps its model
         sees = all("image" in (m.get("inputModalities") or ["image"]) for m in self.known or [] if m.get("model") == name)  # a model with no inputModalities can see images (documentation of the app-server)
         if images and not sees:  # no image gets lost without a message
-            self.on_event("error", f"The Codex model {name} cannot see images, so Codex did not get this message. Send it with no image, or use a Claude chat.")
+            self.on_event("error", f"The Codex model {name} cannot see images, so Codex did not get this message. Send it with no image, or select a model that can see images.")
             self.on_event("busy", bool(self.turn))
             return
         given = {"threadId": self.thread, "input": [*({"type": "localImage", "path": str(f)} for f in images), *([{"type": "text", "text": text, "text_elements": []}] if text else [])]}

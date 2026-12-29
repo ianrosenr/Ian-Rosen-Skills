@@ -125,6 +125,8 @@ if sys.argv[1:] == ["login", "status"]:
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
 model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
+with open(os.environ["LOG"], "a") as f:  # what the program of a chat gets at its start
+    f.write(json.dumps({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}}) + "\n")
 for line in sys.stdin:
     m = json.loads(line)
     with open(os.environ["LOG"], "a") as f:
