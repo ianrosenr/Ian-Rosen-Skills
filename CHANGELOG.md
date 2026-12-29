@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: tests run in parallel
+- architecture 2.32.0, quick-talk 1.1.0: the default stack for new apps names pytest-xdist with `-n 4`.
+- GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

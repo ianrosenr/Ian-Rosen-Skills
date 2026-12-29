@@ -4,7 +4,7 @@ description: 'The "how" conversation. First time (plan.md has no chunks): settle
 model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.31.0"
+  version: "2.32.0"
 ---
 
 # architecture
@@ -38,7 +38,7 @@ Build the simplest thing that fits now and can reach `## Growth`'s maximum poten
 - The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks, next two rules). No outside sources and no guesses in plan.md: anything else you don't know, ask.
 - UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
 - Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
-- Defaults to offer: Python 3.12+, uv, pytest, unless the user picks otherwise. Use the services the user agreed to in `docs/research/` (and an old `docs/research.md`), and the earlier findings there.
+- Defaults to offer: Python 3.12+, uv, pytest, pytest-xdist with `-n 4`, unless the user picks otherwise. Use the services the user agreed to in `docs/research/` (and an old `docs/research.md`), and the earlier findings there.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask. The ADR's `exposed by:` line names the endpoint or later code and its T-n.
 - Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.

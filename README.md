@@ -12,7 +12,7 @@ Every repo made by `/new-repo` already declares it in `.claude/settings.json`, s
 
 Working on the skills themselves: `claude --plugin-dir ~/Projects/Skills` loads your local copy (edits apply on the next session) instead of the installed one.
 
-Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest).
+Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest, pytest-xdist with `-n 4`).
 
 ## The flow
 Two files drive everything in the app repo:
