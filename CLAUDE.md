@@ -11,7 +11,7 @@
 - GitHub Actions runs the full suite on each PR (`.github/workflows/tests.yml`). A full run on the Mac is not necessary before a PR.
 - Do a full run on the Mac only when it is necessary. Put `lockf -k /tmp/irs-review-tests.lock` before the command, and keep `-n 4`.
 - Skill tests are paused (owner). Never run `tests/run.py` or `gh workflow run skill-tests`. Writing a case under `tests/cases/` is fine. CI job `skill-tests` runs no cases and passes.
-- Each PR has a section `## Proof` that shows the change in real use. The check `proof` on GitHub fails without it. Only documentation changed -> the section says so. To write it, run `python3 skills/shipit/pr_proof.py` with no words and follow its text. This repo is public: use only made-up data in the proof.
+- Each PR has a section `## Proof: a real run` or `## Proof: no real run`, and a section `## Before you merge`. The check `proof` on GitHub fails without it. Only documentation changed -> the section says so. To write it, run `python3 skills/shipit/pr_proof.py` with no words and follow its text. This repo is public: use only made-up data in the proof.
 - Frontmatter must parse as YAML (quote any description containing `: `). Check (free): `uv run --with pyyaml tests/check_frontmatter.py`.
 - Keep test cost low: a new research-style case uses `offline = true` and a `files/search-results.md`, not live web.
 - Test fixtures are hand-built inputs. Never commit recorded model output, sessions, or baselines.

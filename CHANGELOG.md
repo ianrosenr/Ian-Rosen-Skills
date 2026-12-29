@@ -6,6 +6,38 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 - architecture 2.32.0, quick-talk 1.1.0: the default stack for new apps names pytest-xdist with `-n 4`.
 - GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
 
+## 2026-12-28: tests are safe to run in parallel, and slow tests are found
+Why: the owner asked for the useful parts of an article about pytest speed (https://medium.com/@ayoubebounaga/optimizing-test-execution-time-with-pytest-from-bottlenecks-to-speed-gains-7cd9d2b4bca5). Parallel tests that share a port or a file fail at random.
+- `rules/parts/test-setup.md`: each test has its own port, files and database. Tests that must share one get `xdist_group`, which works only with `--dist loadgroup`. New tests run one time with `--durations=5`.
+- implementer-build 1.5.0, implementer-fix 1.6.0, implementer-comments 1.4.0, implementer-fix-comments 1.5.0, quick-build 1.2.0: they get these rules.
+- reviewer-round1 1.7.0, reviewer-later 1.8.0, reviewer-comments 1.6.0: a shared fixed resource is a finding. So is a group mark that does nothing.
+- Not used: `pytest-order`. The rule stays that no test depends on the order.
+
+## 2026-12-28: tests share their slow setup
+Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
+- New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
+- implementer-build 1.4.0, implementer-fix 1.5.0, implementer-comments 1.3.0, implementer-fix-comments 1.4.0, quick-build 1.1.0: they get this part. An implementer puts a new fixture in the test file, because a change of `conftest.py` never merges by itself.
+- reviewer-round1 1.6.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: slow setup that is done again is a finding. So is a shared fixture that a test changes.
+- planner-wave 1.2.0, planner-hand 1.1.0: they name the fixtures to use under `reuse`.
+- No separate agent for tests: the implementer writes a test and then its code in one session. Two sessions need a handoff for each wrong test.
+## 2026-12-28: short PR text with one real run
+Why: owner: the Done-when text in the PR was very complicated.
+- A PR of shipit, of a comment run and of a work chat has a summary, one real run (`## Proof: a real run` or `## Proof: no real run`) and `## Before you merge`.
+- The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures (`skills/shipit/stored_check.py`).
+- `pr_proof.py` accepts the new form. The old form still passes.
+- reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
+- retro 1.1.1: the new section names.
+- The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
+
+## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
+Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
+- shipit 2.15.0, new `usage_stop.py`: it reads the usage limit and its end from the last words of a session. A session that stops there gets no second prompt, because that cannot work.
+- shipit home starts the stopped work again after the limit: a run, a build of a work chat, and the correction of a conflict. Before, each one stayed `failed` until the owner pressed a button.
+- The app asks GitHub about all repos at the same time (0.8 s in place of 2.9 s for 4 repos), and also when a build of a work chat ends.
+- The lead agent gets the end of a run one time. Before, it got it two times, and that could cost a second answer.
+- The chat keeps its elements while an agent writes: an open line of steps stays open, and a selected text stays selected.
+- New `.gitattributes`: git keeps both sides of this file in a merge, so it needs no agent. GitHub can still show the conflict until the app merges main into the branch.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

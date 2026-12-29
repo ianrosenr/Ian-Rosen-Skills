@@ -80,7 +80,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 2. An implementer builds the change, with tests, and commits it.
 3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
 4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
-5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
+5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
 A chat starts only its own build. Each chat has its own key, and `act.py build` and `continue` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
@@ -96,13 +96,17 @@ A chat starts only its own build. Each chat has its own key, and `act.py build` 
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ## Proof in the PR of a work chat
-A PR of a work chat has the same section `## Proof` as a PR of shipit. For each result that you asked for, it has one of these:
-| It shows | What it means |
+A PR of a work chat has the same form as a PR of shipit:
+| Part | What it says |
 |---|---|
-| A command and its real output, or a picture | The agent used the real feature. This is the strongest proof |
-| "Only a test: ..." | Only a test shows it. The text says why no real use was possible |
-| "Not proven: ..." | Nobody showed that it works. The text says why. Try it yourself before you merge |
+| `## Summary` | What changes, in plain words |
+| `## Why` and `## Reviews` | Why the change is there, and which reviews ran. Both are short |
+| `## Proof: a real run` | One short real use of the feature, from start to end |
+| `## Proof: no real run` | Why no real use was possible, and what was checked instead |
+| `## Before you merge` | Migrations, deletions, known limits, and what the real run did not cover. Each result that nobody proved has a line "Not proven: ..." |
 
+- The full check of each result, with its commands and output, is not in the PR. It is in `proof-check.md` in the run folder, `.git/shipit/work/<name of the folder of the chat>/`. Its pictures are there too.
+- A later change adds its proof and its lines. No earlier line of `## Before you merge` is lost.
 - The reviewer makes the proof, and `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
 - In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
 - A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.
@@ -146,7 +150,7 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 **Clear context** is different: the agent then forgets all of it.
 
 ## How "Waiting on you" works
-The app reads the list again every 3 seconds, and asks GitHub once a minute.
+The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.
 
 The list has three parts. Each part shows its count, and a part with nothing in it does not show:
 | Part | What is in it |
@@ -192,6 +196,8 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
+**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer does not continue by itself: send it a message.
+
 It does not start a build when:
 - you pressed **Stop** in that repo. **Build** turns the automatic starts on again;
 - `approve-plans` is on, because a start approves each plan that waits;
@@ -209,7 +215,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
 - **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
-- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**.
+- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. A chat of the PR that works and the PR are one row under "Working". In the other cases the PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
 - **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo with no `plan.md`. A correction that runs comes to its end.

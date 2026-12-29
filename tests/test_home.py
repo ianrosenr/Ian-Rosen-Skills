@@ -52,7 +52,7 @@ def h(w, tmp_path):
     for r in x.repos.values():
         r.refresh()
     x.look()
-    threading.Thread(target=x.server.serve_forever, daemon=True).start()
+    threading.Thread(target=x.server.serve_forever, args=(0.01,), daemon=True).start()
     yield x
     x.chats.stop()
     x.server.shutdown()
@@ -600,6 +600,15 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
     assert until(lambda: said(h, LEAD, "event"))[0].startswith("[shipit] The run in app ended with an error (exit code 1).") and "no network" in until(lambda: said(h, LEAD)[1:])[0]
 
 
+
+def test_the_end_of_a_run_of_the_app_tells_the_lead_agent_one_time(h, monkeypatch):
+    told = []
+    monkeypatch.setattr(h, "lead_event", told.append)
+    h.running["app"] = "10:00"  # the last look saw the run
+    h.run_ended("app", "", 0, "")
+    h.look()
+    assert told == ["The run in app ended."]
+
 def test_clear_context_starts_the_lead_chat_from_zero_and_keeps_the_old_messages(h, w):
     other = h.post("talk", {"card": "app:T-1"})["chat"]
     for chat in (LEAD, other):
@@ -1096,7 +1105,7 @@ def test_the_server_gives_an_image_only_to_the_owner_also_after_a_restart(h, w, 
     for wrong in (f"chat={LEAD}&name=../../chats.json", f"chat={LEAD}&name={name[:-3]}gif", f"chat=../images/{LEAD}&name={name}", f"chat={LEAD}"):
         assert call(h, "GET", f"/api/image?{wrong}", Cookie=cookie)[0] == 404
     again = app.Home(tmp_path / "home", w.root)
-    threading.Thread(target=again.server.serve_forever, daemon=True).start()
+    threading.Thread(target=again.server.serve_forever, args=(0.01,), daemon=True).start()
     c = http.client.HTTPConnection("127.0.0.1", again.server.server_port, timeout=5)
     c.request("GET", path, headers={"Cookie": cookie})
     r = c.getresponse()
@@ -1681,6 +1690,17 @@ def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_pa
     assert auto() == 2
 
 
+def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(auto, h, w):
+    assert auto() == 1
+    limit = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: You've hit your 5-hour limit"}  # no time in the text: one hour
+    w.set_result({**RESULT, "items": [*RESULT["items"], limit]})
+    assert auto() == 1 and "usage limit" in h.state[0]["hold"]
+    file = w.app / ".git" / "shipit" / "wave-result.json"
+    os.utime(file, (time.time() - 3700,) * 2)
+    assert auto() == 2 and auto() == 2  # that start wrote no new result, so the app does not try for ever
+    assert "press Build" in h.state[0]["hold"]
+
+
 def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
     show(h, w, PR, *(other_pr(n) for n in range(20, 25)))
     assert auto() == 1
@@ -1829,3 +1849,13 @@ def test_no_clear_answer_is_not_a_sign_out():
 
 def test_result_of_the_world_is_a_real_one():
     assert {s["state"] for s in RESULT["items"]} <= set(home_world.sys.modules["wave_report"].NEXT)
+
+
+def test_a_pr_card_names_the_files_of_the_full_check(h, w):
+    for item, number in (("T-1", 7), ("T-9", 10)):
+        run_dir = w.app / ".git" / "shipit" / item
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "state.json").write_text(json.dumps({"pr": str(number)}))
+        (run_dir / "proof-check.md").write_text("check")
+    found = show(h, w, PR, other_pr(10))  # a PR that the last run names, and one that it does not
+    assert [found[c]["pr"]["full_check"][0].endswith(f"{i}/proof-check.md") for c, i in (("app:T-1", "T-1"), ("app:pr-10", "T-9"))] == [True, True]
