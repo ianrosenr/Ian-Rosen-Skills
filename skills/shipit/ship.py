@@ -106,7 +106,7 @@ def main():
         top = Path(run("git", "rev-parse", "--show-toplevel"))
         common = common_dir(top)
         settings.write(common, new)
-        if new or settings.read(common) != settings.DEFAULT or providers.current() != providers.TABLE["default"]:
+        if new or settings.read(common) != settings.DEFAULT or providers.choice() != providers.AUTO:
             print(terminal.fit(settings.line(common)), flush=True)
         if new and not pr:
             print("Only the setting changed. Nothing starts. To build: shipit")

@@ -80,11 +80,8 @@ def skill_text(role):
 
 
 def start_typed(role, words):
-    """Replace this process by the session of a skill, in the program of the chosen provider."""
+    """Replace this process by the session of a skill, in the program of the provider that providers.resolve() gives."""
     mode, rules = next(m for m, c in MODES.items() if c["role"] == role and c["start"] == "typed"), None
-    adapter = providers.adapter()
-    if problem := providers.missing():
-        sys.exit(f"{problem} Choose another one: shipit provider <{'|'.join(providers.PROVIDERS)}>")
     prompt = " ".join([f"Start {role}.", *words])
     if MODES[mode]["rules"] != "skill":
         given, added = f"skills: {ROOT / 'skills'}\n", ()
@@ -94,16 +91,22 @@ def start_typed(role, words):
             except Stop as e:
                 sys.exit(str(e))
         text = f"{rules_text(mode, added)}\n# Input\n{given}"
-    elif not getattr(adapter, "LOADS_SKILLS", False):
-        text = skill_text(role)
-    else:  # the plugin of the program has the text of the skill
+    provider, model, why = providers.resolve(mode)
+    adapter = providers.adapter(provider)
+    if problem := providers.missing(provider):
+        sys.exit(f"{problem} Choose another one: shipit provider <{'|'.join([providers.AUTO, *providers.PROVIDERS])}>")
+    if why:
+        print(f"{role} starts in {providers.name(provider)}, because {why}.", flush=True)
+    if MODES[mode]["rules"] == "skill" and getattr(adapter, "LOADS_SKILLS", False):  # the plugin of the program has the text of the skill
         text, prompt = None, " ".join([adapter.SKILL_PROMPT.format(role=role), *words])
+    elif MODES[mode]["rules"] == "skill":
+        text = skill_text(role)
     if text:
         folder = Path(tempfile.mkdtemp(prefix="irs-"))  # it stays: the program reads the file at the start of the session
         rules = folder / f"{mode}.md"
         rules.write_text(text)
-    command = adapter.typed(mode, prompt, rules)
-    os.execvpe(command[0], command, session_env(mode))
+    command = adapter.typed(mode, model, prompt, rules)
+    os.execvpe(command[0], command, session_env(mode, provider))
 
 
 if __name__ == "__main__":

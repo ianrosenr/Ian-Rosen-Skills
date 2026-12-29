@@ -33,6 +33,7 @@ from pathlib import Path
 import automerge
 import decisions_md
 import plan_pr
+import providers
 from failure_report import fact, failure_report, save_failure_report, stopped_next
 from implementme_md import bad_touch, compared, questions, questions_none, touch_files, warnings
 from item_prs import ItemPrs
@@ -122,6 +123,8 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         if job["kind"] == "plan":
             result = job["future"].result()
             sessions.setdefault(tid, {})["implementme"] = result[2]
+            if result[2].get("why"):
+                say(tid, f"note, {providers.name(result[2]['provider'])} wrote its plan", result[2]["why"])
             if not (wt / "IMPLEMENTME.md").exists():
                 saved = save_failure("implementme wrote no IMPLEMENTME.md", result)
                 ended[tid] = {"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {result[1]} ({saved})"}

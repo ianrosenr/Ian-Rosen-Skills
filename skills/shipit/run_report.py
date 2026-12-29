@@ -52,6 +52,7 @@ def report(r):
     sizes = "\n".join(f"| {part} | {files} | {added} | {removed} |" for part, (files, added, removed) in r["sizes"].items())
     versions = ", ".join(f"{mode} {MODES[mode]['version']}" for mode in dict.fromkeys(s.get("mode") for s in r["steps"].values()) if mode in MODES)
     no_price = sorted({s["no_price"] for s in r["sessions"] if s.get("no_price")})
+    chosen = [f"{s['label']} ran on {s['provider']}: {s['why']}." for s in r["sessions"] if s.get("why")] + [f"{s['label']} stopped on {s['provider']}: it reached its usage limit." for s in r["sessions"] if "full" in s]
     sessions = "\n".join(f"| {s['label']} | {s.get('usd', 'not known')} | {s.get('calls', 'not known')} | {s.get('minutes', 'not known')} |" for s in r["sessions"])
     return f"""# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}
 
@@ -99,7 +100,7 @@ def report(r):
 | agent | usd | calls | minutes |
 |---|---|---|---|
 {sessions or '| none | 0 | 0 | 0 |'}
-{f"The cost is not complete: rules/providers.json has no price for {', '.join(no_price)}.{chr(10)}" if no_price else ''}
+{f"The cost is not complete: rules/providers.json has no price for {', '.join(no_price)}.{chr(10)}" if no_price else ''}{''.join(f"{c}{chr(10)}" for c in chosen)}
 {r['cost']}
 
 Fluff judgement: not judged by the run. The daily report review reads the "Fluff candidates" table.

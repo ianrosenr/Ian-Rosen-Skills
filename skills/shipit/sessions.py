@@ -7,10 +7,12 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import suppress
 
 import providers
 import run_lock
+import usage_limits
 from contracts import MODES, ROOT, rules_text, session_env
 
 RUNNING = set()  # the sessions of this process that run now
@@ -72,29 +74,46 @@ def stop_all():
         kill(p)
 
 
-def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provider=None):
+def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provider=None, on_full=None):
     """One headless session, as the contract of its mode says (rules/contracts.json). Save its JSON; return (ok, last part of its reply, session stats).
-    The JSON has `provider`, `session_id` and `result` for each provider. The stats have `provider`, and `stopped` when the session reached its cost limit.
-    resume: the id of an earlier session that gets this prompt. Else the session is fresh. provider: the one that started the session of `resume`: an id goes only to its own program."""
-    provider = provider or providers.current()
-    if problem := providers.missing(provider):
-        return False, problem + (" It started this session, so only it can continue the session." if resume else f" Choose another one: shipit provider <{'|'.join(providers.PROVIDERS)}>"), {}
+    providers.resolve() gives its provider and its model. The JSON has `provider`, `session_id` and `result` for each provider.
+    The stats have `provider` and `model`, `why` when the provider is not the first one, `stopped` when the session reached its cost limit, and `full` when its provider reached its usage limit.
+    A fresh session that stops at a usage limit runs again from its start on the next provider, each provider one time. on_full(stats): runs before that, so the caller can keep half-done work.
+    resume: the id of an earlier session that gets this prompt. provider: the one that started that session: an id goes only to its own program, so there is no other provider for it."""
+    tried = []
+    while True:
+        now, model, why = providers.resolve(mode, provider, tried)
+        if problem := providers.missing(now):
+            return False, problem + (" It started this session, so only it can continue the session." if resume else f" Choose another one: shipit provider <{'|'.join([providers.AUTO, *providers.PROVIDERS])}>"), {}
+        ok, said, stats, over = one(wt, mode, prompt, out, added, add_dir, resume, now, model)
+        if not stats:
+            return False, said[-400:], {}
+        stats |= {"provider": now, "model": model, **({"why": why} if why else {})}
+        if over:
+            said = stats["stopped"] = f"it reached its limit of {MODES[mode]['budget_usd']} USD"
+        if "full" not in stats:
+            return ok, said[-400:], stats
+        stats["full"] = usage_limits.mark_full(now, model, stats["full"])
+        tried.append(now)
+        said = f"{providers.name(now)} reached its usage limit. The limit starts again at {time.strftime('%Y-%m-%d %H:%M', time.localtime(stats['full']))}."
+        if resume or not providers.resolve(mode, None, tried)[0]:
+            return False, said + ("" if resume else " No other provider can run now: wait until then, or sign in to another one (docs/providers.md)."), stats
+        if on_full:
+            on_full(stats)
+
+
+def one(wt, mode, prompt, out, added, add_dir, resume, provider, model):
+    """One session of one provider: what `headless` of its adapter gives."""
     out.parent.mkdir(parents=True, exist_ok=True)
     rules = out.with_name(f"{out.stem}-rules.md")
     rules.write_text(rules_text(mode, added))
     limit = MODES[mode]["minutes"] * 60  # without a limit, a session that hangs keeps the run open forever
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="irs-"))  # its own folder, so no session sees the files of another one
     try:
-        ok, said, stats, over = providers.adapter(provider).headless(session, mode, rules, wt, {**session_env(mode, provider), "TMPDIR": tmp}, limit, prompt, out, add_dir, resume)
+        return providers.adapter(provider).headless(session, mode, model, rules, wt, {**session_env(mode, provider), "TMPDIR": tmp}, limit, prompt, out, add_dir, resume)
     finally:
         remove_copies(wt, tmp)
         shutil.rmtree(tmp, ignore_errors=True)
-    if not stats:
-        return False, said[-400:], {}
-    stats["provider"] = provider
-    if over:
-        said = stats["stopped"] = f"it reached its limit of {MODES[mode]['budget_usd']} USD"
-    return ok, said[-400:], stats
 
 
 def remove_copies(wt, tmp):

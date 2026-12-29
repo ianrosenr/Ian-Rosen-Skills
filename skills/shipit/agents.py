@@ -5,6 +5,7 @@ An agent that was stopped in the middle runs again. Its half-done work goes to a
 """
 
 import providers
+import usage_limits
 from contracts import MODES
 from repo_state import differences, new_files, repo_state
 from run_record import FAILED, NOT_CLEAN, PAUSED, End, read_json
@@ -36,6 +37,7 @@ class Agents:
     def __init__(self, wt, run_dir, state, stopping, say):
         """stopping(): True when no new agent must start. say(text): tells the owner about a step."""
         self.wt, self.run_dir, self.state, self.stopping, self.say = wt, run_dir, state, stopping, say
+        self.last = {}  # the stats of the newest session
         for key, empty in (("agents", {}), ("sessions", []), ("events", []), ("old_branches", [])):
             state.setdefault(key, empty)
 
@@ -64,10 +66,14 @@ class Agents:
         self.say(f"{label}: started")
         said, stopped = self.start(label, text)
         data = answer(mode, out)
-        if not data and not stopped:
+        if not data and not stopped and "full" not in self.last:
             self.note(f"{label} gave no valid JSON, so shipit asked for it one more time")
             data = self.ask(label, f"Your work is done, but {out} has no valid JSON: {'the file does not have the form of your Return part' if out.exists() else 'there is no file'}.\n"
                                    f"Save your JSON there now, in the form of your Return part. Check it with `python3 -m json.tool {out} >/dev/null && echo saved`.\nDo no other work: run no test and read no file.")
+            if not data and "full" in self.last:  # the provider of the session cannot answer now: the step runs again from its start on another one
+                self.keep_partial(label, self.last)
+                said, stopped = self.start(label, text)
+                data = answer(mode, out)
         self.check_repo(mode, label, before)
         if not data:
             raise End(FAILED, f"{label} gave no result: {' '.join(said.split())[-300:] or 'no output'}")
@@ -83,6 +89,9 @@ class Agents:
         session = next((s for s in reversed(self.state["sessions"]) if s["label"] == label and s.get("id")), None)
         if not session or self.stopping():
             return None
+        if until := usage_limits.full_until(providers.of_session(session)):  # its provider reached its usage limit after the session
+            self.last = {"provider": providers.of_session(session), "full": until}
+            return None
         out = self.run_dir / f"{label}.json"
         old = out.read_text() if out.exists() else None
         before = repo_state(self.wt), new_files(self.wt)
@@ -97,12 +106,25 @@ class Agents:
         """One session. Its cost and its provider go to state.json. Return (the last part of its reply, True when it reached its cost limit)."""
         seen = self.state["agents"][label]
         out = self.run_dir / f"session-{label}{'-again' if resume else ''}.json"
-        _, said, stats = headless(self.wt, seen["mode"], prompt, out, seen["added"], resume=resume, provider=provider)
-        self.state["sessions"].append({"label": label, "id": (read_json(out) or {}).get("session_id"), **stats})
+        record = lambda stats: self.state["sessions"].append({"label": label, "id": (read_json(out) or {}).get("session_id"), **stats})  # noqa: E731
+        _, said, stats = headless(self.wt, seen["mode"], prompt, out, seen["added"], resume=resume, provider=provider, on_full=lambda stats: (record(stats), self.keep_partial(label, stats)))
+        record(stats)
+        self.last = stats
+        if stats.get("why"):
+            self.say(f"{label}: it ran on {providers.name(stats['provider'])}, because {stats['why']}")
         if (model := stats.get("no_price")) and not any(model in e for e in self.state["events"]):
             self.note(f"rules/providers.json has no price for the model {model}, so the cost of its sessions is not known and their cost limit did not count")
         self.state.save()
         return said, "stopped" in stats
+
+    def keep_partial(self, label, stats):
+        """A session stopped at the usage limit of its provider. Keep its half-done work on a branch, so the next session of the step starts from the same commit."""
+        seen = self.state["agents"][label]
+        (self.run_dir / f"{label}.json").unlink(missing_ok=True)
+        branch = save_partial(self.wt, seen["before"], label)
+        if branch:
+            self.state["old_branches"].append(branch)
+        self.note(f"{label}: {providers.name(stats['provider'])} reached its usage limit, so the step ran again from its start on another provider" + (f". The half-done work is in the branch {branch}" if branch else ""))
 
     def check_repo(self, mode, label, before):
         if not checks_only(mode):
