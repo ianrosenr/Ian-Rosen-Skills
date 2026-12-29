@@ -18,17 +18,19 @@
   .card.first { max-height: var(--card, 68%); }
   #lead .log { min-height: 60px; }
   #pane .log { min-height: 120px; }
-  #pane[data-card] .log, #pane[data-term-item] .log { min-height: 60px; } /* the owner set a size, so the chat can get smaller */
+  #pane[data-card] .log, #pane[data-term-item] .log, #pane:has(> .term-place:not(:empty)) .log { min-height: 60px; } /* a set size or open commands: the chat can get smaller */
   #lead .term-place { --term-lead: inherit; --term-lead-grow: inherit; flex: var(--term-lead-grow, 1.2) 1 var(--term-lead, 0%); }
   #pane .term-place { --term-item: inherit; --term-item-grow: inherit; flex: var(--term-item-grow, 1.2) 1 var(--term-item, 0%); }
-  #lead[data-term-lead] .term-place:not(:empty), #pane:is([data-card], [data-term-item]) .term-place:not(:empty) { min-height: 48px; }
+  #lead .term-place:not(:empty), #pane .term-place:not(:empty) { min-height: 48px; }
   #rail .repo { flex-wrap: wrap; }
 
-  /* A group of the list: with a set height it scrolls inside itself. Its heading always shows. */
-  #rail > [data-group] { flex-shrink: 0; min-height: 19px; } /* never over the next one: the whole list scrolls */
+  /* A group of the list is never taller than the window: more scrolls inside it. So the first move of its border cannot cut it. Its heading always shows. */
+  #rail > [data-group] { flex-shrink: 0; min-height: 19px; max-height: calc(100dvh - 40px); overflow-y: auto; } /* never over the next one: the whole list scrolls */
+  #rail > [data-group] :focus-visible { outline-offset: -2px; } /* the group does not cut the focus ring */
   #rail .usage .resets { white-space: normal; } /* a narrow list cuts no number */
-  #rail > [data-sized] { height: var(--size); max-height: calc(100dvh - 40px); overflow-y: auto; align-content: start; }
-  #rail > .group[data-sized] > h2 { position: sticky; top: 0; background: var(--side); }
+  #rail .usage ul { grid-template-columns: minmax(40px, 1fr) auto; } /* it fits the smallest width of the list */
+  #rail > [data-sized] { height: var(--size); align-content: start; }
+  #rail > .group > h2 { position: sticky; top: 0; background: var(--side); }
 
   /* During a drag, the browser does not lay out the messages that are off the screen. They keep their last height.
      contain is always on: without it, the press of the button lays out each message again, and the page stops. */

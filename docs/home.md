@@ -37,6 +37,7 @@ To change the size of a section, drag its border. The border shows when the poin
 | Below your plan usage and below each group of the list | The heading of the group |
 
 - A group of the list with a set height has that height, also when it has less in it. More than that scrolls inside the group.
+- A group of the list is never taller than the window less 40px. More than that scrolls inside the group.
 - With the keyboard, go to the border with `Tab`, then press the arrow keys.
 - Double click a border to get the normal size again.
 - The sizes stay after a reload. A window of 720px or less shows one part at a time. It has no borders and uses the normal sizes.

@@ -496,6 +496,38 @@ def test_the_border_of_a_group_follows_the_pointer_at_the_end_of_the_list(h, w, 
     until(lambda: not rail.evaluate("x => x.style.paddingBottom"))
 
 
+@pytest.mark.parametrize("how", ["drag", "key"])
+def test_a_group_taller_than_the_window_scrolls_inside_and_its_border_does_not_jump(h, w, window, how):
+    list_with_groups(h, w, window)
+    window.page.set_viewport_size({"width": 1400, "height": 300})
+    chats = group(window, "Chats")
+    assert chats.evaluate("g => g.scrollHeight > g.clientHeight")
+    tall = chats.bounding_box()["height"]
+    assert close(tall, 260)
+    window.page.locator("#rail").evaluate("x => { x.scrollTop = x.scrollHeight; }")
+    border = window.page.get_by_role("separator", name=GROUPS["Chats"])
+    start = border.bounding_box()["y"]
+    by = 5 if how == "drag" else 16
+    if how == "drag":
+        drag_group(window, "Chats", -by)
+    else:
+        border.press("ArrowUp")
+    assert close(chats.bounding_box()["height"], tall - by)
+    assert close(border.bounding_box()["y"], start - by)
+
+
+@pytest.mark.parametrize("width, high", [(1000, 600), (900, 500), (1400, 500)])
+def test_an_open_commands_panel_with_no_set_size_keeps_its_smallest_height(h, window, width, high):
+    chat = item_chat(h)
+    for i in range(30):
+        run(h, chat, i)
+    window.page.set_viewport_size({"width": width, "height": high})
+    window.open()
+    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
+    window.page.locator("#pane .term article").first.wait_for()
+    assert height(window, "#pane .term-place") >= 47.9
+
+
 @pytest.mark.parametrize("width", [800, 1400])
 def test_no_group_of_the_list_draws_over_another_one(h, w, window, width):
     list_with_groups(h, w, window)
@@ -503,7 +535,8 @@ def test_no_group_of_the_list_draws_over_another_one(h, w, window, width):
     window.drag("rail", -3000)
     boxes = window.page.locator("#rail > [data-group]").evaluate_all("all => all.filter(x => !x.hidden).map(x => [x.getBoundingClientRect().top, x.getBoundingClientRect().bottom, x.scrollHeight - x.clientHeight, x.scrollWidth - x.clientWidth])")
     assert all(a[1] <= b[0] + 1 for a, b in zip(boxes, boxes[1:])), boxes
-    assert all(tall <= 1 and wide <= 1 for _, _, tall, wide in boxes), boxes
+    # A group scrolls only when it is at its largest height: the window less 40px.
+    assert all(wide <= 1 and (tall <= 1 or close(bottom - top, 410)) for top, bottom, tall, wide in boxes), boxes
 
 
 def test_a_redraw_of_the_list_keeps_the_sizes_the_scroll_and_the_focus(h, w, window):
