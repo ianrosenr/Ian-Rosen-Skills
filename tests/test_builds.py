@@ -275,6 +275,15 @@ def test_stop_chat_does_not_send_the_text_when_the_stop_does_not_finish(h, chat,
     assert r.returncode == 1 and "not finished" in r.stderr and "not sent" in r.stderr and not said(h, x, "lead")
 
 
+def test_stop_chat_stops_a_build_that_waits_for_a_usage_limit(h, chat):  # noqa: F811
+    x = chat(limits=1)
+    h.builds.start(x, TASK)
+    until(lambda: (h.builds.look(), "usage limit" in h.chats.about(x)["builds"])[1])
+    r = stop_chat(h, x)
+    assert r.returncode == 0 and r.stdout.strip() == "Stopped: the build." and not h.builds.of(x)
+    assert "The build stopped" in said(h, x, "event")[-1]
+
+
 @pytest.mark.parametrize("words", [[], ["go on"]])
 def test_stop_chat_says_when_the_build_ended_by_itself(h, chat, words):
     x = chat()

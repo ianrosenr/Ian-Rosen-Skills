@@ -40,6 +40,11 @@ def inside(text):
     return text.replace("<", "\\u003c")
 
 
+def limit_wait(result):
+    """When a build with this result goes on by itself, after a usage limit. 0: it does not wait."""
+    return usage_stop.again(result.get("reason", "")) if result.get("state") == "failed" else 0
+
+
 class Builds:
     def __init__(self, chats, ended=lambda: None):
         self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
@@ -124,7 +129,7 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
-        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""))):
+        if again := limit_wait(result):
             if build.get("stopped"):
                 result["state"] = PAUSED
             elif time.time() >= again:

@@ -36,7 +36,7 @@ import service  # noqa: E402
 import waiting  # noqa: E402
 import work_folder  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
-from builds import ENDS, Builds  # noqa: E402
+from builds import ENDS, Builds, limit_wait  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
@@ -509,7 +509,7 @@ class Home:
                 raise ValueError(late)
             time.sleep(0.1)
         result = (read_json(Path(build["place"]) / "result.json") or {}) if build else {}
-        itself = bool(build) and result.get("pid") == build["pid"] and result["state"] != PAUSED  # it ended before the stop could reach it
+        itself = bool(build) and result.get("pid") == build["pid"] and result["state"] != PAUSED and not limit_wait(result)  # it ended before the stop could reach it. A wait for a usage limit is not an end
         ran = [name for name, runs in (("the build", build and not itself), ("the agent", busy)) if runs]
         said = f"Stopped: {' and '.join(ran)}." if ran else "" if itself else "Nothing ran in this chat."
         if itself:
