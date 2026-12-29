@@ -4,10 +4,11 @@ An agent that is done never runs a second time: state.json has its label, and it
 An agent that was stopped in the middle runs again. Its half-done work goes to a branch `old/...` first.
 """
 
+import providers
 from contracts import MODES
 from repo_state import differences, new_files, repo_state
 from run_record import FAILED, NOT_CLEAN, PAUSED, End, read_json
-from sessions import claude
+from sessions import headless
 from shell import run
 from worktrees import save_partial
 
@@ -79,25 +80,27 @@ class Agents:
         """Give the session of an agent that ended one more prompt. Return its JSON after that. A bad new file never replaces a good old one."""
         if not (mode := self.state["agents"][label].get("mode")):  # it ran in an older version of shipit
             return None
-        session = next((s["id"] for s in reversed(self.state["sessions"]) if s["label"] == label and s.get("id")), None)
+        session = next((s for s in reversed(self.state["sessions"]) if s["label"] == label and s.get("id")), None)
         if not session or self.stopping():
             return None
         out = self.run_dir / f"{label}.json"
         old = out.read_text() if out.exists() else None
         before = repo_state(self.wt), new_files(self.wt)
-        self.start(label, prompt, session)
+        self.start(label, prompt, session["id"], providers.of_session(session))  # the id goes only to the program that started the session
         data = answer(mode, out)
         if not data and old is not None:
             out.write_text(old)
         self.check_repo(mode, label, before)
         return data
 
-    def start(self, label, prompt, resume=None):
-        """One session. Its cost goes to state.json. Return (the last part of its reply, True when it reached its cost limit)."""
+    def start(self, label, prompt, resume=None, provider=None):
+        """One session. Its cost and its provider go to state.json. Return (the last part of its reply, True when it reached its cost limit)."""
         seen = self.state["agents"][label]
         out = self.run_dir / f"session-{label}{'-again' if resume else ''}.json"
-        _, said, stats = claude(self.wt, seen["mode"], prompt, out, seen["added"], resume=resume)
+        _, said, stats = headless(self.wt, seen["mode"], prompt, out, seen["added"], resume=resume, provider=provider)
         self.state["sessions"].append({"label": label, "id": (read_json(out) or {}).get("session_id"), **stats})
+        if (model := stats.get("no_price")) and not any(model in e for e in self.state["events"]):
+            self.note(f"rules/providers.json has no price for the model {model}, so the cost of its sessions is not known and their cost limit did not count")
         self.state.save()
         return said, "stopped" in stats
 

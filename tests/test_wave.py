@@ -13,7 +13,7 @@ import run_lock  # noqa: E402
 from failure_report import failure_report, save_failure_report, stopped_next  # noqa: E402
 from implementme_md import bad_touch, compared, questions_none, touch_files  # noqa: E402
 from plan_md import find_wave, parse_plan, plan_landed  # noqa: E402
-from sessions import session_stats  # noqa: E402
+from provider_claude import stats as session_stats  # noqa: E402
 from shell import Stop  # noqa: E402
 from wave_program import wave_program  # noqa: E402
 

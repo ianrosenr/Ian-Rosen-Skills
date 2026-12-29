@@ -1,7 +1,7 @@
 """The wave of shipit: builds each item that can start, and keeps the open PRs up to date. ship.py starts it in the main folder of the app repo.
 
 A wave is the unchecked items of ready chunks whose `after:` items are all checked on main.
-Each item gets its own git worktree, one fresh `claude -p` session that plans it (rules/modes/planner-wave.md), and then build.py, which builds it.
+Each item gets its own git worktree, one fresh headless session that plans it (rules/modes/planner-wave.md), and then build.py, which builds it.
 An item builds when its own IMPLEMENTME.md is ready. It does not wait for the other items.
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
 The script looks at GitHub every POLL seconds. After each merge by shipit, it starts each item that can now start.
@@ -40,7 +40,7 @@ from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
 from run_record import PR, SETTLED, archive, can_continue, read_json, write_json
 from run_record import result as build_result
-from sessions import claude, session, stop_all
+from sessions import headless, session, stop_all
 from shell import Stop, common_dir, run, stop
 from run_lock import one_wave
 from worktrees import drop_merged, earlier_build, lost_build, make_branch, move_to, plan_changes, plan_stale, remove
@@ -300,7 +300,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 planned.append(tid)
             elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md
                 summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
-                                f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
+                                f"ask your coding agent there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
             else:
                 new.append(tid)
 
@@ -336,7 +336,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             elif line_changed(tid) or (not go_on and plan_stale(wt[tid], base[tid], text, planned_on(tid))):
                 if lost_build(wt[tid], base[tid], planned_on(tid)):
                     summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, and main changed its plan: "
-                                    f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
+                                    f"ask your coding agent there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
                 else:
                     new.append(tid)  # main changed a file that the plan names, or the line of the item: plan it again
             elif not go_on and not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
@@ -399,7 +399,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 summary.append({"item": tid, "state": "needs you", "detail": f"shipit cannot prepare {wt[tid]}: {e}"})
                 continue
             add_dir = plan_top if tid in elsewhere else None  # the headless session can then read plan.md and the ADRs there
-            start(tid, "plan", claude, wt[tid], "planner-wave", text, shipit(tid) / "wave-implementme.json", added, add_dir, plan=(plan_top if tid in elsewhere else wt[tid]) / "plan.md")
+            start(tid, "plan", headless, wt[tid], "planner-wave", text, shipit(tid) / "wave-implementme.json", added, add_dir, plan=(plan_top if tid in elsewhere else wt[tid]) / "plan.md")
 
         summary += ended.values()
         merged_one = False
