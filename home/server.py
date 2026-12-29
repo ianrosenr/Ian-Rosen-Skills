@@ -2,7 +2,7 @@
 
 Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
-The keys of the agents open only `/agent`: they cannot merge. Each Claude chat gets its own key, which names the chat: a chat starts only its own build.
+The keys of the agents open only `/agent`: they cannot merge. Each chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
 The key `lead`, the keys of the chats and their secret are in no file.
 """

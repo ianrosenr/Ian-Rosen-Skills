@@ -1,4 +1,4 @@
-"""Starts shipit in the terminal of the owner. A script does each step: no Claude session runs it, only the agents of the steps are sessions.
+"""Starts shipit in the terminal of the owner. A script does each step: no agent session runs it, only the agents of the steps are sessions.
 
     python3 roles.py shipit [PR number] [setting value ...]     installs the newest skills, then runs this file
     python3 ship.py ...                                         runs the skills of this folder as they are
@@ -6,7 +6,7 @@
 A PR number -> the agents answer the review comments of that PR (build.py).
 An IMPLEMENTME.md in this folder, or a build here that stopped before its end -> that item is built (build.py).
 Else a wave builds each item of plan.md that can start (wave.py).
-A setting stays for this clone (settings.py). Settings and no PR number -> it changes only the settings and builds nothing.
+A setting stays for this clone (settings.py). `provider <name>` stays for this Mac. Settings and no PR number -> it changes only the settings and builds nothing.
 
 Ctrl+C one time: no new session starts, and the sessions that run come to their end. Two times: they stop now. The next start continues.
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 import chunk_report
 import ctrl_c
 import owner_guides
+import providers
 import settings
 import terminal
 from board import Board
@@ -99,10 +100,13 @@ def wave(top, common):
 def main():
     try:
         pr, new = settings.parse(" ".join(sys.argv[1:]).split())
+        if set(new) == {"provider"} and not pr:  # it is a setting of this Mac, so it needs no repo
+            print(terminal.fit(settings.provider(new["provider"])))
+            return 0
         top = Path(run("git", "rev-parse", "--show-toplevel"))
         common = common_dir(top)
         settings.write(common, new)
-        if new or settings.read(common) != settings.DEFAULT:
+        if new or settings.read(common) != settings.DEFAULT or providers.choice() != providers.AUTO:
             print(terminal.fit(settings.line(common)), flush=True)
         if new and not pr:
             print("Only the setting changed. Nothing starts. To build: shipit")

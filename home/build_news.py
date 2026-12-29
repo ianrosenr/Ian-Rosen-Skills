@@ -6,6 +6,7 @@ The record of the chat keeps what it got, so each message comes one time for eac
 
 import re
 import subprocess
+from pathlib import Path
 
 import build_wait
 from build_line import GITHUB
@@ -41,20 +42,20 @@ def steps(chats, chat, lines):
                 chats.update(chat, told=list(told))
 
 
-def progress_since(folder, since, chats):
-    """The time of the newest action of an agent or commit after `since`, else `since`. A wait is neither."""
+def progress_since(folder, since, chats, runs=()):
+    """The time of the newest action of an agent or commit after `since`, else `since`. A wait is neither. runs: the run folders of the build, where some providers keep their actions."""
     sessions = {x for c in list(chats.all.values()) for x in (c["session"], *c.get("old", []))}  # of the agents that talk in a chat
     commit = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=folder, capture_output=True, text=True).stdout.strip()
-    return max([since, int(commit or 0), *(a["at"] for a in newest(folder, since, sessions))])
+    return max([since, int(commit or 0), *(a["at"] for a in newest(folder, since, sessions, runs))])
 
 
 def quiet(chats, chat, build, folder, now):
     """The record of the build, after one message for a stop of QUIET minutes. New progress allows one new message."""
     if now - build["moved"] < QUIET * 60:  # the sessions are read only when the time is over
         return build
-    if (moved := progress_since(folder, build["moved"], chats)) > build["moved"]:
+    if (moved := progress_since(folder, build["moved"], chats, [Path(build["place"])])) > build["moved"]:
         return {**build, "moved": moved, "quiet": False}
     if not build.get("quiet"):
-        reason = REASONS.get(build["waits"] or build["name"], "")
+        reason = REASONS.get(build["wait"] or build["name"], "")
         chats.entry(chat, "event", f"No progress for {QUIET} minutes. {reason}".strip())
     return {**build, "quiet": True}

@@ -36,6 +36,6 @@ def update(build, lines, at, words, waits, now):
     """The record of the build with its line. at: when the last line of steps.log came. waits: what build_wait.of() says."""
     name, before = step(lines, words) or STARTS, build.get("name")
     began = build.get("began", now) if name == before else at if lines else now
-    since = build.get("since", now) if waits == build.get("waits") else now
+    since = build.get("since", now) if waits == build.get("wait") else now
     minutes = int(max(0, now - (since if waits else began)) // 60)
-    return {**build, "name": name, "began": began, "waits": waits, "since": since, "line": f"{waits or name}, {minutes} min"}
+    return {**build, "name": name, "began": began, "wait": waits, "since": since, "line": f"{waits or name}, {minutes} min"}

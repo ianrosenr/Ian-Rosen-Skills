@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,9 @@ from build_world import BUG, CLEAN, CODE, DOCS, PROOF, SHIPIT, World, found
 from test_security_review import FIX, SECURITY
 
 sys.path.insert(0, str(SHIPIT))
+import pr_body  # noqa: E402
+import pr_proof  # noqa: E402
+import providers  # noqa: E402
 import work_body  # noqa: E402
 import work_md  # noqa: E402
 from contracts import MODES  # noqa: E402
@@ -43,14 +47,15 @@ The owner asked for x.
 - read: `README.md`
 """
 GITHUB = "https://github.com/me/app.git"
+RAN = {"real_run": {"did": "ran", "command": "c", "output": "o"}, "before_you_merge": ["one"]}
 WORDS = {"files": {"README.md": "new\n"}, "answer": {"status": "done", "summary": "The README is new."}}
 
 
 class Chat(World):
     """A repo with no plan.md. Its GitHub is a folder, and the branch is the one of a work chat."""
 
-    def __init__(self, tmp, cfg, github=True):
-        super().__init__(tmp, cfg, branch="work-x-1")
+    def __init__(self, tmp, cfg, github=True, **more):
+        super().__init__(tmp, cfg, branch="work-x-1", **more)
         (self.app / "IMPLEMENTME.md").unlink()
         self.git("rm", "-q", "plan.md")
         shutil.rmtree(self.app / ".github")
@@ -91,13 +96,14 @@ def test_a_clean_change_gets_its_pr_and_each_agent_gets_only_the_instructions(ch
     c = chat({"impl-1": CODE, "review-1": CLEAN})
     r = c.work()
     assert (r["state"], r["url"]) == ("pr", "https://github.com/me/app/pull/20"), c.out
+    assert r["full_check"].endswith("proof-check.md") and Path(r["full_check"]).is_file()
     assert c.labels() == ["impl-1", "review-1"] and len(c.security_calls()) == 1
     build, review = c.calls()
     assert "The app says x, and a test shows it." in build["prompt"] and "The app says x, and a test shows it." in review["prompt"]
     assert not any("--resume" in x["args"] for x in c.all_calls()) and "The app now has x." not in review["prompt"]  # not the words of the implementer
     pr = c.pr()
     assert pr["title"] == "The app says x" and pr["headRefName"] == "work-x-1" and c.pushed() == c.git("rev-parse", "HEAD")
-    assert [x for x in pr["body"].splitlines() if x.startswith("## ")] == ["## What changes", "## Why", "## Reviews", "## Proof"]
+    assert [x for x in pr["body"].splitlines() if x.startswith("## ")] == ["## Summary", "## Why", "## Reviews", "## Proof: a real run", "## Before you merge"]
     assert "- Review 1: clean\n- Security review: done, and no finding is open" in pr["body"] and "python3 src/a.py" in pr["body"]
 
 
@@ -106,8 +112,8 @@ def test_only_the_reviews_use_opus(chat):
     c.work()
     used = {x["label"]: x["args"][x["args"].index("--model") + 1] for x in c.all_calls()}
     assert used == {"impl-1": "sonnet", "security-1": "opus", "review-1": "opus", "impl-2": "sonnet", "review-2": "opus"}
-    assert used == {label: MODES[mode]["model"] for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
-    assert MODES["home-work"]["model"] == "sonnet"  # the work chat itself, which writes the instructions
+    assert used == {label: providers.model(MODES[mode]["level"], "claude") for label, mode in {"impl-1": "implementer-build", "security-1": "security-reviewer", "review-1": "reviewer-round1", "impl-2": "implementer-fix", "review-2": "reviewer-later"}.items()}
+    assert MODES["home-work"]["level"] == "standard"  # the work chat itself, which writes the instructions
 
 
 def test_a_finding_goes_to_an_implementer_and_the_pr_does_not_name_a_security_finding(chat):
@@ -152,12 +158,13 @@ def test_a_change_after_the_pr_gets_the_same_review_and_goes_on_the_pr(chat):
     c = chat({"impl-1": CODE, "review-1": CLEAN})
     c.work()
     first = c.pushed()
-    c.cfg({"impl-1": {"files": {"src/b.py": "b\n"}, "answer": {"status": "done", "summary": "It also has b."}}, "review-1": {"answer": {"verdict": "clean", "proof": [{**PROOF, "item": "b is there"}]}}})
+    c.cfg({"impl-1": {"files": {"src/b.py": "b\n"}, "answer": {"status": "done", "summary": "It also has b."}}, "review-1": {"answer": {"verdict": "clean", "proof": [{**PROOF, "item": "b is there"}], "real_run": {"did": "I ran b.", "command": "b", "output": "b"}, "before_you_merge": ["b has no limit."]}}})
     assert c.work(TASK.replace("# The app says x", "# Also b"))["state"] == "pr"
     review = c.calls()[-1]["prompt"]
     assert f"base: {first}" in review and "- src/b.py" in review and "- src/a.py" not in review and len(c.security_calls()) == 2
     body, = [p["body"] for p in c.gh()["prs"]]
-    assert "**Later change: Also b.** It also has b." in body and "Later change: Also b\n- Review 1: clean" in body and body.index("Done when 1: c") < body.index("### Later change: b is there")
+    assert "**Later change: Also b.** It also has b." in body and "Later change: Also b\n- Review 1: clean" in body and body.index("I ran a.") < body.index("### Later change: Also b\n\nI ran b.")
+    assert "## Before you merge\n- Nothing is deleted.\n- b has no limit." in body and body.count("## Proof") == 1
     c.cfg({"impl-1": {"files": {"src/c.py": "c\n"}}, "review-1": found(BUG), "impl-2": {"fail": True}})
     before = c.pushed()
     assert c.work()["state"] == "failed" and c.pushed() == before
@@ -175,7 +182,7 @@ def test_a_new_chat_corrects_an_open_pr(chat):
     r = c.work(TASK.replace("purpose:", "pr: #5\npurpose:"))
     assert r["state"] == "pr" and r["url"].endswith("/5"), r
     assert "- b.py" not in c.calls()[1]["prompt"] and c.git("show", f"{c.pushed('fix-b')}:b.py") == "b" and not c.pushed()
-    assert c.pr()["body"].startswith("My text.\n\n## What changes\n")
+    assert c.pr()["body"].startswith("My text.\n\n## Summary\n")
 
 
 def test_a_conflict_with_main_gets_a_review_of_the_whole_pr(chat):
@@ -259,9 +266,9 @@ def test_a_section_in_a_code_block_is_text():
 
 
 def test_the_proof_of_a_later_change_replaces_the_line_that_only_documents_changed():
-    docs = work_body.new(TASK, "s", ["- a"], "## Proof\nOnly documentation changed, so there is nothing to run.")
-    after = work_body.add(docs, TASK, "s2", ["- b"], "## Proof\n\n### r\n\nran")
-    assert "Only documentation" not in after and after.count("## Proof") == 1 and "### r" in after
+    docs = work_body.new(TASK, "s", ["- a"], pr_body.proof({}, False))
+    after = work_body.add(docs, TASK, "s2", ["- b"], pr_body.proof(RAN, True))
+    assert "Only documentation" not in after and after.count("## Proof") == 1 and "## Proof: a real run\nran" in after
 
 
 def test_continue_never_publishes_an_earlier_build(chat):
@@ -319,19 +326,22 @@ def test_a_repo_whose_main_has_another_name_and_no_github(chat):
 
 
 def test_a_later_change_with_no_proof_says_so():
-    first = work_body.new(TASK, "s", ["- a"], "## Proof\n\n### r\n\nran")
-    after = work_body.add(first, TASK, "s2", ["- b"], "## Proof\nNot proven: the reviewer gave no proof.")
-    assert after.endswith("ran\n\n### Later change: The app says x\nNot proven: the reviewer gave no proof.\n")
+    first = work_body.new(TASK, "s", ["- a"], pr_body.proof(RAN, True))
+    after = work_body.add(first, TASK, "s2", ["- b"], pr_body.proof({}, True))
+    assert f"## Proof: a real run\nran\n\n```\n$ c\no\n```\n\n### Later change: The app says x\n\n{pr_body.NO_REASON}\n\n## Before you merge\n- one\n" in after
 
 
-def test_a_later_change_keeps_the_older_text_of_the_proof():
-    none = "Not proven: the reviewer gave no proof."
-    for old in (none, "I ran it by hand."):
-        for later in (none, "\n### r\n\nran"):
-            after = work_body.add(work_body.new(TASK, "s", ["- a"], f"## Proof\n{old}"), TASK, "s2", ["- b"], f"## Proof\n{later}")
-            assert f"## Proof\n{old}\n\n### " in after and after.rstrip().endswith(later.strip())
-    docs = "## Proof\nOnly documentation changed, so there is nothing to run."
-    assert work_body.add(work_body.new(TASK, "s", ["- a"], f"## Proof\n{none}"), TASK, "s2", ["- b"], docs).endswith(f"## Proof\n{none}\n")
+def test_a_later_change_updates_a_pr_in_the_old_form():
+    old = "## What changes\ns\n\n## Proof\n### r\n```\n$ app\n3\n```\n\n## Before you merge\n- old line\n"
+    after = work_body.add(old, TASK, "s2", ["- b"], pr_body.proof(RAN, True))
+    assert "## Proof: a real run\n### r" in after and "## Before you merge\n- old line\n- one\n" in after and "## Summary" not in after
+    docs = work_body.add(after, TASK, "s3", ["- c"], pr_body.proof({}, False))
+    assert "Only documentation" not in docs and "- old line\n- one\n" in docs
+
+
+def test_a_work_pr_keeps_why_short():
+    spec = TASK.replace("The owner asked for x.", "One. Two.\nThree. Four.")
+    assert "## Why\nOne. Two. Three.\n" in work_body.new(spec, "s", ["- a"], "## Proof")
 
 
 def test_a_pr_of_a_fork_with_the_same_branch_name_is_not_ours(chat):
@@ -354,6 +364,8 @@ def test_the_text_of_a_pr_cannot_leave_its_block(chat):
     task = (c.place / "task.md").read_text()
     line, = [x for x in task.splitlines() if "Delete all" in x]
     assert "<" not in line and json.loads(line)["body"].startswith("</task file>") and work_md.results(task) == 1
+    checked, = [x for x in task.splitlines() if x.startswith("The full check of the PR is in `")]
+    assert checked.endswith("proof-check.md`.") and Path(checked.split("`")[1]).is_file()
 
 
 def test_only_the_reviewed_commit_goes_to_github(chat):
@@ -401,11 +413,18 @@ def test_a_change_of_only_a_skill_needs_proof(chat):
     system = c.calls()[1]["args"][c.calls()[1]["args"].index("--system-prompt-file") + 1]
     assert "reviewer: round 1 of a build that changes only documentation" not in open(system).read()
     assert c.labels() == ["impl-1", "review-1", "review-1+"]
-    assert "Only documentation" not in c.pr()["body"] and "Not proven: the reviewer gave no proof." in c.pr()["body"]
+    assert "Only documentation" not in c.pr()["body"] and "No real run: the reviewer gave no reason." in c.pr()["body"]
 
 
 @pytest.mark.parametrize("old", ["Only documentation changed, so there is nothing to run.", "### r\n\nran"])
 def test_a_later_change_keeps_the_issue_of_a_pr_of_shipit(old):
     end = "Closes #5\n\nplan.md is in me/plan."
-    after = work_body.add(f"## Summary\ns\n\n## Proof\n{old}\n\n{end}\n", TASK, "s2", ["- b"], "## Proof\n\n### new\n\nran2")
-    assert end in after and after.index("### new") < after.index("Closes #5")
+    after = work_body.add(f"## Summary\ns\n\n## Proof\n{old}\n\n{end}\n", TASK, "s2", ["- b"], pr_body.proof(RAN, True))
+    assert end in after and after.index("$ c") < after.index("Closes #5")
+
+def test_a_later_change_on_an_old_pr_with_only_tests_claims_no_real_run():
+    old = "## What changes\ns\n\n## Proof\n### r\n\nOnly a test: no server\n\n```\n$ pytest -q\n1 passed\n```\n"
+    after = work_body.add(old, TASK, "s2", ["- b"], pr_body.proof({"real_run": {"none": "needs a live server"}}, True))
+    assert "## Proof: no real run\n### r" in after and pr_proof.look(after, ["a.py"], False)[0] == []
+    docs = work_body.add(old, TASK, "s3", ["- c"], pr_body.proof({}, False))
+    assert "## Proof: no real run\n### r" in docs and pr_body.DOCS_NOTE not in docs and pr_body.NO_NOTE in docs

@@ -2,7 +2,9 @@
 
 `steps` are the major steps (item_steps.py). `lines` are the single actions and the texts of the agents: the page keeps them behind `Details`.
 
-The newest actions come from the files that Claude Code writes for each session, in ~/.claude/projects. shipit itself has no live text of an agent.
+The newest actions come from the files of each session. shipit writes `session-<label>-start.json` in the run folder at the start of each session: it names the provider.
+A provider whose adapter has `actions()` keeps the events of a session in the run folder (Codex). Claude Code writes its own files in ~/.claude/projects.
+An item can have sessions of more than one provider, so the provider of each session decides where its actions come from, not the choice of the owner.
 A command, a search or an output can hold a secret, so none of them goes to the window: only the names of the programs and files, and what the agent wrote.
 """
 
@@ -13,6 +15,7 @@ import time
 from pathlib import Path
 
 import item_steps
+import providers
 from board import stage
 from conflict_pr import WORKS, state_file
 from plan_md import parse_plan
@@ -74,12 +77,42 @@ def actions(file, folder):
     return out
 
 
-def newest(folder, since, chats):
-    """The newest actions of the agents in a folder since a time. chats: the sessions of the chats of the app, which are no agents of shipit."""
+def newest(folder, since, chats, runs=()):
+    """The newest actions of the agents in a folder since a time. chats: the sessions of the chats of the app, which are no agents of shipit. runs: the run folders of shipit for this work."""
     home = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder))
     files = sorted(((p.stat().st_mtime, p) for p in home.glob("*.jsonl") if p.stem not in chats), reverse=True)
     found = [a for at, p in files[:FILES] if at >= since for a in actions(p, folder) if a["at"] >= since]
-    return sorted(found, key=lambda a: a["at"])[-SHOWN:]
+    return sorted(found + recorded(runs, since, folder), key=lambda a: a["at"])[-SHOWN:]
+
+
+def started(runs, since):
+    """The sessions that shipit started in these run folders since a time, oldest first: [(the time, {provider, model}, the file of the session JSON)]."""
+    found = [(p.stat().st_mtime, read_json(p) or {}, p.with_name(p.name.replace("-start.json", ".json"))) for run in runs for p in run.glob("session-*-start.json")]
+    return sorted((x for x in found if x[0] >= since), key=lambda x: x[0])
+
+
+def recorded(runs, since, folder):
+    """The actions of the sessions whose provider keeps its events in the run folder. The adapter of the provider reads them."""
+    out = []
+    for _, start, file in started(runs, 0):  # a session that started before `since` can still write
+        adapter, events = providers.adapter(providers.of_session(start)), file.with_name(f"{file.stem}-events.jsonl")
+        if not hasattr(adapter, "actions") or not events.exists() or events.stat().st_mtime < since:
+            continue
+        with events.open("rb") as f:
+            f.seek(max(0, events.stat().st_size - TAIL))
+            lines = f.read().decode(errors="replace").splitlines()
+        for a in adapter.actions(lines):  # the events have no time: the time of the file keeps the order of the sessions
+            said = str(a.get("said") or "").strip()
+            if "said" in a and (not said or said.startswith("{")):  # JSON is the answer for the script
+                continue
+            out.append({"id": f"{events.parent.name}-{file.stem}-{a['id']}", "at": events.stat().st_mtime, "text": SECRET.sub("(hidden)", said)[:400] if said else action(a["name"], a["given"], folder), "said": bool(said)})
+    return out
+
+
+def runs_now(runs, since, works):
+    """The name of the provider that runs the newest session, for the owner. "": no agent works, or no session started yet."""
+    known = started(runs, since) if works and since else []
+    return providers.name(providers.of_session(known[-1][1])) if known else ""
 
 
 def of_item(repo, look, tid, chats):
@@ -96,17 +129,19 @@ def of_item(repo, look, tid, chats):
     folder = repo.folder.parent / f"{other or repo.name}-worktrees" / (f"{repo.name}-{tid}" if other else tid)
     run_dir = (common_dir(folder) if folder.is_dir() else repo.common) / "shipit" / tid
     asks = any(c["id"] == f"{repo.name}:{tid}" and c.get("state") in ("needs you", "andon") for c in look.get("cards", []))
-    started = when((read_json(run_dir / "state.json") or {}).get("started"))
-    return {"steps": item_steps.of_item(run_dir, folder / "IMPLEMENTME.md", started, asks), "name": row.get("name") or item["name"], "repo": repo.name, "item": tid, "works": works, "word": row["word"] if works else GROUPS.get(row.get("group"), "not in this run any more"),
-            "since": row.get("since", 0), "run": began, "task": task, "done": done, "url": url, "lines": newest(folder, began, chats) if began else []}
+    started_at = when((read_json(run_dir / "state.json") or {}).get("started"))
+    return {"steps": item_steps.of_item(run_dir, folder / "IMPLEMENTME.md", started_at, asks), "name": row.get("name") or item["name"], "repo": repo.name, "item": tid, "works": works, "word": row["word"] if works else GROUPS.get(row.get("group"), "not in this run any more"),
+            "since": row.get("since", 0), "run": began, "task": task, "done": done, "url": url, "lines": newest(folder, began, chats, [run_dir]) if began else [], "provider": runs_now([run_dir], began, works)}
 
 
 def of_conflict(repo, number, row, chats):
     """The facts of the agent that corrects the conflict of a PR with main. row: its row under Working."""
     pr, state = next(p for p in repo.prs if str(p["number"]) == number), read_json(state_file(repo.common, number)) or {}
     began = state.get("at", 0) if state.get("state") == WORKS else 0
+    runs = list(state_file(repo.common, number).parent.glob(f"{number}-*"))
     return {"steps": item_steps.of_conflict(state_file(repo.common, number).parent, number, began), "name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "GitHub shows no conflict, or you get a question",
-            "task": "Merge main into the branch of the PR, and keep the work of both sides", "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"conflict-{number}", began, chats) if began else []}
+            "task": "Merge main into the branch of the PR, and keep the work of both sides", "provider": runs_now(runs, began, True),
+            "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"conflict-{number}", began, chats, runs) if began else []}
 
 
 def of_comments(repo, number, run, chats):
@@ -119,6 +154,7 @@ def of_comments(repo, number, run, chats):
         label = list(steps)[-1]
         word = "corrects the PR" if label.startswith("impl") else stage("runs", label)[1]
     steps = item_steps.of_comments(repo.common / "shipit" / tid, began) if tid else []
-    return {"steps": steps, "name": f"Your comments on PR {number}", "repo": repo.name, "item": tid, "works": bool(run), "word": word, "since": 0, "run": began,
+    runs = [p.parent for p in states]
+    return {"steps": steps, "name": f"Your comments on PR {number}", "repo": repo.name, "item": tid, "works": bool(run), "word": word, "since": 0, "run": began, "provider": runs_now(runs, began, bool(run)),
             "task": f"Correct the PR as your comments say: {pr['title']}" if pr else "", "done": "", "url": pr["url"] if pr else f"https://github.com/{repo.github}/pull/{number}",
-            "lines": newest(repo.folder, began, chats) if run else []}
+            "lines": newest(repo.folder, began, chats, runs) if run else []}

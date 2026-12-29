@@ -2,6 +2,7 @@
 Run: uv run --with pytest pytest tests/test_conflicts.py"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ elif a[:2] in (["pr", "list"], ["pr", "view"]):
 '''
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
 CLAUDE = r'''#!/bin/bash
+[ "$1" = auth ] && exit 1  # shipit reads the usage: that is no agent
 export IN=$(cat)
 echo "$PWD" >> "$LOG.agents"; printf '%s\n' "$IN" > "$LOG.prompt"; printf '%s\n' "$@" > "$LOG.args"
 out=$(printf '%s\n' "$IN" | sed -n 's/^out: //p')
@@ -372,7 +374,7 @@ def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeyp
     file = conflicts.state_file(h.repos["app"].common, 7)
     file.parent.mkdir(parents=True)
     conflicts.write_json(file, {"state": "works", "at": 100})
-    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats: [folder.name, since])
+    monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats, runs: [folder.name, since])
     assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]
 
 
@@ -497,3 +499,28 @@ def test_a_question_of_a_conflict_is_under_questions(h, w):
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     h.turn()
     assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
+
+def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
+    w.conflict()
+    run_dir = w.app / ".git" / "shipit" / "T-1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "state.json").write_text('{"pr": "7"}')
+    (run_dir / "proof-check.md").write_text("check")
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    assert str(run_dir / "proof-check.md") in (w.tmp / "log.prompt").read_text()
+
+
+def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w):
+    w.conflict()
+    w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
+    card = h.turn()["app:pr-7"]["conflict"]
+    assert card["kind"] == "off" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    h.turn()
+    assert w.agents() == 1
+    file = w.app / ".git" / "shipit" / "conflicts" / "7.json"
+    state = json.loads(file.read_text())
+    file.write_text(json.dumps({**state, "text": re.sub(r"at \d{4}", "at 2020", state["text"])}))  # the limit started again
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    assert w.agents() == 2

@@ -269,7 +269,7 @@ def pay(one, monkeypatch):
         file.write_text(json.dumps({"result": reply["text"]}))
         return reply["ok"], "said", {"usd": 0.5}
 
-    monkeypatch.setattr(owner_guides, "claude", agent)
+    monkeypatch.setattr(owner_guides, "headless", agent)
 
     def go():
         out, said = {"items": [{"item": "T-3", "state": "owner task", "detail": "d"}]}, []

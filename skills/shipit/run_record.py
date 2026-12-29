@@ -10,6 +10,8 @@ FAILING = "failing"  # the implementer could not finish the item
 FAILED = "failed"  # a command or a session failed. The next start continues at the step that failed
 PAUSED = "paused"  # the owner stopped it. The next start continues
 STOPPED = "stopped"  # a condition for the start was not met. Nothing ran
+BUILT = "built"  # it is built on an open PR, and its review is clean. Its own PR opens after the merge of that PR
+OUTDATED = "outdated"  # the PR that it was built on changed too much before its merge. wave.py plans the item again
 SETTLED = (NOT_CLEAN, ANDON, FAILING)  # only the owner can continue: a start of the same build would end in the same way
 
 

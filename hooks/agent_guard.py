@@ -3,6 +3,7 @@
 - An agent never pushes and never opens or merges a PR.
 - An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
 - The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
+- An agent that must not change a file (IRS_NO_EDIT: `never_edits` in rules/contracts.json) does not use an edit tool. The program sends each call of such a tool here. Each tool that is not the shell counts.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
 shipit starts each agent as its own headless session. Its IRS_ROLE says who it is.
 build.py also compares the repo before and after each review.
@@ -16,6 +17,7 @@ import sys
 
 AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent"}  # each headless role in rules/contracts.json
 HOME = "home"  # the lead agent and the chats of the app
+SHELL = "Bash"  # the name that each program gives its shell tool in a hook
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
@@ -47,6 +49,11 @@ def skips_hooks(command):
 def main() -> int:
     data = json.load(sys.stdin)
     agent = os.environ.get("IRS_ROLE", "")
+    if data.get("tool_name", SHELL) != SHELL:  # an edit tool: its input is file content, not a command
+        if os.environ.get("IRS_NO_EDIT"):
+            print(f"{agent} never changes a file of the repo. Give your result in your answer. A file that your rules tell you to write: write it with a shell command.", file=sys.stderr)
+            return 2
+        return 0
     command = data.get("tool_input", {}).get("command", "")
     if agent == HOME and merges(command):
         print("Only the owner merges. Tell the owner to press Merge on the card of the PR.", file=sys.stderr)
