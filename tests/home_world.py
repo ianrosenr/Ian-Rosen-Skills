@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
+from build_world import HOOKS_LIST  # noqa: E402
 
 PLAN = """# Plan
 ### Chunk 1: Base | status: ready
@@ -122,7 +123,7 @@ for line in sys.stdin:
 '''
 CODEX = r'''#!/usr/bin/env python3
 import json, os, sys, time
-''' + COMPACT + r'''
+''' + HOOKS_LIST.split("if sys.argv")[0] + COMPACT + r'''
 usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
     if usage:
@@ -130,13 +131,20 @@ if sys.argv[1:] == ["login", "status"]:
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
 model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
-with open(os.environ["LOG"], "a") as f:  # what the program of a chat gets at its start
-    f.write(json.dumps({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "no_edit": os.environ.get("IRS_NO_EDIT"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}}) + "\n")
+held = []  # not in the log yet: a program that only gets the question about its hooks is not a chat
+def log(row):
+    held.append(json.dumps(row) + "\n")
+    if "codex" in row and row["codex"].get("method") not in ("initialize", "initialized", "hooks/list"):
+        with open(os.environ["LOG"], "a") as f:
+            f.writelines(held)
+        held.clear()
+log({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "no_edit": os.environ.get("IRS_NO_EDIT"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}})
 for line in sys.stdin:
     m = json.loads(line)
-    with open(os.environ["LOG"], "a") as f:
-        f.write(json.dumps({"codex": m}) + "\n")
+    log({"codex": m})
     how = m.get("method")
+    if how == "hooks/list":
+        say({"id": m["id"], "result": hooks_list()})
     if how in ("turn/start", "turn/steer"):  # images
         m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
     if how in ("thread/start", "thread/resume", "turn/start"):

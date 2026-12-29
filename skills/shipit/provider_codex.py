@@ -20,6 +20,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import provider_codex_hook
 import providers
 from contracts import MODES, ROOT
 from usage_read import answer
@@ -35,9 +36,9 @@ USAGE_MESSAGES = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"n
 USAGE_OPTIONS = ["app-server", "--listen", "stdio://"]
 LENGTHS = {1440: "Daily limit", 10080: "Weekly limit", 43200: "Monthly limit"}  # minutes
 GUARD = f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'hooks' / 'agent_guard.py'))}"
+HOOK = {"hooks.PreToolUse": [{"matcher": HOOKED, "hooks": [{"type": "command", "command": GUARD, "timeout": 10}]}]}  # provider_codex_hook.py approves it, and no other one
 # A headless session loads no plugin, no app and no instruction file: its prompt holds the project rules that it needs.
-ALONE = {"approval_policy": "never", "project_doc_max_bytes": 0, "features.plugins": False, "features.apps": False, "features.memories": False, "skills.include_instructions": False,
-         "hooks.PreToolUse": [{"matcher": HOOKED, "hooks": [{"type": "command", "command": GUARD, "timeout": 10}]}]}
+ALONE = {"approval_policy": "never", "project_doc_max_bytes": 0, "features.plugins": False, "features.apps": False, "features.memories": False, "skills.include_instructions": False}
 
 
 def env(mode):
@@ -58,6 +59,12 @@ def config(values):
     return [x for key, value in values.items() for x in ("-c", f"{key}={toml(value)}")]
 
 
+def guard(program=NAME, env=None):
+    """The start options with the guard hook, approved. ValueError: Codex does not accept it."""
+    hook = config(HOOK)
+    return [*hook, *provider_codex_hook.trusted(hook, config, program, env)]
+
+
 def git_folders(wt):
     """(the folders of git that a commit in `wt` writes, the folders that Codex can take for the project). Codex makes the git folder read-only without them."""
     r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir", "--show-toplevel"], cwd=wt, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -65,6 +72,11 @@ def git_folders(wt):
         return [], [os.path.realpath(wt)]
     common, own, top = (os.path.realpath(x) for x in r.stdout.splitlines())
     return list(dict.fromkeys([common, own])), list(dict.fromkeys([top, os.path.dirname(common), os.path.realpath(wt)]))
+
+
+def trust(wt):
+    """The start options for a chat of the owner in a folder. Without them, Codex writes the folder as trusted in the config file of the owner. A hook of the repo still needs its own approval."""
+    return config({"projects": {p: {"trust_level": "trusted"} for p in git_folders(wt)[1]}})
 
 
 def limits(mode, wt, more=(), owner=False):
@@ -187,13 +199,18 @@ def headless(run, mode, model, rules, wt, env, limit, prompt, out, add_dir=None,
     """One headless session. run: sessions.session. Save its JSON in `out`. Return (ok, its whole last reply, its stats, True when it reached its cost limit)."""
     c, events = MODES[mode], out.with_name(f"{out.stem}-events.jsonl")  # the events come in this file while the session runs: `actions()` reads them
     how = {"model_instructions_file": str(rules)} if c["rules"] == "replace" else {"developer_instructions": Path(rules).read_text()}
+    try:
+        hook = guard(env=env)
+    except ValueError as e:
+        out.write_text(str(e))
+        return False, str(e), {}, False
     before = spent(resume) if resume else {}
     priced = providers.usd(NAME, model, {}) is not None
     watch = Watch(events, model, c["budget_usd"], before)
     started = time.monotonic()
     with events.open("w") as f:
         # the options come before `resume`: it does not take all of them after it
-        _, stderr, ended_well = run(["codex", "exec", "--json", "--ignore-user-config", "--ignore-rules", "--dangerously-bypass-hook-trust", "-m", model,
+        _, stderr, ended_well = run(["codex", "exec", "--json", "--ignore-user-config", "--ignore-rules", "-m", model, *hook,
                                      *limits(mode, wt, [add_dir, env.get("TMPDIR")]), *config({**ALONE, **how}), *(["resume", resume] if resume else []), "-"],
                                     wt, env, limit, prompt, stdout=f, started=watch.start if priced else None)
     rows = events_of(events)

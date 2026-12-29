@@ -478,12 +478,14 @@ def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
     lead, chat = starts[h.doors.lead], starts[h.doors.key(work)]
     hook = lead["args"][lead["args"].index("-c") + 1]
     assert hook.startswith("hooks.PreToolUse=") and "hooks/agent_guard.py" in hook and "(Bash|apply_patch)" in hook  # each command and each edit goes through the hook
+    assert any(a.startswith("hooks.state=") and "sha256:ours" in a and "sha256:other" not in a for a in lead["args"])  # only the hook of shipit is approved
+    assert all(any(a.startswith("projects=") and 'trust_level"="trusted' in a for a in x["args"]) for x in (lead, chat))  # else Codex writes the folder in the config file of the owner
     for x, mode in ((lead, "home-lead"), (chat, "home-work")):  # the environment says what the contract of the chat forbids, and the hook reads it
         c = contracts.MODES[mode]
         assert (x["role"], x["no_push"], x["no_edit"], x["key"]) == ("home", "1" if c.get("never_pushes") else None, "1" if c.get("never_edits") else None, None)  # the login of the owner, never a key
     assert contracts.MODES["home-lead"]["never_edits"] and contracts.MODES["home-work"]["never_pushes"] and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]
     start = codex_sent(w, "thread/start")[0]
-    assert start["config"] == {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"]) == ("workspace-write", "on-request")
+    assert start["config"] == {"sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"]) == ("workspace-write", "on-request")
 
     def guard(tool, command="", **env):  # what Codex gives the hook
         keep = {k: v for k, v in os.environ.items() if not k.startswith("IRS_")}
@@ -491,6 +493,14 @@ def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
 
     assert (guard("Bash", "gh pr merge 7"), guard("Bash", "git push origin work-1"), guard("Bash", "git push origin work-1", IRS_NO_PUSH="1"), guard("Bash", "git status")) == (2, 0, 2, 0)
     assert (guard("apply_patch"), guard("apply_patch", IRS_NO_EDIT=lead["no_edit"]), guard("Bash", "git status", IRS_NO_EDIT="1")) == (0, 2, 0)  # the lead chat cannot edit, and its shell still works
+
+
+
+def test_a_codex_chat_does_not_start_when_codex_does_not_accept_the_guard(no_claude, h, w, monkeypatch):
+    monkeypatch.setenv("UNTRUSTED", "1")
+    with pytest.raises(ValueError, match="does not accept the hook"):
+        h.post("send", {"chat": LEAD, "text": "hello"})
+    assert not codex_sent(w, "thread/start")
 
 
 def test_a_change_of_the_provider_is_for_new_chats_and_the_lead_chat_keeps_its_messages(h, w, monkeypatch):

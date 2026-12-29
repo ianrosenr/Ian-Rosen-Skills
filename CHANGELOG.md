@@ -32,6 +32,8 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decid
 - A provider that the owner selected keeps its chats, and the lead chat moves to it when it rests.
 - A chat with no named provider uses the provider that runs new work: the lead chat, a work chat, a chat about a repo, and a chat with the planning agent. Before, it was Claude.
 - The default model of a Codex chat is the model of its level (`providers.model`), as for Claude. Before, it was the model of the Codex settings. The choice of the owner for one chat still counts more.
+- New `skills/shipit/provider_codex_hook.py`: each Codex session, in a build and in the app, approves only the guard hook of shipit. Before, the start option turned the approval off for all hooks. Codex does not accept the guard -> no session starts.
+- A Codex chat writes no trusted folder in the config file of the owner.
 - `home/codex_client.py`: a Codex chat gets the environment of its contract, so a work chat cannot push. Each command and each call of the edit tool goes through `hooks/agent_guard.py` (`provider_codex.HOOKED`), so no Codex chat merges, and the lead chat and a work chat cannot use the edit tool. The network is on, so the lead agent can talk to the app. Measured with Codex 0.166.0. docs/home.md, "What can happen without your yes", has the limits that are left.
 - **Clear context** starts a new conversation with Codex too.
 - An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.

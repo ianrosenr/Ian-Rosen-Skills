@@ -112,7 +112,7 @@ The contract of a mode (`rules/contracts.json`) gives the limits. The adapter of
 | `level`: the model | `--model` | `-m` | Yes. `rules/providers.json` has the model of each level. |
 | Rules of the mode (`rules: replace`) | `--system-prompt-file`: the rules are the whole system prompt. | `model_instructions_file`: the rules replace the built-in instructions of Codex. | Yes. |
 | Rules of the mode (`rules: append`) | `--append-system-prompt-file` | `developer_instructions` | Yes. |
-| A headless session loads no config and no instruction file of the owner or of the repo | `claudeMdExcludes`, no MCP server, no memory. | `--ignore-user-config`, `--ignore-rules`, `project_doc_max_bytes=0`, no plugin, no app, and the folder counts as not trusted. | Yes, with one open point: a file `~/.codex/hooks.json` of the owner can still run. This was not tested. |
+| A headless session loads no config and no instruction file of the owner or of the repo | `claudeMdExcludes`, no MCP server, no memory. | `--ignore-user-config`, `--ignore-rules`, `project_doc_max_bytes=0`, no plugin, no app, and the folder counts as not trusted. | Yes. A hook in `~/.codex/hooks.json` does not run: shipit approves only its own hook. |
 | One more prompt to a session that ended (`resume`) | `--resume <id>` | `codex exec resume <id>` | Yes. |
 | Token tables in the report (`cost.py`) | From the session files of Claude Code. | Not there. The report says so. Calls, minutes and tokens of each session are there, and the cost when the model has a price. | No. Effect: a report of a Codex session has no table of tokens for each tool. |
 | The steps of a session while it runs | shipit home reads the session files of Claude Code (`~/.claude/projects/`). | shipit writes the events of Codex to a file while the session runs (next part), and shipit home reads that file. | Yes, with one difference: the events of Codex have no time. The steps of one session stay in their order. |
@@ -125,7 +125,7 @@ For each provider, shipit also writes `session-<label>-start.json` at the start 
 
 Three facts about Codex that you must know:
 
-- shipit starts Codex with `--dangerously-bypass-hook-trust`. Codex runs a hook only after you approve it by hand in its window, and a headless session has no window. This option runs the one hook that shipit gives (`agent_guard.py`). shipit never uses `--dangerously-bypass-approvals-and-sandbox`.
+- Codex runs a hook only after you approve it. shipit approves only its own hook (`agent_guard.py`), in the start options of each session (`skills/shipit/provider_codex_hook.py`). Another hook of you, of a plugin or of a repo still needs your approval. Codex does not accept the hook of shipit -> no session starts. shipit never uses `--dangerously-bypass-hook-trust` or `--dangerously-bypass-approvals-and-sandbox`.
 - An agent of shipit can use the network in Codex, as in Claude Code. Tests install packages, and `gh` reads GitHub.
 - The research agent of a typed skill (`skills/research/ask.py`) starts a second Codex session from inside the sandbox of the first one. This was not tested. Codex can ask you to allow that command.
 

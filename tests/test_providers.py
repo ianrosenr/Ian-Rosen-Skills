@@ -23,7 +23,7 @@ import roles  # noqa: E402
 import run_report  # noqa: E402
 import sessions  # noqa: E402
 import settings  # noqa: E402
-from build_world import CLEAN, CODE, FAKES, World  # noqa: E402
+from build_world import CLEAN, CODE, FAKES, HOOKS_LIST, World  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
 from shell import Stop  # noqa: E402
 
@@ -137,20 +137,20 @@ def test_a_worktree_can_commit_in_the_sandbox_of_codex(tmp_path):
 
 def test_the_hook_of_codex_gets_the_shell_and_the_edit_tool():
     """The matcher that each client of Codex needs (the app has its own client). Codex 0.166.0 names its edit tool `apply_patch`, and the shell `Bash`."""
-    matcher = provider_codex.ALONE["hooks.PreToolUse"][0]["matcher"]
+    matcher = provider_codex.HOOK["hooks.PreToolUse"][0]["matcher"]
     assert matcher == provider_codex.HOOKED == "^(Bash|apply_patch)$"
 
 
 @pytest.mark.parametrize("mode, blocked", [("reviewer-round1", True), ("security-reviewer", True), ("quick-check", True), ("home-lead", True), ("home-work", True), ("implementer-build", False), ("home-chat", False)])
 def test_the_hook_blocks_the_edit_tool_of_codex_for_a_mode_that_never_edits(mode, blocked, codex):
     given = {"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: x.py\n+x\n*** End Patch"}}  # what Codex 0.166.0 gives a hook
-    r = subprocess.run(provider_codex.ALONE["hooks.PreToolUse"][0]["hooks"][0]["command"], shell=True, input=json.dumps(given), env=session_env(mode, "codex"), capture_output=True, text=True)
+    r = subprocess.run(provider_codex.HOOK["hooks.PreToolUse"][0]["hooks"][0]["command"], shell=True, input=json.dumps(given), env=session_env(mode, "codex"), capture_output=True, text=True)
     assert r.returncode == (2 if blocked else 0) and ("never changes a file" in r.stderr) == blocked, r.stderr
 
 
 @pytest.mark.parametrize("command, blocked", [("git push origin x", True), ("gh pr create --fill", True), ("git commit --no-verify -m x", True), ("git commit -m 'add x'", False)])
 def test_the_hook_of_a_codex_session_blocks_a_push_a_pr_and_a_skipped_hook(command, blocked, codex):
-    hook = provider_codex.ALONE["hooks.PreToolUse"][0]
+    hook = provider_codex.HOOK["hooks.PreToolUse"][0]
     given = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}  # what Codex 0.166.0 gives a hook
     r = subprocess.run(hook["hooks"][0]["command"], shell=True, input=json.dumps(given), env=session_env("implementer-build"), capture_output=True, text=True)
     assert r.returncode == (2 if blocked else 0) and ("implementer never" in r.stderr) == blocked
@@ -163,11 +163,19 @@ def test_a_codex_session_loads_no_file_and_no_config_of_the_owner(tmp_path, code
     assert {"--ignore-user-config", "--ignore-rules"} <= set(a) and value(a, "project_doc_max_bytes") == 0 and value(a, "approval_policy") == "never"
     assert value(a, "features.plugins") is False and value(a, "features.apps") is False
     assert "agent_guard.py" in value(a, "hooks.PreToolUse")[0]["hooks"][0]["command"]
+    assert value(a, "hooks.state") == {"flags:0": {"trusted_hash": "sha256:ours"}} and not any("bypass" in x for x in a)  # only the hook of shipit is approved
+
+
+def test_no_codex_session_starts_when_codex_does_not_accept_the_guard(tmp_path, codex):
+    w = World(tmp_path, {"impl-1": CODE, "review-1": CLEAN}, provider="codex")
+    w.env["UNTRUSTED"] = "1"
+    w.build()
+    assert w.all_calls() == [] and "does not accept the hook" in w.out
 
 
 AGENT = """#!/usr/bin/env python3
 import json, os, sys, time
-from pathlib import Path
+""" + HOOKS_LIST.replace("%", "%%") + """from pathlib import Path
 folder = Path(os.environ["HOME"]) / ".codex" / "sessions" / "2026" / "12" / "28"
 folder.mkdir(parents=True, exist_ok=True)
 print(json.dumps({"type": "thread.started", "thread_id": "abc"}), flush=True)

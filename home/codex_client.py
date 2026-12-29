@@ -4,7 +4,8 @@ The start of the program and its first messages follow Infinitary (appServer.ts)
 
 The limits of a chat hold as for Claude (measured with Codex 0.166.0):
 - Each shell command and each call of the edit tool goes through hooks/agent_guard.py first (provider_codex.HOOKED). So a chat that must not change a file cannot use the edit tool (IRS_NO_EDIT). The hook comes with the start options, so the settings of the owner stay as they are.
-  Codex runs a hook only after a review by the owner. `bypass_hook_trust` turns that review off for this conversation, also for other hooks of the owner that had no review.
+  provider_codex_hook.py approves only this hook. Another hook runs only after the owner approved it in Codex. Codex does not accept the hook -> the chat does not start.
+- The folder of the chat counts as trusted for this program only, so Codex reads its AGENTS.md and writes nothing in the config file of the owner (provider_codex.trust).
 - The commands get the environment of the chat. So `git push` fails in a chat that never pushes (contracts.session_env), and act.py has its key.
 - Codex has no tool list as Claude has. Its sandbox lets a chat change only its folder and the temporary folders. For another folder, Codex asks the owner.
 - The network is on, as in a Claude chat: act.py talks to the app, and `gh` to GitHub.
@@ -21,8 +22,7 @@ import provider_codex
 from programs import clean_env, find
 
 ENDS = {"completed": "ok", "failed": "failed", "declined": "refused"}  # the states of commands.py
-HOOK = provider_codex.config({"hooks.PreToolUse": provider_codex.ALONE["hooks.PreToolUse"]})[1]  # the same hook as a headless session has
-WORKS = {"bypass_hook_trust": True, "sandbox_workspace_write.network_access": True}  # the settings of a conversation that can use tools
+WORKS = {"sandbox_workspace_write.network_access": True}  # the settings of a conversation that can use tools
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
 
@@ -45,7 +45,7 @@ class CodexClient:
         self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
         self.commands = {}  # {command that works now: its thread}
-        self.p = subprocess.Popen([path, "app-server", "-c", HOOK, "--listen", "stdio://"], cwd=cwd, env=clean_env(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.p = subprocess.Popen([path, "app-server", *provider_codex.guard(path, clean_env(env)), *provider_codex.trust(cwd), "--listen", "stdio://"], cwd=cwd, env=clean_env(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
         self.request("initialize", {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}, lambda r: None)

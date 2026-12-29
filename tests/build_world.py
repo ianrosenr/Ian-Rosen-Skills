@@ -101,9 +101,23 @@ if answer is not None and label != "learn":
 print(json.dumps({"result": "ok", "total_cost_usd": 1, "num_turns": 3, "duration_ms": 60000, "session_id": f"id-{label}"}))
 '''
 
+# The answer of a fake Codex to `hooks/list` of provider_codex_hook.py: the hook of the start options, trusted only with its hash. UNTRUSTED: a Codex that does not accept it.
+HOOKS_LIST = r'''
+def hooks_list():
+    known = any(a.startswith("hooks.state=") and "sha256:ours" in a for a in sys.argv) and not os.environ.get("UNTRUSTED")
+    rows = [{"key": "flags:0", "source": "sessionFlags", "currentHash": "sha256:ours", "trustStatus": "trusted" if known else "untrusted", "enabled": True}] if any(a.startswith("hooks.PreToolUse=") for a in sys.argv) else []
+    return {"data": [{"hooks": [{"key": "owner:0", "source": "user", "currentHash": "sha256:other", "trustStatus": "untrusted", "enabled": True}, *rows]}]}
+if sys.argv[1:2] == ["app-server"]:
+    for line in sys.stdin:
+        if json.loads(line).get("method") == "hooks/list":
+            print(json.dumps({"id": 2, "result": hooks_list()}), flush=True)
+    sys.exit()
+'''
+
 # The same agent in the form of the other program: `resume <id>` as words, and one event per line.
 FAKE_CODEX = (FAKE_CLAUDE.replace('"--resume"', '"resume"').replace("print(json.dumps(", "say((")
-              .replace("tmp, prompt = ", """ME, EDIT = "codex", "apply_patch"
+              .replace("tmp, prompt = ", HOOKS_LIST + """
+ME, EDIT = "codex", "apply_patch"
 def setting(key):
     text = next(a.split("=", 1)[1] for a in sys.argv if a.startswith(key + "="))
     return json.loads(re.sub(r'("(?:[^"\\\\]|\\\\.)*")=', r"\\1:", text))
