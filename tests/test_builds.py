@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -22,10 +23,15 @@ with (R / "starts").open("a") as f:
 with (R / "steps.log").open("a") as f:
     f.write("impl-1: started\n")
 n = len((R / "starts").read_text().splitlines())
-time.sleep(cfg.get("sleep", 0) if n == 1 else 0)
+if cfg.get("gate"):
+    end = time.monotonic() + 30
+    while not (R / "release").exists() and time.monotonic() < end:
+        time.sleep(0.02)
+else:
+    time.sleep(cfg.get("sleep", 0) if n == 1 else 0)
 if n <= cfg.get("dies", 0):
     os._exit(9)
-(R / "result.json").write_text(json.dumps({"pid": os.getpid(), "state": cfg["state"], "url": "https://github.com/me/app/pull/9"}))
+(R / "result.json").write_text(json.dumps({"pid": os.getpid(), "state": cfg["state"] if n > cfg.get("limits", 0) else "failed", "reason": "impl-1 gave no result: Claude and Codex reached their usage limits. The first limit starts again at 2099-01-01 10:00." if n <= cfg.get("limits", 0) else "", "url": "https://github.com/me/app/pull/9"}))
 '''
 
 
@@ -94,17 +100,21 @@ def test_stop_in_the_window_stops_the_build_and_the_agent_waits_for_the_owner(h,
     until(lambda: (chat.folder / "starts").read_text().splitlines() == ["", "--continue"])
 
 
-def test_a_build_goes_on_when_the_app_starts_again(h, w, chat, tmp_path):  # noqa: F811
-    x = chat(sleep=2)
+def test_a_build_goes_on_when_the_app_starts_again(h, w, chat, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.delenv("COLUMNS", raising=False)
+    x = chat(gate=True)
     h.builds.start(x, TASK)
+    until((chat.folder / "starts").exists)
     h.chats.stop()
     new = app.Home(make(tmp_path / "home"), w.root)
     new.repos = h.repos
     try:
         assert new.chats.about(x)["builds"] and new.builds.runs(x, new.builds.of(x))
+        (chat.folder / "release").touch()
         ended(new, x)
         assert len((chat.folder / "starts").read_text().splitlines()) == 1 and "The build is ready" in said(new, x, "event")[-1]
     finally:
+        (chat.folder / "release").touch()
         new.chats.stop()
         new.server.server_close()
 
@@ -116,6 +126,28 @@ def test_a_build_that_dies_goes_on_by_itself_but_not_for_ever(h, w, chat, dies, 
     h.builds.start(x, TASK)
     ended(h, x)
     assert (chat.folder / "starts").read_text().splitlines() == ["", *["--continue"] * (starts - 1)] and end in said(h, x, "event")[-1]
+
+
+def test_a_build_that_a_usage_limit_stops_goes_on_by_itself_after_the_limit(h, w, chat):  # noqa: F811
+    x = chat(limits=1)
+    h.builds.start(x, TASK)
+    until(lambda: (h.builds.look(), "usage limit" in h.chats.about(x)["builds"])[1])
+    h.builds.look()
+    starts = lambda: (chat.folder / "starts").read_text().splitlines()  # noqa: E731
+    assert starts() == [""] and len([t for t in said(h, x, "event") if "usage limit" in t]) == 1
+    file = chat.folder / "result.json"
+    file.write_text(file.read_text().replace("2099", "2020"))  # the limit started again
+    ended(h, x)
+    assert starts() == ["", "--continue"] and "The build is ready" in said(h, x, "event")[-1]
+
+
+def test_stop_ends_the_wait_for_a_usage_limit(h, w, chat):  # noqa: F811
+    x = chat(limits=1)
+    h.builds.start(x, TASK)
+    until(lambda: (h.builds.look(), "usage limit" in h.chats.about(x)["builds"])[1])
+    h.post("interrupt", {"chat": x})
+    ended(h, x)
+    assert "The build stopped" in said(h, x, "event")[-1]
 
 
 def test_wrong_instructions_and_another_chat_start_nothing(h, chat):  # noqa: F811

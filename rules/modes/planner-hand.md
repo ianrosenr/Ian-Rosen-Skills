@@ -25,7 +25,7 @@ A script ran before you. It brought main up to date, chose the item and made the
 
 ## Gaps
 A gap is a thing that only the owner can decide. The section "Question tiers" says which gaps you pick yourself.
-- Ask each gap that is left now, with AskUserQuestion, before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
+- Ask each gap that is left now, with your question tool (you have none -> in text), before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
 - The answer changes the plan (a new item, a split, a merge, another line for this item), or it is a new or changed decision -> do not write it. Tell the owner to run `/irs:architecture T-<n>`. Stop.
 - The answer changes only this item -> write it under Approach, `answers`.
 - A file that the item line names (a fixture, a config file) is not in your folder -> look in `open PRs` of the input. A PR adds it -> stop: "Merge PR #n first."

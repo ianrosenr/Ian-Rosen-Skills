@@ -4,7 +4,7 @@ report-template.md has the format of the report. check_report.py in the private 
 """
 
 from contracts import MODES
-from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, PAUSED, PR, STOPPED
+from run_record import ANDON, BUILT, FAILED, FAILING, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED
 
 RESULTS = {NOT_CLEAN: "not clean", ANDON: "andon", FAILING: "not clean", FAILED: "not clean"}
 
@@ -51,6 +51,8 @@ def report(r):
     steps += [f"Result: {r['state']}{': ' + r['reason'] if r['reason'] else ''}."]
     sizes = "\n".join(f"| {part} | {files} | {added} | {removed} |" for part, (files, added, removed) in r["sizes"].items())
     versions = ", ".join(f"{mode} {MODES[mode]['version']}" for mode in dict.fromkeys(s.get("mode") for s in r["steps"].values()) if mode in MODES)
+    no_price = sorted({s["no_price"] for s in r["sessions"] if s.get("no_price")})
+    chosen = [f"{s['label']} ran on {s['provider']}: {s['why']}." for s in r["sessions"] if s.get("why")] + [f"{s['label']} stopped on {s['provider']}: it reached its usage limit." for s in r["sessions"] if "full" in s]
     sessions = "\n".join(f"| {s['label']} | {s.get('usd', 'not known')} | {s.get('calls', 'not known')} | {s.get('minutes', 'not known')} |" for s in r["sessions"])
     return f"""# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}
 
@@ -67,7 +69,7 @@ def report(r):
 | CI checks | {r['checks'].removeprefix('checks: ') if r['state'] == PR else 'no PR'} |
 | plugin commit | {r['plugin'] or 'none'} |
 | skill versions | {versions or 'not known'}, plan {r['implementme']} |
-| agent types | headless sessions, each with the contract of its mode in rules/contracts.json |
+| agent types | headless sessions of {' and '.join(r['providers']) or 'no provider'}, each with the contract of its mode in rules/contracts.json |
 | learn mode | {'on' if r['learn'] else 'off'} |
 
 ## Task
@@ -98,7 +100,7 @@ def report(r):
 | agent | usd | calls | minutes |
 |---|---|---|---|
 {sessions or '| none | 0 | 0 | 0 |'}
-
+{f"The cost is not complete: rules/providers.json has no price for {', '.join(no_price)}.{chr(10)}" if no_price else ''}{''.join(f"{c}{chr(10)}" for c in chosen)}
 {r['cost']}
 
 Fluff judgement: not judged by the run. The daily report review reads the "Fluff candidates" table.
@@ -124,10 +126,12 @@ def next_step(r):
         first = "No test checks this change: read the diff yourself before you merge. " if r["checks"].startswith("checks: none") else ""
         return f"{first}Review PR #{r['pr']} on GitHub. You have comments -> `/irs:shipit {r['pr']}`. You merged it -> `/irs:shipit` for the next items."
     return {
-        NOT_CLEAN: f"The branch and the folder stay. Ask Claude in {folder} to fix the open findings and to open the PR. Then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro {item}`.",
+        NOT_CLEAN: f"The branch and the folder stay. Ask your coding agent in {folder} to fix the open findings and to open the PR. Then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro {item}`.",
         ANDON: f"Answer the question: `/irs:implementme {item}` in {folder}. Then `/irs:shipit` there." if r["mode"].startswith("build") else f"Answer the question in a comment on the PR. Then `/irs:shipit {r['pr']}` again.",
         FAILING: f"Read the reason. The plan is wrong -> correct it with `/irs:implementme {item}` in {folder}, then `/irs:shipit` there: it builds the item again.",
         FAILED: "Repair the cause that the reason names. Then `/irs:shipit` again: it continues at the step that failed.",
+        BUILT: "Review and merge the PR that it is built on. Then `/irs:shipit` opens the PR of this item.",
+        OUTDATED: "Nothing: `/irs:shipit` plans and builds the item again.",
         PAUSED: "`/irs:shipit` again: it continues at the next step.",
         STOPPED: "Do what the reason says. Then `/irs:shipit` again.",
     }[r["state"]]
@@ -147,5 +151,6 @@ def terminal(r):
     if r["state"] == PR:
         out.append(f"- PR: {r['url']} ({r['checks']})")
     out += [f"- old work: git branch {b}" for b in r["old_branches"]]
-    out.append(f"- cost: ${sum(s.get('usd') or 0 for s in r['sessions']):.2f}. Report: {r['report']}")
+    unknown = sum("usd" not in s for s in r["sessions"])
+    out.append(f"- cost: ${sum(s.get('usd') or 0 for s in r['sessions']):.2f}{f' (and {unknown} sessions with a cost that is not known)' if unknown else ''}. Report: {r['report']}")
     return "\n".join([*out, f"Next: {next_step(r)}"])

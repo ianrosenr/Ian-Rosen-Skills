@@ -1,8 +1,19 @@
-"""Writes the body of a PR: the summary, the proof and the issue. Pure text: no git and no network."""
+"""Writes the body of a PR: the summary, the real run, what to know before the merge, and the issue. Pure text: no git and no network.
+
+`full` is the check of each Done-when item. It goes in a local file (stored_check.py), not in the PR.
+"""
 
 import re
+from pathlib import Path
 
-FALLBACK = "Not proven: the reviewer gave no proof."
+FALLBACK = "Not proven: the reviewer gave no proof."  # in the stored full check
+PROOF, BEFORE = "Proof", "Before you merge"
+REAL, NOT_REAL = "## Proof: a real run", "## Proof: no real run"
+NO_REASON = "No real run: the reviewer gave no reason."
+NO_NOTE = "- The reviewer gave no note. Look in the diff for migrations and deletions."
+DOCS_NOTE = "- Only documentation changed."
+STAND_INS = (NO_NOTE, DOCS_NOTE)  # they say that there is no line, so a real line replaces them
+TESTS = re.compile(r"\b(pytest|unittest|vitest|jest|(npm|pnpm|yarn) (run )?test)\b")
 ONLY_DOCS = "Only documentation changed, so there is nothing to run."
 # Tokens with a fixed form. The reviewer keeps other secrets and personal data out: a pattern cannot find those.
 SECRET = re.compile(
@@ -43,8 +54,8 @@ def proof_entry(p, images):
     return "\n\n".join(lines)
 
 
-def proof(review, code, images=True):
-    """The Proof section. code: the PR changes more than documentation."""
+def full(review, code, images=True):
+    """The check of each Done-when item. code: the PR changes more than documentation."""
     if not code:
         return f"## Proof\n{ONLY_DOCS}"
     entries = [p for p in review.get("proof") or [] if isinstance(p, dict) and p.get("kind") != "docs"]
@@ -52,8 +63,73 @@ def proof(review, code, images=True):
     return "\n\n".join(["## Proof", *(proof_entry(p, images) for p in entries)]) if entries else f"## Proof\n{FALLBACK}"
 
 
+def flat(value):
+    """The text of an agent as one line, so it can make no heading and no code block."""
+    return " ".join(clean(value).split())
+
+
+def entries(review):
+    return [p for p in review.get("proof") or [] if isinstance(p, dict) and p.get("kind") != "docs"]
+
+
+def real(review):
+    """The `real_run` of the reviewer, or {}."""
+    found = review.get("real_run")
+    return found if isinstance(found, dict) else {}
+
+
+def picture(review):
+    """The one picture of the PR: that of the real run, or else the first one of the full check."""
+    return real(review).get("screenshot") or next((p["screenshot"] for p in entries(review) if p.get("screenshot")), None)
+
+
 def screenshots(review):
-    return [str(p["screenshot"]) for p in review.get("proof") or [] if isinstance(p, dict) and p.get("screenshot")]
+    """The files that go up with the text of the PR."""
+    return [str(picture(review))] if picture(review) else []
+
+
+def real_run(review, images):
+    """(the heading, the text) of the short proof."""
+    run, shot = real(review), picture(review)
+    command, output = str(run.get("command") or "").strip(), str(run.get("output") or "").strip()
+    steps = [x for x in run.get("steps") or [] if isinstance(x, dict) and flat(x.get("step")) and flat(x.get("result"))]
+    only_test = bool(command and not steps and TESTS.search(command))
+    ran = not run.get("none") and not only_test and bool(steps or (command and output))
+    did = flat(run.get("did"))
+    if ran:
+        out = [did]
+        if steps:
+            cell = lambda value: flat(value).replace("|", "\\|")
+            out.append("\n".join(["| Step | Result |", "|---|---|", *(f"| {cell(x.get('step'))} | {cell(x.get('result'))} |" for x in steps)]))
+        if command and output:
+            out.append(fence(f"$ {clean(command)}\n{clean(output)}"))
+        if run.get("example"):
+            out.append("One real output:\n\n" + "\n".join(f"> {x}".rstrip() for x in clean(run["example"]).strip().split("\n")))
+    else:
+        why = flat(run.get("none")) or ("the reviewer gave only a test." if only_test else "")
+        out = [f"No real run: {why}" if why else NO_REASON, f"Checked instead: {did}" if did else ""]
+    if shot:
+        out.append(f"![The real run](./{str(shot).rsplit('/', 1)[-1]})" if images else "Screenshot not uploaded.")
+    elif run.get("why"):
+        out.append(f"No picture: {flat(run['why'])}")
+    return REAL if ran else NOT_REAL, "\n\n".join(x for x in out if x)
+
+
+def before_lines(review, code):
+    """The lines of `## Before you merge`. The script adds one line for each result that nobody proved."""
+    notes = review.get("before_you_merge")
+    lines = [f"- {flat(x)}" for x in (notes if isinstance(notes, list) else []) if flat(x)]
+    for p in entries(review) if code else []:
+        if p.get("kind") not in ("run", "test"):
+            item = flat(p.get("item"))
+            lines.append(f"- Not proven: {item if len(item) <= 80 else item[:77] + '...'}: {flat(p.get('why')) or 'the reviewer gave no reason'}")
+    return lines or [NO_NOTE if code else DOCS_NOTE]
+
+
+def proof(review, code, images=True):
+    """The sections `## Proof: ...` and `## Before you merge`."""
+    heading, text = real_run(review, images) if code else (NOT_REAL, ONLY_DOCS)
+    return "\n".join([heading, text, "", f"## {BEFORE}", *before_lines(review, code)]).replace(str(Path.home()), "~")
 
 
 def body(summary, proof_text, issue, marker="", learn=""):
@@ -80,15 +156,48 @@ def ends_proof(line):
     return re.match(r"## |Closes #\d|plan\.md is in ", line)
 
 
+def is_heading(line, name):
+    line = line.strip()
+    return line == f"## {name}" or (name == PROOF and line.startswith("## Proof:"))
+
+
+def part(text, name):
+    """(the lines before the heading, the lines from the next section, the text of the section, the heading), or None.
+
+    A heading inside a code block does not count.
+    """
+    lines, start, end = [], None, None
+    for n, (line, kind) in enumerate(marked(text)):
+        lines.append(line)
+        if kind != "text" or end is not None:
+            continue
+        if start is None and is_heading(line, name):
+            start = n
+        elif start is not None and (ends_proof(line) if name in (PROOF, BEFORE) else line.startswith("## ")):
+            end = n
+    if start is None:
+        return None
+    end = len(lines) if end is None else end
+    return lines[:start], lines[end:], "\n".join(lines[start + 1:end]).strip(), lines[start].strip()
+
+
 def replace_proof(text, new):
-    """The body with a new Proof section. Nothing else changes. A heading inside a code block does not end the section."""
-    out, inside, done = [], False, False
-    for line, kind in marked(text):
-        if kind == "text" and line.strip() == "## Proof" and not done:
-            inside = done = True
-            out += [new, ""]
-        elif kind == "text" and inside and ends_proof(line):
-            inside = False
-        if not inside:
-            out.append(line)
-    return "\n".join(out) if done else f"{text.rstrip()}\n\n{new}\n"
+    """The body with a new proof. No earlier line of `## Before you merge` is lost, and no other section changes.
+
+    new: the two sections that `proof` gives.
+    """
+    found, notes = part(new, PROOF), part(new, BEFORE)
+    old = part(text, BEFORE)
+    kept = old[2].split("\n") if old else []  # as it is: a table or a code block needs its empty lines
+    if old:
+        text = "\n".join([*old[0], *old[1]])
+    lines = kept + [x for x in (notes[2].split("\n") if notes else []) if x.strip() and x not in kept]
+    if lines:  # a stand-in stays only when there is no real line, and "only documentation" only when the proof says so too
+        stand_in = DOCS_NOTE if found[2].startswith(ONLY_DOCS) else NO_NOTE
+        real_lines = "\n".join(x for x in lines if x not in STAND_INS).strip("\n")
+        lines = [real_lines or stand_in]
+    block = [found[3], found[2]] + (["", f"## {BEFORE}", *lines] if lines else [])
+    old = part(text, PROOF)
+    if not old:
+        return "\n".join([text.rstrip(), "", *block]).lstrip("\n") + "\n"
+    return "\n".join([*old[0], *block, "", *old[1]]).rstrip() + "\n"

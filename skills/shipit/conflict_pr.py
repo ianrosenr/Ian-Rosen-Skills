@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import run_lock
+import stored_check
 from agent_input import block, message, project_rules
 from agents import Agents
 from automerge import TEXT
@@ -87,6 +88,7 @@ def prompt(folder, pr, main, files, answers, out):
     log = lambda ref: run("git", "log", "--no-merges", "-n", "30", "--format=%h %s", f"{start}..{ref}", "--", *(f":(top){f}" for f in files), cwd=folder)  # noqa: E731
     data = lambda name, text: block(name, text.replace("<", "&lt;").replace(">", "&gt;"))  # noqa: E731  a text of others cannot end its block or make one of the owner
     return message(*project_rules(folder), data("pr", f"{pr['title']}\n\n{(pr['body'] or '')[:20000]}"), data("commits of the PR in these files", log("HEAD")), data("commits of main in these files", log(main)),
+                   *([block("files with the full check of the PR", "\n".join(checked))] if (checked := stored_check.paths(common_dir(folder), pr.get("number"))) else []),
                    *([block("answers of the owner", "\n\n".join(f"Question: {a['question']}\nAnswer: {a['answer']}" for a in answers))] if answers else []),
                    data("files with a conflict", "\n".join(files)), start=start, out=out)
 

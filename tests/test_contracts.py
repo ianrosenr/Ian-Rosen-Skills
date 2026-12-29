@@ -9,6 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills" / "shipit"))
 import contracts  # noqa: E402
+import providers  # noqa: E402
 from contracts import MODES, claude_args, rules_text, session_env  # noqa: E402
 
 HEADLESS = [m for m, c in MODES.items() if c["start"] == "headless"]
@@ -22,7 +23,7 @@ def option(args, name):
 @pytest.mark.parametrize("mode", MODES)
 def test_a_session_gets_the_tools_and_the_model_of_its_contract_and_no_server(mode):
     args = claude_args(mode)
-    assert option(args, "--tools").split(",") == MODES[mode]["tools"] and option(args, "--model") == MODES[mode].get("model")
+    assert option(args, "--tools").split(",") == MODES[mode]["tools"] and option(args, "--model") == ("level" in MODES[mode] and providers.model(MODES[mode]["level"], "claude") or None)
     assert "--strict-mcp-config" in args and option(args, "--mcp-config") == '{"mcpServers":{}}' and "--no-chrome" in args
 
 
