@@ -163,6 +163,12 @@ An id `G-<n>` is an open gap that shipit found in your own result: a part of the
 ### A trap of this app
 The finding or comment shows a trap of this app that a later change can hit again -> add one line under `## Gotchas` in the README.md of that folder: `- <what happens>: <why>. Do <what> instead. (<file>)`. Most findings and comments are not a trap: add nothing. Add only a fact that you checked in the code. A test or lint rule already catches it -> add nothing. No README.md there -> put the line in `notes`.
 
+### A PR that needs another PR first
+The task file can say that the work needs an open PR first. You can also see that your change does not work without an open PR.
+- Then put the line `Merge after: #<number>` on its own line at the end of `summary`. shipit home reads it, and orders the PRs.
+- Keep the line in each later summary.
+- Add the line only when the PR really needs that open PR first. Two PRs that only change the same files do not need it.
+
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file.
 ```json

@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows PRs in the order in which you must merge them
+Why: owner: the list is merged from top to bottom, and nothing showed that one PR must be merged before another.
+- New `home/merge_order.py`: a PR comes below the PRs that it needs (stacked branch, plan items, or a line `Merge after: #<number>`), and says which to merge first.
+- implementer-build 1.4.0, implementer-fix 1.5.0, home-work 2.2.0: add the line `Merge after:` only when a PR really needs the other one first.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

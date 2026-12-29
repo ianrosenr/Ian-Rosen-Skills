@@ -8,6 +8,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import merge_order
 import owner_guides
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
@@ -38,6 +39,10 @@ def find_repos(root, file=None):
 def git(folder, *args):
     r = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, timeout=20)
     return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def default_branch(repo):
+    return git(repo.folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/") or "main"
 
 
 def github_name(folder):
@@ -190,7 +195,7 @@ def join_prs(looks, repos, ticks=()):
             card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "plan PR" if m and m[2] else "PR open", "detail": p["url"]})
             look["rows"] = [r for r in look["rows"] if r["item"] != tid]
             look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": facts(p)})
-    return looks
+    return merge_order.apply(looks, repos, ITEM_BRANCH, default_branch)
 
 
 def agents_correct(p):

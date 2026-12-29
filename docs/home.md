@@ -168,6 +168,19 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not move.
 - The lead chat is always on the screen, so its questions are not on the list.
 
+### The order of the PRs
+Merge from top to bottom. A PR that needs another PR first comes below it, and says for example "Merge #146 first". The open card has the link to that PR. A PR needs another PR first in these cases:
+- Its base branch is the branch of the other PR (a stacked PR). The other PR is not from a fork, and the base is not the default branch.
+- Both PRs are from items of the plan, and its item depends on the item of the other PR, directly or through other items. An item with no `(after: ...)` depends on the item above it.
+- Its text has a line `Merge after: #<number>` with the number of an open PR of the same repo. The line starts with these words, and `- ` before them is permitted. A line in a code block does not count.
+
+The words name the nearest open PRs that must come first. They also show when that PR is in another part of the list, or under "Working". They go away when it is not open any more.
+- The order applies inside each part. A PR with no required order keeps its place.
+- PRs that wait for each other in a circle all stay on the list, and each one names another one.
+- This is only an order and a note. **Merge** does not change.
+- Limit: the list sorts the PRs of each repo apart. A plan with PRs in two repos can show a PR above one that it needs. The words still show.
+- The agents add the line `Merge after:` only when a PR really needs the other one first. Two PRs that only change the same files do not need it: the app corrects such a conflict.
+
 Each open PR of your repos is on the list, for any branch and also in a repo with no `plan.md`:
 - An item and its PR have one card together.
 - An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
