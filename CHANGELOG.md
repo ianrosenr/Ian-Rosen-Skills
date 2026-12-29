@@ -3,8 +3,9 @@
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
 ## 2026-12-29: report review 0129-0149
-Why: the daily report review. Report 0149: a session stopped at its usage limit before its first model call, and the report named a missing price for a model that has one.
+Why: the daily report review found two problems in the reports 0129 to 0149.
 - shipit 2.16.2, `provider_codex.py`: a session with no token count and a model that has a price gives no `no_price`. Before, the report said that `rules/providers.json` had no price and that the cost limit did not count. Both lines were false. The cost of that session stays `not known`. New case in `tests/test_each_provider.py`.
+- planner-wave 1.3.0, planner-hand 1.2.0 (`parts/planner-tiers-approach-write.md`): each test of Tests asserts a result that the code before the change does not give. Why: reports 0142, 0144 and 0148 each had a second review round for one finding only, a test that also passed without the change. In 0142 and 0144 the reviewer named the test of the spec as the cause. Report 0130 has one more such finding. The implementer rule "see it fail" stays.
 
 ## 2026-12-28: each typed skill in a full talk on real Codex
 Why: owner, 2026-12-28: "i need codex and claude to both be able to review implement grill architect run security skill etc." Result: docs/providers.md, "Typed skills on each provider".
