@@ -136,7 +136,10 @@ def over_budget(label):
     started(label, {"input_tokens": 50_000_000, "cached_input_tokens": 0, "output_tokens": 0})
     time.sleep(60)
 def full(label):
-    started(label, {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 0})
+    if cfg.get("no_tokens"):  # the limit stops the session before its first model call, so it has no token count
+        print(json.dumps({"type": "thread.started", "thread_id": f"id-{label}"}), flush=True)
+    else:
+        started(label, {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 0})
     for kind in ("error", "turn.failed"):
         print(json.dumps({"type": kind, "message": "You've hit your usage limit. Try again at 3:15 PM.", "error": {"message": "You've hit your usage limit. Try again at 3:15 PM."}}))
     sys.exit(1)

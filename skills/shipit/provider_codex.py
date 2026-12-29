@@ -226,7 +226,7 @@ def headless(run, mode, model, rules, wt, env, limit, prompt, out, add_dir=None,
     cost = providers.usd(NAME, model, tokens) if usage else None
     ok = bool(ended_well and done and not watch.over)
     stats = {"calls": 1 + sum(i.get("type") not in ("agent_message", "reasoning", "error") for i in items), "minutes": round((time.monotonic() - started) / 60, 1), "tokens": tokens,
-             **({"usd": round(cost, 2)} if cost is not None else {"no_price": model})}
+             **({"usd": round(cost, 2)} if cost is not None else {} if priced else {"no_price": model})}  # no tokens and a price: the cost is not known, and the price table is complete
     if not ok and not watch.over and USAGE_LIMIT.search(problem):
         stats["full"] = limit_end(session)
     if not rows:  # Codex did not start
