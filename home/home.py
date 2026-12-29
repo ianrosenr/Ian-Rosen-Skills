@@ -343,7 +343,7 @@ class Home:
     def tick(self, c):
         """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
         if self.item_id(c) in self.ticks:
-            raise ValueError("The app already checks this task in plan.md")
+            raise ValueError("The app already checks this item in plan.md")
         self.ticks.add(self.item_id(c))
         threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
 
@@ -514,11 +514,12 @@ class Home:
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
         if do == "done":
-            c = self.find_card(words[0])
-            if c["state"] != "owner task":
-                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            c = next((c for r in self.state for c in r["cards"] if c["id"] == words[0]), None)
+            if not c or c["state"] != "owner task":
+                repo, _, item = words[0].partition(":")
+                c = self.repos[self.known(repo)].merged_item(c["item"] if c else item)
             self.tick(c)
-            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+            return "The app checks the item in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do in ("build", "continue"):

@@ -187,7 +187,9 @@ import json, os, sys
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
 if sys.argv[1:3] == ["pr", "list"]:
-    print(open(os.environ["PRS"]).read())
+    if os.environ.get("GH_AWAY"):
+        sys.exit("error connecting to api.github.com")
+    print(open(os.environ["MERGED" if "merged" in sys.argv else "PRS"]).read())
 if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
     left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
     json.dump(left, open(os.environ["PRS"], "w"))
@@ -210,17 +212,19 @@ def codex_limits(first, second, hours=3):
 class World:
     def __init__(self, tmp):
         self.root, self.app, self.log, self.prs = tmp / "w", tmp / "w" / "app", tmp / "log", tmp / "prs.json"
+        self.merged = tmp / "merged.json"
         self.app.mkdir(parents=True)
         self.log.touch()
         self.usage = tmp / "usage.json"
         self.set_usage([claude_limit("session", 62, 2), claude_limit("weekly_all", 35, 100), claude_limit("weekly_scoped", 88, 100, "Fable")], codex_limits(17, 48))
         self.set_prs([PR])
+        self.set_merged([])
         for name, text in (("claude", CLAUDE), ("codex", CODEX), ("gh", GH)):
             file = tmp / "bin" / name
             file.parent.mkdir(exist_ok=True)
             file.write_text(text)
             file.chmod(0o755)
-        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
+        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "MERGED": str(self.merged), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
                     "GIT_ALLOW_PROTOCOL": "file"}  # no test asks GitHub
         (self.app / "plan.md").write_text(PLAN)
         for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/me/app.git"]):
@@ -230,6 +234,9 @@ class World:
 
     def set_prs(self, prs):
         self.prs.write_text(json.dumps(prs))
+
+    def set_merged(self, prs):
+        self.merged.write_text(json.dumps(prs))
 
     def set_usage(self, claude, codex):
         """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""

@@ -662,8 +662,76 @@ def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
     assert "small PR" in h.agent("done", ["app:T-3"])
     until(lambda: done == ["T-3"] and not h.ticks)
     for card in ("app:T-1", "app:T-2"):
-        with pytest.raises(ValueError, match="not a task of the owner"):
+        with pytest.raises(ValueError, match="no merged PR"):
             h.agent("done", [card])
+
+
+MERGED = {"title": "T-4: Search", "headRefName": "t-4-search", "baseRefName": "main", "body": "", "isCrossRepository": False}
+
+
+@pytest.fixture
+def ticked(monkeypatch):
+    done = []
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: done.append(tid) or "")
+    return done
+
+
+def test_done_checks_an_item_with_a_merged_pr_and_no_card(h, w, ticked):
+    w.set_merged([MERGED])
+    assert "app:T-4" not in cards(h) and "small PR" in h.agent("done", ["app:T-4"])
+    until(lambda: ticked == ["T-4"] and not h.ticks)
+    call = next(c for c in w.calls("gh") if "merged" in c)
+    assert call[:2] == ["pr", "list"] and "T-4 in:title" in call and call[call.index("--repo") + 1] == "me/app"
+
+
+@pytest.mark.parametrize("card, item, state", [("app:T-1", "T-1", "PR open"), ("app:T-1", "T-1", "not checked"), ("app:pr-9", "T-4", "PR open")])
+def test_done_takes_the_id_of_a_card(h, w, ticked, card, item, state):
+    h.state[0]["cards"] = [{"id": card, "repo": "app", "item": item, "name": "x", "state": state}]
+    w.set_merged([{**MERGED, "title": f"{item}: x", "headRefName": f"t-{item[2:]}-x"}])
+    h.agent("done", [card])
+    until(lambda: ticked == [item] and not h.ticks)
+
+
+@pytest.mark.parametrize("prs", [
+    [],  # no PR, or only a closed one: GitHub is asked for merged PRs only
+    [{**MERGED, "title": "T-40: Search"}],
+    [{**MERGED, "title": "Search, see T-4: it"}],
+    [{**MERGED, "headRefName": "t-40-search"}],
+    [{**MERGED, "headRefName": "done-t-4"}],
+    [{**MERGED, "baseRefName": "dev"}],
+    [{**MERGED, "isCrossRepository": True}],
+    [{**MERGED, "body": "Closes #1\n\nplan.md is in me/plans. The next /irs:shipit wave there checks T-4."}],
+])
+def test_done_refuses_without_a_merged_pr_of_the_item(h, w, ticked, prs):
+    w.set_merged(prs)
+    with pytest.raises(ValueError, match="no merged PR of T-4"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+def test_done_refuses_when_github_does_not_answer(h, ticked, monkeypatch):
+    monkeypatch.setenv("GH_AWAY", "1")
+    with pytest.raises(ValueError, match="GitHub did not answer"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+@pytest.mark.parametrize("card", ["app:T-99", "app:pr-7", "app", "other:T-4"])
+def test_done_refuses_an_id_that_is_not_an_item_of_the_plan(h, w, ticked, card):
+    h.state[0]["cards"] = []
+    w.set_merged([MERGED])
+    with pytest.raises(ValueError, match="not an item of plan.md|No repo"):
+        h.agent("done", [card])
+    assert not ticked
+
+
+def test_a_merged_pr_never_checks_an_owner_task(h, w, ticked):
+    w.set_merged([{**MERGED, "title": "T-3: Account", "headRefName": "t-3-account"}])
+    for cards_now in ([], [{"id": "app:T-3", "repo": "app", "item": "T-3", "name": "x", "state": "PR open"}]):
+        h.state[0]["cards"] = cards_now
+        with pytest.raises(ValueError, match="task of the owner"):
+            h.agent("done", ["app:T-3"])
+    assert not ticked
 
 
 def test_the_merge_button_makes_sure_that_the_item_is_checked(h, monkeypatch):

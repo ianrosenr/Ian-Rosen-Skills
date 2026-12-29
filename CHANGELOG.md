@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: `act.py done` also checks an item whose PR is merged
+Why: a chat of shipit home opened the PR of an item, and a chat never edits `plan.md`. The owner merged it on GitHub, and `act.py done` refused. So the box stayed open.
+- `act.py done <repo>:<item>` accepts a code item when GitHub shows its merged PR: base `main`, not from a fork, branch `t-<n>-...`, title `T-<n>: ...`. It also works when the item has no card. An owner task works as before.
+- home-chat 1.5.0: after the merge of a PR that the chat opened for an item, it runs `act.py done`.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
