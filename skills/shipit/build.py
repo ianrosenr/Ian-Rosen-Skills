@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import automerge
@@ -117,7 +118,7 @@ class Build:
                 break
         if not pr:
             raise Stop("gh pr create gave no error, but GitHub shows no open PR")
-        self.state.save(pr=str(pr["number"]), url=pr["url"])
+        self.state.save(pr=str(pr["number"]), url=pr["url"], pr_at=time.time())
 
     def edit_pr(self, number, body, images):
         """Change the text of the PR. GitHub does not take the screenshots -> the text goes without them."""
@@ -141,7 +142,7 @@ class Build:
 
     def wait_for_checks(self, pr):
         self.say(f"PR {pr}: waiting for its checks")
-        self.state.save(checks=checks_line(*wait_checks(pr, cwd=self.wt, timeout=CI_TIMEOUT), CI_TIMEOUT))
+        self.state.save(checks=checks_line(*wait_checks(pr, cwd=self.wt, timeout=CI_TIMEOUT), CI_TIMEOUT), checks_at=time.time())
 
     def cost(self):
         """The tables of cost.py. A report without them is still a report."""

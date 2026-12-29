@@ -25,8 +25,8 @@ def changed(wt):
     return {f for f in run("git", "diff", "HEAD", "--name-only", "-z", cwd=wt).split("\0") if f}
 
 
-def results(wt, test_cmd, env):
-    """The text `Checks` for the reviewer. A tracked file that a check changed gets its old content back."""
+def results(wt, test_cmd, env, codes=None):
+    """The text `Checks` for the reviewer. A tracked file that a check changed gets its old content back. codes: a list that gets the exit code of each check that ran."""
     path, before, out = Path(wt) / "AGENTS.md", changed(wt), []
     text = path.read_text() if path.exists() else ""
     for folder, command in commands(text, test_cmd):
@@ -36,6 +36,8 @@ def results(wt, test_cmd, env):
         except (OSError, subprocess.TimeoutExpired) as e:
             out.append(f"- {name}: not run ({type(e).__name__})")
             continue
+        if codes is not None:
+            codes.append(r.returncode)
         lines = [x for x in r.stdout.decode(errors="replace").splitlines() if x.strip()]
         if r.returncode:
             out.append(f"- {name}: FAILED, exit code {r.returncode}. Its last lines:\n" + "\n".join(f"  {x[:500]}" for x in lines[-LAST:]))

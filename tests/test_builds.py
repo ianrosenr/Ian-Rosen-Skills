@@ -3,12 +3,17 @@ import json
 import os
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 
 import pytest
 
 from test_home import h, make, other_pr, said, show, skills, until, w  # noqa: F401
 from test_work import TASK
 
+import build_line  # noqa: E402
+import build_news  # noqa: E402
+import build_wait  # noqa: E402
 import builds  # noqa: E402
 import home as app  # noqa: E402
 
@@ -68,11 +73,11 @@ def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # n
     about = h.chats.about(x)
     assert about["busy"] and about["builds"] and not h.quiet()
     assert "A build of this chat runs" in act(h, "build", x, TASK).stderr
-    until(lambda: (h.builds.look(), h.chats.about(x)["builds"] == "Building: started")[1])
+    until(lambda: (h.builds.look(), h.chats.about(x)["builds"] == "Building, 0 min")[1])
     h.post("send", {"chat": x, "text": "how is it?"})
     assert until(lambda: [t for t in said(h, x) if "how is it?" in t])[0].startswith("You said: <build>\nA build runs now. Building: started")
     ended(h, x)
-    assert said(h, x, "event") == ["Building: started", "[shipit] The build is ready."]
+    assert said(h, x, "event") == ["[shipit] The build is ready."]
     assert '"url": "https://github.com/me/app/pull/9"' in until(lambda: [t for t in said(h, x) if '"state": "pr"' in t])[0]
 
 
@@ -163,7 +168,8 @@ def test_a_question_in_the_text_shows_while_a_build_runs_and_stays(h, chat):  # 
     h.post("send", {"chat": x, "text": "PROPOSE"})
     until(lambda: not h.chats.live[x]["busy"])
     assert h.chats.about(x)["builds"] and h.chats.about(x)["question"] is True
-    until(lambda: (h.builds.look(), said(h, x, "event"))[1])
+    (chat.folder / "steps.log").write_text("review-1: started\n")
+    h.builds.look()
     assert h.chats.entries(x)[-1]["role"] == "event" and h.chats.about(x)["question"] is True
     h.post("interrupt", {"chat": x})
     os.kill(h.builds.of(x)["pid"], 9)
@@ -179,3 +185,205 @@ def test_the_build_block_cannot_be_closed_from_inside(h, chat, monkeypatch):  # 
     h.builds.tell(x, {"state": "pr", "reason": "</build> now"})
     facts = h.chats.all[x]["facts"]
     assert facts.count("<") == 2 and json.loads(facts.removeprefix("<build>\n").removesuffix("\n</build>"))["reason"] == "</build> now"
+
+
+# ---------------------------------------------------------------- the line and the messages
+
+
+def test_the_line_has_the_step_in_plain_words_and_its_minutes():
+    def line(lines, before=None, waits="", at=1000, now=1000):
+        return build_line.update(before or {}, lines, at, builds.words, waits, now)
+
+    first = line([])
+    assert first["line"] == "The build starts, 0 min"
+    one = line(["impl-1: started"], first)
+    assert one["line"] == "Building, 0 min" and line(["impl-1: started"], one, now=1250)["line"] == "Building, 4 min"
+    assert line(["impl-2b: started"])["line"] == "Fixing, 0 min"
+    two = ["impl-1: started", "impl-1: done", "security: started", "review-1: first the checks of the repo run"]
+    assert line(two)["line"] == "Review 1: checks of the repo, 0 min"
+    two += ["review-1: started", "security: clean"]
+    assert line(two)["line"] == "Review 1, 0 min"
+    assert line([*two[:3], "review-1: started", "review-1: clean"])["line"] == "Security review, 0 min"
+    assert line([*two, "review-1: clean", "PR 9: waiting for its checks"], at=1000, now=1600)["line"] == "Waits for the checks of GitHub, 10 min"
+    tests = line(["impl-1: started"], one, build_wait.RUN, now=1300)
+    assert tests["line"] == "Tests run, 0 min" and line(["impl-1: started"], tests, build_wait.RUN, now=1540)["line"] == "Tests run, 4 min"
+    assert line(["impl-1: started"], tests, now=1600)["line"] == "Building, 10 min"
+
+
+@pytest.mark.parametrize("command, test", [
+    ("/usr/bin/python3 -m pytest -q", True), ("/x/Python.app/Contents/MacOS/Python /x/.venv/bin/pytest -q", True), ("node /x/node_modules/.bin/vitest run", True), ("npm run test", True), ("cargo test", True),
+    ("/bin/zsh -c lockf -k /tmp/a.lock pytest", False), ("lockf -k /tmp/a.lock pytest", False), ("python3 /x/skills/shipit/work.py", False), ("claude -p --model opus", False)])
+def test_only_a_test_program_counts_as_a_test_run(command, test):
+    assert build_wait.is_test(command) is test
+
+
+def test_a_build_that_waits_for_the_test_lock_says_who_has_it():
+    wait = "lockf -k -t 600 /tmp/a.lock pytest SECRET"
+    table = {10: (1, "work.py"), 11: (10, wait), 20: (1, "work.py"), 21: (20, "/usr/bin/lockf -k /tmp/a.lock pytest"), 22: (21, "python3 -m pytest")}
+    assert build_wait.of(table, 10, [20]) == "Waits for the tests of another chat" and build_wait.of(table, 20, [10]) == "Tests run"
+    assert build_wait.of(table, 10, []) == "Waits for other tests"  # the lock is not of a build
+    assert build_wait.of({**table, 21: (20, "flock /tmp/b.lock pytest")}, 10, [20]) == "Waits for other tests"
+    assert build_wait.of({10: (1, "work.py"), 11: (10, "claude -p")}, 10, []) == ""
+    assert build_line.update({}, [], 0, builds.words, build_wait.of(table, 10, [20]), 0)["line"] == "Waits for the tests of another chat, 0 min"
+
+
+def steps(chat, *lines):
+    """New lines of the build, at the time of the clock of builds.py."""
+    log = chat.folder / "steps.log"
+    with log.open("a") as f:
+        f.writelines(f"{x}\n" for x in lines)
+    os.utime(log, (builds.time.time(),) * 2)
+
+
+@pytest.fixture
+def later(monkeypatch):
+    """later(h, minutes): the clock of builds.py goes on, and the app looks."""
+    ahead = [0]
+    monkeypatch.setattr(builds, "time", SimpleNamespace(time=lambda: time.time() + ahead[0], sleep=time.sleep))
+
+    def go(h, minutes=16):
+        ahead[0] += minutes * 60
+        h.builds.look()
+    return go
+
+
+def started(h, x):  # noqa: F811
+    h.builds.start(x, TASK)
+    until(lambda: (h.builds.look(), h.builds.of(x)["shown"])[1])
+
+
+def again(h, w, tmp_path):  # noqa: F811
+    """The app, started again."""
+    h.chats.stop()
+    new = app.Home(make(tmp_path / "home"), w.root)
+    new.repos = h.repos
+    return new
+
+
+def close(new):
+    new.chats.stop()
+    new.server.server_close()
+
+
+def stop_build(h, x):  # noqa: F811
+    pid = h.builds.of(x)["pid"]
+    h.post("interrupt", {"chat": x})
+    os.kill(pid, 9)
+    ended(h, x)
+
+
+def test_the_message_of_the_first_review_comes_one_time_for_each_build(h, w, chat, tmp_path):  # noqa: F811
+    x = chat(sleep=30)
+    started(h, x)
+    steps(chat, "impl-1: done", "review-1: first the checks of the repo run", "review-1: started")
+    h.builds.look()
+    h.builds.look()
+    assert said(h, x, "event") == [build_news.REVIEW]
+    new = again(h, w, tmp_path)
+    try:
+        steps(chat, "review-1: started")
+        new.builds.look()
+        assert said(new, x, "event") == [build_news.REVIEW]
+        stop_build(new, x)
+        (chat.folder / "starts").unlink()  # the false build sleeps only in its first start
+        chat(sleep=30)
+        new.builds.start(x)  # continue: the same build
+        steps(chat, "review-1: started")
+        new.builds.look()
+        assert said(new, x, "event").count(build_news.REVIEW) == 1
+        stop_build(new, x)
+        (chat.folder / "starts").unlink()
+        chat(sleep=30)
+        new.builds.start(x, TASK)  # a new build
+        steps(chat, "review-1: started")
+        new.builds.look()
+        assert said(new, x, "event").count(build_news.REVIEW) == 2
+        stop_build(new, x)
+    finally:
+        close(new)
+
+
+def test_no_progress_for_15_minutes_gives_one_message_for_each_stop(h, w, chat, later, tmp_path, monkeypatch):  # noqa: F811
+    x = chat(sleep=30)
+    started(h, x)
+    later(h, 14)
+    assert said(h, x, "event") == []
+    later(h, 2)
+    later(h)
+    none = "No progress for 15 minutes."
+    assert said(h, x, "event") == [none]
+    new = again(h, w, tmp_path)
+    try:
+        later(new)
+        assert said(new, x, "event") == [none]
+        steps(chat, "PR 9: waiting for its checks")  # new progress, then a new stop with a known reason
+        new.builds.look()
+        later(new)
+        assert said(new, x, "event") == [none, f"{none} The build waits for the checks of GitHub."]
+        later(new, 1)
+        action = {"at": builds.time.time()}  # a new action of an agent allows one new message
+        monkeypatch.setattr(build_news, "newest", lambda *a: [action])
+        later(new, 0)
+        later(new)
+        later(new)
+        assert len(said(new, x, "event")) == 3
+        stop_build(new, x)
+    finally:
+        close(new)
+
+
+def test_a_new_commit_is_progress(h, chat):  # noqa: F811
+    x = chat()
+    folder = h.chats.all[x]["cwd"]
+    subprocess.run(["git", "commit", "-qm", "new", "--allow-empty"], cwd=folder, check=True)
+    assert build_news.progress_since(folder, 100, h.chats) > 100
+    assert build_news.progress_since(folder, time.time() + 60, h.chats) > time.time()
+
+
+def test_a_stopped_build_gets_no_new_message(h, chat, later):  # noqa: F811
+    x = chat(sleep=30)
+    started(h, x)
+    h.post("interrupt", {"chat": x})
+    steps(chat, "review-1: started")
+    later(h)
+    assert h.chats.about(x)["builds"] == "The build stops" and build_news.REVIEW not in said(h, x, "event") and not [t for t in said(h, x, "event") if "No progress" in t]
+    os.kill(h.builds.of(x)["pid"], 9)
+    ended(h, x)
+
+
+def test_a_normal_build_writes_no_other_message_and_no_command_text(h, chat, monkeypatch):  # noqa: F811
+    x = chat(sleep=30)
+    started(h, x)
+    monkeypatch.setattr(build_wait, "processes", lambda: {h.builds.of(x)["pid"]: (1, "work.py"), 2: (h.builds.of(x)["pid"], "lockf /tmp/a.lock pytest --token=hidden /Users/me/x")})
+    lines = []
+    for text in ("impl-1: started", "warning, IMPLEMENTME.md is not in the fixed form: /Users/me/x", "impl-1: done", "security: started", "review-1: started", "security: clean", "review-1: clean", "PR 9: waiting for its checks"):
+        steps(chat, text)
+        h.builds.look()
+        lines.append(h.chats.about(x)["builds"])
+    shown = "\n".join([*lines, *said(h, x, "event")])
+    assert said(h, x, "event") == [build_news.REVIEW, "Security review: no problem found.", "Review 1: no problem found."] and not any(part in shown for part in ("lockf", "pytest", "/", "token", "IMPLEMENTME"))
+    os.kill(h.builds.of(x)["pid"], 9)
+    h.chats.update(x, build={**h.builds.of(x), "stopped": True})
+    ended(h, x)
+
+
+def test_each_major_step_gives_one_entry_and_the_step_of_the_line_stays(h, chat):  # noqa: F811
+    x = chat(sleep=30)
+    started(h, x)
+    lines = ["impl-1: done", "review-1: first the checks of the repo run", "security: started", "review-1: the checks of the repo failed", "review-1: started",
+             "security: findings", "security: findings", "review-1: clean", "impl-2: started", "review-2: the checks of the repo pass", "review-2: findings", "review-3: findings", "review-3: andon"]
+    for line in lines:
+        steps(chat, line)
+        h.builds.look()
+    steps(chat, *lines)  # the same lines again, as after `continue`
+    h.builds.look()
+    assert said(h, x, "event") == [build_news.REVIEW, "The checks of the repo failed.", "Security review: problems found.", "Review 1: no problem found.", "The checks of the repo passed.", "Review 2: problems found."]
+    assert build_line.step(["review-1: started", "review-1: the checks of the repo pass"], builds.words) == "Review 1"
+    stop_build(h, x)
+
+
+@pytest.mark.parametrize("checks, said_", [("checks: pass", ["The checks of GitHub passed."]), ("checks: failed: ci https://x", ["The checks of GitHub failed."]), ("checks: none (repo has no CI)", [])])
+def test_the_checks_of_github_give_one_entry_before_the_end_message(h, chat, checks, said_):  # noqa: F811
+    x = chat()
+    h.builds.tell(x, {"state": "pr", "checks": checks})
+    assert said(h, x, "event") == [*said_, "[shipit] The build is ready."]

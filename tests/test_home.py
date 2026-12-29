@@ -1829,3 +1829,34 @@ def test_no_clear_answer_is_not_a_sign_out():
 
 def test_result_of_the_world_is_a_real_one():
     assert {s["state"] for s in RESULT["items"]} <= set(home_world.sys.modules["wave_report"].NEXT)
+
+
+def test_the_page_of_an_item_has_only_major_steps_apart_from_its_actions(h, w, wave):
+    wave("T-2: runs: review-1")
+    wt = w.root.resolve() / "app-worktrees" / "T-2"
+    session_file(wt, "s1", tool("Bash", command="cat /etc/x"), {"type": "text", "text": "The tests pass."})
+    run = w.app / ".git" / "shipit" / "T-2"
+    run.mkdir(parents=True)
+    agents = {"impl-1": {"done": True, "at": 1}, "review-1": {"done": True, "at": 3}, "impl-2": {"done": True, "at": 8}}
+    (run / "state.json").write_text(json.dumps({"plan": "p", "started": "2026-12-27T02:00:00Z", "agents": agents, "repo_checks": {"1": {"passed": True, "at": 2}},
+                                                "url": URL, "pr_at": 4e9, "checks": "checks: failed: ci /Users/me/x", "checks_at": 5e9}))
+    for label, data in (("impl-1", {"status": "done", "notes": ["/Users/me/x"]}), ("review-1", {"verdict": "findings"})):
+        (run / f"{label}.json").write_text(json.dumps(data))
+        os.utime(run / f"{label}.json", (4 if label == "review-1" else 1.5,) * 2)
+    facts = h.get("work", {"repo": "app", "item": "T-2"})
+    assert [x["text"] for x in facts["steps"]] == ["The plan is ready.", "The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: problems found.", "The PR is open.", "The checks of GitHub failed."]
+    assert [x["text"] for x in facts["lines"]] == ["Reads files", "The tests pass."] and "/Users" not in json.dumps(facts["steps"])
+    (run / "result.json").write_text(json.dumps({"state": "andon", "reason": "cat /etc/x"}))
+    assert [x["text"] for x in h.get("work", {"repo": "app", "item": "T-2"})["steps"]].count("An agent has a question for you.") == 1
+
+
+@needs_node
+def test_details_is_closed_at_first_and_stays_open_after_a_refresh():
+    code = (f"import {{ keeps }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'details.js').as_uri())};"
+            "const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };"
+            "const el = () => ({ addEventListener(_, f) { this.toggle = f; } });"
+            "const first = keeps(el(), storage, 'd'), seen = [first.open]; first.open = true; first.toggle();"
+            "const second = keeps(el(), storage, 'd'); seen.push(second.open); second.open = false; second.toggle();"
+            "seen.push(keeps(el(), storage, 'd').open); console.log(JSON.stringify(seen));")
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == [False, True, False]

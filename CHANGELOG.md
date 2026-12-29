@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home shows that a build moves
+- The row of a work chat with a build, and the row of its PR, show one line that changes in place: the step and its minutes. It also says when the build waits for tests or for the checks of GitHub.
+- The chat gets one short message for each major step only, and one after 15 minutes with no progress.
+- The page of an item shows only the major steps. The single actions are behind **Details**.
+- shipit keeps in `state.json` when each agent started, if the checks of the repo passed, and when the PR opened.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
