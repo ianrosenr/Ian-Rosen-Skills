@@ -8,6 +8,7 @@ The key `lead`, the keys of the chats and their secret are in no file.
 A terminal of the window (terminals.py) needs the cookie and also the terminal key of that login: no key of an agent reaches it.
 A browser sends the cookie to each server on 127.0.0.1, whatever its port. So the terminal key is not a cookie: only the page of the app has it,
 in its storage, and sends it in a header. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
+Before the page sends the key, the app proves with /api/peer that it is the app: another program can listen on its port while it is down.
 """
 
 import base64
@@ -15,6 +16,7 @@ import hashlib
 import hmac
 import json
 import queue
+import re
 import secrets
 import threading
 from http.cookies import SimpleCookie
@@ -31,6 +33,7 @@ SAFE = {"Content-Security-Policy": "default-src 'self'; style-src-elem 'self' 'u
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 COOKIE = "shipit_home"
 YEAR = 365 * 24 * 3600
+PROOF = "proof:"  # this entry in the file of the logins is not a hash: the secret of the proofs
 TERMINAL_KEY = "X-Terminal-Key"
 LOCKED = "This browser cannot open a terminal yet."
 LIMIT = 1_000_000  # bytes of one request
@@ -67,7 +70,7 @@ class Windows:
 
 
 class Doors:
-    """Who can get in. file: the hashes of the cookies, and of the terminal keys."""
+    """Who can get in. file: the hashes of the cookies, and of the terminal keys. Also the secret of the proofs (peer())."""
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
@@ -115,6 +118,18 @@ class Doors:
         self.keep(f"{cookie} {key}")
         return key
 
+    def peer(self, name):
+        """The secret of one browser, with which the app proves to it that it is the app. It opens nothing."""
+        with self.lock:
+            secret = next((x for x in self.windows if x.startswith(PROOF)), None)
+            if not secret:
+                secret = PROOF + secrets.token_hex(32)
+                self.windows.add(secret)  # in the file with the logins: the next keep() writes it
+        return hmac.new(secret.encode(), name.encode(), hashlib.sha256).hexdigest()
+
+    def proof(self, name, nonce):
+        return hmac.new(self.peer(name).encode(), nonce.encode(), hashlib.sha256).hexdigest()
+
     def opens_terminals(self, cookie, key):
         return self.mark(f"{cookie} {key}") in self.windows
 
@@ -141,7 +156,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() and allow_terminal() (each asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() and allow_terminal(code) (each asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -192,6 +207,8 @@ def make_server(home, port=0):
                 if not self.shell():
                     return self.reply(403, {"error": LOCKED})
                 return self.terminal_stream(query)
+            if url.path == "/api/peer":  # before the page sends its terminal key
+                return self.reply(200, {"proof": home.doors.proof(query.get("name", ""), query.get("nonce", ""))})
             if url.path == "/api/image":
                 return self.image(query)
             if url.path.startswith("/api/"):
@@ -224,8 +241,11 @@ def make_server(home, port=0):
             if not self.owner() or not self.path.startswith("/api/"):
                 return self.reply(403, {"error": "This browser is not logged in."})
             if self.path == "/api/unlock":  # the first "Terminal" of this browser
-                if self.headers.get("Origin") and home.allow_terminal():
-                    return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie())})
+                code = str(data.get("code", ""))
+                if self.headers.get("Origin") and re.fullmatch("[0-9]{4}", code) and home.allow_terminal(code):  # the code goes into the dialog
+                    name = secrets.token_hex(8)
+                    peer = f"{name}:{home.doors.peer(name)}"  # before terminal_key(), which writes the file
+                    return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie()), "peer": peer})
                 return self.reply(403, {"error": "You did not allow it."})
             if self.path.startswith("/api/terminal_") and not self.shell():
                 return self.reply(403, {"error": LOCKED})

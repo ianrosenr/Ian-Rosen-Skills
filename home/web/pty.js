@@ -9,7 +9,10 @@ const PART = 65536; // characters of input in one request: far below the limit o
 const SHOWN = "terminals-shown";
 // The key that opens the terminals. It is not a cookie: a browser sends a cookie to each server on 127.0.0.1.
 const KEY = "terminals-key", HEADER = "X-Terminal-Key";
-const key = () => localStorage.getItem(KEY) || "";
+// "name:secret" of this browser. With it the app proves that it is the app: see known().
+const PEER = "terminals-peer";
+const key = () => localStorage.getItem(PEER) ? localStorage.getItem(KEY) || "" : "";
+const LOOK = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 13, scrollback: 5000 };
 const dock = document.getElementById("dock");
 const views = new Map(); // id -> {el, term, fit, at, ...}
 let list = [], current = null, stream = null, retry = null, ask, toast, changed;
@@ -44,12 +47,32 @@ export function set(terminals) {
 }
 
 // A browser with no key, or with one that the app does not know: the owner allows it, in a dialog of the Mac.
+// The page and the dialog show the same code, so the owner does not allow the request of another browser.
 async function unlock() {
-  if (!key()) localStorage.setItem(KEY, (await ask("unlock", {})).terminals);
+  if (key()) return;
+  const code = String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, "0");
+  toast(`Your Mac asks now. Press Allow only when it shows the code ${code}.`, 60000);
+  const given = await ask("unlock", { code });
+  localStorage.setItem(KEY, given.terminals);
+  localStorage.setItem(PEER, given.peer);
+  toast("", 0);
+}
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+// Another program can listen on the port of the app while the app is down. So the key goes out only after
+// the one who answers proves that it has the secret of this browser. The secret itself does not go out.
+async function known() {
+  if (!key()) return; // nothing secret goes out
+  const [name, secret] = localStorage.getItem(PEER).split(":"), nonce = hex(crypto.getRandomValues(new Uint8Array(16))), text = new TextEncoder();
+  const r = await fetch(`/api/peer?name=${name}&nonce=${nonce}`);
+  const signer = await crypto.subtle.importKey("raw", text.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  if (!r.ok || (await r.json()).proof !== hex(await crypto.subtle.sign("HMAC", signer, text.encode(nonce)))) throw new Error("The app does not answer");
 }
 
 // A request of a terminal, with the key.
 async function call(path, data) {
+  await known();
   try {
     return await ask(path, data, { [HEADER]: key() });
   } catch (error) {
@@ -59,12 +82,33 @@ async function call(path, data) {
 }
 
 export async function open(repo) {
-  const make = async () => { await unlock(); return call("terminal_open", { repo, cols: 80, rows: 24 }); }; // the pane gives its real size at once
-  const { id } = await make().catch((error) => { if (key()) throw error; return make(); });
+  const make = async () => { await unlock(); return call("terminal_open", { repo, ...measure() }); };
+  const had = key();
+  // Again only when the app did not know the stored key. A "No" in the dialog ends it.
+  const { id } = await make().catch((error) => { if (!had || key()) throw error; return make(); });
   if (!list.some((t) => t.id === id)) list = [...list, { id, repo, title: repo || "Terminal", ended: false }]; // the list of the app comes right after
   current = id;
   toggle(true);
   views.get(id)?.term.focus();
+}
+
+// The size that a terminal gets in the pane, so a new shell starts with it. The pane can be hidden now.
+function measure() {
+  const was = dock.hidden, term = new Terminal(LOOK), fitter = new FitAddon(), el = h("div", { className: "screen" });
+  dock.hidden = false;
+  arrange();
+  const others = [...screens.children].filter((x) => !x.hidden);
+  for (const x of others) x.hidden = true;
+  screens.append(el);
+  term.loadAddon(fitter);
+  term.open(el);
+  const { cols, rows } = fitter.proposeDimensions() || { cols: 80, rows: 24 };
+  term.dispose();
+  el.remove();
+  for (const x of others) x.hidden = false;
+  dock.hidden = was;
+  arrange();
+  return { cols, rows };
 }
 
 export async function reveal() {
@@ -116,9 +160,9 @@ async function close() {
 
 function view(id) {
   if (views.has(id)) return views.get(id);
-  const term = new Terminal({ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 13, scrollback: 5000 }), fitter = new FitAddon();
+  const term = new Terminal(LOOK), fitter = new FitAddon();
   term.loadAddon(fitter);
-  const v = { id, term, fit: fitter, el: h("div", { className: "screen", hidden: true }), at: 0, muted: 0, input: "", sends: false, size: "", opened: false };
+  const v = { id, term, fit: fitter, el: h("div", { className: "screen", hidden: true }), at: 0, got: false, until: 0, ready: false, muted: 0, input: "", sends: false, size: "", opened: false };
   term.onData((data) => { if (!v.muted) { v.input += data; send(v); } });
   screens.append(v.el);
   views.set(id, v);
@@ -144,7 +188,7 @@ async function send(v) {
 
 function fit() {
   const v = views.get(current);
-  if (dock.hidden || !v?.opened || !screens.offsetHeight) return;
+  if (dock.hidden || !v?.opened || !v.ready || !screens.offsetHeight) return; // not before the old output is in, at its own size
   v.fit.fit();
   const { cols, rows } = v.term, size = `${cols}x${rows}`;
   if (size === v.size) return;
@@ -163,8 +207,9 @@ function connect() {
 
 // Not an EventSource: it cannot send the key.
 async function read(mine) {
-  const at = [...views.values()].map((v) => `${v.id}:${v.at}`).join(",");
+  const at = [...views.values()].filter((v) => v.got).map((v) => `${v.id}:${v.at}`).join(",");
   try {
+    await known();
     const r = await fetch(`/api/terminal_stream?at=${encodeURIComponent(at)}`, { headers: { [HEADER]: key() }, signal: mine.signal });
     if (r.status === 403) {
       localStorage.removeItem(KEY);
@@ -189,12 +234,14 @@ async function read(mine) {
 
 function take(m) {
   const v = view(m.id), { term } = v;
+  // The first output, and output after a gap: the program wrote it for the size of its pty. The pane fits after it.
+  if (!v.got || m.reset) { v.got = true; v.ready = false; v.until = m.end; }
   v.at = m.at;
   if (m.reset) term.write("\x1bc");
-  // A terminal that was not on the screen yet has the size of its program. The program wrote its output for that size.
-  term.write("", () => { if (!v.opened) term.resize(m.cols, m.rows); });
+  if (!v.ready) term.write("", () => term.resize(m.cols, m.rows));
   // Output that a window got before can hold a question to the terminal. The answer of this time must not reach the shell.
   if (m.old) term.write("", () => { v.muted += 1; });
   term.write(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
   if (m.old) term.write("", () => { v.muted -= 1; });
+  if (!v.ready && m.at >= v.until) term.write("", () => { v.ready = true; v.size = ""; if (v.id === current) fit(); });
 }

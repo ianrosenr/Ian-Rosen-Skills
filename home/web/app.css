@@ -22,8 +22,7 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 #app { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; }
 #app.open { grid-template-columns: 280px minmax(0, 1fr) minmax(0, 1.15fr); }
 #rail { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; padding: var(--s4) var(--s3); display: flex; flex-direction: column; gap: var(--s5); }
-#mid, #lead, #pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-#lead { flex: 1 1 0; }
+#lead, #pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #pane { border-left: 1px solid var(--line); background: var(--panel); }
 #tabs { display: none; }
 
@@ -38,8 +37,7 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .group h2 { font-size: 12.5px; font-weight: 600; color: var(--soft); padding: 0 var(--s2); margin-bottom: var(--s1); }
 .group .part + .part { margin-top: var(--s2); }
 .group h3 { font-size: 12.5px; font-weight: 600; padding: 2px var(--s2); }
-.repo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: 3px var(--s2); }
-#rail .group .repo span:first-child { flex-basis: 100%; } /* four buttons need their own line */
+.repo { display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s2); }
 .repo span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
 .row { display: flex; width: 100%; gap: var(--s2); align-items: baseline; text-align: left; border: 0; background: none; border-radius: 7px; padding: 6px var(--s2); }
 button.row { cursor: pointer; }
@@ -137,14 +135,14 @@ textarea { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resi
 
 @media (max-width: 1080px) {
   #app.open { grid-template-columns: 260px minmax(0, 1fr); }
-  #app.open[data-view="pane"] #mid, #app.open[data-view="lead"] #pane, #app.open[data-view="rail"] #pane { display: none; }
+  #app.open[data-view="pane"] #lead, #app.open[data-view="lead"] #pane, #app.open[data-view="rail"] #pane { display: none; }
 }
 @media (max-width: 720px) {
   #app, #app.open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   #tabs { display: flex; border-top: 1px solid var(--line); background: var(--side); padding: 6px 6px max(6px, env(safe-area-inset-bottom)); gap: 6px; }
   #tabs button { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
   #tabs button[aria-pressed="true"] { background: var(--panel); font-weight: 600; }
-  #app[data-view="lead"] #rail, #app[data-view="lead"] #pane, #app[data-view="rail"] #mid, #app[data-view="rail"] #pane, #app[data-view="pane"] #rail, #app[data-view="pane"] #mid { display: none; }
+  #app[data-view="lead"] #rail, #app[data-view="lead"] #pane, #app[data-view="rail"] #lead, #app[data-view="rail"] #pane, #app[data-view="pane"] #rail, #app[data-view="pane"] #lead { display: none; }
   #rail { border: 0; } #pane { border: 0; }
   #pane .head { flex-wrap: wrap; } #pane .head > div { flex-basis: 100%; }
   textarea { font-size: 16px; } .btn { min-height: 44px; } button.row { min-height: 44px; } .btn.small { min-height: 36px; }

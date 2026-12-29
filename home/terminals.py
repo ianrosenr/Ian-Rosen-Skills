@@ -97,7 +97,7 @@ class Terminals:
     def news(self, at):
         events = []
         for key, session in self.all.items():
-            if part := session.part(at.get(key, 0)):
+            if part := session.part(at.get(key)):
                 at[key] = part["at"]
                 events.append({**part, "id": key, "data": base64.b64encode(part["data"]).decode()})
         return events

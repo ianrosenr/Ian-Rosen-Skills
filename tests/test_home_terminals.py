@@ -2,6 +2,7 @@
 import base64
 import fcntl
 import hashlib
+import hmac
 import http.client
 import json
 import re
@@ -18,6 +19,7 @@ from home_world import ROOT
 from test_home import call, h, make, until, w  # noqa: F401 (fixtures)
 from test_layout import Window, chrome  # noqa: F401 (fixture)
 
+import pty_modes  # noqa: E402
 import pty_processes  # noqa: E402
 import pty_session  # noqa: E402
 import server  # noqa: E402
@@ -233,6 +235,7 @@ def test_the_output_that_is_kept_is_bounded_and_a_slow_window_starts_again(ts, t
 
 def test_output_that_a_window_got_before_is_marked_old(ts, tmp_path):
     key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "echo first; sleep 1; echo second; sleep 30"])
+    until(lambda: "first" in output(ts, key))
     stream = ts.stream("", quiet=5)
     first = next(stream)
     assert not first["old"] and b"first" in base64.b64decode(first["data"])
@@ -283,7 +286,7 @@ def test_the_cookie_alone_opens_no_terminal_route(h, home, method, path, data):
 
 def test_only_the_dialog_of_the_terminal_gives_a_terminal_key(h, home):
     h.allow, asked = lambda: True, []
-    h.allow_terminal = lambda: asked.append(1) and False
+    h.allow_terminal = lambda code: asked.append(code) and False
     status, body, cookie = call(h, "POST", "/api/knock", {}, Origin=h.url)
     assert status == 200 and "terminals" not in body and not asked
     owner = {"Cookie": cookie.split(";")[0]}
@@ -291,10 +294,13 @@ def test_only_the_dialog_of_the_terminal_gives_a_terminal_key(h, home):
     for headers in ({}, owner, {**owner, "Origin": "http://evil.example"}, {**owner, "Origin": h.url, "Host": "evil.example"}, *({"Authorization": f"Bearer {k}", "Origin": h.url} for k in keys)):
         assert call(h, "POST", "/api/unlock", {}, **headers)[0] == 403, headers
     assert not asked  # none of them reached the dialog
-    status, body, _ = call(h, "POST", "/api/unlock", {}, **owner, Origin=h.url)  # "No"
-    assert status == 403 and "terminals" not in body and asked == [1]
-    h.allow_terminal = lambda: True
-    status, body, _ = call(h, "POST", "/api/unlock", {}, **owner, Origin=h.url)
+    for wrong in ("", "12345", '1" & x', "abcd"):
+        assert call(h, "POST", "/api/unlock", {"code": wrong}, **owner, Origin=h.url)[0] == 403
+    assert not asked  # the code goes into the dialog, so it is 4 digits
+    status, body, _ = call(h, "POST", "/api/unlock", {"code": "0042"}, **owner, Origin=h.url)  # "No"
+    assert status == 403 and "terminals" not in body and asked == ["0042"]
+    h.allow_terminal = lambda code: True
+    status, body, _ = call(h, "POST", "/api/unlock", {"code": "0042"}, **owner, Origin=h.url)
     assert status == 200
     assert call(h, "POST", "/api/terminal_close", {"id": "x"}, **owner, **{"X-Terminal-Key": json.loads(body)["terminals"]})[0] == 200
 
@@ -303,9 +309,27 @@ def test_only_the_dialog_of_the_terminal_gives_a_terminal_key(h, home):
 def test_the_dialogs_say_what_the_browser_can_do(h, home, monkeypatch, name):
     asked = []
     monkeypatch.setattr(subprocess, "run", lambda args, **_: asked.append(args[2]) or subprocess.CompletedProcess(args, 1, ""))
-    assert not getattr(h, name)()
+    ask = lambda: h.allow() if name == "allow" else h.allow_terminal("0042")  # noqa: E731
+    assert not ask()
     words = 'run any command on this Mac. Did you press \\"Terminal\\" now?' if name == "allow_terminal" else "ask to run commands on this Mac"
     assert words in asked[0] and 'default button "No"' in asked[0]
+    if name == "allow_terminal":
+        assert "shows the code 0042" in asked[0]
+        assert not ask() and len(asked) == 1  # no new dialog right after a "No"
+        h.refused -= 60
+        assert not ask() and len(asked) == 2
+
+
+def test_the_app_proves_itself_to_a_browser_with_the_secret_of_that_browser(h, home):
+    h.allow_terminal = lambda code: True
+    owner = {"Cookie": f"shipit_home={h.doors.new_cookie()}"}
+    peer = json.loads(call(h, "POST", "/api/unlock", {"code": "0042"}, **owner, Origin=h.url)[1])["peer"]
+    name, secret = peer.split(":")
+    path = f"/api/peer?name={name}&nonce=abc"
+    assert call(h, "GET", path)[0] == 403
+    again = server.Doors(h.doors.file)  # also after a restart of the app
+    proof = hmac.new(secret.encode(), b"abc", hashlib.sha256).hexdigest()
+    assert json.loads(call(h, "GET", path, **owner)[1])["proof"] == proof == again.proof(name, "abc")
 
 
 @pytest.mark.parametrize("who", ["lead", "agent", "chat"])
@@ -340,7 +364,7 @@ def window(chrome, h, home):
     page = context.new_page()
     x = Window(page)
     x.h, x.asked = h, []
-    h.allow_terminal = lambda: x.asked.append(1) or True  # no real dialog in a test
+    h.allow_terminal = lambda code: x.asked.append(1) or True  # no real dialog in a test
     page.goto(h.enter())
     page.get_by_role("button", name="Terminal", exact=True).click()
     x.key = until(lambda: h.terminals.list())[0]["id"]
@@ -617,3 +641,81 @@ def test_more_than_one_terminal_and_close(window, tmp_path):
     p.get_by_role("button", name="Show terminals (1)").click()
     assert p.locator("#dock").is_visible()
     assert not x.errors, x.errors
+
+
+def test_a_window_with_nothing_gets_the_size_also_with_no_output(ts, tmp_path):
+    key = ts.open(tmp_path, "app", 61, 17, command=["/bin/sleep", "30"])
+    first = next(ts.stream("", quiet=5))
+    assert (first["cols"], first["rows"], first["end"], first["data"]) == (61, 17, 0, "")
+    assert next(ts.stream(f"{key}:0", quiet=0.1)) is None
+
+
+def test_the_modes_of_dropped_output_come_before_the_kept_output(ts, tmp_path, monkeypatch):
+    monkeypatch.setattr(pty_session, "KEPT", 1000)
+    text = r"printf '\033[?2004h\033[?1049h\033[?1;1006h\033=\033[?25l\033[?25h'; yes 0123456789 | head -c 5000; echo the-end; sleep 30"
+    key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", text])
+    until(lambda: "the-end" in output(ts, key))
+    data = ts.get(key).part(None)["data"]
+    for mode in (b"2004h", b"1049h", b"1h", b"1006h", b"66h", b"25h"):
+        assert b"\x1b[?" + mode in data
+    assert b"25l" not in data
+
+
+def test_a_cut_does_not_split_a_mode_and_a_reset_ends_all():
+    data = b"abc\x1b[?2004h"
+    assert [pty_modes.whole(data, cut) for cut in (3, 4, 8, len(data))] == [3, 3, 3, len(data)]
+    modes = {}
+    pty_modes.note(modes, b"\x1b[?2004h\x1bc\x1b[?1h\x1b[?2026h")
+    assert modes == {1: True}
+
+
+def test_no_in_the_dialog_asks_one_time(window):
+    x, p = window, window.page
+    x.h.allow_terminal = lambda code: x.asked.append(code) and False
+    p.evaluate("localStorage.removeItem('terminals-key')")
+    p.locator("#rail").get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: "You did not allow it." in p.locator("#toast").inner_text())
+    time.sleep(0.3)
+    assert len(x.asked) == 2 and len(x.h.terminals.list()) == 1
+
+
+def test_the_key_does_not_go_to_a_program_that_cannot_prove_it_is_the_app(window):
+    p = window.page
+    sent = []
+    p.on("request", lambda r: sent.append(r.url) if "x-terminal-key" in r.headers else None)
+    p.route("**/api/peer*", lambda route: route.fulfill(json={"proof": "0" * 64}))
+    p.locator("#dock .screen:visible").click()
+    p.keyboard.type("x")
+    until(lambda: "The app does not answer" in p.locator("#toast").inner_text())
+    assert not sent
+
+
+def test_old_output_is_drawn_at_its_own_width_after_a_reload(window):
+    x, p = window, window.page
+    narrow = size(x)[0]
+    p.set_viewport_size({"width": 2400, "height": 900})
+    until(lambda: size(x)[0] > 90 > narrow)
+    run(x, "clear; echo one-$((1+1))", "one-2")
+    run(x, "echo two-$((1+1))", "two-2")
+    was = size(x)
+    p.goto("about:blank")
+    p.set_viewport_size({"width": 1900, "height": 900})
+    p.goto(x.h.url)
+    p.locator("#rail").get_by_role("button", name="Show terminals (1)").or_(p.locator("#dock .screen:visible")).first.wait_for()
+    if p.locator("#dock").is_hidden():
+        p.locator("#rail").get_by_role("button", name="Show terminals (1)").click()
+    until(lambda: "two-2" in screen(x) and size(x) != was)
+    time.sleep(0.5)
+    assert not [line for line in screen(x).splitlines() if line.strip() == "%"]
+
+
+def test_a_new_shell_starts_with_the_size_of_its_pane(window):
+    x, p = window, window.page
+    real, asked = x.h.terminals.open, []
+    x.h.terminals.open = lambda folder, repo, cols, rows: asked.append((cols, rows)) or real(folder, repo, cols, rows)
+    p.locator("#rail").get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    x.key = x.h.terminals.list()[1]["id"]
+    ready(x.h.terminals, x.key)
+    time.sleep(0.5)
+    assert asked == [size(x)] != [(80, 24)]

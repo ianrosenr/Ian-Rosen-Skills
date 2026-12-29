@@ -3,7 +3,7 @@
 .place[hidden], .movable[hidden], #drop[hidden] { display: none; }
 #right { flex-direction: column; border-left: 1px solid var(--line); }
 #bottom { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--line); }
-#app.has-bottom { grid-template-rows: minmax(360px, 1fr) minmax(140px, var(--bottom, 38%)); }
+#app.has-bottom { grid-template-rows: minmax(360px, 1fr) minmax(140px, 38%); }
 
 .movable { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .movable > .head { flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: var(--s1); min-height: 0; padding: var(--s1) var(--s2); border: 0; }
@@ -11,7 +11,7 @@
 .movable > .head p { flex: 100 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: 13px; }
 .movable > .head select { min-width: 0; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 2px 6px; font-size: 13px; }
 .turn { display: none; }
-.screens { flex: 1; min-height: 0; background: #000; padding: var(--s1) 0 0 var(--s2); }
+.screens { flex: 1; min-height: 0; overflow: hidden; background: #000; padding: var(--s1) 0 0 var(--s2); }
 .screen { height: 100%; }
 .holds { flex: 1; min-height: 0; display: flex; background: var(--code); }
 
@@ -29,6 +29,7 @@
 }
 
 @media not all and (max-width: 1080px) {
+  #app.has-bottom { grid-template-rows: minmax(360px, 1fr) minmax(140px, var(--bottom, 38%)); }
   #app.has-right { grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr) minmax(320px, var(--right, 40%)); }
   #app.open.has-right { grid-template-columns: minmax(180px, var(--rail, 240px)) minmax(280px, 1fr) minmax(300px, var(--pane, 30%)) minmax(280px, var(--right, 24%)); }
   .border.of-rail, .border.of-pane { grid-row: 1; }

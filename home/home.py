@@ -20,6 +20,7 @@ import urllib.request
 from contextlib import suppress
 from pathlib import Path
 
+PAUSE = 10  # seconds with no new terminal dialog after a "No"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
@@ -66,6 +67,7 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.refused = -PAUSE  # when the owner said no to a terminal
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -205,9 +207,14 @@ class Home:
         """Ask the owner if a new browser can get in."""
         return self.dialog("A browser wants to open shipit home. It can then talk to your agents, merge PRs, and ask to run commands on this Mac. Did you press the button on the page now?")
 
-    def allow_terminal(self):
-        """Ask the owner if this browser can use terminals."""
-        return self.dialog('A browser wants a terminal in shipit home. This browser can then run any command on this Mac. Did you press \\"Terminal\\" now?')
+    def allow_terminal(self, code):
+        """Ask the owner if this browser can use terminals. code: the page that asks shows it too. After a "No", it waits before it asks again."""
+        if time.monotonic() < self.refused + PAUSE:
+            return False
+        allowed = self.dialog(f'A browser wants a terminal in shipit home. This browser can then run any command on this Mac. Did you press \\"Terminal\\" now? Its page shows the code {code}.')
+        if not allowed:
+            self.refused = time.monotonic()
+        return allowed
 
     def dialog(self, question):
         """A dialog of the Mac with "No" and "Allow". True for "Allow". One dialog at a time."""

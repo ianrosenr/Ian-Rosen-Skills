@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+import pty_modes
 from pty_processes import members
 
 GUARD = Path(__file__).resolve().parent / "pty_guard.py"
@@ -48,6 +49,7 @@ class Session:
         self.shell = None if command else Path(shell).name
         self.changed, self.on_end, self.ended = changed, on_end, False
         self.data, self.start, self.shown = bytearray(), 0, 0  # start: how much output is dropped. shown: how far a window got it
+        self.modes = {}  # the terminal modes of the dropped output
         self.writing, self.closed = threading.Lock(), False
         self.master, slave = os.openpty()
         lifeline, self.lifeline = os.pipe()
@@ -103,7 +105,8 @@ class Session:
             self.data += part
             if (extra := len(self.data) - KEPT) > 0:
                 line = self.data.find(b"\n", extra, extra + 4096)  # start at a new line, not in the middle of a color code
-                cut = extra if line < 0 else line + 1
+                cut = pty_modes.whole(self.data, extra if line < 0 else line + 1)
+                pty_modes.note(self.modes, self.data[:cut])
                 del self.data[:cut]
                 self.start += cut
             self.changed.notify_all()
@@ -114,17 +117,22 @@ class Session:
             self.on_end()
 
     def part(self, at):
-        """The output after position `at`, or None. old: a window got it before, so the terminal of the page must not answer it again."""
+        """The output after position `at`, or None. old: a window got it before, so the terminal of the page must not answer it again.
+        at None: the window has nothing yet. It gets a part also when there is no output, so it learns the size."""
+        first, at = at is None, at or 0
         end = self.start + len(self.data)
         reset = not self.start <= at <= end  # the window missed output that is not kept any more
         if reset:
             at = self.start
-        if at == end and not reset:
+        if at == end and not reset and not first:
             return None
         old = at < self.shown
         stop = min(end, at + PART, self.shown if old else end)
         self.shown = max(self.shown, stop)
-        return {"at": stop, "old": old, "reset": reset, "cols": self.cols, "rows": self.rows, "data": bytes(self.data[at - self.start:stop - self.start])}
+        data = bytes(self.data[at - self.start:stop - self.start])
+        if reset:  # the window starts from nothing
+            data = pty_modes.again(self.modes) + data
+        return {"at": stop, "end": end, "old": old, "reset": reset, "cols": self.cols, "rows": self.rows, "data": data}
 
     def write(self, data):
         """Input for the program. It waits when the program reads slowly, and gives up when it reads nothing."""
