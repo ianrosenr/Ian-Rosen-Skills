@@ -2,6 +2,13 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: tests are safe to run in parallel, and slow tests are found
+Why: the owner asked for the useful parts of an article about pytest speed (https://medium.com/@ayoubebounaga/optimizing-test-execution-time-with-pytest-from-bottlenecks-to-speed-gains-7cd9d2b4bca5). Parallel tests that share a port or a file fail at random.
+- `rules/parts/test-setup.md`: each test has its own port, files and database. Tests that must share one get `xdist_group`, which works only with `--dist loadgroup`. New tests run one time with `--durations=5`.
+- implementer-build 1.5.0, implementer-fix 1.6.0, implementer-comments 1.4.0, implementer-fix-comments 1.5.0, quick-build 1.2.0: they get these rules.
+- reviewer-round1 1.7.0, reviewer-later 1.8.0, reviewer-comments 1.6.0: a shared fixed resource is a finding. So is a group mark that does nothing.
+- Not used: `pytest-order`. The rule stays that no test depends on the order.
+
 ## 2026-12-28: tests share their slow setup
 Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
 - New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
