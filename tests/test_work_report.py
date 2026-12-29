@@ -103,6 +103,13 @@ def test_no_security_text_is_in_the_report(chat):
     assert "security: security note 1 (text not in the report)" in text and "x is \\| wrong" in text
 
 
+def test_a_plain_note_of_an_agent_is_not_in_the_report_of_a_build_with_a_security_finding(chat):
+    fix = {**FIX, "answer": {**FIX["answer"], "notes": ["src/a.py: SECRETPICK (security pick)"]}}
+    c = chat({"impl-1": CODE, "review-1": CLEAN, "security-1": SECURITY, "impl-2": fix, "review-2": CLEAN})
+    assert c.work()["state"] == "pr", c.out
+    assert "SECRETPICK" not in c.report() and "note 1 (text not in the report)" in c.report()
+
+
 def test_the_reason_of_a_build_that_is_not_clean_has_no_security_text(chat):
     later = found({**BUG, "id": "S-1", "type": "security", "problem": "SECRETHOLE"}, BUG)
     c = chat({"impl-1": CODE, "review-1": CLEAN, "security-1": SECURITY, "impl-2": FIX, "review-2": later, "impl-3": {"files": {"src/a.py": "3\n"}}, "review-3": later})

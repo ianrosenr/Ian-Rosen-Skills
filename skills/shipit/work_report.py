@@ -84,7 +84,7 @@ def facts(build, end):
     reviews = data["reviews"]
     secret = {str(f.get("id")) for r in [*reviews, read_json(build.run_dir / f"{SECURITY}.json") or {}] for f in r.get("findings") or []
               if f.get("type") == "security" or str(f.get("id")).startswith("S-")}
-    count = 0
+    count, plain = 0, 0
     answers = []
     for label, answer in data["answers"]:
         notes = []
@@ -92,6 +92,9 @@ def facts(build, end):
             if isinstance(n, dict) and n.get("security"):
                 count += 1
                 n = {"text": f"security note {count} ({HIDDEN})", "security": True}
+            elif secret:  # an agent can write about a finding in a plain note, for example its security pick
+                plain += 1
+                n = f"note {plain} ({HIDDEN})"
             notes.append(n)
         answers.append((label, {**answer, "notes": notes}))
     hidden = bool(secret or count)
