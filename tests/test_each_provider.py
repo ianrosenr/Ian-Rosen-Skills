@@ -207,6 +207,16 @@ def test_each_typed_skill_starts_in_the_program_of_the_provider(monkeypatch, tmp
         assert f"Start {role}. chunk 3" in args and (rules_text(mode)[:200] in text or json.dumps(rules_text(mode))[1:200] in text)
 
 
+@pytest.mark.parametrize("role", ["grill", "retro"])
+def test_a_program_with_no_plugin_learns_what_the_owner_types(monkeypatch, tmp_path, name, role):
+    """The texts name `/irs:<skill>`. Only a program that loads the plugin has such a command. Measured with Codex: its last reply said "run `/irs:architecture`"."""
+    monkeypatch.chdir(tmp_path)
+    program, args, env = typed(monkeypatch, name, role)
+    text = " ".join(args) + "".join(Path(a).read_text() for a in args if a.endswith(".md") and Path(a).is_file())
+    loads = getattr(providers.adapter(name), "LOADS_SKILLS", False)
+    assert ("is `irs <name> <args>` there" in text) != loads
+
+
 def test_each_skill_that_the_owner_types_has_a_contract():
     """A skill with no contract starts only in a program that loads the plugin. `shipit` is a Python program, and it starts the agents itself."""
     roles_with_a_start = {MODES[m]["role"] for m in TYPED} | {"shipit"}
