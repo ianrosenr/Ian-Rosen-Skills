@@ -21,14 +21,34 @@ from pathlib import Path
 tmp, prompt = Path(os.environ["FAKE"]), sys.stdin.read()
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
 resumed = "--resume" in sys.argv
-if os.environ.get("IRS_ROLE") == "planner":
+if "ME" not in globals():  # what only this program does. The fake of another program has its own
+    ME = "claude"
+    def blocked(tool, given):
+        """True when a hook of the plugin stops the tool call, or when the session does not have the tool."""
+        root = sys.argv[sys.argv.index("--plugin-dir") + 1]
+        if not {tool, *(["Write"] if tool == EDIT else [])} & set(sys.argv[sys.argv.index("--tools") + 1].split(",")):
+            return True
+        for entry in json.loads(Path(root, "hooks", "hooks.json").read_text())["hooks"]["PreToolUse"]:
+            for hook in entry["hooks"] if re.fullmatch(entry["matcher"], tool) else []:
+                if subprocess.run(hook["command"], shell=True, input=json.dumps({"tool_name": tool, "tool_input": given}), text=True, capture_output=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": root}).returncode == 2:
+                    return True
+        return False
+    EDIT = "Edit"
+    def over_budget(label):
+        print(json.dumps({"result": "", "is_error": True, "subtype": "error_max_budget_usd", "total_cost_usd": 9, "num_turns": 3, "duration_ms": 60000, "session_id": f"id-{label}"}))
+        sys.exit(1)
+    def full(label):
+        print(json.dumps({"result": "You've hit your session limit · resets 3pm", "is_error": True, "subtype": "success", "total_cost_usd": 0.1, "num_turns": 1, "duration_ms": 1000, "session_id": f"id-{label}"}))
+        sys.exit(1)
+role = "" if os.environ.get("FAKE_PLAIN") else os.environ.get("IRS_ROLE")  # FAKE_PLAIN: each role is an agent with an `out:` file
+if role == "planner":
     git("checkout", "-q", "-b", "t-1-x")
     Path("IMPLEMENTME.md").write_text((tmp / "plan-of-the-item.md").read_text())
     print(json.dumps({"result": "ok", "total_cost_usd": 0.5}))
     sys.exit()
 if resumed:
     label = sys.argv[sys.argv.index("--resume") + 1].removeprefix("id-")
-elif os.environ.get("IRS_ROLE") == "learn":
+elif role == "learn":
     label = "learn"
 elif "=== CHANGE DATA" in prompt:
     label = "security-1"
@@ -37,8 +57,19 @@ else:
 common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
 state = sorted(common.glob("shipit/**/state.json"), key=lambda p: p.stat().st_mtime)[-1]
 with (tmp / "calls.jsonl").open("a") as f:
-    f.write(json.dumps({"label": label, "resumed": resumed, "role": os.environ.get("IRS_ROLE"), "args": sys.argv[1:], "prompt": prompt}) + "\n")
+    f.write(json.dumps({"label": label, "resumed": resumed, "role": os.environ.get("IRS_ROLE"), "args": sys.argv[1:], "prompt": prompt, "program": ME, "env": {k: v for k, v in os.environ.items() if k.startswith(("IRS_", "GIT_CONFIG"))}}) + "\n")
 cfg = json.loads((tmp / "cfg.json").read_text()).get(label, {})
+cfg = {**cfg, **cfg.get(ME, {})}  # {"codex": {...}}: what only the agent of one program does
+tried = {command: blocked("Bash", {"command": command}) for command in cfg.get("tries", [])}
+if "edit" in cfg:
+    tried["edit tool"] = blocked(EDIT, {"file_path": cfg["edit"], "command": "*** Add File: " + cfg["edit"]})
+    if not tried["edit tool"]:
+        Path(cfg["edit"]).write_text("edited\n")
+if "script" in cfg:  # a command in a script: no hook reads it
+    tried["script"] = subprocess.run(cfg["script"], shell=True, capture_output=True).returncode != 0
+if tried and not resumed:
+    with (tmp / "tried.jsonl").open("a") as f:
+        f.write(json.dumps({"label": label, **tried}) + "\n")
 if label == "learn":
     Path(re.search(r"(?m)^out: (\S+)$", prompt).group(1)).write_text("## Learn\n### pytest\nA tool.\n")
 for key in ("files", "dirty"):
@@ -53,6 +84,10 @@ for key in ("files", "dirty"):
 if cfg.get("files") and not resumed:
     git("commit", "-q", "-m", label)
 (tmp / f"at-{label}").touch()
+if ME in cfg.get("full", []) or resumed and ME in cfg.get("full_resume", []):  # the plan of the owner has no usage left
+    full(label)
+if cfg.get("over_budget"):
+    over_budget(label)
 time.sleep(cfg.get("sleep", 0))
 if cfg.get("fail"):
     sys.exit("usage limit")
@@ -67,14 +102,38 @@ print(json.dumps({"result": "ok", "total_cost_usd": 1, "num_turns": 3, "duration
 '''
 
 # The same agent in the form of the other program: `resume <id>` as words, and one event per line.
-FAKE_CODEX = (FAKE_CLAUDE.replace('"--resume"', '"resume"').replace("print(json.dumps(", "say((").replace('"role": os.environ.get("IRS_ROLE"),', '"role": os.environ.get("IRS_ROLE"), "push": os.environ.get("GIT_CONFIG_VALUE_0"),')
-              .replace("tmp, prompt = ", """def say(reply):
+FAKE_CODEX = (FAKE_CLAUDE.replace('"--resume"', '"resume"').replace("print(json.dumps(", "say((")
+              .replace("tmp, prompt = ", """ME, EDIT = "codex", "apply_patch"
+def setting(key):
+    text = next(a.split("=", 1)[1] for a in sys.argv if a.startswith(key + "="))
+    return json.loads(re.sub(r'("(?:[^"\\\\]|\\\\.)*")=', r"\\1:", text))
+def blocked(tool, given):
+    for entry in setting("hooks.PreToolUse"):
+        for hook in entry["hooks"] if re.fullmatch(entry["matcher"], tool) else []:
+            if subprocess.run(hook["command"], shell=True, input=json.dumps({"tool_name": tool, "tool_input": given}), text=True, capture_output=True).returncode == 2:
+                return True
+    return False
+def started(label, tokens):
+    folder = Path.home() / ".codex" / "sessions" / "2026" / "12" / "28"
+    folder.mkdir(parents=True, exist_ok=True)
+    print(json.dumps({"type": "thread.started", "thread_id": f"id-{label}"}), flush=True)
+    (folder / f"rollout-2026-12-28T00-00-00-id-{label}.jsonl").write_text(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": tokens}}}) + "\\n")
+def over_budget(label):
+    started(label, {"input_tokens": 50_000_000, "cached_input_tokens": 0, "output_tokens": 0})
+    time.sleep(60)
+def full(label):
+    started(label, {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 0})
+    for kind in ("error", "turn.failed"):
+        print(json.dumps({"type": kind, "message": "You've hit your usage limit. Try again at 3:15 PM.", "error": {"message": "You've hit your usage limit. Try again at 3:15 PM."}}))
+    sys.exit(1)
+def say(reply):
     known = json.loads((tmp / "cfg.json").read_text())
     print(json.dumps({"type": "thread.started", "thread_id": reply.get("session_id", "id-plan")}))
     print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "command": "true"}}))
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": reply["result"]}}))
     print(json.dumps({"type": "turn.completed", "usage": known.get("tokens", {"input_tokens": 1000, "cached_input_tokens": 400, "output_tokens": 100})}))
 tmp, prompt = """))
+FAKES = {"claude": FAKE_CLAUDE, "codex": FAKE_CODEX}  # one fake for each provider of rules/providers.json. A new provider needs one here: tests/test_providers.py then tests it
 NO_PROGRAM = '#!/bin/sh\ntouch "$FAKE/$(basename "$0")-ran"\nexit 1\n'  # in place of a program that this Mac does not have: a test sees when something starts it
 
 FAKE_GH = r'''#!/usr/bin/env python3
@@ -154,8 +213,9 @@ def found(*findings, **more):
 
 
 class World:
-    def __init__(self, tmp, cfg, branch="t-1-x", provider=None):
-        """provider: the one that the owner chose. Then the Mac has no program `claude`."""
+    def __init__(self, tmp, cfg, branch="t-1-x", provider=None, usage=None):
+        """provider: the one that the owner chose. Then the Mac has only the program of that one. None or `auto`: it has each program, and shipit chooses.
+        usage: {provider: percent of its limit, or None for not signed in}. The home folder always has a usage file, so no test starts a program to read the usage."""
         self.tmp, self.app = tmp, tmp / "app"
         self.env = {**{k: v for k, v in os.environ.items() if k != "IRS_PROVIDER"}, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp), "FAKE": str(tmp),
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -163,7 +223,9 @@ class World:
         if provider:
             (tmp / ".config" / "shipit").mkdir(parents=True)
             (tmp / ".config" / "shipit" / "provider").write_text(provider + "\n")
-        for name, text in (("claude", NO_PROGRAM if provider else FAKE_CLAUDE), ("codex", FAKE_CODEX), ("gh", FAKE_GH), ("caffeinate", "#!/bin/sh\n")):
+        self.usage(usage or {})
+        programs = {name: FAKES[name] if provider in (None, "auto", name) else NO_PROGRAM for name in json.loads((SHIPIT.parents[1] / "rules" / "providers.json").read_text())["providers"]}
+        for name, text in (*programs.items(), ("gh", FAKE_GH), ("caffeinate", "#!/bin/sh\n")):
             (tmp / "bin" / name).write_text(text)
             (tmp / "bin" / name).chmod(0o755)
         self.git("init", "-q", "--bare", "-b", "main", "app.git", cwd=tmp)
@@ -186,6 +248,13 @@ class World:
     def git(self, *args, cwd=None, check=True):
         return subprocess.run(["git", *args], cwd=cwd or self.app, env=self.env, check=check, capture_output=True, text=True).stdout.strip()
 
+    def usage(self, percents):
+        """What shipit knows about the plans, so it starts no program to read them. A provider that is not named is signed in, with 10 percent."""
+        names = json.loads((SHIPIT.parents[1] / "rules" / "providers.json").read_text())["providers"]
+        file = self.tmp / ".config" / "shipit" / "usage.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({n: {"at": 4102444800, "ready": percents.get(n, 10) is not None, "limits": [{"name": "Limit", "percent": percents.get(n, 10)}], "full_until": 0} for n in names}))
+
     def cfg(self, cfg):
         (self.tmp / "cfg.json").write_text(json.dumps(cfg))
 
@@ -196,16 +265,23 @@ class World:
         path.write_text(json.dumps(db))
         return db
 
-    def start_build(self, *args):
-        return subprocess.Popen([sys.executable, str(SHIPIT / "build.py"), *args], cwd=self.app, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def start_build(self, *args, patch=""):
+        """patch: Python that runs in the process of the build before it starts, for example a price."""
+        program = [str(SHIPIT / "build.py")] if not patch else ["-c", f"import runpy, sys; sys.path.insert(0, {str(SHIPIT)!r}); sys.argv = sys.argv[1:]\n{patch}\nrunpy.run_path(sys.argv[0], run_name='__main__')", str(SHIPIT / "build.py")]
+        return subprocess.Popen([sys.executable, *program, *args], cwd=self.app, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def build(self, *args, run_dir=None):
+    def build(self, *args, run_dir=None, patch=""):
         """Run build.py. Return result.json, or {} when nothing ran. `self.out` has what the owner sees."""
-        p = self.start_build(*args)
+        p = self.start_build(*args, patch=patch)
         self.out, err = p.communicate(timeout=60)
         assert not err, err
         path = (run_dir or self.R) / "result.json"
         return json.loads(path.read_text()) if path.exists() else {}
+
+    def tried(self):
+        """What each agent tried against its limits: {label: {command: True when it was blocked}}."""
+        path = self.tmp / "tried.jsonl"
+        return {row.pop("label"): row for row in map(json.loads, path.read_text().splitlines())} if path.exists() else {}
 
     def all_calls(self):
         path = self.tmp / "calls.jsonl"

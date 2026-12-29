@@ -23,7 +23,7 @@ import roles  # noqa: E402
 import run_report  # noqa: E402
 import sessions  # noqa: E402
 import settings  # noqa: E402
-from build_world import CLEAN, CODE, World  # noqa: E402
+from build_world import CLEAN, CODE, FAKES, World  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
 from shell import Stop  # noqa: E402
 
@@ -58,7 +58,7 @@ def test_a_whole_item_is_built_on_codex_with_no_claude_program(tmp_path):
     for call, mode in zip([*w.calls(), *w.security_calls()], ("implementer-build", "reviewer-round1", "security-reviewer"), strict=True):
         a, c = call["args"], MODES[mode]
         assert a[:2] == ["exec", "--json"] and a[-1] == "-" and a[a.index("-m") + 1] == providers.model(c["level"], "codex") and "--dangerously-bypass-approvals-and-sandbox" not in a
-        assert Path(value(a, "model_instructions_file")).read_text() == rules_text(mode) and call["role"] == c["role"] and call["push"] == "/an-agent-never-pushes-shipit-does"
+        assert Path(value(a, "model_instructions_file")).read_text() == rules_text(mode) and call["role"] == c["role"] and call["env"]["GIT_CONFIG_VALUE_0"] == "/an-agent-never-pushes-shipit-does"
     saved = json.loads((w.R / "session-impl-1.json").read_text())
     assert (saved["provider"], saved["session_id"], saved["result"], saved["is_error"]) == ("codex", "id-impl-1", "ok", False)
     report = (w.R / "report.md").read_text()
@@ -80,9 +80,10 @@ def test_with_no_choice_the_default_provider_runs_as_before(tmp_path):
 
 def test_a_session_is_resumed_by_the_program_that_started_it_after_a_switch(tmp_path):
     """The first session gives no JSON. The owner changes the provider while it runs. shipit asks the same session again, and each later session is of the new provider."""
-    w = World(tmp_path, {"impl-1": {**CODE, "answer": None, "resumed": CODE["answer"]}, "review-1": CLEAN})
+    w = World(tmp_path, {"impl-1": {**CODE, "answer": None, "resumed": CODE["answer"]}, "review-1": CLEAN}, provider="claude")
+    (tmp_path / "bin" / "codex").write_text(FAKES["codex"])
     claude = tmp_path / "bin" / "claude"
-    switch = 'if label == "impl-1" and not resumed:\n    (tmp / ".config" / "shipit").mkdir(parents=True)\n    (tmp / ".config" / "shipit" / "provider").write_text("codex\\n")\n'
+    switch = 'if label == "impl-1" and not resumed:\n    (tmp / ".config" / "shipit" / "provider").write_text("codex\\n")\n'
     claude.write_text(claude.read_text().replace('(tmp / f"at-{label}").touch()\n', switch + '(tmp / f"at-{label}").touch()\n'))
     assert w.build()["result"] == "clean after round 1", w.out
     programs = {c["label"] + ("+" if c["resumed"] else ""): "codex" if c["args"][0] == "exec" else "claude" for c in w.all_calls()}
@@ -94,7 +95,7 @@ def test_a_session_is_resumed_by_the_program_that_started_it_after_a_switch(tmp_
 
 def test_an_old_record_with_no_provider_is_a_session_of_the_default_one(monkeypatch, tmp_path, codex):
     calls = []
-    monkeypatch.setattr(agents, "headless", lambda wt, mode, prompt, out, added, resume, provider: calls.append((resume, provider)) or (True, "", {}))
+    monkeypatch.setattr(agents, "headless", lambda wt, mode, prompt, out, added, resume, provider, on_full: calls.append((resume, provider)) or (True, "", {}))
     state = type("State", (dict,), {"save": lambda self: None})({"agents": {"impl-1": {"mode": "implementer-build", "added": [], "before": ""}}, "sessions": [{"label": "impl-1", "id": "abc"}]})
     monkeypatch.setattr(agents, "repo_state", lambda wt: {})
     monkeypatch.setattr(agents, "new_files", lambda wt: {})
@@ -134,10 +135,22 @@ def test_a_worktree_can_commit_in_the_sandbox_of_codex(tmp_path):
     assert {f"{main}/.git", f"{main}/.git/worktrees/wt", os.path.realpath(tmp_path / "wt")} <= set(folders)
 
 
+def test_the_hook_of_codex_gets_the_shell_and_the_edit_tool():
+    """The matcher that each client of Codex needs (the app has its own client). Codex 0.166.0 names its edit tool `apply_patch`, and the shell `Bash`."""
+    matcher = provider_codex.ALONE["hooks.PreToolUse"][0]["matcher"]
+    assert matcher == provider_codex.HOOKED == "^(Bash|apply_patch)$"
+
+
+@pytest.mark.parametrize("mode, blocked", [("reviewer-round1", True), ("security-reviewer", True), ("quick-check", True), ("home-lead", True), ("home-work", True), ("implementer-build", False), ("home-chat", False)])
+def test_the_hook_blocks_the_edit_tool_of_codex_for_a_mode_that_never_edits(mode, blocked, codex):
+    given = {"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: x.py\n+x\n*** End Patch"}}  # what Codex 0.166.0 gives a hook
+    r = subprocess.run(provider_codex.ALONE["hooks.PreToolUse"][0]["hooks"][0]["command"], shell=True, input=json.dumps(given), env=session_env(mode, "codex"), capture_output=True, text=True)
+    assert r.returncode == (2 if blocked else 0) and ("never changes a file" in r.stderr) == blocked, r.stderr
+
+
 @pytest.mark.parametrize("command, blocked", [("git push origin x", True), ("gh pr create --fill", True), ("git commit --no-verify -m x", True), ("git commit -m 'add x'", False)])
 def test_the_hook_of_a_codex_session_blocks_a_push_a_pr_and_a_skipped_hook(command, blocked, codex):
     hook = provider_codex.ALONE["hooks.PreToolUse"][0]
-    assert hook["matcher"] == "^Bash$"
     given = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}  # what Codex 0.166.0 gives a hook
     r = subprocess.run(hook["hooks"][0]["command"], shell=True, input=json.dumps(given), env=session_env("implementer-build"), capture_output=True, text=True)
     assert r.returncode == (2 if blocked else 0) and ("implementer never" in r.stderr) == blocked
@@ -231,11 +244,13 @@ def test_one_command_changes_the_provider_of_this_mac_and_one_goes_back(tmp_path
         (tmp_path / "bin" / name).write_text("#!/bin/sh\n")
         (tmp_path / "bin" / name).chmod(0o755)
     path = f"{tmp_path / 'bin'}:/usr/bin:/bin"
-    assert "provider: Claude (`claude`)" in ship(tmp_path, "provider", path=path).stdout and not (tmp_path / ".config").exists()
+    said = ship(tmp_path, "provider", path=path).stdout
+    assert "provider: auto." in said and "Now: Claude." in said and not (tmp_path / ".config" / "shipit" / "provider").exists()
     r = ship(tmp_path, "provider", "codex", path=path)
     assert r.returncode == 0 and "provider: Codex (`codex`)" in r.stdout and (tmp_path / ".config" / "shipit" / "provider").read_text() == "codex\n"
     assert "provider: Codex" in ship(tmp_path, "provider", path=path).stdout
     assert "provider: Claude" in ship(tmp_path, "provider", "claude", path=path).stdout and (tmp_path / ".config" / "shipit" / "provider").read_text() == "claude\n"
+    assert "provider: auto." in ship(tmp_path, "provider", "auto", path=path).stdout and (tmp_path / ".config" / "shipit" / "provider").read_text() == "auto\n"
 
 
 def test_an_unknown_provider_and_a_program_that_is_not_installed_are_clear_errors(tmp_path):
