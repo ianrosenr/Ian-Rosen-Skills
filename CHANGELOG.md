@@ -19,7 +19,7 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be les
 - `roles.py` updates the skills with `git pull` when the program of the provider does not install them.
 - CLAUDE.md has the rule: nothing specific to one provider outside its adapter. AGENTS.md is a link to CLAUDE.md.
 - grill 2.16.1, architecture 2.31.1, ready 2.25.1, research 1.10.2, implementme 2.0.1, quick 2.0.2, retro 2.0.1, shipit 2.15.1: no `model:` line. The modes grill, architecture, ready and research have a `level` in `rules/contracts.json`.
-- planner-wave 1.1.1, planner-hand 1.0.1, planner-answer 1.0.1, research-agent 1.0.1, asking.md 1.0.1: the texts name no tool of one program ("your question tool", "your tool that writes a file").
+- planner-wave 1.2.1, planner-hand 1.1.1, planner-answer 1.0.1, research-agent 1.0.1, asking.md 1.0.1: the texts name no tool of one program ("your question tool", "your tool that writes a file").
 - `usage_stop.py` reads the limit message of `sessions.headless()`, which is the same for each provider and has the full time. Before, it read the words of Claude Code. Work that stopped because each provider is full starts again when the first limit ends.
 - Messages for the owner say "your coding agent", not "Claude". The PR of quick ends with "Built by /irs:quick".
 - A change of `.codex/` is an agent permission: the PR does not merge by itself.
@@ -41,6 +41,13 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decid
 - An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
 - `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
 - New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+## 2026-12-28: tests share their slow setup
+Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
+- New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
+- implementer-build 1.4.0, implementer-fix 1.5.0, implementer-comments 1.3.0, implementer-fix-comments 1.4.0, quick-build 1.1.0: they get this part. An implementer puts a new fixture in the test file, because a change of `conftest.py` never merges by itself.
+- reviewer-round1 1.6.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: slow setup that is done again is a finding. So is a shared fixture that a test changes.
+- planner-wave 1.2.0, planner-hand 1.1.0: they name the fixtures to use under `reuse`.
+- No separate agent for tests: the implementer writes a test and then its code in one session. Two sessions need a handoff for each wrong test.
 ## 2026-12-28: short PR text with one real run
 Why: owner: the Done-when text in the PR was very complicated.
 - A PR of shipit, of a comment run and of a work chat has a summary, one real run (`## Proof: a real run` or `## Proof: no real run`) and `## Before you merge`.
