@@ -21,6 +21,7 @@ import providers  # noqa: E402
 import roles  # noqa: E402
 import settings  # noqa: E402
 import usage_limits  # noqa: E402
+import usage_stop  # noqa: E402
 from build_world import CLEAN, CODE, World  # noqa: E402
 from contracts import MODES  # noqa: E402
 
@@ -207,7 +208,7 @@ def test_a_session_that_stops_at_a_usage_limit_runs_again_on_the_next_provider(t
 def test_when_each_provider_is_full_the_run_stops_and_says_when_the_limit_starts_again(tmp_path):
     w = World(tmp_path, {"impl-1": {**CODE, "full": [FIRST, SECOND]}}, provider="auto")
     r = w.build()
-    assert r["state"] == "failed" and "reached its usage limit. The limit starts again at 20" in r["reason"] and "No other provider can run now" in r["reason"], w.out
+    assert r["state"] == "failed" and "reached their usage limits. The first limit starts again at 20" in r["reason"] and usage_stop.again(r["reason"]) > time.time() and "No other provider can run now" in r["reason"], w.out
     assert [c["program"] for c in w.calls()] == [FIRST, SECOND] and not w.pr()  # each provider one time, and no loop
 
 

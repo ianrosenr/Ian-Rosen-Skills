@@ -18,8 +18,9 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be les
 - Reports: the row `agent types` names the provider. A cost that is not known is not shown as 0.
 - `roles.py` updates the skills with `git pull` when the program of the provider does not install them.
 - CLAUDE.md has the rule: nothing specific to one provider outside its adapter. AGENTS.md is a link to CLAUDE.md.
-- grill 2.16.1, architecture 2.31.1, ready 2.25.1, research 1.10.2, implementme 2.0.1, quick 2.0.2, retro 2.0.1, shipit 2.14.1: no `model:` line. The modes grill, architecture, ready and research have a `level` in `rules/contracts.json`.
+- grill 2.16.1, architecture 2.31.1, ready 2.25.1, research 1.10.2, implementme 2.0.1, quick 2.0.2, retro 2.0.1, shipit 2.15.1: no `model:` line. The modes grill, architecture, ready and research have a `level` in `rules/contracts.json`.
 - planner-wave 1.1.1, planner-hand 1.0.1, planner-answer 1.0.1, research-agent 1.0.1, asking.md 1.0.1: the texts name no tool of one program ("your question tool", "your tool that writes a file").
+- `usage_stop.py` reads the limit message of `sessions.headless()`, which is the same for each provider and has the full time. Before, it read the words of Claude Code. Work that stopped because each provider is full starts again when the first limit ends.
 - Messages for the owner say "your coding agent", not "Claude". The PR of quick ends with "Built by /irs:quick".
 - A change of `.codex/` is an agent permission: the PR does not merge by itself.
 
@@ -40,6 +41,15 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decid
 - An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
 - `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
 - New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+
+## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
+Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
+- shipit 2.15.0, new `usage_stop.py`: it reads the usage limit and its end from the last words of a session. A session that stops there gets no second prompt, because that cannot work.
+- shipit home starts the stopped work again after the limit: a run, a build of a work chat, and the correction of a conflict. Before, each one stayed `failed` until the owner pressed a button.
+- The app asks GitHub about all repos at the same time (0.8 s in place of 2.9 s for 4 repos), and also when a build of a work chat ends.
+- The lead agent gets the end of a run one time. Before, it got it two times, and that could cost a second answer.
+- The chat keeps its elements while an agent writes: an open line of steps stays open, and a selected text stays selected.
+- New `.gitattributes`: git keeps both sides of this file in a merge, so it needs no agent. GitHub can still show the conflict until the app merges main into the branch.
 
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:

@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
@@ -79,7 +80,7 @@ class Home:
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                            {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
-        self.builds = Builds(self.chats)
+        self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
@@ -149,8 +150,7 @@ class Home:
                     self.usage.look(self.signed_in())
                     self.models.look(self.signed_in())
                 if time.monotonic() - asked >= GITHUB:
-                    for r in self.repos.values():
-                        r.refresh()
+                    self.refresh()
                     self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
@@ -190,14 +190,20 @@ class Home:
         if any(e["role"] == "owner" for e in self.chats.entries(LEAD)):
             threading.Thread(target=self.tell_lead, args=(text,), daemon=True).start()
 
+    def refresh(self):
+        """Ask GitHub about all repos at the same time. The looks wait for it."""
+        with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
+            list(pool.map(lambda r: r.refresh(), self.repos.values()))
+
     def tell_lead(self, text):
-        for r in self.repos.values():
-            r.refresh()
+        self.refresh()
         self.look()
         with suppress(ValueError):  # the program is not there: the list in the window shows the end too
             self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
 
     def run_ended(self, repo, pr, code, tail):
+        if not pr:
+            self.running[repo] = False  # else look() tells the lead agent this end a second time
         what = f"The agents that correct PR {pr} of {repo} ended" if pr else f"The run in {repo} ended"
         self.lead_event(f"{what}{f' with an error (exit code {code})' if code else ''}.{f' Last lines of its output:{chr(10)}{tail}' if code or pr else ''}")
         self.wake.set()

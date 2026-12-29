@@ -13,6 +13,7 @@ from contextlib import suppress
 import providers
 import run_lock
 import usage_limits
+import usage_stop
 from contracts import MODES, ROOT, rules_text, session_env
 from run_record import write_json
 
@@ -81,7 +82,7 @@ def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provide
     The stats have `provider` and `model`, `why` when the provider is not the first one, `stopped` when the session reached its cost limit, and `full` when its provider reached its usage limit.
     A fresh session that stops at a usage limit runs again from its start on the next provider, each provider one time. on_full(stats): runs before that, so the caller can keep half-done work.
     resume: the id of an earlier session that gets this prompt. provider: the one that started that session: an id goes only to its own program, so there is no other provider for it."""
-    tried = []
+    tried, ends = [], {}  # ends: the name of each full provider -> when its limit starts again
     while True:
         now, model, why = providers.resolve(mode, provider, tried)
         if problem := providers.missing(now):
@@ -98,7 +99,8 @@ def headless(wt, mode, prompt, out, added=(), add_dir=None, resume=None, provide
             return ok, said[-400:], stats
         stats["full"] = usage_limits.mark_full(now, model, stats["full"])
         tried.append(now)
-        said = f"{providers.name(now)} reached its usage limit. The limit starts again at {time.strftime('%Y-%m-%d %H:%M', time.localtime(stats['full']))}."
+        ends[providers.name(now)] = stats["full"]
+        said = usage_stop.text(ends)
         if resume or not providers.resolve(mode, None, tried)[0]:
             return False, said + ("" if resume else " No other provider can run now: wait until then, or sign in to another one (docs/providers.md)."), stats
         if on_full:

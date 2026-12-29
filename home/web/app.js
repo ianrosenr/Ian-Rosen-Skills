@@ -177,16 +177,24 @@ function entry(e, chat) {
 }
 
 function history(chat) {
-  // Tool lines that follow each other become one closed line.
+  // Tool lines that follow each other become one closed line. The same elements stay at each draw, so an open line stays open.
   const out = [];
   let tools = [];
   const flush = () => {
-    if (tools.length) out.push(h("details", { className: "steps" }, h("summary", {}, `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`), tools.map((t) => h("p", {}, t.text))));
+    if (tools.length) {
+      const el = tools[0].el ??= h("details", { className: "steps" }, h("summary"));
+      const added = tools.slice(el.children.length - 1); // the first child is the summary
+      if (added.length) {
+        el.append(...added.map((t) => h("p", {}, t.text)));
+        el.firstChild.textContent = `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`;
+      }
+      out.push(el);
+    }
     tools = [];
   };
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(entry(e, chat)); }
+    else { flush(); out.push(e.role === "sign_in" ? entry(e, chat) : e.el ??= entry(e, chat)); } // sign_in changes with the login
   }
   flush();
   return out;
@@ -361,7 +369,9 @@ function drawChat(where) {
   for (const a of about?.asks || []) if (!v.asks.has(a.id)) v.asks.set(a.id, askForm(v.chat, a)); // the same element stays, so a half answer stays
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
-  v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  const now = [...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : [])];
+  now.forEach((el, n) => { if (v.inner.childNodes[n] !== el) v.inner.insertBefore(el, v.inner.childNodes[n] || null); }); // the others do not move, so a selected text stays
+  while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy;

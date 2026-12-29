@@ -935,6 +935,15 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
     assert until(lambda: said(h, LEAD, "event"))[0].startswith("[shipit] The run in app ended with an error (exit code 1).") and "no network" in until(lambda: said(h, LEAD)[1:])[0]
 
 
+
+def test_the_end_of_a_run_of_the_app_tells_the_lead_agent_one_time(h, monkeypatch):
+    told = []
+    monkeypatch.setattr(h, "lead_event", told.append)
+    h.running["app"] = "10:00"  # the last look saw the run
+    h.run_ended("app", "", 0, "")
+    h.look()
+    assert told == ["The run in app ended."]
+
 def test_clear_context_starts_the_lead_chat_from_zero_and_keeps_the_old_messages(h, w):
     other = h.post("talk", {"card": "app:T-1"})["chat"]
     for chat in (LEAD, other):
@@ -2014,6 +2023,16 @@ def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_pa
     assert auto() == 1
     commit(w)
     assert auto() == 2
+
+
+def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(auto, h, w):
+    assert auto() == 1
+    limit = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2099-01-01 10:00. No other provider can run now"}
+    w.set_result({**RESULT, "items": [*RESULT["items"], limit]})
+    assert auto() == 1 and "usage limit" in h.state[0]["hold"]
+    w.set_result({**RESULT, "items": [*RESULT["items"], {**limit, "detail": limit["detail"].replace("2099", "2020")}]})  # the limit started again
+    assert auto() == 2 and auto() == 2  # that start wrote no new result, so the app does not try for ever
+    assert "press Build" in h.state[0]["hold"]
 
 
 def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
