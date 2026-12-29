@@ -27,6 +27,11 @@ cfg = json.loads((tmp / "cfg.json").read_text())[tid]
 def event(text):
     with (tmp / "events.log").open("a") as f:
         f.write(f"{time.time()} {'plan' if plan else 'build'} {tid} {text}\n")
+def write_review(run_dir):
+    proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
+    review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
+    (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
+    (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
 event("start")
 time.sleep(cfg.get("plan" if plan else "build", 0.2))
 if plan and not cfg.get("plan_fails"):
@@ -44,6 +49,7 @@ if not plan:
             Path(name).write_text(text)
             git("add", name)
         git("commit", "-q", "--allow-empty", "-m", "work on the PR")
+        write_review(run_dir)
         (run_dir / "IMPLEMENTME.md").write_text(Path("IMPLEMENTME.md").read_text())
         (run_dir / "state.json").write_text(json.dumps({"on": on}))
         result = "built"
@@ -65,10 +71,7 @@ if not plan:
                 Path(name).write_text(text)
                 git("add", name)
             git("commit", "-q", "-m", "work")
-            proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
-            review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
-            (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
-            (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
+            write_review(run_dir)
             Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
             git("commit", "-q", "-am", f"{tid}: done")
             git("push", "-q", "origin", "HEAD")

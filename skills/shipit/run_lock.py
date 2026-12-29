@@ -10,6 +10,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import providers
 from run_record import read_json
 from shell import stop
 
@@ -77,8 +78,9 @@ def free(path):
 
 
 def signal_to(pid, mark, sign, send):
-    """Send a signal to a process of shipit. mark: what its command has, so another program that has an old number now is safe."""
-    if mark in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
+    """Send a signal to a process of shipit. mark: what its command has (one text, or some), so another program that has an old number now is safe."""
+    command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+    if any(m in command for m in ([mark] if isinstance(mark, str) else mark)):
         with suppress(OSError):  # it ended at this moment
             send(pid, sign)
 
@@ -102,7 +104,7 @@ def stop_run(path, patience=45):
         signal_to(pid, mark, signal.SIGKILL, os.killpg)
     for sign in (signal.SIGTERM, signal.SIGKILL):
         for session in (read_json(path) or {}).get("sessions", []):
-            signal_to(session, "--max-budget-usd", sign, os.killpg)
+            signal_to(session, providers.marks(), sign, os.killpg)
         if wait(10):
             return
 

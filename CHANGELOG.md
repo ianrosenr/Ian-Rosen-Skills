@@ -2,6 +2,57 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: each typed skill in a full talk on real Codex
+Why: owner, 2026-12-28: "i need codex and claude to both be able to review implement grill architect run security skill etc." Result: docs/providers.md, "Typed skills on each provider".
+- quick-talk 1.1.0: the question "Build it?" names the push, the PR and the merge, so the yes approves them in plain words. A build command that cannot start is never replaced by a build in the talk: the agent asks for the permission, or gives the owner the command. On Codex the sandbox stopped `quick.py`, the automatic review of Codex refused the command ("they did not explicitly authorize this sensitive remote publication and automatic merge"), and the talk then wrote the tool itself. "with Bash `run_in_background`" is now "in the background, when your shell tool can do that".
+- `roles.py`: a program that does not load the plugin gets two more lines after the text of a typed skill. They say that `/irs:<name>` is `irs <name>` in a terminal, and `/irs:shipit` is `shipit`. Codex ended each talk with "run `/irs:architecture`", and it has no such command. The session in Claude Code does not change.
+
+## 2026-12-28: shipit runs on each provider
+Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be less dependent on claude as the only provider to run shipit." Guide: docs/providers.md.
+- `shipit provider <name>` names the program that runs each agent and each typed skill on this Mac. No choice: `auto`.
+- `shipit provider auto` (the default): shipit chooses the provider at the start of each session. Owner, 2026-12-28: "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting." The first signed-in provider of `rules/providers.json` below 90 % of its usage limits runs the session (`providers.resolve()`).
+- A session that stops at a usage limit runs again from its start on the next provider. Its provider counts as full until its limit starts again. Half-done work of a build goes to an `old/` branch.
+- `skills/shipit/usage_limits.py` keeps the usage of each provider in `~/.config/shipit/usage.json`. The adapter of each provider reads it (`usage()`), and shipit home uses the same reader.
+- reviewer-round1 1.7.1, reviewer-round1-docs 1.4.1, reviewer-later 1.8.1, reviewer-comments 1.6.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
+- New mode `ui` in `rules/contracts.json`: `irs ui` starts the ui skill on each provider.
+- A headless Codex session writes its events to `session-<label>-events.jsonl` while it runs. `provider_codex.actions()` makes short steps of them.
+- `tests/test_each_provider.py` runs the same cases for each provider of `rules/providers.json`. `tests/test_auto_provider.py` tests the choice and the usage limit.
+- `sessions.headless()` is the one start of a headless session. Each provider has one adapter, `skills/shipit/provider_<name>.py`. New: `provider_claude.py` (the code that was in `contracts.py`, `sessions.py` and `roles.py`) and `provider_codex.py`.
+- Codex: the same hook stops a push, a PR and `--no-verify`. A sandbox limits the folders. A thread stops a session at the cost limit of its contract, with the prices of `rules/providers.json`.
+- Each session records its provider. One more prompt to a session goes only to the program that started it.
+- Reports: the row `agent types` names the provider. A cost that is not known is not shown as 0.
+- `roles.py` updates the skills with `git pull` when the program of the provider does not install them.
+- CLAUDE.md has the rule: nothing specific to one provider outside its adapter. AGENTS.md is a link to CLAUDE.md.
+- grill 2.16.1, architecture 2.31.1, ready 2.25.1, research 1.10.2, implementme 2.0.1, quick 2.0.2, retro 2.0.1, shipit 2.15.1: no `model:` line. The modes grill, architecture, ready and research have a `level` in `rules/contracts.json`.
+- planner-wave 1.2.1, planner-hand 1.1.1, planner-answer 1.0.1, research-agent 1.0.1, asking.md 1.0.1: the texts name no tool of one program ("your question tool", "your tool that writes a file").
+- `usage_stop.py` reads the limit message of `sessions.headless()`, which is the same for each provider and has the full time. Before, it read the words of Claude Code. Work that stopped because each provider is full starts again when the first limit ends.
+- Messages for the owner say "your coding agent", not "Claude". The PR of quick ends with "Built by /irs:quick".
+- A change of `.codex/` is an agent permission: the PR does not merge by itself.
+
+## 2026-12-28: shipit home works with each provider, and selects it by itself
+Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decided to switch providers tomorrow, I want the path of least resistance possible", "include the ui as well. I primarily use the ui for development now", and "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting". Before, the lead chat and each work chat were always Claude, and a Codex chat had no limit of its contract. Guide: docs/home.md, "Who runs the agents".
+- New control "Agents run on" in the list on the left: **Automatic** (the default), Claude or Codex. With Automatic, the line below it says who runs new work now, and why (`providers.resolve`). Only an installed program can be selected. A program that is signed out starts its sign-in.
+- New `home/chosen.py`: it reads the choice and the usage in a thread, and keeps the last answer. No request of the window, no lock of the chats and not the start of the app wait for the usage.
+- With Automatic, a chat of each kind stays with its provider. It moves to the next provider only when its own one is full, and it does not move back. Its messages stay, a line in the chat says what changed, and the new agent gets the last messages.
+- A turn that fails with the usage limit: the app sends the message again to the next provider only when the turn did no work. Else the new agent learns with the next message that the work is not complete. Each provider is full -> the chat says it with the time. The adapter of each provider knows the error of its program (`USAGE_LIMIT`, `limit_end`), and the chat marks the provider as full for shipit (`usage_limits.mark_full`).
+- A provider that the owner selected keeps its chats, and the lead chat moves to it when it rests.
+- A chat with no named provider uses the provider that runs new work: the lead chat, a work chat, a chat about a repo, and a chat with the planning agent. Before, it was Claude.
+- The default model of a Codex chat is the model of its level (`providers.model`), as for Claude. Before, it was the model of the Codex settings. The choice of the owner for one chat still counts more.
+- New `skills/shipit/provider_codex_hook.py`: each Codex session, in a build and in the app, approves only the guard hook of shipit. Before, the start option turned the approval off for all hooks. Codex does not accept the guard -> no session starts.
+- A Codex chat and a typed skill on Codex use the automatic review of Codex (`auto_review`). Codex does not ask the owner about each command any more. Why: owner, 2026-12-28: "codex is asking me everytime it wants to run a command".
+- A Codex chat writes no trusted folder in the config file of the owner.
+- `home/codex_client.py`: a Codex chat gets the environment of its contract, so a work chat cannot push. Each command and each call of the edit tool goes through `hooks/agent_guard.py` (`provider_codex.HOOKED`), so no Codex chat merges, and the lead chat and a work chat cannot use the edit tool. The network is on, so the lead agent can talk to the app. Measured with Codex 0.166.0. docs/home.md, "What can happen without your yes", has the limits that are left.
+- **Clear context** starts a new conversation with Codex too.
+- An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
+- `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
+- New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+## 2026-12-28: tests are safe to run in parallel, and slow tests are found
+Why: the owner asked for the useful parts of an article about pytest speed (https://medium.com/@ayoubebounaga/optimizing-test-execution-time-with-pytest-from-bottlenecks-to-speed-gains-7cd9d2b4bca5). Parallel tests that share a port or a file fail at random.
+- `rules/parts/test-setup.md`: each test has its own port, files and database. Tests that must share one get `xdist_group`, which works only with `--dist loadgroup`. New tests run one time with `--durations=5`.
+- implementer-build 1.5.0, implementer-fix 1.6.0, implementer-comments 1.4.0, implementer-fix-comments 1.5.0, quick-build 1.2.0: they get these rules.
+- reviewer-round1 1.7.0, reviewer-later 1.8.0, reviewer-comments 1.6.0: a shared fixed resource is a finding. So is a group mark that does nothing.
+- Not used: `pytest-order`. The rule stays that no test depends on the order.
+
 ## 2026-12-28: tests share their slow setup
 Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
 - New part `rules/parts/test-setup.md`: use the fixtures that the repo has, do slow setup one time, and give each test its own data. It also stops fixed waits.
@@ -19,6 +70,7 @@ Why: owner: the Done-when text in the PR was very complicated.
 - The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
 ## 2026-12-28: one item is built on each open PR
 Why: in a chain of items, 48% of the time was the wait for a merge. Owner, 2026-12-28: "i like the idea of this but i dont want more than one branch off of something i havent merged in order to keep it controlled".
+- shipit 2.16.1: The new build behavior works with the changes for each provider.
 - shipit 2.16.0, new `on_pr.py`: while a PR waits for the owner, shipit builds and reviews one item that needs it. This replaces "it builds after the merge, from main" of shipit 1.37.0. Nothing is built on that second item.
 - The second item has no PR before the merge of the first PR. Then shipit puts its branch on main and opens its PR.
 - The first PR changed before its merge -> the reviews of the second item run again. It changed in the same lines -> the second item is planned and built again, and its old work stays in a branch `old/...`.

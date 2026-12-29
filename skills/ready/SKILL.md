@@ -1,10 +1,9 @@
 ---
 name: ready
 description: 'Check one chunk of plan.md for obvious gaps (sessions not done, questions left, security, data loss, a safeguard that comes too early, action items that split one feature or pass the size limit), then on the user''s yes mark it ready, open a plan PR and merge it. The items of the chunk build after that merge. args: "[chunk N] [edge-cases all|key|core] [flow all|key|core]"'
-model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.25.0"
+  version: "2.25.1"
 ---
 
 # ready

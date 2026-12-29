@@ -26,7 +26,7 @@ n = len((R / "starts").read_text().splitlines())
 time.sleep(cfg.get("sleep", 0) if n == 1 else 0)
 if n <= cfg.get("dies", 0):
     os._exit(9)
-(R / "result.json").write_text(json.dumps({"pid": os.getpid(), "state": cfg["state"] if n > cfg.get("limits", 0) else "failed", "reason": "impl-1 gave no result: You've hit your 5-hour limit" if n <= cfg.get("limits", 0) else "", "url": "https://github.com/me/app/pull/9"}))
+(R / "result.json").write_text(json.dumps({"pid": os.getpid(), "state": cfg["state"] if n > cfg.get("limits", 0) else "failed", "reason": "impl-1 gave no result: Claude and Codex reached their usage limits. The first limit starts again at 2099-01-01 10:00." if n <= cfg.get("limits", 0) else "", "url": "https://github.com/me/app/pull/9"}))
 '''
 
 
@@ -126,7 +126,8 @@ def test_a_build_that_a_usage_limit_stops_goes_on_by_itself_after_the_limit(h, w
     h.builds.look()
     starts = lambda: (chat.folder / "starts").read_text().splitlines()  # noqa: E731
     assert starts() == [""] and len([t for t in said(h, x, "event") if "usage limit" in t]) == 1
-    os.utime(chat.folder / "result.json", (time.time() - 3700,) * 2)
+    file = chat.folder / "result.json"
+    file.write_text(file.read_text().replace("2099", "2020"))  # the limit started again
     ended(h, x)
     assert starts() == ["", "--continue"] and "The build is ready" in said(h, x, "event")[-1]
 
