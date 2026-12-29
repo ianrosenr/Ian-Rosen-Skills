@@ -14,9 +14,13 @@ function cardOf(chat, cards) {
     || cards.find((c) => !c.pr?.fork && chat.item && chat.repo === c.repo && chat.item === c.item);
 }
 
+// The chats that show only in the row of "Question sessions". sessions: the next one of each repo (home/question_sessions.py).
+export const inSession = (cards, sessions) => new Set([...sessions.map((x) => x.chat), ...cards.filter((c) => c.questions).map((c) => `${c.id}:questions`)]);
+
 function place(card, cards, chats, runs) {
   // {part, chat} of one card. part null: a run corrects the PR, and "Working" has a row for that run already.
   const mine = chats.filter((x) => cardOf(x, cards) === card), asker = mine.find(asks);
+  if (card.questions) return { part: "Question sessions", chat: asker };
   if (asker) return { part: "Questions", chat: asker };
   const busy = isPr(card) && mine.find((x) => x.busy);
   if (busy) return { part: "Working", chat: busy };
@@ -24,15 +28,18 @@ function place(card, cards, chats, runs) {
   return { part: hasQuestion(card) ? "Questions" : isPr(card) ? "PRs" : "Tasks" };
 }
 
-export function waiting(cards, chats, runs) {
-  // [{title, items: [{card, chat}]}], with no empty one. chat: the one that asks. A card takes one chat. Each other chat that asks has its own row.
+export function waiting(cards, chats, runs, sessions = []) {
+  // [{title, items: [{card, chat} or {session, chat}]}], with no empty one. chat: the one that asks. A card takes one chat. Each other chat that asks has its own row.
   const all = cards.map((card) => ({ card, ...place(card, cards, chats, runs) }));
-  const alone = chats.filter((x) => asks(x) && !all.some((i) => i.chat === x)).map((chat) => ({ part: "Questions", chat }));
-  return ["PRs", "Questions", "Tasks"].map((title) => ({ title, items: [...all, ...alone].filter((i) => i.part === title).map(({ card, chat }) => ({ card, chat })) })).filter((g) => g.items.length);
+  const hidden = inSession(cards, sessions);
+  const alone = chats.filter((x) => asks(x) && !hidden.has(x.id) && !all.some((i) => i.chat === x)).map((chat) => ({ part: "Questions", chat }));
+  const next = sessions.map((session) => ({ part: "Question sessions", session, chat: chats.find((x) => x.id === session.chat) }));
+  return ["PRs", "Questions", "Tasks", "Question sessions"].map((title) => ({ title, items: [...all, ...alone, ...next].filter((i) => i.part === title).map(({ card, session, chat }) => (session ? { session, chat } : { card, chat })) })).filter((g) => g.items.length);
 }
 
-export function working(cards, chats) {
+export function working(cards, chats, sessions = []) {
   // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on. others: the chats that work and are not in such a row.
   const rows = cards.map((card) => ({ card, ...place(card, cards, chats, []) })).filter((i) => i.part === "Working").map(({ card, chat }) => ({ card, chat }));
-  return { rows, others: chats.filter((x) => x.busy && !asks(x) && !rows.some((i) => i.chat === x)) };
+  const hidden = inSession(cards, sessions);
+  return { rows, others: chats.filter((x) => x.busy && !asks(x) && !hidden.has(x.id) && !rows.some((i) => i.chat === x)) };
 }

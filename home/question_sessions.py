@@ -1,0 +1,119 @@
+"""The question sessions of shipit home: the next grill, architecture or ready session of each repo, in a chat that the owner starts. The rules are the ones of ahead.py.
+
+A step is (chunk, next session). The chat of a step has it in `step` until plan.md moves to another step, and then it is a normal chat.
+"""
+
+import threading
+import time
+
+import ahead
+from chats import LEAD
+from contracts import MODES
+from plan_md import parse_plan
+from repos import git, has_plan
+
+
+class Sessions:
+    """tell: sends an event to the window. wake: makes the app look again now."""
+
+    def __init__(self, chats, tell, wake):
+        self.chats, self.tell, self.wake = chats, tell, wake
+        self.lock, self.tried, self.running = threading.RLock(), {}, set()  # tried: repo -> the branch head of the last merge. running: repos that update main now
+        self.stuck = {}  # repo -> the problem with its main that the owner got
+
+    def busy(self):
+        """The chats that work or ask something."""
+        return {c["id"] for c in self.chats.list() if c["busy"] or c["asks"] or c["question"]}
+
+    def of(self, repo):
+        return [c for c in list(self.chats.all.values()) if c["repo"] == repo.name and c.get("step")]
+
+    def plan(self, repo):
+        """(the next draft chunk of the main folder or None, the draft chunk with a plan branch or None, True when origin/main has the next one as not draft)."""
+        drafts = ahead.draft_chunks((repo.folder / "plan.md").read_text())
+        if not drafts:
+            return None, None, False
+        branches = ahead.plan_branches(repo.folder)
+        waits = next((c["n"] for c in drafts if f"plan-chunk-{c['n']}" in branches), None)
+        stale = any(c["n"] == drafts[0]["n"] and c["status"] != "draft" for c in parse_plan(git(repo.folder, "show", "origin/main:plan.md")))
+        return drafts[0], waits, stale
+
+    def show(self, repo):
+        """The row of the repo: {repo, n, name, next, title, chat}, or None. chat: "" until the owner starts it."""
+        if not has_plan(repo.folder):
+            return None
+        with self.lock:
+            busy, (first, waits, stale) = self.busy(), self.plan(repo)
+            chats = self.of(repo)
+            if active := next((c for c in chats if c["id"] in busy), None):
+                return row(repo, active["step"], active["id"])
+            step = first and {k: first[k] for k in ("n", "name", "next")}
+            for c in chats:
+                if not step or (c["step"]["n"], c["step"]["next"]) != (step["n"], step["next"]):
+                    self.chats.update(c["id"], step=None)
+            if not step or waits is not None or stale:
+                return None
+            return row(repo, step, next((c["id"] for c in self.of(repo)), ""))
+
+    def start(self, repo, n, then):
+        """Start the session of the row in a new chat, or give the chat that it has. Return the chat."""
+        with self.lock:
+            found = self.show(repo)
+            if not found or (found["n"], found["next"]) != (n, then):
+                raise ValueError("This session does not wait any more")
+            if found["chat"]:
+                return found["chat"]
+            held = ahead.lock(repo.folder)
+            if not held:
+                raise ValueError(f"A terminal window with the sessions of {repo.name} is open. Continue there.")
+            held.close()
+            mode = next(m for m, c in MODES.items() if c["role"] == then and c["rules"] == "skill")
+            chat = f"{repo.name}:session-{int(time.time() * 1000)}"
+            self.chats.add(chat, found["title"], repo.folder, mode, repo=repo.name)
+            self.chats.update(chat, step={k: found[k] for k in ("n", "name", "next")})
+            try:
+                self.chats.send(chat, f"/irs:{then} chunk {n}")
+            except ValueError:
+                self.chats.remove(chat)  # the row gets its check mark again
+                raise
+            return chat
+
+    def follow(self, repo, fresh):
+        """While a plan branch waits: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
+        fresh: GitHub was asked just now, so main can have a merge of the owner."""
+        if not has_plan(repo.folder) or repo.name in self.running or any(c["id"] in self.busy() for c in self.of(repo)):
+            return
+        first, waits, stale = self.plan(repo)
+        if waits is None and not stale:
+            return
+        head = git(repo.folder, "rev-parse", f"plan-chunk-{waits}") if waits is not None else ""
+        merge = bool(head) and self.tried.get(repo.name) != head
+        if (not merge or repo.name in self.stuck) and not fresh:  # a problem with main: try again only at a refresh
+            return
+        if merge:
+            self.tried[repo.name] = head
+        self.running.add(repo.name)
+        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first["n"], merge), daemon=True).start()
+
+    def update(self, repo, n, merge):
+        try:
+            problem, merged, why = ahead.merge_plan(repo.folder / "plan.md", n, merge)
+            if merged:
+                self.tell({"type": "said", "text": f"shipit merged the plan PR of chunk {n} in {repo.name} ({merged})."})
+            if problem:
+                if not merged:
+                    self.tried.pop(repo.name, None)  # no merge was tried
+                if self.stuck.get(repo.name) != problem:
+                    self.chats.entry(LEAD, "note", f"Cannot get the newest main of {repo.name}: {problem}")
+                self.stuck[repo.name] = problem
+                return
+            self.stuck.pop(repo.name, None)
+            if why:  # one time for each head: only a merge gives it
+                self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}.")
+        finally:
+            self.running.discard(repo.name)
+            self.wake()
+
+
+def row(repo, step, chat):
+    return {"repo": repo.name, **step, "title": f"{ahead.JOBS[step['next']]}: {step['name']}", "chat": chat}

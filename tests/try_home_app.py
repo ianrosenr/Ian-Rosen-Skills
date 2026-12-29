@@ -30,10 +30,18 @@ if not sys.argv[2:]:
 '''
 
 
+# A draft chunk after the plan of home_world: its grill session waits for the check mark.
+DRAFT = """### Chunk 2: Search | status: draft
+- [ ] Grill session
+- [ ] Architecture session
+"""
+
+
 def world(folder):
     """The made-up repo with a main, and the false programs."""
     folder.mkdir()
     w = home_world.World(folder)
+    (w.app / "plan.md").write_text(home_world.PLAN + DRAFT)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
                        ("ps", "#!/bin/sh\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n")):  # home/repos.py asks it. The sandbox stops the real one

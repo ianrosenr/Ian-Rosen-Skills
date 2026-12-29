@@ -1143,11 +1143,11 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h, chats=None, with_working=False):
+def lists(h, chats=None, with_working=False, sessions=()):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
-    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active()])
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active(), list(sessions)])
     code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
-            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
+            f"const [cards, chats, runs, sessions] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs, sessions), working(cards, chats, sessions)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
     parts, now = json.loads(r.stdout)
     found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
@@ -1227,19 +1227,19 @@ def test_waiting_on_you_has_prs_questions_and_tasks(h, w):
     w.set_result({**RESULT, "items": [*RESULT["items"], {"item": "T-4", "state": "failed", "detail": "no disk"}]})
     h.repos["app"].refresh()
     h.look()
-    assert lists(h) == {"PRs": ["app:T-1", "app:pr-9"], "Questions": ["app:T-2"], "Tasks": ["app:T-4", "app:T-3"]}
+    assert lists(h) == {"PRs": ["app:T-1", "app:pr-9"], "Question sessions": ["app:T-2"], "Tasks": ["app:T-4", "app:T-3"]}
 
 
 @needs_node
 @pytest.mark.parametrize("word", ["ASK", "PROPOSE", "RUN"])
 def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
     alone, of_item = h.post("new", {"repo": "app"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
-    before = {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    before = {"PRs": ["app:T-1"], "Question sessions": ["app:T-2"], "Tasks": ["app:T-3"]}
     assert lists(h) == before
     for chat in (alone, of_item):
         h.post("send", {"chat": chat, "text": word})
         until(lambda: h.chats.about(chat)["asks"] or h.chats.about(chat)["question"])
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"Questions": ["app:T-1", alone], "Question sessions": ["app:T-2"], "Tasks": ["app:T-3"]}
     h.post("remove", {"chat": alone})
     if word == "PROPOSE":
         h.post("send", {"chat": of_item, "text": "yes"})
@@ -1256,7 +1256,7 @@ def test_each_chat_of_an_item_that_asks_has_a_row(h):
     for chat in (first, second):
         h.post("send", {"chat": chat, "text": "PROPOSE"})
         rests(h, chat)
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"Questions": ["app:T-1", second], "Question sessions": ["app:T-2"], "Tasks": ["app:T-3"]}
     state = h.agent("state", []).splitlines()
     assert [x for x in state if "app:T-1 " in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} asks a question"]
     assert [x for x in state if x.startswith("waits for the owner: the chat")] == [f"waits for the owner: the chat {second} (Login page) asks a question"]
@@ -1267,7 +1267,7 @@ def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
     first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
     for chat in (first, second):
         works_on(h, chat)
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
+    assert lists(h, with_working=True) == {"Question sessions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
     assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  works: app:T-1 Login page [PR] {URL} the chat {first} works on it"]
 
 
@@ -1327,7 +1327,7 @@ def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
 
 @needs_node
 @pytest.mark.parametrize("state, questions, part", [("PR", None, "PRs"), ("PR open", None, "PRs"), ("PR, CI failed", None, "PRs"), ("plan PR", None, "PRs"), ("docs PR", None, "PRs"), ("PR closed", None, "Tasks"),
-                                                    ("needs you", {"item": "T-1"}, "Questions"), ("needs you", None, "Tasks"), ("andon", None, "Questions"), ("failing", {"item": "T-1"}, "Questions"),
+                                                    ("needs you", {"item": "T-1"}, "Question sessions"), ("needs you", None, "Tasks"), ("andon", None, "Questions"), ("failing", {"item": "T-1"}, "Question sessions"),
                                                     ("failing", None, "Tasks"), ("approve plan", None, "Tasks"), ("stopped", None, "Tasks"), ("owner task", None, "Tasks"), ("no plan PR", None, "Tasks")])
 def test_each_state_of_a_card_has_one_part(h, state, questions, part):
     h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
@@ -1351,7 +1351,7 @@ def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
         chat = h.post("talk", {"card": "app:T-1"})["chat"]
     else:
         chat = h.chats.add(f"app:{PR['headRefName']}", "Fix", h.repos["app"].folder, "home-work", repo="app")
-    rest = {"Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
+    rest = {"Question sessions": ["app:T-2"], "Tasks": ["app:T-3"]}
     head = f"app:T-1 Login page [PR] {URL}"
 
     def check(parts, line):
@@ -1361,7 +1361,7 @@ def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
 
     waits = ({"PRs": ["app:T-1"], "Working": []}, f"  waits for the owner: {head} checks passed")
     busy = ({"Working": ["app:T-1"]}, f"  works: {head} the chat {chat} works on it")
-    asks = ({"Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
+    asks = ({"Questions": ["app:T-1"], "Question sessions": ["app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
     check(*waits)
     works_on(h, chat)
     check(*busy)
@@ -1381,14 +1381,14 @@ def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
 @needs_node
 def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
     works_on(h, h.post("talk", {"card": "app:T-3"})["chat"])
-    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Question sessions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}
     assert "  waits for the owner: app:T-3 " in h.agent("state", [])
 
 
 @needs_node
 def test_a_pr_that_a_run_of_comments_corrects_does_not_wait(h):
     h.runs.now[("app", "7")] = time.time()
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
+    assert lists(h, with_working=True) == {"Question sessions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
     assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
 
 
@@ -1399,7 +1399,7 @@ def test_a_chat_of_another_branch_or_repo_does_not_move_a_card(h):
               h.chats.add("bare:T-1", "C", h.repos["app"].folder, repo="bare", item="T-1")]
     for chat in others:
         works_on(h, chat)
-    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": others}
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Question sessions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": others}
     assert "  works:" not in h.agent("state", [])
 
 

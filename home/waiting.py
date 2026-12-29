@@ -31,7 +31,13 @@ def card_line(card, cards, chats, runs):
     return wait
 
 
-def chats_alone(cards, chats):
-    """The chats that ask, and are not on the line of a card. A card takes one chat."""
+def in_session(cards, sessions):
+    """The chats that show only in the row of "Question sessions"."""
+    return {s["chat"] for s in sessions} | {f"{c['id']}:questions" for c in cards if c.get("questions")}
+
+
+def chats_alone(cards, chats, sessions=()):
+    """The chats that ask, and are not on the line of a card or of a question session. A card takes one chat."""
     shown = [next((c for c in chats if asks(c) and card_of(c, cards) is card), None) for card in cards]
-    return [c for c in chats if asks(c) and c not in shown]
+    hidden = in_session(cards, sessions)
+    return [c for c in chats if asks(c) and c not in shown and c["id"] not in hidden]

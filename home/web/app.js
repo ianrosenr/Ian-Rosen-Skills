@@ -3,7 +3,7 @@ import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, waiting, working } from "./waiting.js";
+import { asks, inSession, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -42,7 +42,8 @@ const act = (work) => async (e) => {
 
 const cards = () => s.repos.flatMap((r) => r.cards);
 const card = (id) => cards().find((c) => c.id === id);
-const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs);
+const sessions = () => s.repos.flatMap((r) => r.session || []);
+const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs, sessions());
 const waitCount = () => waits().reduce((sum, g) => sum + g.items.length, 0);
 const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 
@@ -67,13 +68,24 @@ function drawRail() {
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
   const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, busy) => {
+  const cardRow = (c, chat, busy, to = chat) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: to?.id }));
   };
-  const now = working(cards(), chats);
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
+  // A row of "Question sessions". No chat yet -> it has the check mark, and only that starts the session.
+  const startable = (el, item, what) => h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(item)) }, "✓"));
+  const sessionRow = (i) => {
+    if (i.card) {
+      const own = s.chats.get(`${i.card.id}:questions`), el = cardRow(i.card, i.chat, false, i.chat || own);
+      return own ? el : startable(el, i, `${i.card.name} in ${i.card.repo}`);
+    }
+    const { repo, n, title, chat } = i.session, state = !chat ? "not started" : i.chat && asks(i.chat) ? "asks you" : i.chat?.busy ? "works" : "open";
+    const el = row(i.chat?.busy && !asks(i.chat) ? "works" : "you", title, `${state} · chunk ${n} · ${repo}`, chat && s.open?.chat === chat, chat ? () => openPane({ chat }) : null);
+    return chat ? el : startable(el, i, `${title} in ${repo}`);
+  };
+  const now = working(cards(), chats, sessions()), hidden = inSession(cards(), sessions());
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => g.title === "Question sessions" ? sessionRow(i) : i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     usagePanel, // the same element each time
@@ -82,7 +94,7 @@ function drawRail() {
       group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
+      group("Chats", chats.filter((c) => !works(c) && !asks(c) && !hidden.has(c.id)).map(chatRow)),
       group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
         !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
@@ -409,11 +421,17 @@ function taskCard(c) {
       h("p", {}, `Last step: press Done at the top. The app checks ${c.item} in plan.md for you.`)))];
 }
 
+// The check mark of "Question sessions". For a card it does what "Answer the questions" does.
+async function startSession({ card: c, session }) {
+  const { chat } = c ? await ask("questions", { card: c.id }) : await ask("session", { repo: session.repo, n: session.n, next: session.next });
+  await openPane(c ? { card: c.id, chat } : { chat });
+}
+
 function otherCard(c) {
   const repo = s.repos.find((r) => r.name === c.repo);
   return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
     h("div", { className: "actions" },
-      c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
+      c.questions ? h("button", { type: "button", className: "btn main", onclick: act(() => startSession({ card: c })) }, "Answer the questions") : null,
       repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
 }
 

@@ -342,6 +342,19 @@ class Builds:
         return f"{names}. shipit starts in a new {where}. You can continue here."
 
 
+def merge_plan(plan, n, merge=True):
+    """The step for a draft chunk with a plan branch: get the newest main, then merge the plan PR if the chunk is still a draft. merge False: only get main.
+    Return (the problem with main or "", the merged PR or "", why shipit did not merge or "")."""
+    if problem := update_main(plan.parent):  # the owner can have merged it on GitHub already
+        return problem, "", ""
+    if not merge or n not in [d["n"] for d in draft_chunks(plan.read_text())]:
+        return "", "", ""
+    merged, why = plan_pr.merge_chunk(n, plan.parent)  # /irs:ready merges it. This is for a plan PR that is still open
+    if not merged:
+        return "", "", why
+    return update_main(plan.parent), why, ""  # else the old plan.md shows the chunk as a draft, and ready starts again
+
+
 def sessions(plan, roles):
     """Start one session after the other, until no draft chunk is left or the owner closes the window."""
     held = lock(plan.parent)  # keep the name: the lock is free when the file closes
@@ -358,16 +371,13 @@ def sessions(plan, roles):
         c = drafts[0]
         n, step = c["n"], (c["n"], c["next"])
         if f"plan-chunk-{n}" in plan_branches(plan.parent):
-            if problem := update_main(plan.parent):  # the owner can have merged it on GitHub already
+            problem, merged, why = merge_plan(plan, n)
+            if merged:
+                print(terminal.fit(f"\nshipit merged the plan PR of chunk {n} ({merged})."), flush=True)
+            if problem:
                 sys.exit(f"Cannot get the newest main: {problem}")
             before = None
-            if n not in [d["n"] for d in draft_chunks(plan.read_text())]:
-                continue
-            merged, why = plan_pr.merge_chunk(n, plan.parent)  # /irs:ready merges it. This is for a plan PR that is still open
-            if merged:
-                print(terminal.fit(f"\nshipit merged the plan PR of chunk {n} ({why})."), flush=True)
-                if problem := update_main(plan.parent):  # else the old plan.md shows the chunk as a draft, and ready starts again
-                    sys.exit(f"Cannot get the newest main: {problem}")
+            if not why:
                 continue
             start_builds()  # the items of the other chunks do not wait for this PR
             input(terminal.fit(f"\nMerge the plan PR of chunk {n} ({c['name']}) on GitHub. shipit did not merge it: {why}. Then press Enter here. "

@@ -61,7 +61,8 @@ def wave(top, common):
         page.add("shipit builds until only you can continue. Ctrl+C stops it.")
         print(page.text(), flush=True)
         env = {**os.environ, "COLUMNS": str(page.columns), **({"IRS_COLOR": "1"} if page.colors else {})}
-        r = subprocess.run([sys.executable, str(HERE / "ahead.py"), "--open"], cwd=top, capture_output=True, text=True, env=env)
+        window = [] if os.environ.get("IRS_HOME_RUN") else ["--open"]  # a run of shipit home: its window starts the sessions
+        r = subprocess.run([sys.executable, str(HERE / "ahead.py"), *window], cwd=top, capture_output=True, text=True, env=env)
         page = Page(page.columns, page.colors)
         page.heading("BUILDS", BOLD)
         print(f"{(r.stdout + r.stderr).rstrip()}\n{page.text()}", flush=True)

@@ -2,6 +2,12 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: shipit home starts question sessions only with a check mark, in a chat
+Why: owner, 2026-12-28: "instead of automatically starting the grill and architecture sessions, I want a separate subsection [...] once I click a check mark, then it starts them".
+- "Waiting on you" has a part "Question sessions": the next grill, architecture or ready session of each repo, and each item with questions. New `home/question_sessions.py`.
+- A run of shipit that the app starts opens no terminal window for a session. A run from a terminal behaves as before.
+- The app merges a plan PR that waits, as the session window does. `ahead.py` has this step in `merge_plan()`.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

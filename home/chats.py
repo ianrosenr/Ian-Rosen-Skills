@@ -13,7 +13,7 @@ from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from commands import Commands
 from compact import Compaction, owner_words
-from contracts import MODES, claude_args, rules_text, session_env
+from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from question import asks_owner
 
 LEAD = "lead"
@@ -22,6 +22,15 @@ NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type
 SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
 SHOWN = 400  # the newest messages that the window gets
+
+
+def is_skill(mode):
+    """A session of a skill: the skill has the rules and names the model, as with roles.py."""
+    return MODES.get(mode, {}).get("rules") == "skill"
+
+
+def skill_model(mode):
+    return re.search(r"(?m)^model: (\S+)$", (ROOT / "skills" / MODES[mode]["role"] / "SKILL.md").read_text())[1]
 
 
 class Chats:
@@ -79,7 +88,9 @@ class Chats:
     def default(self, chat):
         """The model of a chat when the owner chose none."""
         c = self.all[chat]
-        return self.models.about("codex")["default"] if c["provider"] == "codex" else MODES.get(c["mode"], {}).get("model", "")
+        if c["provider"] == "codex":
+            return self.models.about("codex")["default"]
+        return skill_model(c["mode"]) if is_skill(c["mode"]) else MODES.get(c["mode"], {}).get("model", "")
 
     def question(self, chat):
         """True when a separate chat ended its last message with a question, and nobody answered yet. The lead chat is always on the screen."""
@@ -309,16 +320,18 @@ class Chats:
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
-        rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        skill = is_skill(c["mode"])
+        rules = "" if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         if c["provider"] == "codex":
             return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools)
-        file, session = self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
-        file.write_text(rules)
+        file, session = None if skill else self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
+        if file:
+            file.write_text(rules)
         if fresh:
             on_session(session)
-        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model") or (self.default(chat) if skill else "")), *self.args, *([] if tools else NO_TOOLS)], {**session_env(c["mode"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:

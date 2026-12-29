@@ -35,7 +35,7 @@ class Runs:
             if key in self.now or (not pr and running(repo.github)):
                 raise ValueError(f"shipit already runs in {repo.name}")
             log = self.folder / f"{repo.name}{f'-pr-{pr}' if pr else ''}.log"
-            env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
+            env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")} | {"IRS_HOME_RUN": "1"}  # ship.py then opens no window for a session
             with log.open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key] = int(time.time())

@@ -42,6 +42,7 @@ from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
 from programs import NAMES  # noqa: E402
+from question_sessions import Sessions  # noqa: E402
 from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
@@ -77,6 +78,7 @@ class Home:
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                            {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key)
         self.builds = Builds(self.chats)
+        self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set)
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
@@ -93,6 +95,7 @@ class Home:
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
+            look["session"] = self.sessions.show(self.repos[look["name"]])
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
@@ -127,6 +130,11 @@ class Home:
                     self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
                     self.windows.tell({"type": "state", **self.about()})
 
+    def follow_plans(self, fresh):
+        """Merge each plan branch that waits, so the next question session can show."""
+        for repo in self.repos.values():
+            self.sessions.follow(repo, fresh)
+
     def start_corrections(self):
         """Correct the conflict of each PR that no other agent and not the owner works on."""
         for name, number in self.conflicts.due(self.free):
@@ -142,6 +150,7 @@ class Home:
         asked = -GITHUB
         while True:
             try:
+                fresh = False
                 if self.windows.queues:  # nobody looks -> no read
                     self.usage.look(self.signed_in())
                     self.models.look(self.signed_in())
@@ -149,8 +158,9 @@ class Home:
                     for r in self.repos.values():
                         r.refresh()
                     self.conflicts.refresh()
-                    asked = time.monotonic()
+                    asked, fresh = time.monotonic(), True
                 self.look()
+                self.follow_plans(fresh)
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -169,8 +179,11 @@ class Home:
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
+            if x := r.get("session"):
+                where = f"in the chat {x['chat']}" if x["chat"] else "Only the owner starts it"
+                lines.append(f"  waits for the owner: a question session in {r['name']}: /irs:{x['next']} chunk {x['n']} ({x['name']}). {where}")
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
-        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
+        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats, [r["session"] for r in self.state if r.get("session")])]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
 
     def context(self):
@@ -212,7 +225,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not self.sessions.running and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -395,6 +408,12 @@ class Home:
                 raise ValueError(str(e)) from e
             self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
             self.chats.send(chat, prompt)
+        return {"chat": chat}
+
+    def do_session(self, data):
+        """The owner starts the question session of a repo."""
+        chat = self.sessions.start(self.repos[data["repo"]], data["n"], data["next"])
+        self.look()
         return {"chat": chat}
 
     def do_new(self, data):
