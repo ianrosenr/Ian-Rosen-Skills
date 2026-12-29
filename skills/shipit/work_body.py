@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import pr_body
+import pr_proof
 import work_md
 
 SUMMARY, OLD_SUMMARY, WHY, REVIEWS = "Summary", "What changes", "Why", "Reviews"  # OLD_SUMMARY: the name in older PRs
@@ -53,13 +54,20 @@ def joined(old, proof, name):
     if not old or old[2].startswith(pr_body.ONLY_DOCS):
         return proof
     new = pr_body.part(proof, pr_body.PROOF)
-    ran = pr_body.REAL in (old[3], new[3]) or (old[3] == f"## {pr_body.PROOF}" and "\n$ " in old[2])
+    ran = pr_body.REAL in (old[3], new[3]) or (old[3] == f"## {pr_body.PROOF}" and real_use(old[2]))
     if new[2].startswith(pr_body.ONLY_DOCS):  # only documents changed: the older proof stays
         body = old[2]
     else:
         body = f"{old[2]}\n\n### Later change: {name}\n\n{new[2]}"
     notes = pr_body.part(proof, pr_body.BEFORE)
     return "\n".join([pr_body.REAL if ran else pr_body.NOT_REAL, body, "", f"## {pr_body.BEFORE}", notes[2] if notes else ""])
+
+
+def real_use(old):
+    """True when a result of a proof in the old form shows a real use. A test is not one."""
+    _, results = pr_proof.section(f"## {pr_body.PROOF}\n{old}")
+    return any(pr_proof.reason(r["text"], "Only a test:") is None and pr_proof.reason(r["text"], "Not proven:") is None
+               and any(x.startswith("$ ") and not pr_body.TESTS.search(x) for x in r["code"]) for r in results)
 
 
 def add_to(text, name, more):

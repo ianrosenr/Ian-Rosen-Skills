@@ -9,6 +9,7 @@ Why: owner: the Done-when text in the PR was very complicated.
 - `pr_proof.py` accepts the new form. The old form still passes.
 - reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
 - retro 1.1.1: the new section names.
+- The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
 
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:

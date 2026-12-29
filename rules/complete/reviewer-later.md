@@ -147,6 +147,7 @@ The entries of `proof` stay in a local file. The PR shows only `real_run` and `b
   - A person can see the change on a page -> give `screenshot`, or say in `why` why there is no picture.
   - No real run was possible -> give only `{"none":"<why>","did":"<what you checked instead>"}`, and `why` for a page.
 - `before_you_merge`: a list of short lines that the owner must know: migrations, deletions, known limits, and what the real run did not cover. Look at the diff first. Write that nothing is deleted only after that look. Do not add the results of kind `none`: the script adds them.
+- Other people can read `real_run`, `before_you_merge`, and the `item` and `why` of a `none` entry. Never name a security finding (`S-<n>`) there, and never describe a hole, also not as a known limit. The owner must know it -> put it in `notes` as `{"text":"...","security":true}`.
 
 ## Does the owner need to review? (build mode only, verdict `clean`)
 Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change that is proven and not critical can merge without their review.

@@ -99,7 +99,7 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 ## Proof
 Give no `proof`: nothing runs. The PR says that only documentation changed.
-The owner must know something before the merge (a removed page, a known limit) -> give `before_you_merge`, a list of short lines. Look at the diff first.
+The owner must know something before the merge (a removed page, a known limit) -> give `before_you_merge`, a list of short lines. Look at the diff first. Other people can read these lines: never name a security finding (`S-<n>`) there, and never describe a hole.
 
 ## Does the owner need to review? (verdict `clean`, or round 1 with docs findings only)
 With docs findings only, judge the change as if the text is already correct.

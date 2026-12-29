@@ -68,3 +68,20 @@ def test_the_full_check_is_a_file_that_is_found_by_the_number_of_its_pr(tmp_path
     assert stored_check.paths(tmp_path, 20) == []
     (run_dir / "state.json").write_text('{"pr": "20"}')
     assert stored_check.paths(tmp_path, 20) == [str(run_dir / "proof-check.md")]
+
+
+def test_an_empty_step_is_no_real_run():
+    assert pr_body.proof({"real_run": {"did": "d", "steps": [{}, {"step": "x"}]}}, True).startswith(f"## Proof: no real run\n{pr_body.NO_REASON}")
+
+
+def test_an_earlier_section_before_the_merge_keeps_its_table_and_code_block():
+    section = "Intro.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nText\n\n```\none\n\ntwo\n```"
+    text = pr_body.replace_proof(f"## Proof\nold\n\n## Before you merge\n{section}\n\nCloses #1\n", pr_body.proof({"before_you_merge": ["new"]}, True))
+    assert f"## Before you merge\n{section}\n- new\n\nCloses #1\n" in text
+
+
+def test_only_documentation_is_never_said_of_a_change_with_code():
+    docs = pr_body.proof({}, False)
+    text = pr_body.replace_proof(docs, pr_body.proof({}, True))
+    assert pr_body.NO_NOTE in text and pr_body.DOCS_NOTE not in text
+    assert pr_body.DOCS_NOTE in pr_body.replace_proof("## Summary\ns\n", docs)

@@ -92,7 +92,7 @@ def real_run(review, images):
     """(the heading, the text) of the short proof."""
     run, shot = real(review), picture(review)
     command, output = str(run.get("command") or "").strip(), str(run.get("output") or "").strip()
-    steps = [x for x in run.get("steps") or [] if isinstance(x, dict)]
+    steps = [x for x in run.get("steps") or [] if isinstance(x, dict) and flat(x.get("step")) and flat(x.get("result"))]
     only_test = bool(command and not steps and TESTS.search(command))
     ran = not run.get("none") and not only_test and bool(steps or (command and output))
     did = flat(run.get("did"))
@@ -187,13 +187,15 @@ def replace_proof(text, new):
     new: the two sections that `proof` gives.
     """
     found, notes = part(new, PROOF), part(new, BEFORE)
-    lines, old = [], part(text, BEFORE)
+    old = part(text, BEFORE)
+    kept = old[2].split("\n") if old else []  # as it is: a table or a code block needs its empty lines
     if old:
-        lines = [x for x in old[2].split("\n") if x.strip()]
         text = "\n".join([*old[0], *old[1]])
-    added = [x for x in (notes[2].split("\n") if notes else []) if x.strip() and x not in lines]
-    lines += added
-    lines = [x for x in lines if x not in STAND_INS] or lines[:1]
+    lines = kept + [x for x in (notes[2].split("\n") if notes else []) if x.strip() and x not in kept]
+    if lines:  # a stand-in stays only when there is no real line, and "only documentation" only when the proof says so too
+        stand_in = DOCS_NOTE if found[2].startswith(ONLY_DOCS) else NO_NOTE
+        real_lines = "\n".join(x for x in lines if x not in STAND_INS).strip("\n")
+        lines = [real_lines or stand_in]
     block = [found[3], found[2]] + (["", f"## {BEFORE}", *lines] if lines else [])
     old = part(text, PROOF)
     if not old:

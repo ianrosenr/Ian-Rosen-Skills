@@ -42,7 +42,7 @@ from shell import Stop, run, stop
 AGENT_TEXT = re.compile(r"^(skills|rules)/|(^|/)(CLAUDE|AGENTS)\.md$")  # text that an agent follows. A change of it changes what the agent does
 README = re.compile(r"(^|/)README\.md$")
 OWN_PATH = re.compile(r"[/-]Users[/-]\w")
-NO_REASON = re.compile(r"(the reviewer gave no \w+\.?)?$")
+NO_REASON = re.compile(r"(the reviewer gave (no \w+|only a test)\.?)?$")
 
 
 def needs_proof(files):

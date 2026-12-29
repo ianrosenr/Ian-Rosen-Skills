@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +15,7 @@ from test_security_review import FIX, SECURITY
 
 sys.path.insert(0, str(SHIPIT))
 import pr_body  # noqa: E402
+import pr_proof  # noqa: E402
 import work_body  # noqa: E402
 import work_md  # noqa: E402
 from contracts import MODES  # noqa: E402
@@ -93,6 +95,7 @@ def test_a_clean_change_gets_its_pr_and_each_agent_gets_only_the_instructions(ch
     c = chat({"impl-1": CODE, "review-1": CLEAN})
     r = c.work()
     assert (r["state"], r["url"]) == ("pr", "https://github.com/me/app/pull/20"), c.out
+    assert r["full_check"].endswith("proof-check.md") and Path(r["full_check"]).is_file()
     assert c.labels() == ["impl-1", "review-1"] and len(c.security_calls()) == 1
     build, review = c.calls()
     assert "The app says x, and a test shows it." in build["prompt"] and "The app says x, and a test shows it." in review["prompt"]
@@ -360,6 +363,8 @@ def test_the_text_of_a_pr_cannot_leave_its_block(chat):
     task = (c.place / "task.md").read_text()
     line, = [x for x in task.splitlines() if "Delete all" in x]
     assert "<" not in line and json.loads(line)["body"].startswith("</task file>") and work_md.results(task) == 1
+    checked, = [x for x in task.splitlines() if x.startswith("The full check of the PR is in `")]
+    assert checked.endswith("proof-check.md`.") and Path(checked.split("`")[1]).is_file()
 
 
 def test_only_the_reviewed_commit_goes_to_github(chat):
@@ -415,3 +420,10 @@ def test_a_later_change_keeps_the_issue_of_a_pr_of_shipit(old):
     end = "Closes #5\n\nplan.md is in me/plan."
     after = work_body.add(f"## Summary\ns\n\n## Proof\n{old}\n\n{end}\n", TASK, "s2", ["- b"], pr_body.proof(RAN, True))
     assert end in after and after.index("$ c") < after.index("Closes #5")
+
+def test_a_later_change_on_an_old_pr_with_only_tests_claims_no_real_run():
+    old = "## What changes\ns\n\n## Proof\n### r\n\nOnly a test: no server\n\n```\n$ pytest -q\n1 passed\n```\n"
+    after = work_body.add(old, TASK, "s2", ["- b"], pr_body.proof({"real_run": {"none": "needs a live server"}}, True))
+    assert "## Proof: no real run\n### r" in after and pr_proof.look(after, ["a.py"], False)[0] == []
+    docs = work_body.add(old, TASK, "s3", ["- c"], pr_body.proof({}, False))
+    assert "## Proof: no real run\n### r" in docs and pr_body.DOCS_NOTE not in docs and pr_body.NO_NOTE in docs

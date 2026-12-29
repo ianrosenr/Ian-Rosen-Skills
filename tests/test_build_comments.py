@@ -135,3 +135,13 @@ def test_commits_of_the_owner_are_never_moved(world):
     w.git("checkout", "-q", "t-1-x")
     w.git("commit", "-q", "--allow-empty", "-m", "mine")
     assert run(w) == {} and "not on GitHub" in w.out and w.git("log", "-1", "--format=%s") == "mine"
+
+
+def test_a_comment_run_with_no_issue_names_the_stored_full_check(world):
+    w = world({"impl-1": comments(CHANGED, ANSWERED), "review-1": CLEAN})
+    w.gh(prs=[{**w.pr(), "body": "## Summary\ns\n"}])
+    w.R.mkdir(parents=True)
+    (w.R / "state.json").write_text('{"pr": "20"}')
+    (w.R / "proof-check.md").write_text("check")
+    run(w)
+    assert f"The full check of an earlier run of this PR: `{(w.R / 'proof-check.md').resolve()}`" in w.calls()[0]["prompt"]

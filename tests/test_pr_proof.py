@@ -177,11 +177,9 @@ def test_write_checks_each_entry_of_the_proof_json(repo, tmp_path, change, probl
     body.write_text("## Summary\nA count.\n")
     proof.write_text(json.dumps({**FULL, **change}))
     code, out = call(repo, "write", str(body), str(proof))
+    assert code == 1 and problem in out, out
     if "real_run" in change:  # the script says that there was no real run
         assert "## Proof: no real run\nNo real run: the reviewer gave" in body.read_text()
-        assert ("why, and what" in out) == (change["real_run"] is None)
-    else:
-        assert code == 1 and problem in out, out
 
 
 def new_form(review=None, summary="## Summary\nA count.", code=True):
