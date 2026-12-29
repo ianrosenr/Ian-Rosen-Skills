@@ -1,4 +1,4 @@
-"""Writes the text of the PR of a work chat: what changes, why, which reviews ran, and the proof. Pure text: no git and no network.
+"""Writes the text of the PR of a work chat: what changes, why, which reviews ran, the real run, and what to know before the merge. Pure text: no git and no network.
 
 A security finding never goes in this text: other people can read a PR.
 """
@@ -9,7 +9,7 @@ from pathlib import Path
 import pr_body
 import work_md
 
-WHAT, WHY, REVIEWS, PROOF = "What changes", "Why", "Reviews", "Proof"
+SUMMARY, OLD_SUMMARY, WHY, REVIEWS = "Summary", "What changes", "Why", "Reviews"  # OLD_SUMMARY: the name in older PRs
 
 
 def reviews(answers, security):
@@ -28,47 +28,43 @@ def clean(text):
     return pr_body.clean(text).replace(str(Path.home()), "~")
 
 
+def short(text):
+    """The first 3 sentences, as one paragraph."""
+    return " ".join(re.split(r"(?<=[.!?])\s+", " ".join(text.split()))[:3])
+
+
 def new(spec, summary, lines, proof):
-    """The text of a new PR."""
-    return clean("\n\n".join([f"## {WHAT}\n{summary}", f"## {WHY}\n{work_md.section(spec, 'Why')}", f"## {REVIEWS}\nSeparate agents read this change before the push.\n" + "\n".join(lines), proof])) + "\n"
+    """The text of a new PR. proof: what pr_body.proof gives."""
+    return clean("\n\n".join([f"## {SUMMARY}\n{summary}", f"## {WHY}\n{short(work_md.section(spec, 'Why'))}", f"## {REVIEWS}\nSeparate agents read this change before the push.\n" + "\n".join(lines), proof])) + "\n"
 
 
 def add(text, spec, summary, lines, proof):
     """The text of an open PR with one more change in it. What was there stays."""
     name = work_md.title(spec)
-    text = add_to(text.replace("\r\n", "\n"), WHAT, clean(f"**Later change: {name}.** {summary}"))
+    text = text.replace("\r\n", "\n")
+    head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
+    text = add_to(text, head, clean(f"**Later change: {name}.** {summary}"))
     text = add_to(text, REVIEWS, clean(f"Later change: {name}\n" + "\n".join(lines)))
-    results = clean(proof).split("\n", 1)[1].strip()
-    if results == pr_body.FALLBACK:  # the older proof does not cover this change
-        results = f"### Later change: {clean(name)}\n{results}"
-    old = part(text, PROOF)
-    if old and "### " not in results:  # only documents changed
-        return text
-    if old and old[2].startswith("Only documentation changed"):
-        return "\n".join([*old[0], results, "", *old[1]]).rstrip() + "\n"
-    return add_to(text, PROOF, results)
+    return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
 
 
-def part(text, name):
-    """(the lines up to the heading, the lines after the section, the text of the section), or None. A heading in a code block does not count."""
-    lines, block, start, end = text.split("\n"), "", None, None
-    for n, line in enumerate(lines):
-        ticks = re.match(r"\s*(`{3,})", line)
-        if ticks and not block:
-            block = ticks[1]
-        elif ticks and line.strip().startswith(block) and not line.strip().strip("`"):
-            block = ""
-        elif not block and start is None and line.strip() == f"## {name}":
-            start = n + 1
-        elif not block and start is not None and (line.startswith("## ") or (name == PROOF and pr_body.ends_proof(line))):
-            end = n
-            break
-    return None if start is None else (lines[:start], lines[end:] if end else [], "\n".join(lines[start:end]).strip())
+def joined(old, proof, name):
+    """The new proof with the older proof of the PR in it."""
+    if not old or old[2].startswith(pr_body.ONLY_DOCS):
+        return proof
+    new = pr_body.part(proof, pr_body.PROOF)
+    ran = pr_body.REAL in (old[3], new[3]) or (old[3] == f"## {pr_body.PROOF}" and "\n$ " in old[2])
+    if new[2].startswith(pr_body.ONLY_DOCS):  # only documents changed: the older proof stays
+        body = old[2]
+    else:
+        body = f"{old[2]}\n\n### Later change: {name}\n\n{new[2]}"
+    notes = pr_body.part(proof, pr_body.BEFORE)
+    return "\n".join([pr_body.REAL if ran else pr_body.NOT_REAL, body, "", f"## {pr_body.BEFORE}", notes[2] if notes else ""])
 
 
 def add_to(text, name, more):
     """Put `more` at the end of a section. No such section -> make it at the end."""
-    old = part(text, name)
+    old = pr_body.part(text, name)
     if not old:
         return f"{text.rstrip()}\n\n## {name}\n{more}\n".lstrip()
-    return "\n".join([*old[0], old[2], "", more, "", *old[1]]).rstrip() + "\n"
+    return "\n".join([*old[0], old[3], old[2], "", more, "", *old[1]]).rstrip() + "\n"

@@ -65,6 +65,7 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 ## Proof
 Give no `proof`: nothing runs. The PR says that only documentation changed.
+The owner must know something before the merge (a removed page, a known limit) -> give `before_you_merge`, a list of short lines. Look at the diff first.
 
 ## Does the owner need to review? (verdict `clean`, or round 1 with docs findings only)
 With docs findings only, judge the change as if the text is already correct.
@@ -81,6 +82,7 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 {"verdict":"clean|findings|andon",
  "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
+ "before_you_merge":["<what the owner must know>"],
  "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},
  "notes":["false text: <file>: \"<the exact words>\" | <what is true, and where you saw it>"],
  "read":["src/caller.py"]}

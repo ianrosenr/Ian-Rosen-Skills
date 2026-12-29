@@ -2,6 +2,14 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: short PR text with one real run
+Why: owner: the Done-when text in the PR was very complicated.
+- A PR of shipit, of a comment run and of a work chat has a summary, one real run (`## Proof: a real run` or `## Proof: no real run`) and `## Before you merge`.
+- The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures (`skills/shipit/stored_check.py`).
+- `pr_proof.py` accepts the new form. The old form still passes.
+- reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
+- retro 1.1.1: the new section names.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.

@@ -146,10 +146,10 @@ class Rounds:
         ends = data["verdict"] == "clean" or (k == 1 and not self.work and only_docs_findings(data))  # the PR can show the proof of this review
         if ends and self.proof_missing(data) and label not in self.agents.state.setdefault("asked", []):
             self.agents.state["asked"].append(label)
-            self.agents.note(f"{label} had not one proof entry for each Done-when item, so shipit asked for them one time")
+            self.agents.note(f"{label} had not the full proof (each Done-when item, the real run, the lines before the merge), so shipit asked for it one time")
             out = self.run_dir / f"{label}.json"
             again = self.agents.ask(label, f"Your JSON in {out} does not have one `proof` entry for each Done-when item. They are under `## Done when` of the spec.\n"
-                                           "Add one entry for each item with no proof. Run each one now at HEAD, by your Proof rules. Keep the other entries as they are.\n"
+                                           "Add one entry for each item with no proof, and `real_run` and `before_you_merge` when they are not there. Run each one now at HEAD, by your Proof rules. Keep the other entries as they are.\n"
                                            "The run shows that an item does not work -> change `verdict` to `findings` and add the finding. Else change no other key.\n"
                                            f"Save the full JSON in {out} again and check it with `python3 -m json.tool`.")
             if again and again["verdict"] == "andon":
@@ -168,7 +168,8 @@ class Rounds:
         if not self.proves(changed_files(self.wt, self.base)):
             return False
         proof = [p for p in review.get("proof") or [] if isinstance(p, dict)]
-        return len(proof) < self.items or all(p.get("kind") == "docs" for p in proof)
+        short = isinstance(review.get("real_run"), dict) and isinstance(review.get("before_you_merge"), list) and review["before_you_merge"]
+        return len(proof) < self.items or all(p.get("kind") == "docs" for p in proof) or not short
 
     def findings(self, k, review):
         """The file with what the implementer must fix. A comment that nobody addressed is a finding too."""

@@ -10,7 +10,7 @@ THREADS = [
     {"id": "t2", "isResolved": False, "path": "src/a.py", "line": 2, "comments": {"nodes": [{"author": None, "body": "why?"}]}},
     {"id": "t3", "isResolved": True, "path": "src/a.py", "line": 3, "comments": {"nodes": []}},
 ]
-BODY = "## Summary\nThe app has x.\n\n## Proof\n\n### old\n```\n## not a heading\n```\n\nCloses #7\n\n## Learn\nkeep me\n"
+BODY = "## Summary\nThe app has x.\n\n## Proof\n\n### old\n```\n## not a heading\n```\n\n## Before you merge\n- an earlier line\n\nCloses #7\n\n## Learn\nkeep me\n"
 CHANGED = {"id": "t1", "action": "changed", "reply": "Renamed."}
 ANSWERED = {"id": "t2", "action": "answered", "reply": "Because."}
 
@@ -53,6 +53,8 @@ def test_comments_are_changed_answered_pushed_and_never_resolved(world):
     assert w.gh()["replies"] == [["t1", f"Renamed.\n\nChanged in {sha}."], ["t2", "Because."]]
     body = w.pr()["body"]
     assert "I ran a." in body and "### old" not in body and body.startswith("## Summary\nThe app has x.") and body.endswith("Closes #7\n\n## Learn\nkeep me\n")
+    assert "## Proof: a real run\nI ran a." in body and "## Before you merge\n- an earlier line\n- Nothing is deleted.\n\nCloses #7" in body
+    assert (w.R / "comments-1" / "proof-check.md").exists()
     given = json.loads((w.R / "comments-1" / "comments.json").read_text())
     assert [t["id"] for t in given["threads"]] == ["t1", "t2"] and "resolve" not in (w.tmp / "gh.jsonl").read_text().replace("isResolved", "")
     prompt = w.calls()[0]["prompt"]  # only what the PR says: never a hint how to solve a comment

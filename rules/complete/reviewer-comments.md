@@ -119,8 +119,8 @@ Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is tex
 
 ## Proof (verdict `clean`, or round 1 with docs findings only)
 Round 1 has only findings that are docs defects -> give the proof too: after a text fix there is no round 2.
-This proof replaces the Proof part of the PR. So prove each item again, not only the changed ones.
-The owner reads this in the PR. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code. Also give one for each comment that changed the code.
+This proof replaces the proof of the PR. So prove each item again, not only the changed ones. The script keeps the earlier `before_you_merge` lines.
+This is the full check. The owner can read it in a local file. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code. Also give one for each comment that changed the code.
 - A Done-when item that changes only documentation gets an entry with only `item` and the kind `docs`. Config, CI, deploy and test files count as code.
 - Use the first kind that is possible:
   1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action. A person can see the effect on a page -> use that page in a real browser and add a screenshot (see Browser). Your instructions have no Browser part -> read `reviewer-ui.md` in the `tools` folder first.
@@ -132,6 +132,19 @@ The owner reads this in the PR. Use the change yourself, as the owner would, and
 - Put no secret or personal data in `output`.
 - The output shows that the item does not work -> it is a finding, not a proof.
 
+### The short text of the PR
+The entries of `proof` stay in a local file. The PR shows only `real_run` and `before_you_merge`. Give both with the proof.
+- `real_run`: one short real use of the change, from start to end. Write for a reader who did not see the code.
+  - `did`: some sentences on what was real and what you did.
+  - `steps`: a table, one `{"step","result"}` for each step. A short command and its output can replace it (`command`, `output`).
+  - `example`: at most one real output, when it helps.
+  - Use real data and real parts (live services, a real worker) where that is possible and safe. A stand-in is not enough then.
+  - Safe: writes go only to temporary data. Nothing changes real data, sends a message to a person, or costs more than a very small amount. No secret or personal data. A rule of the repo about data wins (a public repo can allow only made-up data).
+  - A test is not a real run.
+  - A person can see the change on a page -> give `screenshot`, or say in `why` why there is no picture.
+  - No real run was possible -> give only `{"none":"<why>","did":"<what you checked instead>"}`, and `why` for a page.
+- `before_you_merge`: a list of short lines that the owner must know: migrations, deletions, known limits, and what the real run did not cover. Look at the diff first. Write that nothing is deleted only after that look. Do not add the results of kind `none`: the script adds them.
+
 ## Does the owner need to review?
 Give no `head`, no `owner_review` and no `fails_without`: the owner reviews a PR that has comments.
 
@@ -142,6 +155,8 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
+ "real_run":{"did":"<what was real>","steps":[{"step":"...","result":"..."}],"command":"...","output":"...","example":"...","screenshot":"<R>/proof-1.png","why":"<why no picture>","none":"<only with no real run: why>"},
+ "before_you_merge":["<a migration, deletion, known limit, or what the real run did not cover>"],
  "proof":[{"item":"Done when 1: <its text>, or Comment <thread id>: <what changed>","kind":"run|test|none|docs","did":"<what you did and saw>","command":"...","output":"...","screenshot":"<R>/proof-1.png","why":"<kind test or none, or no browser>"}],
  "notes":["false text: <file>: \"<the exact words>\" | <what is true, and where you saw it>"],
  "read":["src/caller.py"]}

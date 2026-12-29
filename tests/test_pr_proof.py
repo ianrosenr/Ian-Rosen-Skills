@@ -20,14 +20,14 @@ CODE = ["app.py"]
 
 
 def text(*proof):
-    return f"## What changes\nA count.\n\n{pr_body.proof({'proof': list(proof)}, True)}\n\n## Limits\nnone\n"
+    return f"## What changes\nA count.\n\n{pr_body.full({'proof': list(proof)}, True)}\n\n## Limits\nnone\n"
 
 
 def missing(body, files=CODE, page=False, live=True):
     return pr_proof.look(body, files, page, live)[0]
 
 
-def test_the_text_that_shipit_writes_passes():
+def test_a_correct_text_in_the_old_form_still_passes():
     assert pr_proof.look(text(RUN, TEST, NONE), CODE, False) == ([], ["The live server: it needs the live server"], 2)
 
 
@@ -141,19 +141,78 @@ def test_shell_characters_and_commands_in_the_text_of_a_pr_are_only_data(repo):
     assert code == 1 and not (repo / "hacked").exists() and not [x for x in out.splitlines() if x.startswith("::add-mask")]
 
 
-def test_write_puts_the_proof_in_the_text_and_checks_it(repo, tmp_path):
+REAL = {"did": "I ran the app with a temporary database.", "steps": [{"step": "List the items", "result": "3 items"}]}
+NOTES = ["The migration only adds one table."]
+FULL = {"proof": [RUN], "real_run": REAL, "before_you_merge": NOTES}
+
+
+def test_write_puts_the_short_proof_in_the_text_and_checks_it(repo, tmp_path):
     change_code(repo)
     git(repo, "reset", "-q", "--hard", "pr")
     body, proof = tmp_path / "text.md", tmp_path / "proof.json"
-    body.write_text("## What changes\nA count.\n")
-    proof.write_text(json.dumps({"proof": [{**RUN, "output": f"{Path.home()}/x: 3"}]}))
+    body.write_text("## Summary\nA count.\n")
+    real = {"did": "I ran it.", "command": "app list", "output": f"{Path.home()}/x: 3"}
+    proof.write_text(json.dumps({**FULL, "real_run": real}))
     assert call(repo, "write", str(body), str(proof))[0] == 0
-    assert body.read_text() == "## What changes\nA count.\n\n## Proof\n\n### The list shows the count\n\nI ran it and saw 3.\n\n```\n$ app list\n~/x: 3\n```\n"
-    proof.write_text(json.dumps({"proof": [{**RUN, "command": "app \\\n  list", "output": ""}]}))
+    assert body.read_text() == ("## Summary\nA count.\n\n## Proof: a real run\nI ran it.\n\n```\n$ app list\n~/x: 3\n```\n\n"
+                                "## Before you merge\n- The migration only adds one table.\n")
+
+
+@pytest.mark.parametrize("change, problem", [
+    ({"proof": [{**RUN, "command": "app \\\n  list", "output": ""}]}, "`output` is empty"),
+    ({"proof": [{**RUN, "did": ""}]}, "say what you did"),
+    ({"proof": [{**RUN, "command": ""}]}, "give the command"),
+    ({"proof": [{**RUN, "command": "pytest -q"}]}, "the command runs tests"),
+    ({"proof": [{**TEST, "why": ""}]}, "why no real use was possible"),
+    ({"proof": [RUN, {**NONE, "why": ""}]}, "say after `Not proven:` why not"),
+    ({"proof": []}, "has no result"),
+    ({"before_you_merge": []}, "no `before_you_merge` line"),
+    ({"real_run": None}, "why, and what you checked instead"),
+    ({"real_run": {"did": "I ran the tests.", "command": "pytest -q", "output": "1 passed"}}, "why, and what you checked instead") ,
+])
+def test_write_checks_each_entry_of_the_proof_json(repo, tmp_path, change, problem):
+    change_code(repo)
+    git(repo, "reset", "-q", "--hard", "pr")
+    body, proof = tmp_path / "text.md", tmp_path / "proof.json"
+    body.write_text("## Summary\nA count.\n")
+    proof.write_text(json.dumps({**FULL, **change}))
     code, out = call(repo, "write", str(body), str(proof))
-    assert code == 1 and "`output` is empty" in out and body.read_text().count("## Proof") == 1
-    code, out = call(repo, "write", str(body))
-    assert code == 1 and "these files need proof: b.py" in out
+    if "real_run" in change:  # the script says that there was no real run
+        assert "## Proof: no real run\nNo real run: the reviewer gave" in body.read_text()
+        assert ("why, and what" in out) == (change["real_run"] is None)
+    else:
+        assert code == 1 and problem in out, out
+
+
+def new_form(review=None, summary="## Summary\nA count.", code=True):
+    return pr_body.body(summary.removeprefix("## Summary\n"), pr_body.proof(FULL if review is None else review, code), 7)
+
+
+def test_the_new_form_passes_with_a_real_run_and_with_a_reason_for_none():
+    assert pr_proof.look(new_form(), CODE, False) == ([], [], 1)
+    none = {**FULL, "real_run": {"none": "the service is paid", "did": "I ran the tests with a false service."}}
+    assert pr_proof.look(new_form(none), CODE, False) == ([], ["No real run: the service is paid"], 0)
+    assert "## Proof: no real run\nNo real run: the service is paid\n\nChecked instead: I ran the tests" in new_form(none)
+    assert missing(new_form(code=False), ["README.md"]) == []
+
+
+@pytest.mark.parametrize("body, problem", [
+    (new_form().replace("## Summary\nA count.", ""), "no section `## Summary`"),
+    (new_form({"before_you_merge": NOTES}), "why, and what you checked instead"),
+    ("## Summary\ns\n\n## Proof: a real run\nIt works.\n\n## Before you merge\n- x", "a table of step and result"),
+    ("## Summary\ns\n\n## Proof: a real run\nI ran it.\n```\n$ pytest -q\n1 passed\n```\n\n## Before you merge\n- x", "A test is not a real run"),
+    (new_form().split("## Before you merge")[0], "no section `## Before you merge`"),
+    (new_form(code=False), "these files need proof: app.py"),
+])
+def test_a_bad_text_in_the_new_form_fails_and_says_why(body, problem):
+    assert problem in "\n".join(missing(body))
+
+
+def test_a_page_change_in_the_new_form_needs_a_picture_or_the_reason():
+    assert "Add a picture" in missing(new_form(), page=True)[0]
+    assert missing(new_form({**FULL, "real_run": {**REAL, "why": "only the speed changed"}}), page=True) == []
+    shown = new_form({**FULL, "real_run": {**REAL, "screenshot": "/r/proof-1.png"}})
+    assert missing(shown, page=True, live=False) == [] and "only a path" in missing(shown, page=True)[0]
 
 
 @pytest.mark.parametrize("branch, remote", [("master", "refs/remotes/origin/master"), ("trunk", None)])
@@ -169,17 +228,17 @@ def test_write_finds_the_base_branch_of_a_repo_with_no_origin_main(tmp_path, bra
     git(work, "add", ".")
     git(work, "commit", "-q", "-m", "code")
     body, proof = tmp_path / "text.md", tmp_path / "proof.json"
-    body.write_text("A count.\n")
-    proof.write_text(json.dumps({"proof": [RUN]}))
+    body.write_text("## Summary\nA count.\n")
+    proof.write_text(json.dumps(FULL))
     code, out = call(work, "write", str(body), str(proof))
-    assert code == 0 and "1 proven" in out and "## Proof" in body.read_text()
+    assert code == 0 and "1 proven" in out and "## Proof: a real run" in body.read_text()
     code, out = call(work, "write", str(body))
     assert code == 1 and "these files need proof: app.py" in out
 
 
 def test_the_form_shows_in_a_folder_with_no_git(tmp_path):
     code, out = call(tmp_path, "help")
-    assert code == 2 and "proof.json has one entry" in out
+    assert code == 2 and "proof.json has the full check" in out
 
 
 def test_the_workflow_reads_only_and_puts_no_text_of_a_pr_in_a_command():
