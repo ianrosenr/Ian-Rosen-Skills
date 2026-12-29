@@ -103,7 +103,7 @@ The contract of a mode (`rules/contracts.json`) gives the limits. The adapter of
 | `tools` with no `Bash` (security reviewer): text in the change cannot make it act | The session has only the tools Read, Grep and Glob. | Codex has no list of tools. The session gets a read-only sandbox with no network, and the hook blocks its edit tool: it can run a command that reads, and no command that writes or sends. | No. Nearest limit. Effect: on Codex the security reviewer can run a program that only reads (for example `git log`). It cannot change a file or send data. The agent can read each file that you can read, in both programs. |
 | `tools` with no `Edit` and no `Write`, in a mode that can change the repo (the implementers, the learn writer, the owner guide, the conflict agent) | The session does not have the two tools. It changes files with the shell. | The session has `apply_patch`, and uses it. | No. Effect: none on the result. Both can change the same files. The list of steps of a session shows "Changes x" on Codex and a shell command on Claude Code. |
 | Web tools only where the contract has `WebSearch` or `WebFetch` | The session gets the two tools, or not. | `web_search` is `live` for these modes and `disabled` for the others. Codex has no fetch tool: the agent uses `curl`. | No. Effect: small. An agent with the shell has the network in both programs, so `curl` works in each mode with `Bash`. |
-| `AskUserQuestion` (typed skills) | A tool that shows a question with options. | No such tool. The agent asks in text. | No. Effect: you type your answer and do not select an option. The texts say "your question tool (you have none -> in text)". |
+| `AskUserQuestion` (typed skills) | A tool that shows a question with options, and waits for your answer. | A tool that shows a question with options as a message, and does not wait (`request_user_input_async`). Most questions come as text at the end of a reply. | No. Effect: you type your answer and do not select an option. After a question of the tool, the agent waits about 1 to 2 minutes for an answer that you type while it works. Then it ends its reply with the same question. Measured in a planning session (`irs implementme`): an answer in that time, and an answer after it, both gave a correct IMPLEMENTME.md. |
 | The instruction file of the repo, in a typed skill | Claude Code loads `CLAUDE.md`. | Codex loads `AGENTS.md`. | Yes, when the repo has the two names for one file (this repo: `AGENTS.md` is a link to `CLAUDE.md`). Effect in a repo with only `CLAUDE.md`: a typed skill on Codex does not get the rules of the repo. Add the link. |
 | A session stops when the plan has no usage left | The adapter finds the text of the limit in the result of the session. | The adapter finds the text of the limit in the error of the session, and reads the reset time from the session file. | Yes in the tests (fake programs). Not measured: no real session reached a limit. If a program uses a text that the adapter does not know, the step fails as before, and nothing runs on another provider. |
 | The usage of the plan, for `auto` | `claude -p "/usage"` (no model call). It names the limit of one model. | `codex app-server`, `account/rateLimits/read` (no model call). | Yes. Measured for both on 2026-12-28. |
@@ -127,7 +127,7 @@ Three facts about Codex that you must know:
 
 - Codex runs a hook only after you approve it. shipit approves only its own hook (`agent_guard.py`), in the start options of each session (`skills/shipit/provider_codex_hook.py`). Another hook of you, of a plugin or of a repo still needs your approval. Codex does not accept the hook of shipit -> no session starts. shipit never uses `--dangerously-bypass-hook-trust` or `--dangerously-bypass-approvals-and-sandbox`.
 - An agent of shipit can use the network in Codex, as in Claude Code. Tests install packages, and `gh` reads GitHub.
-- The research agent of a typed skill (`skills/research/ask.py`) starts a second Codex session from inside the sandbox of the first one. This was not tested. Codex can ask you to allow that command.
+- A typed skill starts other sessions from inside its sandbox: the research agent (`skills/research/ask.py`) and the build of quick (`skills/quick/quick.py`). The sandbox stops the second Codex program: "failed to initialize in-process app-server client: Operation not permitted". The agent then asks to run that one command outside the sandbox. You get one approval question, or the automatic review of Codex decides (`approvals_reviewer = "auto_review"`). Measured: you approve `ask.py` 1 time, and the review allowed `ask.py` 1 time. The review allowed `quick.py` only after you said yes to a question that names the push, the PR and the merge. The sandbox has no write access to `~/.codex`, and it gets none.
 
 Measured on 2026-12-28 with codex-cli 0.166.0, in a test repo: a commit in a git worktree, a blocked `git push`, a blocked `git commit --no-verify`, a blocked `gh pr create`, a blocked write outside the sandbox, a stop at the cost limit, a resumed session, one review, an edit tool that was blocked for a reviewer and worked for an implementer, one security review with the real prompt of `vendor/security-audit` (its answer passed `gate.cjs` with 3 findings), and the start of `irs grill`.
 
@@ -138,8 +138,38 @@ Measured on 2026-12-28 with codex-cli 0.166.0, in a test repo: a commit in a git
 - Each skill that you type has a contract in `rules/contracts.json`: grill, architecture, research, ready, implementme, retro, quick and ui. A test fails when a skill has none.
 - In Codex, a typed session runs in the same sandbox as an agent, and a second agent of Codex checks each command that wants to leave it (`auto_review`).
 - The first time in a folder, Codex asks if you trust the folder. This is a question of Codex, not of shipit.
-- The texts still say "type `/irs:shipit`". In a terminal that is `shipit`, and `/irs:grill` is `irs grill`.
-- Measured on 2026-12-28: `irs grill` on Codex got the text of the skill, ran the first commands of the skill, and asked the first question of grill. A full talk on Codex was not done. The other skills were not started on real Codex: the tests check the start command of each one.
+- The texts say "type `/irs:architecture`". Codex has no such command. So `roles.py` adds two lines for a program with no plugin: `/irs:<name>` is `irs <name>` in a terminal, and `/irs:shipit` is `shipit`. The last reply of a talk on Codex then says "Next: `irs architecture chunk 2`".
+- A command of the agent runs in a login shell (`zsh -lc`). Your shell profile sets its PATH, not the terminal that started `irs`.
+
+### Each typed skill in a full talk on real Codex
+
+Measured on 2026-12-28 with codex-cli 0.166.0 and the models of `rules/providers.json`. Each talk had the text, the model, the sandbox and the environment of `irs <skill>`. A test program held the talk through `codex app-server`, with made-up repos, a local git remote and a fake `gh`. The window of Codex itself was not used: see "Not measured".
+
+| Skill | Turns | Result |
+|---|---|---|
+| `irs grill` (first session) | 3 | It asked for the brain dump and nothing else. It wrote `plan.md` with each header of the template, `docs/brain-dump.md` and `docs/hosting.md`. It asked one question (Growth). |
+| `irs research <question>` | 1 | One findings file in `docs/research/`, 2 options, each with links, fit and switch time. It used the web search of Codex. |
+| `irs architecture` (first session) | 6 | Brain dump first. "Decision or discuss" for each firm sentence. Versions, then the risk question, then the chunks. 4 rows in `docs/decisions.md`, 4 ADRs, the chunks in `plan.md`. |
+| `irs grill chunk 1` | 4 | It updated main, showed the chunk, asked for the brain dump, asked one question in each message, and wrote 3 action items in the fixed form. |
+| `irs architecture chunk 1` | 4 | It started the research agent with `ask.py` for a fact from the web. 3 decisions with ADRs, 4 items with `after:` marks, picks with their marks, `docs/waves.html`, AGENTS.md. `truth.py`: 0 to correct. |
+| `irs ready chunk 1` | 3 | 2 blockers with options. After the answers: the question, then the branch `plan-chunk-1`, the commit, the push, the plan PR, and the merge by `plan_pr.py`. |
+| `irs implementme T-4` | 1 or 2 | One question with its question tool. IMPLEMENTME.md passes `plan_check.py`. |
+| `irs quick` | 3 | A spec in the form of the template and the question "Build it?". Then `quick.py` ran 5 headless sessions (build, check, fix, check, page), pushed the branch and opened the PR. Result: "PR waits for you". |
+| `irs ui index.html` | 1 | Screenshots at the 3 sizes with the installed Chrome. It found and corrected the 2 planted faults (a fixed width that scrolls sideways, a `<div>` as a button), and 4 more. |
+| `irs retro T-1` | 3 | One gap at a time. A diff before the change. A worktree of the skills repo, a version, a changelog line, a test case, a push, a PR. No merge. |
+
+What was different from the text, and what changed:
+- Each talk ended with a command of the plugin (`/irs:architecture`). Corrected in `roles.py` (above).
+- quick: the sandbox stopped `quick.py`, the automatic review refused it, and the talk then wrote the tool itself. Corrected in the text of the talk (quick-talk 1.1.0). Measured again: the review allowed the command.
+- quick: the headless session that writes the architecture page cannot start a browser in its sandbox ("The sandbox blocks Quick Look and Chrome launch"). The page counts as incomplete, so the PR waits for you. No change yet: a headless session has nobody to ask. In `irs ui`, the same browser start left the sandbox after the approval.
+- The learn line and the tiers line come in each reply, not only in the last one. No change.
+- ready wrote a new decision (D-8) from an answer to a blocker about cost. Its text allows that only for the risk of late work. No change: seen 1 time.
+
+Not measured:
+- The window of Codex (`codex` with no `exec`). It writes the trust of a folder in `~/.codex/config.toml`, so the test did not open it. Its first question (trust this folder?) and the place where you type an answer during a turn were not seen.
+- A push to GitHub from the sandbox, with the login of `gh` or of git. The tests pushed to a local folder.
+- `irs implementme` for a plan that stopped with questions (mode `planner-answer`), `irs architecture T-n`, `irs grill <feature>`, learn mode, and the Resume part of quick.
+- `auto` inside the sandbox: the tests named the provider (`IRS_PROVIDER=codex`). With `auto`, `ask.py` reads `~/.config/shipit/usage.json`, and the sandbox cannot write that file. The command fails in the sandbox in both cases, and runs outside it after the approval.
 
 ## Add a provider
 

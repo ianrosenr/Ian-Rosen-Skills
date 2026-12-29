@@ -20,6 +20,9 @@ from shell import Stop
 
 OWN = Path.home() / ".config" / "shipit" / "skills"  # a git clone of the skills repo, on a Mac where no program installs the skills (docs/providers.md)
 INSTALLED = [OWN, *(a.SKILLS for n in providers.PROVIDERS if hasattr(a := providers.adapter(n), "SKILLS"))]  # then the clone that the program of a provider keeps
+# for a program that has no commands of the plugin: the texts name `/irs:<skill>`, and the owner can type that only in a terminal, in another form
+NO_PLUGIN = ("This program has no command that starts with `/irs:`. The owner starts each skill in a terminal. `/irs:<name> <args>` in this text is `irs <name> <args>` there, and `/irs:shipit <args>` is `shipit <args>`.\n"
+             "Give the owner only the terminal form, with `cd <the folder>` when it is not this folder. `/clear` and `/exit` mean: the owner ends this session.\n")
 CLONE = next((f for f in INSTALLED if f.exists()), INSTALLED[-1]) / "skills" / "shipit" / "roles.py"  # a fixed path, so a short command can name it
 
 
@@ -101,6 +104,8 @@ def start_typed(role, words):
         text, prompt = None, " ".join([adapter.SKILL_PROMPT.format(role=role), *words])
     elif MODES[mode]["rules"] == "skill":
         text = skill_text(role)
+    if text and not getattr(adapter, "LOADS_SKILLS", False):
+        text += NO_PLUGIN
     if text:
         folder = Path(tempfile.mkdtemp(prefix="irs-"))  # it stays: the program reads the file at the start of the session
         rules = folder / f"{mode}.md"

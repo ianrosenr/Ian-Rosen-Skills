@@ -2,6 +2,11 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: each typed skill in a full talk on real Codex
+Why: owner, 2026-12-28: "i need codex and claude to both be able to review implement grill architect run security skill etc." Result: docs/providers.md, "Typed skills on each provider".
+- quick-talk 1.1.0: the question "Build it?" names the push, the PR and the merge, so the yes approves them in plain words. A build command that cannot start is never replaced by a build in the talk: the agent asks for the permission, or gives the owner the command. On Codex the sandbox stopped `quick.py`, the automatic review of Codex refused the command ("they did not explicitly authorize this sensitive remote publication and automatic merge"), and the talk then wrote the tool itself. "with Bash `run_in_background`" is now "in the background, when your shell tool can do that".
+- `roles.py`: a program that does not load the plugin gets two more lines after the text of a typed skill. They say that `/irs:<name>` is `irs <name>` in a terminal, and `/irs:shipit` is `shipit`. Codex ended each talk with "run `/irs:architecture`", and it has no such command. The session in Claude Code does not change.
+
 ## 2026-12-28: shipit runs on each provider
 Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be less dependent on claude as the only provider to run shipit." Guide: docs/providers.md.
 - `shipit provider <name>` names the program that runs each agent and each typed skill on this Mac. No choice: `auto`.

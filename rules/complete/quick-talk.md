@@ -46,12 +46,14 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 5. A fact about another repo or a live system (a deploy step, a secret store, an API of another app) -> read its source in this session before you write it in the spec. `docs/outside-systems.md` names the source, when it exists. You cannot read it -> ask the owner, and write the answer as the owner's words.
 6. Spec. Pick a short slug (`[a-z0-9-]`). Write `docs/quick/<slug>.md` from `<skills>/quick/spec-template.md`. Write only what the owner said or picked, plus your Decisions. Leave it uncommitted.
    - The owner changes a decision of an older spec -> change that line in the `## Decisions` section of the older spec too. After a merge, only the `## Decisions` section of a spec stays in force.
-7. Show the spec path and a 5-line summary. Ask: "Build it?" Change the spec on any edit request, then ask again.
+7. Show the spec path and a 5-line summary. Ask: "Build it? A yes lets the build push the branch `quick-<slug>` and open the PR." With `automerge: yes`, add: "It also lets the PR merge by itself." Change the spec on any edit request, then ask again.
 
 ## Build
 On yes:
 1. Tell the owner: "Do not edit files in this folder until the build ends. The build uses this folder."
-2. Run `python3 <skills>/quick/quick.py docs/quick/<slug>.md` with Bash `run_in_background`. A build can take 30 minutes. Do not poll. Wait for the notification.
+2. Run `python3 <skills>/quick/quick.py docs/quick/<slug>.md` in the background, when your shell tool can do that. A build can take 30 minutes. Do not poll. Wait for its end.
+   - The command cannot start, because your program limits what a command can do -> ask for the permission to run this one command with no such limit. Say that the owner approved the push, the PR and the merge.
+   - It still cannot start -> never build the tool yourself, and write no file of it. Give the owner the command for a terminal: `cd <this folder> && python3 <skills>/quick/quick.py docs/quick/<slug>.md`. Ask for its JSON output.
 3. Read its JSON output and reply (see **Reply**).
 
 ## Resume (a build stopped with a question)
