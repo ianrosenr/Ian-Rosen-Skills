@@ -199,9 +199,9 @@ def test_the_line_has_the_step_in_plain_words_and_its_minutes():
     one = line(["impl-1: started"], first)
     assert one["line"] == "Building, 0 min" and line(["impl-1: started"], one, now=1250)["line"] == "Building, 4 min"
     assert line(["impl-2b: started"])["line"] == "Fixing, 0 min"
-    two = ["impl-1: started", "impl-1: done", "security: started", "review-1: first the checks of the repo run"]
+    two = ["impl-1: started", "impl-1: done", "security-1: started", "review-1: first the checks of the repo run"]
     assert line(two)["line"] == "Review 1: checks of the repo, 0 min"
-    two += ["review-1: started", "security: clean"]
+    two += ["review-1: started", "security-1: clean"]
     assert line(two)["line"] == "Review 1, 0 min"
     assert line([*two[:3], "review-1: started", "review-1: clean"])["line"] == "Security review, 0 min"
     assert line([*two, "review-1: clean", "PR 9: waiting for its checks"], at=1000, now=1600)["line"] == "Waits for the checks of GitHub, 10 min"
@@ -356,7 +356,7 @@ def test_a_normal_build_writes_no_other_message_and_no_command_text(h, chat, mon
     started(h, x)
     monkeypatch.setattr(build_wait, "processes", lambda: {h.builds.of(x)["pid"]: (1, "work.py"), 2: (h.builds.of(x)["pid"], "lockf /tmp/a.lock pytest --token=hidden /Users/me/x")})
     lines = []
-    for text in ("impl-1: started", "warning, IMPLEMENTME.md is not in the fixed form: /Users/me/x", "impl-1: done", "security: started", "review-1: started", "security: clean", "review-1: clean", "PR 9: waiting for its checks"):
+    for text in ("impl-1: started", "warning, IMPLEMENTME.md is not in the fixed form: /Users/me/x", "impl-1: done", "security-1: started", "review-1: started", "security-1: clean", "review-1: clean", "PR 9: waiting for its checks"):
         steps(chat, text)
         h.builds.look()
         lines.append(h.chats.about(x)["builds"])
@@ -370,8 +370,8 @@ def test_a_normal_build_writes_no_other_message_and_no_command_text(h, chat, mon
 def test_each_major_step_gives_one_entry_and_the_step_of_the_line_stays(h, chat):  # noqa: F811
     x = chat(sleep=30)
     started(h, x)
-    lines = ["impl-1: done", "review-1: first the checks of the repo run", "security: started", "review-1: the checks of the repo failed", "review-1: started",
-             "security: findings", "security: findings", "review-1: clean", "impl-2: started", "review-2: the checks of the repo pass", "review-2: findings", "review-3: findings", "review-3: andon"]
+    lines = ["impl-1: done", "review-1: first the checks of the repo run", "security-1: started", "review-1: the checks of the repo failed", "review-1: started",
+             "security-1: findings", "security-1: findings", "review-1: clean", "impl-2: started", "review-2: the checks of the repo pass", "review-2: findings", "review-3: findings", "review-3: andon"]
     for line in lines:
         steps(chat, line)
         h.builds.look()

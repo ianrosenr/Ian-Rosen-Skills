@@ -5,7 +5,7 @@ The step comes from steps.log, and only its known forms count, so no other text 
 
 import re
 
-AGENT = re.compile(r"((?:impl|review)-\d+|security)b?: (.+)")
+AGENT = re.compile(r"((?:impl|review|security)-\d+)b?: (.+)")
 CHECKS = re.compile(r"PR \d+: waiting for its checks")
 GITHUB = "Waits for the checks of GitHub"
 STARTS = "The build starts"
@@ -28,7 +28,8 @@ def step(lines, words):
                 running[label] = last = f"{name}: checks of the repo"
             elif said == "started":
                 running[label] = last = name
-    return next((n for label, n in reversed(running.items()) if label != "security"), running.get("security", last))
+    security = [n for label, n in running.items() if label.startswith("security")]
+    return next((n for label, n in reversed(running.items()) if not label.startswith("security")), security[0] if security else last)
 
 
 def update(build, lines, at, words, waits, now):

@@ -14,7 +14,7 @@ from progress import newest
 
 QUIET = 15  # minutes with no progress before the chat gets a message
 REVIEW = "The code is written. The first review starts."
-SAID = re.compile(r"(?:review-(\d+)|security): (clean|findings|the checks of the repo pass|the checks of the repo failed)")
+SAID = re.compile(r"(?:review-(\d+)|security-\d+): (clean|findings|the checks of the repo pass|the checks of the repo failed)")
 REASONS = {build_wait.RUN: "The tests run.", build_wait.OURS: "The build waits for the tests of another chat.", build_wait.OTHER: "The build waits for other tests.", GITHUB: "The build waits for the checks of GitHub."}
 
 
