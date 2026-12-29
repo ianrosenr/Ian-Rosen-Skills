@@ -1,4 +1,4 @@
-# The check `proof`: a PR shows in its section `## Proof` that the change works (skills/shipit/pr_proof.py).
+# The check `proof`: a PR shows in its section `## Proof: ...` that the change works (skills/shipit/pr_proof.py).
 # It runs again when the text of the PR changes (`edited`). It is the same for each PR, from a person or from any tool.
 # The script reads the text of the PR from the event file, so no text of a PR is in a shell command here.
 name: proof

@@ -1849,3 +1849,13 @@ def test_no_clear_answer_is_not_a_sign_out():
 
 def test_result_of_the_world_is_a_real_one():
     assert {s["state"] for s in RESULT["items"]} <= set(home_world.sys.modules["wave_report"].NEXT)
+
+
+def test_a_pr_card_names_the_files_of_the_full_check(h, w):
+    for item, number in (("T-1", 7), ("T-9", 10)):
+        run_dir = w.app / ".git" / "shipit" / item
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "state.json").write_text(json.dumps({"pr": str(number)}))
+        (run_dir / "proof-check.md").write_text("check")
+    found = show(h, w, PR, other_pr(10))  # a PR that the last run names, and one that it does not
+    assert [found[c]["pr"]["full_check"][0].endswith(f"{i}/proof-check.md") for c, i in (("app:T-1", "T-1"), ("app:pr-10", "T-9"))] == [True, True]

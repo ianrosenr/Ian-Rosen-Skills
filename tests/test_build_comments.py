@@ -10,7 +10,7 @@ THREADS = [
     {"id": "t2", "isResolved": False, "path": "src/a.py", "line": 2, "comments": {"nodes": [{"author": None, "body": "why?"}]}},
     {"id": "t3", "isResolved": True, "path": "src/a.py", "line": 3, "comments": {"nodes": []}},
 ]
-BODY = "## Summary\nThe app has x.\n\n## Proof\n\n### old\n```\n## not a heading\n```\n\nCloses #7\n\n## Learn\nkeep me\n"
+BODY = "## Summary\nThe app has x.\n\n## Proof\n\n### old\n```\n## not a heading\n```\n\n## Before you merge\n- an earlier line\n\nCloses #7\n\n## Learn\nkeep me\n"
 CHANGED = {"id": "t1", "action": "changed", "reply": "Renamed."}
 ANSWERED = {"id": "t2", "action": "answered", "reply": "Because."}
 
@@ -53,6 +53,8 @@ def test_comments_are_changed_answered_pushed_and_never_resolved(world):
     assert w.gh()["replies"] == [["t1", f"Renamed.\n\nChanged in {sha}."], ["t2", "Because."]]
     body = w.pr()["body"]
     assert "I ran a." in body and "### old" not in body and body.startswith("## Summary\nThe app has x.") and body.endswith("Closes #7\n\n## Learn\nkeep me\n")
+    assert "## Proof: a real run\nI ran a." in body and "## Before you merge\n- an earlier line\n- Nothing is deleted.\n\nCloses #7" in body
+    assert (w.R / "comments-1" / "proof-check.md").exists()
     given = json.loads((w.R / "comments-1" / "comments.json").read_text())
     assert [t["id"] for t in given["threads"]] == ["t1", "t2"] and "resolve" not in (w.tmp / "gh.jsonl").read_text().replace("isResolved", "")
     prompt = w.calls()[0]["prompt"]  # only what the PR says: never a hint how to solve a comment
@@ -133,3 +135,13 @@ def test_commits_of_the_owner_are_never_moved(world):
     w.git("checkout", "-q", "t-1-x")
     w.git("commit", "-q", "--allow-empty", "-m", "mine")
     assert run(w) == {} and "not on GitHub" in w.out and w.git("log", "-1", "--format=%s") == "mine"
+
+
+def test_a_comment_run_with_no_issue_names_the_stored_full_check(world):
+    w = world({"impl-1": comments(CHANGED, ANSWERED), "review-1": CLEAN})
+    w.gh(prs=[{**w.pr(), "body": "## Summary\ns\n"}])
+    w.R.mkdir(parents=True)
+    (w.R / "state.json").write_text('{"pr": "20"}')
+    (w.R / "proof-check.md").write_text("check")
+    run(w)
+    assert f"The full check of an earlier run of this PR: `{(w.R / 'proof-check.md').resolve()}`" in w.calls()[0]["prompt"]
