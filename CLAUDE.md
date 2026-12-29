@@ -5,6 +5,11 @@
 - Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
+- Never write something that only works with Claude, or with one other provider, unless the owner asks for it in plain words. shipit runs on each provider of `rules/providers.json` (docs/providers.md).
+  - Code for one provider goes only in its adapter `skills/shipit/provider_<name>.py` and in its entry of `rules/providers.json`. A caller never names a provider.
+  - A model name goes only in `rules/providers.json`. A contract and a skill give a level (`strong`, `standard`).
+  - A text for an agent names no tool of one program. Say what the tool does ("your question tool").
+  - Test each change of the engine with a second provider: add or change a case with the fake `codex` (`tests/test_providers.py`).
 - A change in `home/` that the window shows -> test it in the test container (`tests/try_home.py`), and put pictures of it in the PR. This repo is public: show only the made-up data, never the real app. Steps: docs/home.md, "Test a change of the app".
 - Skill tests are paused (owner). Never run `tests/run.py` or `gh workflow run skill-tests`. Writing a case under `tests/cases/` is fine. CI job `skill-tests` runs no cases and passes.
 - Each PR has a section `## Proof` that shows the change in real use. The check `proof` on GitHub fails without it. Only documentation changed -> the section says so. To write it, run `python3 skills/shipit/pr_proof.py` with no words and follow its text. This repo is public: use only made-up data in the proof.
