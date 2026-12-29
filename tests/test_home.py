@@ -2035,6 +2035,14 @@ def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(
     assert "press Build" in h.state[0]["hold"]
 
 
+def test_an_item_on_an_open_pr_goes_on_after_a_usage_limit(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-4: Search | done: finds (after: none)", "- [ ] T-4: Search | done: finds (after: T-1)"))
+    commit(w)
+    assert auto() == 0  # T-4 waits for T-1
+    w.set_result({**RESULT, "items": [*RESULT["items"], {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2020-01-01 10:00."}]})
+    assert auto() == 1
+
+
 def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
     show(h, w, PR, *(other_pr(n) for n in range(20, 25)))
     assert auto() == 1

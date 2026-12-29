@@ -72,7 +72,9 @@ class AutoStart:
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
             return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid))
 
-        return [t for t in find_wave(chunks)[0] if t not in self.with_pr(repo) and free(t)]
+        found = find_wave(chunks)[0]
+        found += [t for t, c in cards.items() if t not in found and self.stopped_at_limit(c)]  # it was built on an open PR (on_pr.py)
+        return [t for t in found if t not in self.with_pr(repo) and free(t)]
 
     def state(self, repo, look, busy=()):
         """[the commit of main, the items], or None when there is nothing to build."""

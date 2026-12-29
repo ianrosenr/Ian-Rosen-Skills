@@ -229,3 +229,15 @@ def test_each_provider_has_the_same_adapter_functions():
         assert adapter.NAME == name and all(callable(getattr(adapter, f)) for f in ("env", "headless", "typed", "transcript", "signed_in", "usage")), name
         assert set(providers.PROVIDERS[name]["models"]) == {"strong", "standard"}
         assert session_env("reviewer-round1", name)["IRS_NO_EDIT"] == "1" and "IRS_NO_EDIT" not in session_env("implementer-build", name)
+
+
+@pytest.mark.parametrize("case", [
+    "test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge",
+    "test_the_same_lines_as_the_first_pr_are_no_conflict",
+    "test_a_first_pr_that_changed_before_its_merge_gives_a_new_review",
+    "test_a_first_pr_that_changed_in_the_same_lines_gives_a_new_plan_and_keeps_the_work",
+])
+def test_build_on_open_pr(tmp_path, name, case):
+    import test_build
+
+    getattr(test_build, case)(lambda cfg: world(tmp_path, name, cfg))

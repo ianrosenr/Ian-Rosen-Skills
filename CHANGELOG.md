@@ -68,6 +68,14 @@ Why: owner: the Done-when text in the PR was very complicated.
 - reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
 - retro 1.1.1: the new section names.
 - The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
+## 2026-12-28: one item is built on each open PR
+Why: in a chain of items, 48% of the time was the wait for a merge. Owner, 2026-12-28: "i like the idea of this but i dont want more than one branch off of something i havent merged in order to keep it controlled".
+- shipit 2.16.1: The new build behavior works with the changes for each provider.
+- shipit 2.16.0, new `on_pr.py`: while a PR waits for the owner, shipit builds and reviews one item that needs it. This replaces "it builds after the merge, from main" of shipit 1.37.0. Nothing is built on that second item.
+- The second item has no PR before the merge of the first PR. Then shipit puts its branch on main and opens its PR.
+- The first PR changed before its merge -> the reviews of the second item run again. It changed in the same lines -> the second item is planned and built again, and its old work stays in a branch `old/...`.
+- The second item takes one of the 4 places.
+- shipit home also starts such an item again after a usage limit.
 
 ## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
 Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
