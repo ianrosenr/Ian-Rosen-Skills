@@ -52,7 +52,7 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 On yes:
 1. Tell the owner: "Do not edit files in this folder until the build ends. The build uses this folder."
 2. Run `python3 <skills>/quick/quick.py docs/quick/<slug>.md` in the background, when your shell tool can do that. A build can take 30 minutes. Do not poll. Wait for its end.
-   - The command cannot start, because your program limits what a command can do -> ask for the permission to run this one command with no such limit. Say that the owner approved the push, the PR and the merge.
+   - The command cannot start, because your program limits what a command can do -> ask for the permission to run this one command with no such limit. Say only what the owner approved: the push and the PR, and the merge only with `automerge: yes`.
    - It still cannot start -> never build the tool yourself, and write no file of it. Give the owner the command for a terminal: `cd <this folder> && python3 <skills>/quick/quick.py docs/quick/<slug>.md`. Ask for its JSON output.
 3. Read its JSON output and reply (see **Reply**).
 
