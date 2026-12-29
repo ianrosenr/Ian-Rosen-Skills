@@ -178,9 +178,9 @@ class Build:
             return "page"
         return "infra" if "deploy or CI" in automerge.critical(dict.fromkeys(files, 0), "", "") else "code"
 
-    def finish(self, end):
-        """Write result.json first, then the report. A report that fails never hides the result."""
-        state, ended = self.state, NOW()
+    def facts(self, end, ended):
+        """The facts of the run, for result.json and for a report."""
+        state = self.state
         answers = [(x, d) for x in sorted(state["agents"], key=lambda x: (x.partition("-")[2][:1], x)) if self.done(x) and (d := read_json(self.run_dir / f"{x}.json"))]
         facts = {
             "state": end.state, "reason": str(end.reason or ""), "result": state.get("result", "") if end.state == PR else "", "repo": self.repo, "item": self.item, "title": self.title,
@@ -194,6 +194,13 @@ class Build:
         facts["minutes"] = round((ended - started).total_seconds() / 60, 1)
         if end.more.get("findings"):
             facts["reason"] += ": " + " | ".join(end.more["findings"])
+        return facts
+
+    def finish(self, end):
+        """Write result.json first, then the report. A report that fails never hides the result."""
+        state, ended = self.state, NOW()
+        facts = self.facts(end, ended)
+        answers = facts["answers"]
         path = self.run_dir / "report.md"
         facts["report"] = "none: the build is not at its end"
         short = {k: facts[k] for k in ("state", "reason", "result", "item", "mode", "pr", "url", "checks", "old_branches", "minutes")}
