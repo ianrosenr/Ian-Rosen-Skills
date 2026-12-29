@@ -99,12 +99,12 @@ def follow(h, fresh=False):
 
 def test_a_plan_branch_is_merged_and_the_next_session_shows(h, w, tmp_path, monkeypatch):
     hub, merged = with_plan_branch(w, tmp_path, h), []
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (merged.append(n), git(w.app, "push", "-q", str(hub), "plan-chunk-2:main"), (True, "#9"))[-1])
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (merged.append((n, ahead.lock(w.app))), git(w.app, "push", "-q", str(hub), "plan-chunk-2:main"), (True, "#9"))[-1])
     assert plan(w, h, DONE) is None  # no row while the branch is there
     follow(h)
     h.look()
     row = next(x for x in h.state if x["name"] == "app")["session"]
-    assert merged == [2] and (row["n"], row["next"], row["chat"]) == (3, "grill", "") and not w.calls("claude")
+    assert merged == [(2, None)] and (row["n"], row["next"], row["chat"]) == (3, "grill", "") and not w.calls("claude")
 
 
 def test_one_merge_for_each_branch_head_and_a_merge_of_the_owner_counts(h, w, tmp_path, monkeypatch):
