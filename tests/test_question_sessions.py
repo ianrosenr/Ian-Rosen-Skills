@@ -376,6 +376,25 @@ def test_new_questions_of_an_item_get_a_new_chat(h, w, tmp_path, monkeypatch):
     assert said(h, chat, "owner") == ["Ask me."]
 
 
+@pytest.mark.parametrize("waits", ["busy", "asks", "question"])
+def test_a_chat_that_goes_on_with_new_questions_stays(h, w, tmp_path, monkeypatch, waits):
+    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("home-chat", "", (), "Ask me."))
+    file, chat = tmp_path / "IMPLEMENTME.md", "app:T-2:questions"
+    file.write_text("## Questions\n- Which files?\n")
+    with_item(w, h, tmp_path, "needs you", ASK)
+    h.post("questions", {"card": "app:T-2"})
+    rests(h, chat)
+    file.write_text("## Questions\n- none\n")
+    h.look()
+    listed = h.chats.list
+    monkeypatch.setattr(h.chats, "list", lambda: [{**c, waits: True} if c["id"] == chat else c for c in listed()])
+    file.write_text("## Questions\n- How old?\n")
+    h.look()
+    monkeypatch.setattr(h.chats, "list", listed)
+    h.look()  # the turn ended with no question mark
+    assert chat in h.chats.all
+
+
 @pytest.mark.parametrize("detail", [
     ASK,
     run_report.next_step({"state": "andon", "mode": "build", "folder": "{}", "item": "T-2", "pr": None}),

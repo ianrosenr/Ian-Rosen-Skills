@@ -79,6 +79,7 @@ class Sessions:
     def items(self, looks):
         """The chat of the questions of an item is finished when its item has no question any more. New questions then get a new chat."""
         open_cards = {c["id"] for look in looks for c in look["cards"] if c["questions"]}
+        busy = self.busy()
         for c in self.chats.list():
             if not c["id"].endswith(":questions"):
                 continue
@@ -86,8 +87,11 @@ class Sessions:
             if c["id"].removesuffix(":questions") not in open_cards:
                 if answered(Path(chat["cwd"])):
                     self.chats.update(c["id"], done=True)
-            elif chat.get("done") and not (c["busy"] or c["asks"]):
-                self.chats.remove(c["id"], wipe=True)
+            elif chat.get("done"):
+                if c["id"] in busy:  # the owner went on in this chat, and the new questions are its own
+                    self.chats.update(c["id"], done=False)
+                else:
+                    self.chats.remove(c["id"], wipe=True)
 
     def start(self, repo, n, then):
         """Start the session of the row in a new chat, or give the chat that it has. Return the chat."""

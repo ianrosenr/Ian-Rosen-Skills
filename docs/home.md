@@ -49,7 +49,7 @@ In each session, the agent first says what the session is about, and asks only f
 Press the check mark of a row to start it. The session runs in a new chat, which opens. Its row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session. A click on the row of an item opens the item and starts nothing.
 
 - The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row, and waits for your check mark. While the main folder is on another branch, a started session stays.
-- You answered all questions of an item -> it leaves this part, and shipit can build it. New questions come later -> the row has a check mark again, and the app takes the old chat off the list.
+- You answered all questions of an item -> it leaves this part, and shipit can build it. New questions come later -> the row has a check mark again, and the app takes the old chat off the list. The old chat still works or asks something -> it stays, and the row leads to it.
 - While the chat of a session works or asks you, the repo gets no new row.
 - The main folder is on another branch than `main` -> the check mark of a planning session starts nothing. Each of these sessions begins on `main`, and the app does not take you off your branch.
 - **End chat** before the step is done -> the row has its check mark again.
