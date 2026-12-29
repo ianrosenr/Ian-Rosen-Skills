@@ -690,6 +690,40 @@ def test_the_key_does_not_go_to_a_program_that_cannot_prove_it_is_the_app(window
     assert not sent
 
 
+def test_a_new_login_file_allows_a_new_terminal_key(window):
+    x, p = window, window.page
+    old = p.evaluate("localStorage.getItem('terminals-key')")
+    x.h.terminals.close(x.key)
+    x.h.doors.windows.clear()
+    x.h.doors.file.unlink()
+    p.goto(x.h.enter())
+    sent = []
+    p.on("request", lambda r: sent.append(r.headers["x-terminal-key"]) if "x-terminal-key" in r.headers else None)
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 1)
+    assert x.asked == [1, 1]
+    assert p.evaluate("localStorage.getItem('terminals-key')") != old
+    assert old not in sent
+
+
+@pytest.mark.parametrize("status", [403, None])
+def test_a_failed_peer_request_keeps_the_key(window, status):
+    x, p = window, window.page
+    before = p.evaluate("[localStorage.getItem('terminals-key'), localStorage.getItem('terminals-peer')]")
+    p.route("**/api/peer*", lambda route: route.fulfill(status=status) if status else route.abort())
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: bool(p.locator("#toast").inner_text()))
+    assert p.evaluate("[localStorage.getItem('terminals-key'), localStorage.getItem('terminals-peer')]") == before
+    assert x.asked == [1] and len(x.h.terminals.list()) == 1
+
+
+def test_modes_of_two_programs_replay_in_order_of_last_change():
+    modes = {}
+    pty_modes.note(modes, b"\x1b[?1002h\x1b[?1000h\x1b[?1000l\x1b[?1002l")
+    pty_modes.note(modes, b"\x1b[?1000h\x1b[?1002h\x1b[?1006h")
+    assert pty_modes.again(modes) == b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+
+
 def test_old_output_is_drawn_at_its_own_width_after_a_reload(window):
     x, p = window, window.page
     narrow = size(x)[0]

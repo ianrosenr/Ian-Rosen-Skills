@@ -62,12 +62,17 @@ const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padS
 
 // Another program can listen on the port of the app while the app is down. So the key goes out only after
 // the one who answers proves that it has the secret of this browser. The secret itself does not go out.
-async function known() {
+async function known(allowUnlock = false) {
   if (!key()) return; // nothing secret goes out
   const [name, secret] = localStorage.getItem(PEER).split(":"), nonce = hex(crypto.getRandomValues(new Uint8Array(16))), text = new TextEncoder();
   const r = await fetch(`/api/peer?name=${name}&nonce=${nonce}`);
   const signer = await crypto.subtle.importKey("raw", text.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  if (!r.ok || (await r.json()).proof !== hex(await crypto.subtle.sign("HMAC", signer, text.encode(nonce)))) throw new Error("The app does not answer");
+  if (!r.ok) throw new Error("The app does not answer");
+  if ((await r.json()).proof === hex(await crypto.subtle.sign("HMAC", signer, text.encode(nonce)))) return;
+  if (!allowUnlock) throw new Error("The app does not answer");
+  // Only a click on Terminal can replace the stored proof and key.
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(PEER);
 }
 
 // A request of a terminal, with the key.
@@ -82,6 +87,7 @@ async function call(path, data) {
 }
 
 export async function open(repo) {
+  await known(true);
   const make = async () => { await unlock(); return call("terminal_open", { repo, ...measure() }); };
   const had = key();
   // Again only when the app did not know the stored key. A "No" in the dialog ends it.

@@ -19,10 +19,12 @@ def note(modes, dropped):
         if reset:
             modes.clear()
         elif keypad:
+            modes.pop(66, None)
             modes[66] = keypad == b"="
         else:
             for number in map(int, filter(None, numbers.split(b";"))):
                 if number not in MOMENT:
+                    modes.pop(number, None)
                     modes[number] = how == b"h"
 
 
