@@ -123,6 +123,7 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with your tool that 
 - Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Files: put each path in backticks. `touch` = each file that the change edits or adds. `read` = each file that the implementer must read, and each file whose change must make this plan old. `reuse` = `path:function`.
 - A fixture or a factory function of the repo gives the setup that a test needs -> name it under `reuse`. Two or more test files need the same new fixture -> `touch` gets `conftest.py`.
+- Tests: each test asserts a result that the code before the change does not give. A test that asserts only an empty value, or a value that another part also gives, passes with no code.
 - Out of scope: what not to do. A later item does it -> add `(T-n does it)`.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.

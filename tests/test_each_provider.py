@@ -103,6 +103,15 @@ def test_the_cost_limit_of_the_contract_stops_the_session(tmp_path, name):
     assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1  # no program is left
 
 
+def test_a_usage_limit_before_the_first_token_does_not_say_that_a_price_is_missing(tmp_path, name):
+    """A session that stops at its usage limit before its first model call reports no tokens. The price table is complete, so the report must not name a missing price."""
+    w = world(tmp_path, name, {"impl-1": {**CODE, "full": [name], "no_tokens": True}})
+    r = w.build(patch=PRICES)
+    report = (w.R / "report.md").read_text()
+    assert r["state"] == "failed" and "usage limit" in r["reason"] and f"impl-1 stopped on {name}: it reached its usage limit." in report, w.out
+    assert "no price" not in report and "The cost is not complete" not in report
+
+
 def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
     r = w.build(patch=SHORT)
@@ -229,3 +238,15 @@ def test_each_provider_has_the_same_adapter_functions():
         assert adapter.NAME == name and all(callable(getattr(adapter, f)) for f in ("env", "headless", "typed", "transcript", "signed_in", "usage")), name
         assert set(providers.PROVIDERS[name]["models"]) == {"strong", "standard"}
         assert session_env("reviewer-round1", name)["IRS_NO_EDIT"] == "1" and "IRS_NO_EDIT" not in session_env("implementer-build", name)
+
+
+@pytest.mark.parametrize("case", [
+    "test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge",
+    "test_the_same_lines_as_the_first_pr_are_no_conflict",
+    "test_a_first_pr_that_changed_before_its_merge_gives_a_new_review",
+    "test_a_first_pr_that_changed_in_the_same_lines_gives_a_new_plan_and_keeps_the_work",
+])
+def test_build_on_open_pr(tmp_path, name, case):
+    import test_build
+
+    getattr(test_build, case)(lambda cfg: world(tmp_path, name, cfg))
