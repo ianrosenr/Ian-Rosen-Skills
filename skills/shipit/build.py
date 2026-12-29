@@ -26,6 +26,7 @@ import pr_threads
 import providers
 import run_report
 import sessions
+import stored_check
 import terminal
 from agent_input import block, message
 from agents import Agents
@@ -313,14 +314,13 @@ class ItemBuild(Build):
             run("git", "add", "plan.md", cwd=self.wt)
         if run("git", "diff", "--cached", "--name-only", cwd=self.wt):
             run("git", "commit", "-q", "-m", f"{self.item}: done", cwd=self.wt)
-        branch = self.push()
         review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
         code = changes_code(changed_files(self.wt, self.state["base"], self.state["built"]))
+        stored_check.write(self.run_dir, review, code)
+        branch = self.push()
         marker = f"plan.md is in {plan_repo.group(1)}. The next /irs:shipit wave there checks {self.item}." if plan_repo else ""
         body = lambda images: pr_body.body(self.summary(), pr_body.proof(review, code, images), self.state["issue"], marker, learn)  # noqa: E731
         self.open_pr(branch, f"{self.item}: {self.title}", body, [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else [])
-        for p in self.run_dir.glob("proof-*.png"):  # the PR is the only place for them
-            p.unlink()
         self.wait_for_checks(self.state["pr"])
 
     def learn(self):
@@ -389,7 +389,8 @@ class CommentBuild(Build):
                 self.state["old_branches"].append(kept)
         run("git", "merge", "-q", "--ff-only", there, cwd=self.wt)
         issue = re.search(r"Closes #(\d+)", pr["body"] or "")
-        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else pr["body"] or "")
+        checked = "".join(f"\nThe full check of an earlier run of this PR: `{p}`" for p in stored_check.paths(self.common, self.number))
+        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else (pr["body"] or "") + checked)
         write_json(run_dir / "comments.json", comments)
         self.state.save(base=self.head(), pr=self.number, url=pr["url"])
         return pr
@@ -409,10 +410,9 @@ class CommentBuild(Build):
         files = changed_files(self.wt, self.state["base"])
         if changes_code(files):
             review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
+            stored_check.write(self.run_dir, review, True)
             images = [p for p in pr_body.screenshots(review) if Path(p).is_file()]
             self.edit_pr(self.number, lambda with_images: pr_body.replace_proof(pr["body"] or "", pr_body.proof(review, True, with_images)), images)
-            for p in self.run_dir.glob("proof-*.png"):
-                p.unlink()
         if files:
             self.wait_for_checks(self.number)
         else:

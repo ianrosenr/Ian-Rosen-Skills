@@ -8,7 +8,7 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be les
 - `shipit provider auto` (the default): shipit chooses the provider at the start of each session. Owner, 2026-12-28: "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting." The first signed-in provider of `rules/providers.json` below 90 % of its usage limits runs the session (`providers.resolve()`).
 - A session that stops at a usage limit runs again from its start on the next provider. Its provider counts as full until its limit starts again. Half-done work of a build goes to an `old/` branch.
 - `skills/shipit/usage_limits.py` keeps the usage of each provider in `~/.config/shipit/usage.json`. The adapter of each provider reads it (`usage()`), and shipit home uses the same reader.
-- reviewer-round1 1.5.1, reviewer-round1-docs 1.3.1, reviewer-later 1.6.1, reviewer-comments 1.4.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
+- reviewer-round1 1.6.1, reviewer-round1-docs 1.4.1, reviewer-later 1.7.1, reviewer-comments 1.5.1, security-reviewer 1.0.1, quick-check 1.0.1, quick-check-2 1.0.1, home-lead 1.4.1, home-work 2.1.1: new limit `never_edits`. `hooks/agent_guard.py` blocks the edit tool of a program for these modes (`IRS_NO_EDIT`). In Claude Code these modes had no edit tool before, so nothing changes there.
 - New mode `ui` in `rules/contracts.json`: `irs ui` starts the ui skill on each provider.
 - A headless Codex session writes its events to `session-<label>-events.jsonl` while it runs. `provider_codex.actions()` makes short steps of them.
 - `tests/test_each_provider.py` runs the same cases for each provider of `rules/providers.json`. `tests/test_auto_provider.py` tests the choice and the usage limit.
@@ -41,6 +41,14 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decid
 - An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
 - `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
 - New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
+## 2026-12-28: short PR text with one real run
+Why: owner: the Done-when text in the PR was very complicated.
+- A PR of shipit, of a comment run and of a work chat has a summary, one real run (`## Proof: a real run` or `## Proof: no real run`) and `## Before you merge`.
+- The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures (`skills/shipit/stored_check.py`).
+- `pr_proof.py` accepts the new form. The old form still passes.
+- reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
+- retro 1.1.1: the new section names.
+- The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
 
 ## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
 Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.

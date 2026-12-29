@@ -82,7 +82,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 2. An implementer builds the change, with tests, and commits it.
 3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
 4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
-5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows the proof ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
+5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
 A chat starts only its own build. Each chat has its own key, and `act.py build` and `continue` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
@@ -98,13 +98,17 @@ A chat starts only its own build. Each chat has its own key, and `act.py build` 
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ## Proof in the PR of a work chat
-A PR of a work chat has the same section `## Proof` as a PR of shipit. For each result that you asked for, it has one of these:
-| It shows | What it means |
+A PR of a work chat has the same form as a PR of shipit:
+| Part | What it says |
 |---|---|
-| A command and its real output, or a picture | The agent used the real feature. This is the strongest proof |
-| "Only a test: ..." | Only a test shows it. The text says why no real use was possible |
-| "Not proven: ..." | Nobody showed that it works. The text says why. Try it yourself before you merge |
+| `## Summary` | What changes, in plain words |
+| `## Why` and `## Reviews` | Why the change is there, and which reviews ran. Both are short |
+| `## Proof: a real run` | One short real use of the feature, from start to end |
+| `## Proof: no real run` | Why no real use was possible, and what was checked instead |
+| `## Before you merge` | Migrations, deletions, known limits, and what the real run did not cover. Each result that nobody proved has a line "Not proven: ..." |
 
+- The full check of each result, with its commands and output, is not in the PR. It is in `proof-check.md` in the run folder, `.git/shipit/work/<name of the folder of the chat>/`. Its pictures are there too.
+- A later change adds its proof and its lines. No earlier line of `## Before you merge` is lost.
 - The reviewer makes the proof, and `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
 - In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
 - A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.

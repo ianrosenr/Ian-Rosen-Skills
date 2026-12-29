@@ -217,7 +217,8 @@ It adds x.
 """
 PROOF = {"item": "Done when 1: c", "kind": "run", "did": "I ran a.", "command": "python3 src/a.py", "output": "x", "fails_without": "pytest -> 1 failed"}
 CODE = {"files": {"src/a.py": "x\n"}, "answer": {"version": "1.21.0", "status": "done", "summary": "The app now has x."}}
-CLEAN = {"answer": {"version": "1.24.0", "verdict": "clean", "proof": [PROOF]}}
+SHORT = {"real_run": {"did": "I ran a.", "command": "python3 src/a.py", "output": "x"}, "before_you_merge": ["Nothing is deleted."]}
+CLEAN = {"answer": {"version": "1.24.0", "verdict": "clean", "proof": [PROOF], **SHORT}}
 BUG = {"id": "F-1", "type": "bug", "where": "src/a.py:1", "problem": "x is | wrong", "rule": "Done when 1", "evidence": "e"}
 DOCS = {"id": "F-1", "type": "docs", "where": "README.md:3", "problem": "a wrong command", "rule": "false text", "evidence": "e"}
 

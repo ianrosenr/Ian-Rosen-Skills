@@ -62,7 +62,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
   },
   "reviewer-round1": {
-   "version": "1.5.1",
+   "version": "1.6.1",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -75,10 +75,10 @@
    "minutes": 45,
    "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer", "base, R, out, tools folder"],
-   "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read"]
+   "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-round1-docs": {
-   "version": "1.3.1",
+   "version": "1.4.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
@@ -91,10 +91,10 @@
    "minutes": 45,
    "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer", "base, R, out"],
-   "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read"]
+   "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.6.1",
+   "version": "1.7.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -107,10 +107,10 @@
    "minutes": 45,
    "added": {"reviewer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "spec whole", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer, replies in a comment run", "prior findings", "fixed, disputed and notes of the fix", "comments in a comment run", "base, fix_base, R, out, tools folder"],
-   "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read"]
+   "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-comments": {
-   "version": "1.4.1",
+   "version": "1.5.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -123,7 +123,7 @@
    "minutes": 45,
    "added": {"reviewer-ui": "a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole", "review input (a script makes it): changed files, critical line, check results, truth.py warnings, notes of the implementer, replies", "comments", "base, R, out, tools folder"],
-   "returns": ["verdict", "findings", "andon", "comments_unaddressed", "proof", "notes", "read"]
+   "returns": ["verdict", "findings", "andon", "comments_unaddressed", "proof", "notes", "read", "real_run", "before_you_merge"]
   },
   "security-reviewer": {
    "version": "1.0.1",
@@ -209,7 +209,7 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "retro": {
-   "version": "1.1.0",
+   "version": "1.1.1",
    "role": "retro",
    "start": "typed",
    "job": "Find why one run was not clean, with the owner",

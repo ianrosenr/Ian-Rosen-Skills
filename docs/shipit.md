@@ -313,7 +313,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 | What | Where |
 |---|---|
 | Worktrees of a wave | `<repo>-worktrees/T-<n>/`, next to your repo folder. shipit removes a worktree when its PR is open. A stopped item keeps its worktree. |
-| Run record of an item | `.git/shipit/T-<n>/`: the JSON of each agent, `state.json` (the steps that are done), `result.json` (how the build ended), `report.md`, the output of each session (`wave-implementme.json`, `session-*.json`, `build.log`), and `wave-failure.md` when a session ended without its file. The files of an earlier build are in `run-<k>/`. |
+| Run record of an item | `.git/shipit/T-<n>/`: the JSON of each agent, `state.json` (the steps that are done), `result.json` (how the build ended), `report.md`, the full check of each result (`proof-check.md`, with its pictures), the output of each session (`wave-implementme.json`, `session-*.json`, `build.log`), and `wave-failure.md` when a session ended without its file. The files of an earlier build are in `run-<k>/`. |
 | Chunk report | `.git/shipit/chunk-<N>.md`. |
 
 ## Safety
@@ -324,7 +324,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 
 - A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
 - shipit compares the repo before and after each review. A review that changed a tracked file, added a commit or changed the branch gives `not clean`: no push and no PR. A new file that is not in git is named in the report.
-- The PR has the summary, the proof and `Closes #<issue>`. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
+- The PR has the summary, one short real run, `## Before you merge` and `Closes #<issue>`. The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 
 ## Cost
 
