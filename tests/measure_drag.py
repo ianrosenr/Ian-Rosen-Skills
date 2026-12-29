@@ -114,6 +114,7 @@ def main():
                 print(f"{name:44}{'no border':>10}")
                 continue
             press, times, release = frames(page, browser, border, way)
+            times = [press, *times, release]
             print(f"{name:44}{len(times):>7}{statistics.median(times):>11.1f}{max(times):>9.1f}{sum(t > 16 for t in times):>12}{press:>10.1f}{release:>12.1f}")
         browser.close()
         home.chats.stop()
