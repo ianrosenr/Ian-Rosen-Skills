@@ -1,6 +1,6 @@
 ---
 name: asking
-version: "1.0.0"
+version: "1.0.1"
 ---
 
 # How to ask the owner (read by /irs:grill and /irs:architecture)
@@ -21,6 +21,6 @@ The owner is a junior software engineer. The owner knows how to code and use git
 - The owner asks for a picture, or does not understand after the second explanation -> write a small HTML page with a diagram to `$(git rev-parse --git-common-dir)/explain.html`. Run `open` on it.
 - An answer changes an earlier answer -> say which one changes. Confirm it in one line.
 - The owner raises another subject -> answer it, or write it down for the session that owns it. Then return to the open question. Do not repeat the open question in each message.
-- `AskUserQuestion`: use it only when each option fits in its short description. Use text for a question that needs an example, a table or a picture. Never send the same `AskUserQuestion` text two times.
+- Your question tool (it shows the owner one question with its options): use it only when each option fits in its short description. Use text for a question that needs an example, a table or a picture, and when you have no question tool. Never send the same question text two times.
 - Confirmations that do not depend on each other can go in one message: a numbered list, with your recommendation for each. The owner can reply "yes to all" or name a number.
 - Record only the pick of the owner.

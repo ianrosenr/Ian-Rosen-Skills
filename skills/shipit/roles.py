@@ -1,8 +1,8 @@
-"""Starts what the owner types: a skill in its own Claude session, the script shipit, or the app home.
+"""Starts what the owner types: a skill in its own session of the chosen provider, the script shipit, or the app home.
 
     python3 roles.py <skill> [args]      (for example: python3 roles.py grill chunk 3)
 `shipit` is not a session: `python3 roles.py shipit [args]` starts the script ship.py. `python3 roles.py home` starts home/home.py.
-rules/contracts.json has the tools of each skill. contracts.py makes the options of `claude` from it.
+rules/contracts.json has the tools of each skill. The adapter of the provider (provider_<name>.py) makes the options of its program from it.
 """
 
 import os
@@ -14,37 +14,44 @@ import tempfile
 from pathlib import Path
 
 import plan_hand
-from contracts import MODES, ROOT, claude_args, rules_text, session_env
+import providers
+from contracts import MODES, ROOT, rules_text, session_env
 from shell import Stop
 
-PLUGINS = Path.home() / ".claude" / "plugins"
-CLONE = PLUGINS / "marketplaces" / "irskills" / "skills" / "shipit" / "roles.py"  # a fixed path: the folder of the plugin has the version in its name
+OWN = Path.home() / ".config" / "shipit" / "skills"  # a git clone of the skills repo, on a Mac where no program installs the skills (docs/providers.md)
+INSTALLED = [OWN, *(a.SKILLS for n in providers.PROVIDERS if hasattr(a := providers.adapter(n), "SKILLS"))]  # then the clone that the program of a provider keeps
+CLONE = next((f for f in INSTALLED if f.exists()), INSTALLED[-1]) / "skills" / "shipit" / "roles.py"  # a fixed path, so a short command can name it
 
 
 def start_command(folder, skill, *args):
     """What the owner types to start a skill in a folder. The short commands `shipit` and `irs` (docs/shipit.md) are used when this Mac has them."""
     name = "shipit" if skill == "shipit" else "irs"
     path = shutil.which(name)
-    if path and b"irskills" in Path(path).read_bytes():  # not another program with this name
+    if path and b"skills/shipit/roles.py" in Path(path).read_bytes():  # not another program with this name
         words = [name] if skill == "shipit" else [name, skill]
     else:
         words = ["python3", str(CLONE if CLONE.exists() else Path(__file__).resolve()), skill]
     return f"cd {shlex.quote(str(folder))} && {shlex.join([*words, *args])}"
 
 
-def update_plugin(cwd=None):
-    """Install the newest skills, then return their folder, or None. Claude Code updates only after a session loaded its skills.
+def pull(folder):
+    """Get the newest commits of a git clone of the skills. Return the folder, or None when it did not work (no network, or changes of the owner)."""
+    try:
+        r = subprocess.run(["git", "-C", str(folder), "pull", "--ff-only", "--quiet"], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return folder if r.returncode == 0 and (folder / "skills" / "shipit" / "ship.py").exists() else None
 
-    A project has its own installed version, so update both scopes. No network -> keep the installed version.
+
+def update_plugin(cwd=None):
+    """Install the newest skills, then return their folder, or None. No network -> keep the installed version.
+
+    A provider whose program keeps its own copy of the skills updates that copy (`update_skills` in its adapter). Else git updates the installed clone.
     """
-    for args in (["marketplace", "update", "irskills"], ["update", "irs@irskills", "--scope", "user"], ["update", "irs@irskills", "--scope", "project"]):
-        try:
-            subprocess.run(["claude", "plugin", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-    r = subprocess.run(["git", "-C", str(PLUGINS / "marketplaces" / "irskills"), "rev-parse", "HEAD"], capture_output=True, text=True)
-    folder = PLUGINS / "cache" / "irskills" / "irs" / r.stdout.strip()[:12]
-    return folder if r.stdout.strip() and (folder / "skills" / "shipit" / "ship.py").exists() else None
+    adapter = providers.adapter()
+    if hasattr(adapter, "update_skills"):
+        return adapter.update_skills(cwd)
+    return pull(CLONE.parents[2]) if CLONE.exists() else None
 
 
 def main():
@@ -65,20 +72,38 @@ def main():
     start_typed(role, sys.argv[2:])
 
 
+def skill_text(role):
+    """The text of a skill for a program that loads no plugin: its SKILL.md with no header, and where its other files are."""
+    folder = ROOT / "skills" / role
+    text = (folder / "SKILL.md").read_text().split("\n---\n", 1)[-1]
+    return f"{text}\n# Input\nThis skill's directory: {folder}\nThe words after `Start {role}.` are the args.\n"
+
+
 def start_typed(role, words):
-    """Replace this process by the Claude session of a skill. The prompt comes first: --mcp-config and --tools take all the words that follow them."""
-    mode, prompt, rules = next(m for m, c in MODES.items() if c["role"] == role and c["start"] == "typed"), " ".join([f"/irs:{role}", *words]), None
+    """Replace this process by the session of a skill, in the program of the chosen provider."""
+    mode, rules = next(m for m, c in MODES.items() if c["role"] == role and c["start"] == "typed"), None
+    adapter = providers.adapter()
+    if problem := providers.missing():
+        sys.exit(f"{problem} Choose another one: shipit provider <{'|'.join(providers.PROVIDERS)}>")
+    prompt = " ".join([f"Start {role}.", *words])
     if MODES[mode]["rules"] != "skill":
-        given, added, prompt = f"skills: {ROOT / 'skills'}\n", (), " ".join([f"Start {role}.", *words])
+        given, added = f"skills: {ROOT / 'skills'}\n", ()
         if role == "implementme":
             try:
                 mode, given, added, prompt = plan_hand.prepare(Path.cwd(), words)
             except Stop as e:
                 sys.exit(str(e))
-        folder = Path(tempfile.mkdtemp(prefix="irs-"))  # it stays: Claude Code reads the file at the start of the session
+        text = f"{rules_text(mode, added)}\n# Input\n{given}"
+    elif not getattr(adapter, "LOADS_SKILLS", False):
+        text = skill_text(role)
+    else:  # the plugin of the program has the text of the skill
+        text, prompt = None, " ".join([adapter.SKILL_PROMPT.format(role=role), *words])
+    if text:
+        folder = Path(tempfile.mkdtemp(prefix="irs-"))  # it stays: the program reads the file at the start of the session
         rules = folder / f"{mode}.md"
-        rules.write_text(f"{rules_text(mode, added)}\n# Input\n{given}")
-    os.execvpe("claude", ["claude", prompt, *claude_args(mode, rules)], session_env(mode))
+        rules.write_text(text)
+    command = adapter.typed(mode, prompt, rules)
+    os.execvpe(command[0], command, session_env(mode))
 
 
 if __name__ == "__main__":

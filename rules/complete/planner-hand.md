@@ -48,7 +48,7 @@ Check the item against `plan.md`:
 
 ## Gaps
 A gap is a thing that only the owner can decide. The section "Question tiers" says which gaps you pick yourself.
-- Ask each gap that is left now, with AskUserQuestion, before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
+- Ask each gap that is left now, with your question tool (you have none -> in text), before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
 - The answer changes the plan (a new item, a split, a merge, another line for this item), or it is a new or changed decision -> do not write it. Tell the owner to run `/irs:architecture T-<n>`. Stop.
 - The answer changes only this item -> write it under Approach, `answers`.
 - A file that the item line names (a fixture, a config file) is not in your folder -> look in `open PRs` of the input. A PR adds it -> stop: "Merge PR #n first."
@@ -114,7 +114,7 @@ Rules:
 - Never cut: validation at trust boundaries, error handling that prevents data loss, security, anything that the item line asks for.
 
 ## Write IMPLEMENTME.md
-Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool, in the form of the section "Output". Do not commit it.
+Write the file `IMPLEMENTME.md` in the root of your folder, with your tool that writes a file, in the form of the section "Output". Do not commit it.
 - Head: copy the `head` lines of the input. Change only the title. Change `test_cmd` only when this item needs another command.
 - `purpose:` one or two sentences: who gets what from this item, and which part of Vision it serves. Use your own words from Vision, Users and the chunk description.
 - One item is one feature, end to end. An item is about 200 changed lines, and at most about 400 (tests counted; fixtures, lock files and generated files not counted). Two features, or more than about 400 lines -> gap: propose a split. The next open item finishes the same feature (this item stores a field, the next one returns it) -> gap: propose a merge.
@@ -126,7 +126,7 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool,
 - Out of scope: what not to do. A later item does it -> add `(T-n does it)`.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
-- After the write, run the command `check` of the input in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
+- After the write, run the command `check` of the input in your folder, in one shell call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with your tool that edits a file and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
 
 ## Special items
 Use a line only when the item is of that kind.
