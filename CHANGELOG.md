@@ -23,15 +23,19 @@ Why: owner, 2026-12-28: "I need shipit to be provider agnostic. I need to be les
 - Messages for the owner say "your coding agent", not "Claude". The PR of quick ends with "Built by /irs:quick".
 - A change of `.codex/` is an agent permission: the PR does not merge by itself.
 
-## 2026-12-28: shipit home works with each provider, and one control changes it
-Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decided to switch providers tomorrow, I want the path of least resistance possible", and "include the ui as well. I primarily use the ui for development now". Before, the lead chat and each work chat were always Claude, and a Codex chat had no limit of its contract.
-- New control "Provider" in the list on the left. It shows the provider in use, and changes it for each new chat and each new build (`providers.choose`). Only an installed program can be selected. A program that is signed out starts its sign-in.
-- The lead chat moves to the new provider when it rests. Its messages stay, a line in the chat says what changed, and the new agent gets the last messages with the next message. An open chat keeps its provider.
-- A chat with no named provider uses the choice of the owner: the lead chat, a work chat, a chat about a repo, and a chat with the planning agent. Before, it was Claude.
+## 2026-12-28: shipit home works with each provider, and selects it by itself
+Why: owner, 2026-12-28: "I need shipit to be provider agnostic. [...] if I decided to switch providers tomorrow, I want the path of least resistance possible", "include the ui as well. I primarily use the ui for development now", and "it selects automatically, so different providers need to be able to do everything. the selection will depend on usage limits I am hitting". Before, the lead chat and each work chat were always Claude, and a Codex chat had no limit of its contract. Guide: docs/home.md, "Who runs the agents".
+- New control "Agents run on" in the list on the left: **Automatic** (the default), Claude or Codex. With Automatic, the line below it says who runs new work now, and why (`providers.resolve`). Only an installed program can be selected. A program that is signed out starts its sign-in.
+- New `home/chosen.py`: it reads the choice and the usage in a thread, and keeps the last answer. No request of the window, no lock of the chats and not the start of the app wait for the usage.
+- With Automatic, a chat of each kind stays with its provider. It moves to the next provider only when its own one is full, and it does not move back. Its messages stay, a line in the chat says what changed, and the new agent gets the last messages.
+- A turn that fails with the usage limit: the app sends the message again to the next provider only when the turn did no work. Else the new agent learns with the next message that the work is not complete. Each provider is full -> the chat says it with the time. The adapter of each provider knows the error of its program (`USAGE_LIMIT`, `limit_end`), and the chat marks the provider as full for shipit (`usage_limits.mark_full`).
+- A provider that the owner selected keeps its chats, and the lead chat moves to it when it rests.
+- A chat with no named provider uses the provider that runs new work: the lead chat, a work chat, a chat about a repo, and a chat with the planning agent. Before, it was Claude.
 - The default model of a Codex chat is the model of its level (`providers.model`), as for Claude. Before, it was the model of the Codex settings. The choice of the owner for one chat still counts more.
-- `home/codex_client.py`: a Codex chat gets the environment of its contract, so a work chat cannot push. Each command goes through `hooks/agent_guard.py`, so no Codex chat merges. The network is on, so the lead agent can talk to the app. Measured with Codex 0.166.0. docs/home.md, "What can happen without your yes", has the limits that are left.
+- `home/codex_client.py`: a Codex chat gets the environment of its contract, so a work chat cannot push. Each command and each call of the edit tool goes through `hooks/agent_guard.py` (`provider_codex.HOOKED`), so no Codex chat merges, and the lead chat and a work chat cannot use the edit tool. The network is on, so the lead agent can talk to the app. Measured with Codex 0.166.0. docs/home.md, "What can happen without your yes", has the limits that are left.
 - **Clear context** starts a new conversation with Codex too.
-- An item of Codex agents says why it shows no single action (`home/progress.py` reads only the files of Claude Code).
+- An item shows the actions of Codex agents too, and "Runs on" names the provider of the step. `skills/shipit/sessions.py` writes `session-<label>-start.json` (`{provider, model}`) at the start of each session, and `home/progress.py` reads the events of a Codex session with `provider_codex.actions()`.
+- `skills/shipit/usage_limits.py`: new `used()` and `ends()`, which read no file. Each adapter has `limit_end(session, said)`.
 - New docs/models.md: which OpenAI and Gemini model matches Opus and Sonnet, with prices, benchmark numbers and sources. `rules/providers.json` gets `usd_per_million` for the Codex models.
 
 ## 2026-12-28: one PR with all open work

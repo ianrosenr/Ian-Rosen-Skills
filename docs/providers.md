@@ -53,7 +53,7 @@ Only the limits that count for the model of the session count. Example: Claude C
 
 When the provider is not the first one, shipit says why. The terminal shows `impl-1: it ran on Codex, because Claude is at 95 % of its usage limit`. The report has the line `impl-1 ran on codex: Claude is at 95 % of its usage limit.`
 
-shipit keeps the usage in `~/.config/shipit/usage.json` for 5 minutes. A lock on the file lets one process read at a time, so parallel builds read one time. shipit home uses the same reader (`usage()` in each adapter).
+shipit keeps the usage in `~/.config/shipit/usage.json` for 5 minutes. A lock on the file lets one process read at a time, so parallel builds read one time. shipit home uses the same reader (`usage()` in each adapter). A chat of shipit home that stops at a usage limit marks its provider as full in the same file.
 
 ### A session that stops at a usage limit
 
@@ -115,12 +115,13 @@ The contract of a mode (`rules/contracts.json`) gives the limits. The adapter of
 | A headless session loads no config and no instruction file of the owner or of the repo | `claudeMdExcludes`, no MCP server, no memory. | `--ignore-user-config`, `--ignore-rules`, `project_doc_max_bytes=0`, no plugin, no app, and the folder counts as not trusted. | Yes, with one open point: a file `~/.codex/hooks.json` of the owner can still run. This was not tested. |
 | One more prompt to a session that ended (`resume`) | `--resume <id>` | `codex exec resume <id>` | Yes. |
 | Token tables in the report (`cost.py`) | From the session files of Claude Code. | Not there. The report says so. Calls, minutes and tokens of each session are there, and the cost when the model has a price. | No. Effect: a report of a Codex session has no table of tokens for each tool. |
-| The steps of a session while it runs | The app reads the stream of the program. | shipit writes the events of Codex to a file while the session runs (next part). | Yes for the app: one function gives the steps in the same form. |
+| The steps of a session while it runs | shipit home reads the session files of Claude Code (`~/.claude/projects/`). | shipit writes the events of Codex to a file while the session runs (next part), and shipit home reads that file. | Yes, with one difference: the events of Codex have no time. The steps of one session stay in their order. |
 
 ### See what a Codex session does now
 
 A headless Codex session writes each event to a file while it runs. The file is next to the JSON file of the session, with `-events.jsonl` at the end of the name.
 Example: `<git folder>/shipit/T-1/session-impl-1.json` has `session-impl-1-events.jsonl`. `actions(lines)` in `skills/shipit/provider_codex.py` makes short entries of the lines: a shell command, a changed file, or a text of the agent.
+For each provider, shipit also writes `session-<label>-start.json` at the start of a session: `{provider, model}`. shipit home reads it to show who runs the step now, and to read the steps of each session from its own provider.
 
 Three facts about Codex that you must know:
 
@@ -197,4 +198,5 @@ These belong to one program:
 - `skills/shipit/cost.py`: it reads the session files of Claude Code.
 - The words "Claude picks" and "(Claude)" in the plan template and in the quick spec. They are marks in a file. They break nothing.
 - `tests/run.py` (the paused skill tests) starts `claude`.
-- shipit home (`home/`): see [home.md](home.md).
+- shipit home (`home/`): each kind of chat runs on each provider, and `auto` counts there too. [home.md](home.md#who-runs-the-agents) lists what still needs Claude Code.
+- The folders `~/.claude/shipit/` (state of the app, locks of the waves) have the name of one provider. They are only folders: shipit works when Claude Code is not installed.
