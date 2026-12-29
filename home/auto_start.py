@@ -1,11 +1,13 @@
 """Decides when the app starts shipit by itself: an item can build, and nothing in the repo waits for a yes of the owner first.
 
 One start for each state of the repo (the commit of main and the items that can build), so a run that changes nothing never repeats.
+Only a usage limit is different: the run starts again one time after each limit.
 """
 
 import time
 from pathlib import Path
 
+import usage_stop
 from ahead import Builds
 from plan_md import find_wave, parse_plan
 from repos import ITEM_BRANCH, git
@@ -20,6 +22,8 @@ class AutoStart:
         self.file = Path(file)
         self.tried = read_json(self.file) or {}  # repo name -> the state of its last start by the app
         self.seen = {}  # repo name -> (its state, since when)
+        self.last_limit = {}  # repo name -> the end of its usage limit at the last look, or 0
+        self.after = {}  # repo name -> the end of the usage limit after which the app started it
 
     def hold(self, repo, look):
         """Why the app starts nothing in this repo now, in words for the owner, or an empty string."""
@@ -33,9 +37,20 @@ class AutoStart:
             return "GitHub does not answer"
         if len(self.with_pr(repo)) >= LIMIT:
             return f"{LIMIT} PRs wait for you"
-        if (now := self.state(repo, look)) and self.tried.get(repo.name) == now:
+        limit = self.last_limit[repo.name] = self.limit(repo, look)
+        if time.time() < limit:
+            return f"your usage limit is reached. It goes on by itself after {usage_stop.clock(limit)}"
+        if (now := self.state(repo, look)) and self.tried.get(repo.name) == now and limit in (0, self.after.get(repo.name)):
             return "the last run did not build it, press Build"
         return ""
+
+    @staticmethod
+    def stopped_at_limit(card):
+        """When the item of a card can start again after a usage limit, or 0 when no limit stopped it."""
+        return usage_stop.again(card["detail"]) if card["state"] == "failed" else 0
+
+    def limit(self, repo, look):
+        return max((self.stopped_at_limit(c) for c in look["cards"]), default=0)
 
     @staticmethod
     def with_pr(repo):
@@ -53,7 +68,7 @@ class AutoStart:
 
         def free(tid):
             card = cards.get(tid)
-            if card and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
+            if card and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
             return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid))
 
@@ -76,4 +91,5 @@ class AutoStart:
     def started(self, repo):
         """Remember this start, also after a restart of the app."""
         self.tried[repo.name] = self.seen.pop(repo.name)[0]
+        self.after[repo.name] = self.last_limit.get(repo.name, 0)
         write_json(self.file, self.tried)

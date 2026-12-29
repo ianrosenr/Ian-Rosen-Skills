@@ -15,8 +15,8 @@ A script ran before you. It gives this block at the end of these instructions.
 - `next`: the command that the owner runs after you.
 
 ## Steps
-1. Read `IMPLEMENTME.md`, with the Read tool. Do not read `plan.md` or `docs/decisions.md` now.
-2. Ask each entry of Questions with AskUserQuestion: the problem, its 2 to 4 options, and the recommendation. Use the words of the file. Ask all entries that do not depend on each other in one call.
+1. Read `IMPLEMENTME.md`, with your tool that reads a file. Do not read `plan.md` or `docs/decisions.md` now.
+2. Ask each entry of Questions with your question tool (you have none -> in text): the problem, its 2 to 4 options, and the recommendation. Use the words of the file. Ask all entries that do not depend on each other in one call.
 3. Write each answer under Approach, as one line: `- answers: <question, short> -> <the owner's answer>`. Use the owner's words.
 4. Change the parts of the file that the answer changes: Done when, Files, Tests, Out of scope. Read the code that the changed part names before you write a path, a function name or a test name. Change nothing else.
 5. An answer needs a fact of the plan that the file does not have -> then read `plan.md` and `docs/decisions.md`, whole.

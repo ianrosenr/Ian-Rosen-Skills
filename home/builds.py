@@ -11,6 +11,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import usage_stop
 import work_md
 from board import stage
 from contracts import ROOT
@@ -40,8 +41,8 @@ def inside(text):
 
 
 class Builds:
-    def __init__(self, chats):
-        self.chats, self.mine, self.lock = chats, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+    def __init__(self, chats, ended=lambda: None):
+        self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
 
     def of(self, chat):
         return self.chats.all.get(chat, {}).get("build")
@@ -123,6 +124,18 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
+        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""))):
+            if build.get("stopped"):
+                result["state"] = PAUSED
+            elif time.time() >= again:
+                return self.run(chat, {**build, "starts": 0, "waits": 0}, go_on=True)
+            else:
+                if not build.get("waits"):
+                    step = f"Your usage limit is reached. The build goes on by itself after {usage_stop.clock(again)}"
+                    self.chats.entry(chat, "event", f"{step}.")
+                    self.chats.update(chat, build={**build, "waits": again, "step": step})
+                    self.chats.tell_about(chat)
+                return
         self.tell(chat, result, build.get("hold", False))
 
     def tell(self, chat, result, hold=False):
@@ -136,10 +149,11 @@ class Builds:
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
-            except ValueError as e:  # for example, Claude is not there
+            except ValueError as e:  # for example, the program is not there
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
+        self.ended()
 
     def context(self, chat):
         """What the agent of the chat must know with the next message of the owner."""

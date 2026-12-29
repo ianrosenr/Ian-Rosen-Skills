@@ -1,4 +1,4 @@
-"""Builds one item, or answers the review comments of one PR. Code runs each step. Only the agents are Claude sessions.
+"""Builds one item, or answers the review comments of one PR. Code runs each step. Only the agents are sessions of the chosen provider.
 
     python3 build.py [--tick T-a=repo#n,T-b=repo#n] [--wave] [--stop-file <path>]    build the IMPLEMENTME.md of this folder, on its branch t-<n>-...
     python3 build.py <PR#>                                              address the open review comments of a shipit PR
@@ -23,8 +23,10 @@ import automerge
 import ctrl_c
 import pr_body
 import pr_threads
+import providers
 import run_report
 import sessions
+import stored_check
 import terminal
 from agent_input import block, message
 from agents import Agents
@@ -145,9 +147,11 @@ class Build:
 
     def cost(self):
         """The tables of cost.py. A report without them is still a report."""
-        pairs = {s["label"]: s["id"] for s in self.state["sessions"] if s.get("id")}
+        known = [s for s in self.state["sessions"] if s.get("id")]
+        pairs = {s["label"]: str(file) for s in known if (file := providers.adapter(providers.of_session(s)).transcript(s["id"]))}
         if not pairs:
-            return "The token tables are not there: no session gave its id."
+            names = ", ".join(dict.fromkeys(providers.name(providers.of_session(s)) for s in known))
+            return f"The token tables are not there: cost.py cannot read the session files of {names}." if known else "The token tables are not there: no session gave its id."
         r = subprocess.run([sys.executable, str(HERE / "cost.py"), str(self.spec_file), str(self.run_dir), *(f"{k}={v}" for k, v in pairs.items())], capture_output=True, text=True)
         if r.returncode:
             return f"The token tables are not there: {' '.join(r.stderr.split())[-200:]}"
@@ -181,7 +185,8 @@ class Build:
             "line": self.line, "goal": self.goal, "mode": state["mode"], "folder": str(self.wt), "pr": state.get("pr"), "url": state.get("url"), "checks": state.get("checks", ""),
             "started": state["started"], "ended": ended.strftime("%Y-%m-%dT%H:%M:%SZ"), "sessions": state["sessions"], "steps": state["agents"], "events": state["events"],
             "old_branches": state["old_branches"], "answers": answers, "plan_notes": read_json(self.run_dir / "plan-notes.json") or {}, "implementations": self.implementations(), "reviews": self.reviews(),
-            "comments": list(pr_threads.newest([d for _, d in self.implementations()]).values()), "plugin": sessions.plugin_commit(), "learn": (self.common / "irs-learn").exists(),
+            "comments": list(pr_threads.newest([d for _, d in self.implementations()]).values()), "plugin": sessions.plugin_commit(),
+            "providers": [providers.name(n) for n in dict.fromkeys(providers.of_session(s) for s in state["sessions"])], "learn": (self.common / "irs-learn").exists(),
         }
         started = datetime.datetime.strptime(state["started"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
         facts["minutes"] = round((ended - started).total_seconds() / 60, 1)
@@ -309,14 +314,13 @@ class ItemBuild(Build):
             run("git", "add", "plan.md", cwd=self.wt)
         if run("git", "diff", "--cached", "--name-only", cwd=self.wt):
             run("git", "commit", "-q", "-m", f"{self.item}: done", cwd=self.wt)
-        branch = self.push()
         review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
         code = changes_code(changed_files(self.wt, self.state["base"], self.state["built"]))
+        stored_check.write(self.run_dir, review, code)
+        branch = self.push()
         marker = f"plan.md is in {plan_repo.group(1)}. The next /irs:shipit wave there checks {self.item}." if plan_repo else ""
         body = lambda images: pr_body.body(self.summary(), pr_body.proof(review, code, images), self.state["issue"], marker, learn)  # noqa: E731
         self.open_pr(branch, f"{self.item}: {self.title}", body, [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else [])
-        for p in self.run_dir.glob("proof-*.png"):  # the PR is the only place for them
-            p.unlink()
         self.wait_for_checks(self.state["pr"])
 
     def learn(self):
@@ -385,7 +389,8 @@ class CommentBuild(Build):
                 self.state["old_branches"].append(kept)
         run("git", "merge", "-q", "--ff-only", there, cwd=self.wt)
         issue = re.search(r"Closes #(\d+)", pr["body"] or "")
-        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else pr["body"] or "")
+        checked = "".join(f"\nThe full check of an earlier run of this PR: `{p}`" for p in stored_check.paths(self.common, self.number))
+        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else (pr["body"] or "") + checked)
         write_json(run_dir / "comments.json", comments)
         self.state.save(base=self.head(), pr=self.number, url=pr["url"])
         return pr
@@ -405,10 +410,9 @@ class CommentBuild(Build):
         files = changed_files(self.wt, self.state["base"])
         if changes_code(files):
             review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
+            stored_check.write(self.run_dir, review, True)
             images = [p for p in pr_body.screenshots(review) if Path(p).is_file()]
             self.edit_pr(self.number, lambda with_images: pr_body.replace_proof(pr["body"] or "", pr_body.proof(review, True, with_images)), images)
-            for p in self.run_dir.glob("proof-*.png"):
-                p.unlink()
         if files:
             self.wait_for_checks(self.number)
         else:

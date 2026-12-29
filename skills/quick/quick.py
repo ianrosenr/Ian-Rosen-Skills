@@ -1,6 +1,6 @@
 """Runner for /irs:quick. Run it from the repo's main folder: python3 quick.py docs/quick/<slug>.md
 
-It builds one tool on branch `quick-<slug>` with fresh headless `claude -p` sessions:
+It builds one tool on branch `quick-<slug>` with fresh headless sessions of the chosen provider:
 build -> check round 1 -> (findings: fix -> check round 2) -> architecture page. Then it pushes and opens one PR.
 rules/contracts.json has the tools, the model and the limits of each one (modes quick-build, quick-check, quick-fix, quick-check-2, quick-page).
 The PR merges by itself only when the spec says `automerge: yes`, the last check is clean (no stop list item
@@ -155,7 +155,7 @@ def main():
             f"{goal}\n\nSpec: `{spec}`\n\n## Check\n- verdict: {verdict}\n- end-to-end: {c.get('e2e', 'not run')}\n"
             f"- tests: {c.get('test_output', 'not run')}\n- architecture page: {page}\n\n## Open findings\n{findings}\n\n## Stop list hits\n{risk}\n\n"
             + "".join(f"## {name}\n{chr(10).join(f'- {x}' for x in rows)}\n\n" for name, rows in (("Decisions of the build", decisions), ("Notes", [n for n, security in notes if not security])) if rows)
-            + f"automerge: {'yes' if automerge else 'no'}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+            + f"automerge: {'yes' if automerge else 'no'}\n\n🤖 Built by /irs:quick\n"
         )
         (R / "pr-body.md").write_text(body)
         pr = run("gh", "pr", "create", "--title", f"quick: {title}", "--body-file", str(R / "pr-body.md")).splitlines()[-1]

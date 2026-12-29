@@ -54,6 +54,11 @@ def command_end(result, meta, more):
 
 
 class ClaudeClient:
+    @staticmethod
+    def new_session():
+        """The id of a new conversation: Claude Code takes the one that the app gives."""
+        return str(uuid.uuid4())
+
     def __init__(self, cwd, args, env, session, resume, on_event):
         path = find("claude")
         if not path:

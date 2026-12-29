@@ -71,6 +71,9 @@ A pick: choose the simplest option that is safe and easy to change. Test it. Nam
   - No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step).
   - No other shortcuts: a known limit Approach doesn't name -> andon.
 
+{{test-setup}}
+- A new fixture goes in the test file. Change `conftest.py` only when `touch` names it.
+
 ## Login rule (owner)
 This applies to app code, CI, deploys and scripts.
 - The service offers a login that is not a static API key or personal access token (OAuth, OIDC or workload identity, or its own CLI or app login) -> use that login, whatever the setup work.

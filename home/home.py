@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
@@ -28,6 +29,7 @@ import page  # noqa: E402
 import pictures  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
+import providers  # noqa: E402
 import progress  # noqa: E402
 import repos  # noqa: E402
 import service  # noqa: E402
@@ -41,7 +43,8 @@ from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
-from programs import NAMES  # noqa: E402
+from chosen import Chosen  # noqa: E402
+from programs import NAMES, find  # noqa: E402
 from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
@@ -75,9 +78,10 @@ class Home:
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
+        self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
-                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key)
-        self.builds = Builds(self.chats)
+                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
+        self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
@@ -147,11 +151,11 @@ class Home:
                     self.usage.look(self.signed_in())
                     self.models.look(self.signed_in())
                 if time.monotonic() - asked >= GITHUB:
-                    for r in self.repos.values():
-                        r.refresh()
+                    self.refresh()
                     self.conflicts.refresh()
                     asked = time.monotonic()
                 self.look()
+                self.follow_provider()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -187,14 +191,20 @@ class Home:
         if any(e["role"] == "owner" for e in self.chats.entries(LEAD)):
             threading.Thread(target=self.tell_lead, args=(text,), daemon=True).start()
 
+    def refresh(self):
+        """Ask GitHub about all repos at the same time. The looks wait for it."""
+        with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
+            list(pool.map(lambda r: r.refresh(), self.repos.values()))
+
     def tell_lead(self, text):
-        for r in self.repos.values():
-            r.refresh()
+        self.refresh()
         self.look()
-        with suppress(ValueError):  # Claude is not there: the list in the window shows the end too
+        with suppress(ValueError):  # the program is not there: the list in the window shows the end too
             self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
 
     def run_ended(self, repo, pr, code, tail):
+        if not pr:
+            self.running[repo] = False  # else look() tells the lead agent this end a second time
         what = f"The agents that correct PR {pr} of {repo} ended" if pr else f"The run in {repo} ended"
         self.lead_event(f"{what}{f' with an error (exit code {code})' if code else ''}.{f' Last lines of its output:{chr(10)}{tail}' if code or pr else ''}")
         self.wake.set()
@@ -243,7 +253,42 @@ class Home:
 
     def all_models(self):
         """The models of each provider, and the default of a new chat."""
-        return {name: {"list": self.models.about(name)["list"], "default": self.models.about(name)["default"] or (MODES["home-chat"]["model"] if name == "claude" else "")} for name in NAMES}
+        return {name: {"list": self.models.about(name)["list"], "default": providers.model(MODES["home-chat"]["level"], name)} for name in NAMES}
+
+    # ------------------------------------------------------------ the provider
+
+    def provider_facts(self):
+        """choice: `auto`, or the provider that the owner selected. now: the provider of a new chat. why: with `auto`, why it is not the first provider.
+        lead: the one of the lead chat. fixed: IRS_PROVIDER decides, so the owner cannot change it here. All of it is the last answer of `chosen`: no request waits for the usage."""
+        return {"choice": self.chosen.last["choice"], "now": self.chosen.new(), "why": self.chosen.why(), "lead": self.chats.all[LEAD]["provider"], "fixed": bool(os.environ.get("IRS_PROVIDER"))}
+
+    def tell_provider(self):
+        self.windows.tell({"type": "provider", "provider": self.provider_facts()})
+
+    def follow_provider(self):
+        """The choice can be another one now, here or in a terminal. A provider that the owner selected gets the lead chat when it rests.
+        With `auto` the lead chat stays where it is, as each other chat: it moves only when its provider is full (chats.py)."""
+        self.chosen.took()
+        now = self.chosen.last["choice"]
+        lead = self.chats.all[LEAD]
+        if now == providers.AUTO:  # a lead chat with no conversation yet has nothing to keep: it starts where it can run
+            now = None if lead["started"] or lead.get("carry") else self.chats.full_now(LEAD)
+        if now and lead["provider"] != now and self.chats.move(LEAD, now):
+            self.told = None  # the new conversation gets the state again. move() tells the windows
+
+    def do_provider(self, data):
+        """The owner selects who runs all new chats and builds: `auto`, or one provider. The builds of shipit read the same choice."""
+        name = data.get("provider")
+        if name != providers.AUTO:
+            name = self.provider(data)
+        if os.environ.get("IRS_PROVIDER"):
+            raise ValueError("IRS_PROVIDER is set for this app, and it counts more than your choice. Remove it, then start the app again")
+        if name != providers.AUTO and not find(name):
+            raise ValueError(f"{NAMES[name]} is not installed on this Mac")
+        providers.choose(name)
+        self.follow_provider()
+        if self.accounts.get(name, {}).get("signed_in") is False:
+            self.logins.start(name)
 
     def usage_changed(self, name, error):
         if error:
@@ -261,7 +306,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "root": str(self.root), "limits": pictures.LIMITS}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -295,7 +340,7 @@ class Home:
         if text or images:
             context = self.context() if data["chat"] == LEAD else self.builds.context(data["chat"])
             self.chats.send(data["chat"], text, context=context, images=images, typed=True)
-            self.builds.given(data["chat"], context)  # not before: send() fails when Claude is not there
+            self.builds.given(data["chat"], context)  # not before: send() fails when the program is not there
 
     def do_model(self, data):
         """The owner selects the model of one chat. "": the default."""
@@ -379,7 +424,8 @@ class Home:
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
         facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
-        chat = f"{c['id']}{'' if provider == 'claude' else ':' + provider}"
+        first = self.chats.all.get(c["id"])  # the first chat of an item has the id of the item. A chat with another provider has its own id
+        chat = c["id"] if not first or first["provider"] == provider else f"{c['id']}:{provider}"
         return {"chat": self.chats.add(chat, c["name"], wt if wt.is_dir() else repo.folder, given=given, provider=provider, repo=repo.name, item=c["item"])}
 
     def do_questions(self, data):
@@ -475,9 +521,11 @@ class Home:
         return f"{said} {'Its agent starts now with your message.' if told == TOLD['rests'] else told}"
 
     def provider(self, data):
-        if data.get("provider", "claude") not in NAMES:
+        """The provider that the window names. None: the one that runs a new chat now."""
+        name = data.get("provider") or self.chosen.new()
+        if name not in NAMES:
             raise ValueError("This provider is not known")
-        return data.get("provider", "claude")
+        return name
 
     def do_run(self, data):
         repo = self.repos[data["repo"]]

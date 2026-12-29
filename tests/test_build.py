@@ -11,9 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHIPIT, World, found
+from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHORT, SHIPIT, World, found
 
 sys.path.insert(0, str(SHIPIT))
+import providers  # noqa: E402
 from contracts import MODES, rules_text  # noqa: E402
 from implementme_md import warnings  # noqa: E402
 
@@ -36,8 +37,9 @@ def test_a_clean_build_opens_one_pr(world):
     assert (r["state"], r["result"], r["pr"], r["checks"]) == ("pr", "clean after round 1", "20", "checks: pass"), w.out
     assert w.labels() == ["impl-1", "review-1"] and r["usd"] == 2.25  # with the security review
     pr = w.pr()
-    assert pr["title"] == "T-1: Add x" and [x for x in pr["body"].splitlines() if x.startswith("## ")] == ["## Summary", "## Proof"]
-    assert "The app now has x." in pr["body"] and "$ python3 src/a.py\nx\n" in pr["body"] and "Closes #7" in pr["body"]
+    assert pr["title"] == "T-1: Add x" and [x for x in pr["body"].splitlines() if x.startswith("## ")] == ["## Summary", "## Proof: a real run", "## Before you merge"]
+    assert "The app now has x." in pr["body"] and "$ python3 src/a.py\nx\n" in pr["body"] and "Closes #7" in pr["body"] and "Done when" not in pr["body"]
+    assert "### Done when 1: c" in (w.R / "proof-check.md").read_text()
     remote = w.git("rev-parse", "t-1-x", cwd=w.tmp / "app.git")
     assert remote == w.git("rev-parse", "HEAD")
     plan = w.git("show", "HEAD:plan.md")
@@ -53,7 +55,7 @@ def test_each_agent_gets_only_its_tools_and_its_inputs(world):
     for call, mode in zip(calls, ("implementer-build", "reviewer-round1", "implementer-fix", "reviewer-later"), strict=True):
         a, c = call["args"], MODES[mode]
         option = lambda name: a[a.index(name) + 1]  # noqa: E731
-        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == c["model"] and option("--max-budget-usd") == str(c["budget_usd"])
+        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == providers.model(c["level"], "claude") and option("--max-budget-usd") == str(c["budget_usd"])
         assert Path(option("--system-prompt-file")).read_text() == rules_text(mode) and "**/CLAUDE.md" in option("--settings") and "--agent" not in a
     build, review, fixing, second = (c["prompt"] for c in calls)
     fix_base = json.loads((w.R / "state.json").read_text())["agents"]["impl-2"]["before"]
@@ -69,7 +71,7 @@ def test_round_3_can_end_clean(world):
 
 
 def test_a_text_fix_needs_no_second_review(world):
-    w = world({"impl-1": CODE, "review-1": found(DOCS, proof=[PROOF]), "impl-2": fix(2, **{"README.md": "right\n"})})
+    w = world({"impl-1": CODE, "review-1": found(DOCS, proof=[PROOF], **SHORT), "impl-2": fix(2, **{"README.md": "right\n"})})
     r = w.build()
     assert r["result"] == "clean after round 1 (text fix)" and w.labels() == ["impl-1", "review-1", "impl-2"]
     assert "I ran a." in w.pr()["body"]  # the proof of review 1
@@ -87,12 +89,12 @@ def test_a_text_fix_needs_no_second_review(world):
     (DOCS, {"docs/outside-systems.md": "y\n"}),
 ])
 def test_each_doubt_about_a_text_fix_gives_a_second_review(world, review, change):
-    w = world({"impl-1": CODE, "review-1": found(review, proof=[PROOF]), "impl-2": fix(2, **change), "review-2": CLEAN})
+    w = world({"impl-1": CODE, "review-1": found(review, proof=[PROOF], **SHORT), "impl-2": fix(2, **change), "review-2": CLEAN})
     assert w.build()["result"] == "clean after round 2" and w.labels()[-1] == "review-2"
 
 
 def test_a_disputed_docs_finding_gives_a_second_review(world):
-    w = world({"impl-1": CODE, "review-1": found(DOCS, proof=[PROOF]), "impl-2": {"files": {"README.md": "right\n"}, "answer": {"status": "done", "disputed": [{"finding": "F-1", "evidence": "e"}]}}, "review-2": CLEAN})
+    w = world({"impl-1": CODE, "review-1": found(DOCS, proof=[PROOF], **SHORT), "impl-2": {"files": {"README.md": "right\n"}, "answer": {"status": "done", "disputed": [{"finding": "F-1", "evidence": "e"}]}}, "review-2": CLEAN})
     assert w.build()["result"] == "clean after round 2"
 
 
@@ -125,7 +127,7 @@ def test_a_missing_proof_is_asked_for_one_time(world):
 
 def test_a_proof_that_stays_missing_is_said_in_the_pr(world):
     w = world({"impl-1": CODE, "review-1": {"answer": {"verdict": "clean"}, "resumed": None}})
-    assert w.build()["state"] == "pr" and "Not proven: the reviewer gave no proof" in w.pr()["body"]
+    assert w.build()["state"] == "pr" and "## Proof: no real run\nNo real run: the reviewer gave no reason." in w.pr()["body"]
 
 
 def test_a_docs_pr_needs_no_proof(world):
@@ -134,7 +136,7 @@ def test_a_docs_pr_needs_no_proof(world):
 
 
 @pytest.mark.parametrize("upload", [True, False])
-def test_screenshots_go_to_the_pr_and_the_files_are_deleted(world, upload):
+def test_screenshots_go_to_the_pr_and_the_files_stay_in_the_run_folder(world, upload):
     w = world({"impl-1": CODE, "review-1": {"answer": {"verdict": "clean", "proof": [{**PROOF, "screenshot": "$R/proof-1.png"}]}, "sleep": 1}})
     w.gh(fail=[] if upload else [["--attach"]])
     p = w.start_build()
@@ -144,7 +146,7 @@ def test_screenshots_go_to_the_pr_and_the_files_are_deleted(world, upload):
     out, err = p.communicate(timeout=30)
     assert not err and w.pr(), out
     assert ("](./proof-1.png)" in w.pr()["body"]) is upload and ("Screenshot not uploaded" in w.pr()["body"]) is not upload
-    assert not list(w.R.glob("proof-*.png")) and len(w.gh()["prs"]) == 1
+    assert (w.R / "proof-1.png").exists() and (w.R / "proof-check.md").exists() and len(w.gh()["prs"]) == 1
 
 
 def test_a_plan_in_another_repo_is_named_in_the_pr_and_no_plan_file_changes(world):

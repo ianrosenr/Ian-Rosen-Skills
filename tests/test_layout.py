@@ -359,3 +359,23 @@ def test_a_terminal_at_its_end_stays_at_its_end(h, window):
     run(h, chat, 30)
     until(lambda: term.locator("article").count() == 31)
     assert term.evaluate(end) < 2
+
+
+def test_an_open_line_and_a_selected_text_stay_while_the_agent_writes(window, h):
+    chat = h.post("talk", {"card": "app:T-1", "provider": "claude"})["chat"]
+    h.chats.entry(chat, "agent", "An older message.")
+    for text in ("Read a.py", "Read b.py"):
+        h.chats.entry(chat, "tool", text)
+    window.open()
+    log = window.page.locator("#pane .log")
+    steps = log.locator("details.steps")
+    steps.locator("summary").click()
+    window.page.evaluate("getSelection().selectAllChildren([...document.querySelectorAll('#pane .log p')].find((p) => p.textContent === 'An older message.'))")
+    h.windows.tell({"type": "delta", "chat": chat, "text": "It wri"})
+    log.get_by_text("It wri").wait_for()
+    h.windows.tell({"type": "delta", "chat": chat, "text": "tes"})
+    log.get_by_text("It writes").wait_for()
+    selected = window.page.evaluate("getSelection().toString().trim()")
+    h.chats.entry(chat, "tool", "Read c.py")
+    log.get_by_text("3 steps: Read c.py").wait_for()
+    assert selected == "An older message." and steps.count() == 1 and steps.evaluate("(x) => x.open") and steps.locator("p").all_inner_texts() == ["Read a.py", "Read b.py", "Read c.py"]
