@@ -10,6 +10,7 @@ Facts of `codex exec` that this file uses (codex-cli 0.166.0, its --help and lea
 
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -21,15 +22,22 @@ from pathlib import Path
 
 import providers
 from contracts import MODES, ROOT
+from usage_read import answer
 
 NAME = "codex"
 MARK = "permissions.shipit"  # each headless session has this option
 POLL = 5  # seconds between two looks at the cost of a session
 CHANGES, WEB = {"Bash", "Edit", "Write"}, {"WebSearch", "WebFetch"}  # tools of a contract that need a sandbox with write access, and the web search of Codex
+HOOKED = "^(Bash|apply_patch)$"  # the calls that go to the guard: the shell, and the edit tool that Codex always has. The guard blocks the edit tool for a mode with `never_edits`
+USAGE_LIMIT = re.compile(r"(?i)usage limit|rate limit reached|insufficient_quota|exceeded your current quota")  # the error of a session when the plan of the owner has no usage left
+USAGE_MESSAGES = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}},
+                  {"method": "initialized"}, {"id": 2, "method": "account/rateLimits/read"}]
+USAGE_OPTIONS = ["app-server", "--listen", "stdio://"]
+LENGTHS = {1440: "Daily limit", 10080: "Weekly limit", 43200: "Monthly limit"}  # minutes
 GUARD = f"{shlex.quote(sys.executable)} {shlex.quote(str(ROOT / 'hooks' / 'agent_guard.py'))}"
 # A headless session loads no plugin, no app and no instruction file: its prompt holds the project rules that it needs.
 ALONE = {"approval_policy": "never", "project_doc_max_bytes": 0, "features.plugins": False, "features.apps": False, "features.memories": False, "skills.include_instructions": False,
-         "hooks.PreToolUse": [{"matcher": "^Bash$", "hooks": [{"type": "command", "command": GUARD, "timeout": 10}]}]}
+         "hooks.PreToolUse": [{"matcher": HOOKED, "hooks": [{"type": "command", "command": GUARD, "timeout": 10}]}]}
 
 
 def env(mode):
@@ -74,27 +82,34 @@ def limits(mode, wt, more=(), owner=False):
                    **({} if owner else {"projects": {p: {"trust_level": "untrusted"} for p in projects}})})
 
 
-def model_of(mode, model=""):
-    return model or providers.model(MODES[mode]["level"], NAME)
-
-
 def session_files():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
 
 
-def spent(session):
-    """The tokens of a session up to now, from the file that Codex keeps of it: {input_tokens, cached_input_tokens, output_tokens}. {} when there is none."""
+def counts(session):
+    """The newest token counts of a session, from the file that Codex keeps of it: the `payload` of each `token_count` line, newest first."""
     files = sorted(session_files().glob(f"*/*/*/rollout-*{session}.jsonl")) if session else []
     if not files:
-        return {}
+        return
     with files[-1].open("rb") as f:
         f.seek(max(f.seek(0, os.SEEK_END) - 200_000, 0))
         rows = [row for row in f.read().decode(errors="replace").splitlines() if '"token_count"' in row]
     for row in reversed(rows):
-        with suppress(ValueError, AttributeError, TypeError):
-            if total := json.loads(row)["payload"]["info"]["total_token_usage"]:
-                return total
-    return {}
+        with suppress(ValueError, AttributeError, TypeError, KeyError):
+            yield json.loads(row)["payload"]
+
+
+def spent(session):
+    """The tokens of a session up to now: {input_tokens, cached_input_tokens, output_tokens}. {} when there is none."""
+    return next((total for payload in counts(session) if (total := (payload.get("info") or {}).get("total_token_usage"))), {})
+
+
+def limit_end(session):
+    """When the usage limit that stopped a session starts again, in seconds. 0: Codex did not say it."""
+    for payload in counts(session):
+        ends = [w["resets_at"] for w in map((payload.get("rate_limits") or {}).get, ("primary", "secondary")) if w and (w.get("used_percent") or 0) >= 99 and w.get("resets_at")]
+        return min(ends, default=0)
+    return 0
 
 
 def billed(usage, before=None):
@@ -110,6 +125,35 @@ def events_of(file):
             if isinstance(event := json.loads(row), dict):
                 rows.append(event)
     return rows
+
+
+def actions(lines):
+    """What a session did, from the lines of its events file. The file is `<name of the session JSON>-events.jsonl`, next to the session JSON, and it grows while the session runs.
+    One entry for each action: {id, name, given} for a tool, in the names that home/progress.py `action()` reads (Bash with `command`, Edit with `file_path`), or {id, said} for a text of the agent.
+    A command can hold a secret: show only what `action()` makes of it. A line that is not complete is left out. The events have no time."""
+    out = []
+    for line in lines:
+        try:
+            event = json.loads(line)
+            item, kind = event["item"], event["item"]["type"]
+        except (ValueError, KeyError, AttributeError, TypeError):
+            continue
+        if event.get("type") != ("item.completed" if kind == "agent_message" else "item.started") and not (kind == "web_search" and event.get("type") == "item.completed"):
+            continue  # a tool shows when it starts, and a text when it is complete
+        key = str(item.get("id"))
+        if kind == "agent_message":
+            out.append({"id": key, "said": str(item.get("text") or "")})
+        elif kind == "command_execution":
+            command = str(item.get("command") or "")
+            with suppress(ValueError):  # quotes that are not complete
+                words = shlex.split(command)
+                command = words[2] if len(words) == 3 and words[1] in ("-lc", "-c") else command  # Codex wraps each command in a shell
+            out.append({"id": key, "name": "Bash", "given": {"command": command}})
+        elif kind == "file_change":
+            out += [{"id": f"{key}-{n}", "name": "Edit", "given": {"file_path": str(c.get("path") or "")}} for n, c in enumerate(item.get("changes") or []) if isinstance(c, dict)]
+        elif kind not in ("reasoning", "error", "todo_list"):
+            out.append({"id": key, "name": "WebSearch" if kind == "web_search" else str(kind), "given": {}})
+    return [a for n, a in enumerate(out) if a["id"] not in {b["id"] for b in out[:n]}]
 
 
 class Watch:
@@ -139,9 +183,9 @@ class Watch:
             time.sleep(POLL)
 
 
-def headless(run, mode, rules, wt, env, limit, prompt, out, add_dir=None, resume=None):
+def headless(run, mode, model, rules, wt, env, limit, prompt, out, add_dir=None, resume=None):
     """One headless session. run: sessions.session. Save its JSON in `out`. Return (ok, its whole last reply, its stats, True when it reached its cost limit)."""
-    c, model, events = MODES[mode], model_of(mode), out.with_name(f"{out.stem}-events.jsonl")
+    c, events = MODES[mode], out.with_name(f"{out.stem}-events.jsonl")  # the events come in this file while the session runs: `actions()` reads them
     how = {"model_instructions_file": str(rules)} if c["rules"] == "replace" else {"developer_instructions": Path(rules).read_text()}
     before = spent(resume) if resume else {}
     priced = providers.usd(NAME, model, {}) is not None
@@ -165,6 +209,8 @@ def headless(run, mode, rules, wt, env, limit, prompt, out, add_dir=None, resume
     ok = bool(ended_well and done and not watch.over)
     stats = {"calls": 1 + sum(i.get("type") not in ("agent_message", "reasoning", "error") for i in items), "minutes": round((time.monotonic() - started) / 60, 1), "tokens": tokens,
              **({"usd": round(cost, 2)} if cost is not None else {"no_price": model})}
+    if not ok and not watch.over and USAGE_LIMIT.search(problem):
+        stats["full"] = limit_end(session)
     if not rows:  # Codex did not start
         out.write_text(stderr)
         return False, stderr, {}, False
@@ -174,9 +220,27 @@ def headless(run, mode, rules, wt, env, limit, prompt, out, add_dir=None, resume
     return ok, said if ok else problem or stderr or said, stats, watch.over
 
 
-def typed(mode, prompt, rules_file):
+def signed_in():
+    return subprocess.run(["codex", "login", "status"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
+
+
+def usage(folder, ask=None):
+    """The usage limits of the plan: [{name, percent, resets (seconds), model (only for a limit that is not the main one)}]. `account/rateLimits/read` of `codex app-server` gives them with no model call.
+    ask(options, messages, wanted): another way to start the program (the app has one)."""
+    ask = ask or (lambda options, messages, wanted: answer(["codex", *options], messages, folder, wanted))
+    said = ask(USAGE_OPTIONS, USAGE_MESSAGES, lambda m: m.get("id") == 2)["result"]
+    out = []
+    for key, x in (said.get("rateLimitsByLimitId") or {"codex": said["rateLimits"]}).items():
+        for w in filter(None, (x.get("primary"), x.get("secondary"))):
+            minutes = w.get("windowDurationMins")
+            name = LENGTHS.get(minutes) or (f"{minutes / 60:g}h limit" if minutes else "Limit")
+            out.append({"name": name if key == "codex" else f"{x.get('limitName') or key}: {name}", "percent": w.get("usedPercent"), "resets": w.get("resetsAt"), **({} if key == "codex" else {"model": x.get("limitName") or key})})
+    return out
+
+
+def typed(mode, model, prompt, rules_file):
     """The command that starts the session of a typed skill. The owner is there, so Codex asks the owner before it leaves the sandbox."""
-    return ["codex", "-m", model_of(mode), "-a", "on-request", *limits(mode, Path.cwd(), owner=True), *config({"developer_instructions": Path(rules_file).read_text()}), prompt]
+    return ["codex", "-m", model, "-a", "on-request", *limits(mode, Path.cwd(), owner=True), *config({"developer_instructions": Path(rules_file).read_text()}), prompt]
 
 
 def transcript(session):

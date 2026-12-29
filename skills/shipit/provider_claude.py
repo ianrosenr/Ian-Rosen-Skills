@@ -6,10 +6,12 @@ The measurements are in docs/token-management.md, "Context per role".
 import json
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 import providers
 from contracts import MODES, ROOT
+from usage_read import answer
 
 NAME = "claude"
 MARK = "--max-budget-usd"  # each headless session has this option
@@ -29,6 +31,9 @@ HEADLESS_ENV = {
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000",
     "FORCE_PROMPT_CACHING_5M": "1",  # docs/token-management.md
 }
+# What Claude Code says when the plan of the owner has no usage left. It is the result of a session that ended with an error. An epoch time can follow a `|`.
+USAGE_LIMIT = re.compile(r"(?i)\b(?:usage|session|weekly|5-hour|opus|sonnet) limit\b|hit your [\w -]*limit|limit reached|out of extra usage")
+USAGE_ARGS = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""]
 SYSTEM_PROMPT = {"replace": "--system-prompt-file", "append": "--append-system-prompt-file"}
 
 
@@ -62,15 +67,18 @@ def stats(reply):
     }
 
 
-def headless(run, mode, rules, wt, env, limit, prompt, out, add_dir=None, resume=None):
+def headless(run, mode, model, rules, wt, env, limit, prompt, out, add_dir=None, resume=None):
     """One headless session. run: sessions.session. Save its JSON in `out`. Return (ok, its whole last reply, its stats, True when it reached its cost limit)."""
     stdout, stderr, ended_well = run(
-        ["claude", "-p", "--plugin-dir", str(ROOT), "--permission-mode", "auto", "--output-format", "json", *args(mode, rules)]
+        ["claude", "-p", "--plugin-dir", str(ROOT), "--permission-mode", "auto", "--output-format", "json", *args(mode, rules, model)]
         + (["--add-dir", str(add_dir)] if add_dir else []) + (["--resume", resume] if resume else []),
         wt, env, limit, prompt)
     try:
         reply = json.loads(stdout)
         said, numbers, ok, over = str(reply.get("result") or ""), stats(reply), ended_well and not reply.get("is_error"), reply.get("subtype") == "error_max_budget_usd"
+        if not ok and not over and USAGE_LIMIT.search(said):
+            until = re.search(r"\|(\d{10})\b", said)
+            numbers["full"] = int(until[1]) if until else 0
         out.write_text(json.dumps({**reply, "provider": NAME}))
         return ok, said, numbers, over
     except (ValueError, TypeError, AttributeError):  # no JSON, or JSON of another form
@@ -78,10 +86,37 @@ def headless(run, mode, rules, wt, env, limit, prompt, out, add_dir=None, resume
         return False, stderr or stdout, {}, False
 
 
-def typed(mode, prompt, rules_file):
+def signed_in():
+    r = subprocess.run(["claude", "auth", "status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    return bool(json.loads(r.stdout).get("loggedIn"))
+
+
+def usage(folder, ask=None):
+    """The usage limits of the plan: [{name, percent, resets (seconds), model (only for a limit of one model)}]. The prompt `/usage` gives them with no model call.
+    ask(options, messages, wanted): another way to start the program (the app has one).
+    Claude Code answers it by itself, with `usage_report` (code.claude.com/docs/en/agent-sdk/typescript, SDKUsageReport). Only this field counts: when Claude Code gets no numbers, its text shows old ones with no mark."""
+    prompt = {"type": "user", "message": {"role": "user", "content": "/usage"}, "parent_tool_use_id": None, "session_id": ""}
+    ask = ask or (lambda options, messages, wanted: answer(["claude", *options], messages, folder, wanted))
+    said = ask(USAGE_ARGS, [prompt], lambda m: m.get("type") == "result" or "usage_report" in m)
+    return [{"name": limit_name(x), "percent": x.get("percent"), "resets": x.get("resets_at") and datetime.fromisoformat(x["resets_at"]).timestamp(),
+             **({"model": m} if (m := ((x.get("scope") or {}).get("model") or {}).get("display_name")) else {})} for x in said["usage_report"]["rate_limits"]["limits"]]
+
+
+def limit_name(x):
+    """The names that `/usage` shows."""
+    scope = x.get("scope") or {}
+    of = (scope.get("model") or scope.get("surface") or {}).get("display_name")
+    if x["kind"] == "session":
+        return "Current session"
+    if x["group"] == "weekly":
+        return f"Current week ({of or 'all models'})" if of or x["kind"] == "weekly_all" else "Current week"
+    return " ".join([x["kind"].replace("_", " ").capitalize(), *([f"({of})"] if of else [])])
+
+
+def typed(mode, model, prompt, rules_file):
     """The command that starts the session of a typed skill. The prompt comes first: --mcp-config and --tools take all the words that follow them.
     rules_file: the rules of the mode, or None for a mode whose rules are its SKILL.md: the plugin gives that text."""
-    return ["claude", prompt, *args(mode, rules_file)]
+    return ["claude", prompt, *args(mode, rules_file, model)]
 
 
 def update_skills(cwd=None):
