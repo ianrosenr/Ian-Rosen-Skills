@@ -507,3 +507,17 @@ def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
     w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
     h.turn()
     assert str(run_dir / "proof-check.md") in (w.tmp / "log.prompt").read_text()
+
+
+def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w):
+    w.conflict()
+    w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
+    card = h.turn()["app:pr-7"]["conflict"]
+    assert card["kind"] == "off" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    h.turn()
+    assert w.agents() == 1
+    file = w.app / ".git" / "shipit" / "conflicts" / "7.json"
+    file.write_text(json.dumps({**json.loads(file.read_text()), "at": time.time() - 3700}))
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    assert w.agents() == 2

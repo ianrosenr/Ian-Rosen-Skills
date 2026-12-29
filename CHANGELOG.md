@@ -11,6 +11,15 @@ Why: owner: the Done-when text in the PR was very complicated.
 - retro 1.1.1: the new section names.
 - The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
 
+## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
+Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
+- shipit 2.15.0, new `usage_stop.py`: it reads the usage limit and its end from the last words of a session. A session that stops there gets no second prompt, because that cannot work.
+- shipit home starts the stopped work again after the limit: a run, a build of a work chat, and the correction of a conflict. Before, each one stayed `failed` until the owner pressed a button.
+- The app asks GitHub about all repos at the same time (0.8 s in place of 2.9 s for 4 repos), and also when a build of a work chat ends.
+- The lead agent gets the end of a run one time. Before, it got it two times, and that could cost a second answer.
+- The chat keeps its elements while an agent writes: an open line of steps stays open, and a selected text stays selected.
+- New `.gitattributes`: git keeps both sides of this file in a merge, so it needs no agent. GitHub can still show the conflict until the app merges main into the branch.
+
 ## 2026-12-28: one PR with all open work
 Why: owner, 2026-12-28: each PR adds text at the top of this file, so each merge made a conflict in all others. The entries below keep the version numbers of their own branch. These numbers count:
 - implementer-build 1.3.0, implementer-fix 1.4.0: the texts for a work chat and the short Bash output together.
