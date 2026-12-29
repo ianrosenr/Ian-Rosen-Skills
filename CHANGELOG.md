@@ -5,6 +5,10 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-28: tests run in parallel
 - architecture 2.32.0, quick-talk 1.2.0: the default stack for new apps names pytest-xdist with `-n 4`.
 - GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
+## 2026-12-29: report review 0129-0149
+Why: the daily report review found two problems in the reports 0129 to 0149.
+- shipit 2.16.2, `provider_codex.py`: a session with no token count and a model that has a price gives no `no_price`. Before, the report said that `rules/providers.json` had no price and that the cost limit did not count. Both lines were false. The cost of that session stays `not known`. New case in `tests/test_each_provider.py`.
+- planner-wave 1.3.0, planner-hand 1.2.0 (`parts/planner-tiers-approach-write.md`): each test of Tests asserts a result that the code before the change does not give. Why: reports 0142, 0144 and 0148 each had a second review round for one finding only, a test that also passed without the change. In 0142 and 0144 the reviewer named the test of the spec as the cause. Report 0130 has one more such finding. The implementer rule "see it fail" stays.
 
 ## 2026-12-28: each typed skill in a full talk on real Codex
 Why: owner, 2026-12-28: "i need codex and claude to both be able to review implement grill architect run security skill etc." Result: docs/providers.md, "Typed skills on each provider".
@@ -72,6 +76,14 @@ Why: owner: the Done-when text in the PR was very complicated.
 - reviewer-round1 1.6.0, reviewer-round1-docs 1.4.0, reviewer-later 1.7.0, reviewer-comments 1.5.0: they give `real_run` and `before_you_merge`.
 - retro 1.1.1: the new section names.
 - The public fields of a reviewer (`real_run`, `before_you_merge`) never name a security finding or describe a hole.
+## 2026-12-28: one item is built on each open PR
+Why: in a chain of items, 48% of the time was the wait for a merge. Owner, 2026-12-28: "i like the idea of this but i dont want more than one branch off of something i havent merged in order to keep it controlled".
+- shipit 2.16.1: The new build behavior works with the changes for each provider.
+- shipit 2.16.0, new `on_pr.py`: while a PR waits for the owner, shipit builds and reviews one item that needs it. This replaces "it builds after the merge, from main" of shipit 1.37.0. Nothing is built on that second item.
+- The second item has no PR before the merge of the first PR. Then shipit puts its branch on main and opens its PR.
+- The first PR changed before its merge -> the reviews of the second item run again. It changed in the same lines -> the second item is planned and built again, and its old work stays in a branch `old/...`.
+- The second item takes one of the 4 places.
+- shipit home also starts such an item again after a usage limit.
 
 ## 2026-12-28: less waiting in shipit home, and work goes on after a usage limit
 Why: owner, 2026-12-28: "identify and fix all bottlenecks so that while im using the new ui, things are happening extremely efficiently and my usage is maximized". That day a limit ended at 16:00, and no work started again before 17:42.
