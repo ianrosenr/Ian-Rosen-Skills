@@ -198,7 +198,7 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
-**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer does not continue by itself: send it a message.
+**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer also goes on by itself: see [A chat that a usage limit stopped](#a-chat-that-a-usage-limit-stopped).
 
 It does not start a build when:
 - you pressed **Stop** in that repo. **Build** turns the automatic starts on again;
@@ -254,8 +254,16 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 |---|---|
 | The app knows it before your message | Your message goes to the next provider. A line in the chat says so. |
 | The turn of your message fails with the limit, and the agent did nothing yet | The app sends the same message to the next provider at once. You see the message one time. |
-| The turn fails with the limit after the agent wrote a text or used a tool | The chat moves, but the app does not send the message again: the work could run two times. With your next message, the new agent learns that the work is not complete, and it looks at the state first. |
-| Each provider is full | The chat says so, with the time when the first limit starts again. Send your message again then. |
+| The turn fails with the limit after the agent wrote a text or used a tool | The chat moves. The app does not send the message again: the work could run two times. It tells the new agent at once to look at what is done, to continue, and to do nothing two times. |
+| Each provider is full | The chat says so, with the time when the first limit starts again. It goes on by itself then. |
+
+#### A chat that a usage limit stopped
+No provider can run the chat at once -> the chat waits for the limit, and then goes on by itself. This is so with **Automatic** and with a provider that you selected. The note in the chat gives the time.
+- **The agent did nothing yet:** the app sends your messages again, with their images.
+- **The agent wrote a text or used a tool,** or it started the turn by itself: the app tells it to look at what is done, to continue, and to do nothing two times.
+- **The time:** the app looks at the clock of your Mac, so the wait also holds after a restart of the app or after your Mac slept. It waits at least 5 minutes. No time in the message of the limit -> the app tries again after one hour.
+- **Still full at that time** -> the chat waits for the next limit. A chat that works at that time gets the message when it rests.
+- **The wait ends** when you or the lead agent write to the chat, or when you press **Stop**, **Clear** or **End**. An event from shipit does not end it.
 
 - **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
 - **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
@@ -267,7 +275,7 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 |---|---|
 | A new chat, a build, a review or the correction of a conflict that starts later | It uses that provider. shipit reads the same choice |
 | The lead chat | It moves to that provider. A lead agent that works now moves when it stops |
-| A chat that is open | It keeps its provider. It also stays when its provider is full: the chat then shows the error of the program |
+| A chat that is open | It keeps its provider. It also stays when its provider is full: the chat then waits for the limit, and goes on by itself |
 | A build that runs | It goes on with the agents that it has |
 
 - **Only an installed program** can be selected. A program that is signed out -> the app starts its sign-in, and your browser opens.
@@ -330,7 +338,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `limit_wait.py` (a chat that a usage limit stopped goes on by itself), `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 

@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +31,7 @@ import repos  # noqa: E402
 import run_lock  # noqa: E402
 import chosen  # noqa: E402
 import usage_limits  # noqa: E402
+import limit_wait  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
 from question import asks_owner  # noqa: E402
@@ -692,11 +694,9 @@ def test_a_message_whose_turn_did_work_is_not_sent_again_and_the_new_agent_learn
     h.post("send", {"chat": chat, "text": "HALF merge it"})  # the agent uses a tool, and then the limit stops it
     until(lambda: h.chats.all[chat]["provider"] == new and not h.chats.about(chat)["busy"])
     time.sleep(0.5)
-    assert not got(h, w, chat, new, "HALF") and chat not in h.chats.live and "is not sent again, because the agent already started its work" in said(h, chat, "event")[0]
-    h.post("send", {"chat": chat, "text": "go on"})
-    until(lambda: got(h, w, chat, new, "go on"))
-    first = got(h, w, chat, new, "go on")[0]
-    assert "reached a usage limit in the middle of its work" in first and "owner: HALF merge it" in first and first.count("HALF") == 1 and first.rstrip().endswith("go on")
+    first = until(lambda: got(h, w, chat, new, "Do nothing two times"))[0]  # at once: the owner does not write
+    assert "now, and it continues the work" in said(h, chat, "event")[0]
+    assert "reached a usage limit in the middle of its work" in first and "owner: HALF merge it" in first and first.count("HALF") == 1 and first.rstrip().endswith("Do nothing two times.")
 
 
 def test_a_provider_that_is_known_as_full_gives_its_chat_away_at_the_next_message(h, w):
@@ -716,7 +716,7 @@ def test_when_each_provider_is_full_the_chat_says_it_with_the_time(h, w):
     w.set_full("claude", "codex")
     h.post("send", {"chat": chat, "text": "two"})
     note = until(lambda: [e for e in said(h, chat, "note") if "usage limits" in e])[0]
-    assert re.fullmatch(r"Codex and Claude reached their usage limits\. The first limit starts again at \d\d:\d\d\. Send your message again then\.", note)
+    assert re.fullmatch(r"Codex and Claude reached their usage limits\. The first limit starts again at \d\d:\d\d\. The chat goes on by itself then\.", note)
     until(lambda: not h.chats.about(chat)["busy"])
     time.sleep(0.5)
     assert len(said(h, chat, "event")) == 1 and len(got(h, w, chat, "codex", "two")) == 1 and said(h, chat, "owner").count("two") == 1  # one move, and no loop between the two
@@ -729,7 +729,7 @@ def test_a_provider_that_the_owner_selected_keeps_its_chats_also_when_it_is_full
     w.set_full("claude")
     use(h, w, claude=100)
     h.post("send", {"chat": chat, "text": "two"})
-    until(lambda: [e for e in said(h, chat, "note") if "hit your session limit" in e])
+    until(lambda: [e for e in said(h, chat, "note") if "Claude reached its usage limit. The limit starts again at" in e])
     time.sleep(0.3)
     assert h.chats.all[chat]["provider"] == "claude" and not said(h, chat, "event") and not codex_sent(w)
 
@@ -1989,6 +1989,156 @@ def test_stop_with_no_run_turns_the_automatic_starts_off(h, w):
     assert (w.app / ".git" / "shipit" / "wave-stop").exists() and "you stopped shipit" in h.state[0]["hold"] and "you stopped shipit" in h.agent("state", [])
 
 
+# ---------------------------------------------------------------- a chat that a usage limit stopped goes on by itself
+
+
+def later(monkeypatch, hours):
+    """The wall clock of the wait jumps, as after the Mac slept."""
+    monkeypatch.setattr(limit_wait, "time", SimpleNamespace(time=lambda: time.time() + hours * 3600, monotonic=time.monotonic, sleep=time.sleep))
+
+
+def stopped(h, w, provider, text="two", images=(), full=None):
+    """A chat of the selected provider whose turn a limit stopped. It waits."""
+    h.post("provider", {"provider": provider})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full(*(full or [provider]))
+    h.post("send", {"chat": chat, "text": text, "images": list(images)})
+    until(lambda: said(h, chat, "note") and not h.chats.about(chat)["busy"])
+    return chat
+
+
+def end_limit(h, w, monkeypatch):
+    w.set_full()
+    usage_limits.FILE.unlink(missing_ok=True)
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+
+
+def sent_to(h, w, provider, chat, word):
+    """got(), for a provider whose turn failed: the false codex keeps each message in its log."""
+    return [t for t in said(h, chat) if word in t] if provider == "claude" else got(h, w, chat, provider, word)
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_turn_that_did_nothing_is_sent_again_with_its_images_after_the_limit(provider, h, w, monkeypatch):
+    chat = stopped(h, w, provider, images=b64(PNG))
+    note = said(h, chat, "note")[0]
+    assert re.fullmatch(rf"{providers.name(provider)} reached its usage limit\. The limit starts again at \d\d:\d\d\. The chat goes on by itself then\.", note)
+    assert h.chats.all[chat]["wait"]["at"] >= time.time() + limit_wait.SOONEST - 5
+    h.chats.waits.look()  # too soon
+    assert h.chats.all[chat]["wait"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: not h.chats.all[chat].get("wait") and not h.chats.about(chat)["busy"])
+    if provider == "claude":
+        until(lambda: [t for t in said(h, chat) if "two" in t and "<image/png" in t])
+    else:
+        until(lambda: len(codex_sent(w)) == 3)
+        assert [p["type"] for p in codex_sent(w)[-1]["input"]] == [p["type"] for p in codex_sent(w)[-2]["input"]] and len(codex_sent(w)[-1]["input"]) == 2
+    assert said(h, chat, "owner").count("two") == 1 and "sends your last message again" in said(h, chat, "event")[-1]
+    h.chats.waits.look()
+    time.sleep(0.3)
+    assert len(said(h, chat, "event")) == 1
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_turn_that_did_work_continues_after_the_limit(provider, h, w, monkeypatch):
+    chat = stopped(h, w, provider, "HALF merge it")
+    end_limit(h, w, monkeypatch)
+    until(lambda: [e for e in said(h, chat, "event") if "tells the agent to continue" in e])
+    until(lambda: not h.chats.about(chat)["busy"])
+    if provider == "claude":
+        until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+        assert not [t for t in said(h, chat) if "Do nothing two times" in t and "HALF" in t]
+    else:
+        until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+        assert len(sent_to(h, w, provider, chat, "HALF")) == 1
+
+
+def test_a_turn_that_the_agent_started_itself_gets_the_continue_message(h, w, monkeypatch):
+    h.post("provider", {"provider": "claude"})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    with h.chats.lock:
+        h.chats.waits.add(chat, [], False, "")
+    until(lambda: said(h, chat, "note"))
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if "Do nothing two times" in t])
+
+
+def test_the_wait_holds_after_a_restart_of_the_app(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    old = h.chats
+    h.chats = app.Chats(old.folder, old.changed, old.models, old.args, old.env, old.lead_env, old.key, old.chosen)
+    old.stop()
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if t.endswith("two")])
+
+
+@pytest.mark.parametrize("end", ["stop", "clear", "remove", "owner", "lead"])
+def test_no_second_start_after_the_owner_or_the_lead_agent_acted(end, h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    w.set_full()
+    if end == "stop":
+        h.post("interrupt", {"chat": chat})
+    elif end == "clear":
+        h.chats.clear(chat)
+    elif end == "remove":
+        h.chats.remove(chat)
+    else:
+        h.chats.send(chat, "three", end)
+        until(lambda: [t for t in said(h, chat) if t.endswith("three")] and not h.chats.about(chat)["busy"])
+    before = h.chats.entries(chat)
+    end_limit(h, w, monkeypatch)
+    time.sleep(0.3)
+    assert h.chats.entries(chat) == before and not h.chats.all.get(chat, {}).get("wait")
+
+
+def test_an_event_of_shipit_keeps_the_wait_and_the_waiting_message(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    h.chats.send(chat, "[shipit] a PR is ready", "event")
+    until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
+    assert [t for _, t, _ in h.chats.all[chat]["wait"]["sent"]] == ["two", "[shipit] a PR is ready"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if "You said:" in t and "two" in t and "a PR is ready" in t])
+
+
+def test_a_chat_that_works_at_the_time_is_tried_at_the_next_look(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    w.set_full()
+    h.chats.send(chat, "WAIT", "event")
+    until(lambda: h.chats.about(chat)["busy"])
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+    time.sleep(0.2)
+    assert h.chats.all[chat]["wait"]
+    h.chats.live[chat]["client"].interrupt()
+    until(lambda: not h.chats.about(chat)["busy"])
+    h.chats.waits.look()
+    until(lambda: not h.chats.all[chat].get("wait"))
+
+
+def test_a_limit_that_is_still_full_makes_the_chat_wait_for_the_next_one(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+    until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
+    for _ in range(3):
+        h.chats.waits.look()
+    time.sleep(0.3)
+    assert len(said(h, chat, "note")) == 2 and len(said(h, chat, "event")) == 1 and h.chats.all[chat]["wait"]["at"] > limit_wait.time.time()
+
+
+def test_with_automatic_and_each_provider_full_the_chat_goes_on_after_the_limit(h, w, monkeypatch):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude", "codex")
+    h.post("send", {"chat": chat, "text": "two"})
+    until(lambda: [e for e in said(h, chat, "note") if "goes on by itself" in e] and not h.chats.about(chat)["busy"])
+    end_limit(h, w, monkeypatch)
+    until(lambda: not h.chats.all[chat].get("wait") and [e for e in said(h, chat, "event") if "usage limit is over" in e])
+
+
 # ---------------------------------------------------------------- the builds that start by themselves
 
 
@@ -2033,6 +2183,28 @@ def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(
     w.set_result({**RESULT, "items": [*RESULT["items"], {**limit, "detail": limit["detail"].replace("2099", "2020")}]})  # the limit started again
     assert auto() == 2 and auto() == 2  # that start wrote no new result, so the app does not try for ever
     assert "press Build" in h.state[0]["hold"]
+
+
+def test_an_item_with_a_worktree_and_a_report_starts_again_only_when_a_limit_stopped_it(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-1", "- [x] T-1").replace("- [ ] T-2", "- [x] T-2"))
+    commit(w)
+    wt, run = w.root / "app-worktrees" / "T-4", w.app / ".git" / "shipit" / "T-4"
+    wt.mkdir(parents=True)
+    run.mkdir(parents=True)
+    (run / "report.md").write_text("stopped")
+    failed = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: the program ended"}
+    w.set_result({**RESULT, "items": [failed]})
+    assert auto() == 0  # another failure waits for the owner
+    limit = {**failed, "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2020-01-01 10:00."}
+    w.set_result({**RESULT, "items": [limit]})
+    (wt / "IMPLEMENTME.md").write_text("## Questions\n- Which files?\n")
+    assert auto() == 0  # open questions wait too
+    (wt / "IMPLEMENTME.md").write_text("## Questions\nnone\n")
+    assert auto() == 1 and auto() == 1
+    h.auto = auto_start.AutoStart(h.auto.file)  # a restart of the app
+    assert auto() == 1
+    w.set_result({**RESULT, "items": [{**limit, "detail": limit["detail"].replace("2020-01-01", "2020-01-02")}]})  # the start reached a new limit
+    assert auto() == 2 and auto() == 2
 
 
 def test_an_item_on_an_open_pr_goes_on_after_a_usage_limit(auto, h, w):
