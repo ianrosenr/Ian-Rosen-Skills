@@ -257,6 +257,10 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 | The turn fails with the limit after the agent wrote a text or used a tool | The chat moves. The app does not send the message again: the work could run two times. It tells the new agent at once to look at what is done, to continue, and to do nothing two times. |
 | Each provider is full | The chat says so, with the time when the first limit starts again. It goes on by itself then. |
 
+- **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
+- **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
+- **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider.
+
 #### A chat that a usage limit stopped
 No provider can run the chat at once -> the chat waits for the limit, and then goes on by itself. This is so with **Automatic** and with a provider that you selected. The note in the chat gives the time.
 - **The agent did nothing yet:** the app sends your messages again, with their images.
@@ -264,10 +268,6 @@ No provider can run the chat at once -> the chat waits for the limit, and then g
 - **The time:** the app looks at the clock of your Mac, so the wait also holds after a restart of the app or after your Mac slept. It waits at least 5 minutes. No time in the message of the limit -> the app tries again after one hour.
 - **Still full at that time** -> the chat waits for the next limit. A chat that works at that time gets the message when it rests.
 - **The wait ends** when you or the lead agent write to the chat, or when you press **Stop**, **Clear** or **End**. An event from shipit does not end it.
-
-- **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
-- **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
-- **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider.
 
 **When you select Claude or Codex:**
 
