@@ -210,10 +210,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 raise ValueError("This chat is not there any more")
             if isinstance(self.live.get(chat, {}).get("client"), Compaction):
                 raise ValueError("The chat is compacted now")
+            if chat in self.queued:  # look_queued() starts it: a start from here would skip the wait of SETTLE
+                return
             old = None
-            self.calm.pop(chat, None)
             if self.pauses(chat):
-                self.queued.discard(chat)
                 old = self.start_compaction(chat)
             else:
                 self.queued.add(chat)

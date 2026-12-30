@@ -278,6 +278,7 @@ def test_a_queued_compaction_waits_for_the_turn_that_has_not_started_yet(h, monk
     else:
         client.background.clear()
     h.chats.look_queued()
+    h.post("compact", {"chat": chat})  # a second press does not skip the wait
     assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
     h.chats.busy(chat, True)  # the turn of the message, or of the result of the command
     h.chats.look_queued()
