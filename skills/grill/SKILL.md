@@ -1,10 +1,9 @@
 ---
 name: grill
 description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
-model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.16.0"
+  version: "2.16.1"
 ---
 
 # grill

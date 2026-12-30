@@ -13,8 +13,10 @@ from test_home import git, h, lists, needs_node, on_github, said, until, w  # no
 import actions  # noqa: E402
 import ahead  # noqa: E402
 import home  # noqa: E402
+import providers  # noqa: E402
 import repos  # noqa: E402
 import run_report  # noqa: E402
+import session_rules  # noqa: E402
 import ship  # noqa: E402
 import waiting  # noqa: E402
 import wave  # noqa: E402
@@ -418,3 +420,13 @@ def test_the_session_for_a_question_of_a_build_has_the_order_of_the_app(h, w, mo
     rests(h, "app:T-2:questions")
     rules = rules_of(w.calls("claude")[0])
     assert rules.index("Tell me everything") < rules.index("ask.py --by implementme") < rules.index("one question in each message") and "{skills}" not in rules
+
+
+@pytest.mark.parametrize("provider", list(providers.PROVIDERS))
+def test_the_agent_of_each_provider_gets_the_skill_of_its_session(provider):
+    first, rules = session_rules.first_message(provider, "grill", "chunk 2"), session_rules.session_rules("grill", False, provider)
+    body = (home_world.ROOT / "skills" / "grill" / "SKILL.md").read_text().split("\n---\n", 1)[-1].strip()
+    if session_rules.loads_skills(provider):  # its program has the skill, and its command starts it
+        assert first == "/irs:grill chunk 2" and not rules
+    else:
+        assert first == "Start grill. chunk 2" and body in rules

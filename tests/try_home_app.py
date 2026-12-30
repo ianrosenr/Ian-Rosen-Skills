@@ -23,6 +23,12 @@ if not sys.argv[2:]:  # with a number: it corrects a PR
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": os.path.abspath(".git/shipit/wave-stop")}))
     pathlib.Path(".git/shipit/wave.log").write_text(time.strftime("%Y-%m-%d %H:%M:%S %z") + " T-4: runs: impl-1\n")
+    run = pathlib.Path(".git/shipit/T-4")  # a Codex session builds T-4: what skills/shipit/sessions.py and provider_codex.py write while it runs
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+    events = [{"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'git status && ls'"}}, {"type": "item.completed", "item": {"id": "i2", "type": "agent_message", "text": "I read the spec. The search needs an index."}},
+              {"type": "item.started", "item": {"id": "i3", "type": "file_change", "changes": [{"path": os.path.abspath("src/search.py")}]}}, {"type": "item.started", "item": {"id": "i4", "type": "command_execution", "command": "/bin/zsh -lc 'uv run pytest -q'"}}]
+    (run / "session-impl-1-events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
 end = time.time() + 180
 while time.time() < end and os.getppid() == parent and not pathlib.Path(".git/shipit/wave-stop").exists():
     time.sleep(1)

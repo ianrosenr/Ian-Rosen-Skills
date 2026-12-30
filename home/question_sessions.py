@@ -13,6 +13,7 @@ from contracts import MODES
 from implementme_md import questions_none
 from plan_md import parse_plan
 from repos import git, has_plan
+from session_rules import first_message
 
 
 class Sessions:
@@ -110,7 +111,7 @@ class Sessions:
             self.chats.add(chat, found["title"], repo.folder, mode, repo=repo.name)
             self.chats.update(chat, step={k: found[k] for k in ("n", "name", "next")})
             try:
-                self.chats.send(chat, f"/irs:{then} chunk {n}")
+                self.chats.send(chat, first_message(self.chats.all[chat]["provider"], then, f"chunk {n}"))
             except ValueError:
                 self.chats.remove(chat)  # the row gets its check mark again
                 self.keep_lock(repo)

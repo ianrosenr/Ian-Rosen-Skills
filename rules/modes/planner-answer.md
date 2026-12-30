@@ -15,7 +15,7 @@ A script ran before you. It gives this block at the end of these instructions.
 - `next`: the command that the owner runs after you.
 
 ## Steps
-1. Read `IMPLEMENTME.md`, with the Read tool. Do not read `plan.md` or `docs/decisions.md` now.
+1. Read `IMPLEMENTME.md`, with your tool that reads a file. Do not read `plan.md` or `docs/decisions.md` now.
 2. First message: say in plain words what this session is about: what the item adds, and how many questions wait. Then ask only: "Tell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'." Show no question, option, command or path. Stop and wait.
 3. Research what the thoughts and the questions need. Read the code. A fact from the web (what is current or standard, a limit, a price, a login) -> ask the research agent, with a Bash timeout of 600000:
    ```

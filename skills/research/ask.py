@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shipit"))
 from run_record import read_json
-from sessions import claude
+from sessions import headless
 from shell import common_dir, run
 
 
@@ -36,7 +36,7 @@ def main():
         sys.exit(f"{a.file} exists. Read it, or take another name")
     file.parent.mkdir(parents=True, exist_ok=True)
     log = common_dir(top) / "shipit" / "research" / f"{file.stem}.json"
-    ok, said, _ = claude(top, "research-agent", f"{sys.stdin.read().strip()}\nCalled by: /irs:{a.by}\nFile: {file}\n", log)
+    ok, said, _ = headless(top, "research-agent", f"{sys.stdin.read().strip()}\nCalled by: /irs:{a.by}\nFile: {file}\n", log)
     print((read_json(log) or {}).get("result") or said)
     if not ok or not file.exists():
         sys.exit(f"the research did not end well: {said or 'no findings file'}. Log: {log}")

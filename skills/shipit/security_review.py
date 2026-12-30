@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from contracts import ROOT
 from run_record import PAUSED, End, read_json, write_json
-from sessions import claude
+from sessions import headless
 from shell import run
 
 MODE, LABEL = "security-reviewer", "security-1"
@@ -62,7 +62,7 @@ class SecurityReview:
         """(the answer, the cost of each session). It runs in a thread, so it does not write state.json."""
         costs, checked, why = [], self.session.with_name(f"session-{LABEL}-checked.json"), ""
         for _ in range(2):  # one more try when it gives no valid answer
-            ok, said, stats = claude(self.wt, MODE, self.packet.read_text(), self.session)
+            ok, said, stats = headless(self.wt, MODE, self.packet.read_text(), self.session)
             costs.append({"label": LABEL, "id": (read_json(self.session) or {}).get("session_id"), **stats})
             code, why = node("gate.cjs", "--input", self.session, "--meta", self.meta, "--repo", self.wt, "--fail-on", "never", "--show-low", "low", "--json", checked, cwd=self.wt) if ok else (2, said)
             if code in (0, PARTLY):
