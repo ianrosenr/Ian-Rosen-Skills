@@ -76,6 +76,12 @@ class Conflicts(Corrections):
             for p in repo.prs or []:  # a run of shipit saw a conflict that is not there any more
                 if (c := cards.get(p["url"].lower())) and c["state"] == "PR, conflict" and p["mergeable"] != "CONFLICTING":
                     c.update(state="PR open", step="")
+                elif c and c["state"] == "PR open" and p["mergeable"] == "CONFLICTING" and repo.only_look():  # mine() leaves it to the owner
+                    c.update(state="PR, conflict", step="")
+            if repo.only_look():  # an old run of shipit can say that the app corrects it, also when GitHub does not answer
+                for c in look["cards"]:
+                    if c["state"] == "PR, conflict":
+                        c["step"] = ""
             for p in self.mine(repo):
                 card = cards.get(p["url"].lower())
                 if p["mergeable"] != "CONFLICTING":

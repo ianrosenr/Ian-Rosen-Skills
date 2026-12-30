@@ -139,9 +139,8 @@ def w(tmp_path, monkeypatch):
 @pytest.fixture
 def h(w):
     (w.tmp / "home").mkdir()
-    (w.app / "plan.md").touch()  # an empty plan: only find_repos reads it
-    home = app.Home(w.tmp / "home", w.app.parent)
-    (w.app / "plan.md").unlink()
+    (w.tmp / "repos.txt").write_text(f"{w.app}\n")  # no plan.md: the list lets the app correct conflicts
+    home = app.Home(w.tmp / "home", w.app.parent, file=w.tmp / "repos.txt")
 
     def turn():
         """GitHub is asked, the app looks, and a correction that starts comes to its end. Return the cards."""

@@ -48,7 +48,7 @@ class Corrections:
 
     def mine(self, repo):
         """The open PRs that this app can correct."""
-        if not self.me or repo.github.split("/")[0].lower() != self.me:
+        if repo.only_look() or not self.me or repo.github.split("/")[0].lower() != self.me:
             return []
         return [p for p in repo.prs or [] if not p.get("isCrossRepository", True) and p.get("baseRefName") == "main" and ((p.get("author") or {}).get("login") or "").lower() == self.me]
 
@@ -87,6 +87,8 @@ class Corrections:
         return card
 
     def start(self, repo, number):
+        if repo.only_look():
+            raise ValueError("The app only looks at this repo")
         key = (repo.name, number)
         with self.lock:
             if any(name == repo.name for name, _ in self.now):
@@ -106,6 +108,8 @@ class Corrections:
         """The owner decided, or wants one more try (no text). The next agent gets each answer that the owner gave for this PR."""
         later = "Send your answer again when it is done" if text else "Try again when it is done"
         with self.shared.deciding:
+            if repo.only_look():
+                raise ValueError("The app only looks at this repo")
             p = next((p for p in self.mine(repo) if p["number"] == number), None)
             if p and self.used(repo, rows, p, chats, runs, cards):
                 raise ValueError(f"A chat or a run works on the branch of this PR. {later}")

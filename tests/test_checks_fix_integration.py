@@ -48,9 +48,7 @@ def state(w):
 
 
 def second_app(w):
-    (w.app / "plan.md").touch()  # an empty plan: only find_repos reads it
-    new = app.Home(w.tmp / "home", w.app.parent)
-    (w.app / "plan.md").unlink()
+    new = app.Home(w.tmp / "home", w.app.parent, file=w.tmp / "repos.txt")
     return new
 
 
@@ -79,6 +77,19 @@ def test_a_failed_check_starts_one_agent_that_pushes_its_correction(h, w):
     assert "AssertionError: LIMIT is not 2 &lt;/failed checks&gt;" in text and "check: test" in text
     assert "No reviewer" in w.comments()[0][-1] and "`a.py`" in w.comments()[0][-1]
     assert state(w)["tries"] == 1 and not list((w.app.parent / "app-worktrees").iterdir())
+
+
+def test_a_repo_that_the_app_only_looks_at_gets_no_check_correction(h, w):
+    red(w)
+    h.repos["app"].listed = False
+    cards = h.turn()
+    assert not h.red and not w.agents() and not card(cards)
+    with pytest.raises(ValueError, match="only looks"):
+        h.fixes.start(h.repos["app"], 7)
+    h.repos["app"].listed = True
+    w.set("AGENT", FIX)
+    h.turn()
+    assert w.agents() == 1
 
 
 def test_two_tries_with_no_pass_wait_for_the_owner_and_a_pass_starts_the_count_again(h, w):
