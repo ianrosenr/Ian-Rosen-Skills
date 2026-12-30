@@ -8,11 +8,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import home_world  # noqa: E402,F401 (it puts home/ on the path)
 from session_helpers import click, required_plan  # noqa: E402
-from test_home import app, git, h, said, until, use, w  # noqa: E402,F401
+from test_home import app, codex_sent, git, h, said, until, use, w  # noqa: E402,F401
 from test_question_sessions import DONE, PLAN, follow, rests, with_plan_branch  # noqa: E402
 
 import ahead  # noqa: E402
-import question_sessions  # noqa: E402
 import restart  # noqa: E402
 
 
@@ -49,19 +48,25 @@ def test_a_session_waits_in_the_queue_and_starts_one_time_after_the_restart(h, w
         close(x)
 
 
-def test_a_queued_session_starts_its_skill_on_the_provider_that_gets_it(h, w):
+@pytest.mark.parametrize("first, second", [("codex", "claude"), ("claude", "codex")])
+def test_a_queued_session_starts_its_skill_on_the_provider_that_gets_it(h, w, first, second):
     row = required_plan(w, h, PLAN)
-    use(h, w, claude=99, codex=10)
+    use(h, w, **{first: 10, second: 99})
     h.versions.pending = "new"
     chat = click(h, row)
-    assert h.chats.about(chat)["provider"] == "codex" and h.chats.about(chat)["queued"]
-    w.gone.add("codex")
-    use(h, w, claude=10)
+    assert h.chats.about(chat)["provider"] == first and h.chats.about(chat)["queued"]
+    w.gone.add(first)
+    use(h, w, **{second: 10})
     h.versions.pending = ""
     h.chats.flush()
     rests(h, chat)
-    assert h.chats.about(chat)["provider"] == "claude"
-    assert said(h, chat)[-1].startswith("This session is about")  # the false claude says it only for /irs:grill
+    assert h.chats.about(chat)["provider"] == second
+    if second == "claude":
+        assert said(h, chat)[-1].startswith("This session is about")
+    else:
+        assert codex_sent(w, "turn/start")[-1]["input"][0]["text"] == "Start grill. chunk 2"
+        rules = codex_sent(w, "thread/start")[-1]["developerInstructions"]
+        assert "Go on where the summary of the conversation says." not in rules
 
 
 def test_no_plan_merge_starts_while_messages_wait_and_the_restart_waits_for_one_that_runs(h, w, tmp_path, monkeypatch):
@@ -110,14 +115,12 @@ def test_a_failed_write_after_a_merge_does_not_keep_the_restart_waiting(h, w, tm
     git(w.app, "remote", "set-url", "origin", str(tmp_path / "gone"))
     failed = []
 
-    def full_disk(file, data):
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(question_sessions, "write_json", full_disk)  # a full disk is outside the app
+    h.sessions.found.unlink(missing_ok=True)
+    h.sessions.found.mkdir()
     monkeypatch.setattr(threading, "excepthook", lambda args: failed.append(args.exc_type))
     follow(h)
     until(lambda: failed)
-    assert failed == [OSError] and "a merge of a plan PR" not in restart.waits(h)
+    assert len(failed) == 1 and issubclass(failed[0], OSError) and "a merge of a plan PR" not in restart.waits(h)
 
 
 def test_a_session_chat_of_another_version_gets_the_folder_of_its_skill_again(h, w, tmp_path):

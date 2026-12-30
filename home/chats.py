@@ -185,7 +185,7 @@ class Chats:
             if not used and is_skill(c["mode"]):  # the message that starts the skill can wait in the queue, and each provider has its own words for it
                 role = MODES[c["mode"]]["role"]
                 self.outbox.reword(chat, first_message(c["provider"], role, ""), first_message(provider, role, ""))
-            if c["session"]:
+            if used and c["session"]:
                 self.keep(chat, c["session"])
             self.update(chat, provider=provider, session=CLIENTS[provider].new_session(), started=False, model="", carry=(used or bool(why) or c.get("carry", False)) and carry)
             if used or why:
