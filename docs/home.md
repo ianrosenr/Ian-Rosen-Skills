@@ -227,7 +227,7 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 ## How "Waiting on you" works
 The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.
 
-The list has three parts. Each part shows its count, and a part with nothing in it does not show:
+The list has these three parts, and the parts of the [planning sessions](#planning-sessions). Each part shows its count, and a part with nothing in it does not show:
 | Part | What is in it |
 |---|---|
 | PRs | Each open PR that is not a draft, except a PR that the app will merge itself. This includes PRs with failed checks |
