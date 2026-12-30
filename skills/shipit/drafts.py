@@ -19,6 +19,7 @@ from contextlib import contextmanager
 
 import automerge
 from checks import FAILED, latest, rollup_state, runs_on_pr
+from repo_tests import ci_job, of_job
 from run_record import read_json, write_json
 from shell import Stop, run
 
@@ -174,9 +175,18 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
     pushed(common, branch, commit)
 
 
+def tests_passed(rows, job):
+    """True when the CI test job ran and each part of it is green. A skipped job ran no test."""
+    said = {r.get("name") or "": str(r.get("conclusion") or "").upper() for r in latest(rows)}
+    parts = of_job(said, job)
+    return bool(parts) and all(said[n] == "SUCCESS" for n in parts)
+
+
 def passed(top, pr):
-    """True when the checks of the head of the PR pass, or the repo has no CI. A draft gate does not count."""
+    """True when the checks of the head of the PR pass, or the repo has no CI. A draft gate does not count. A repo that names its CI test job needs that job green."""
     rows = pr["statusCheckRollup"]
+    if (job := ci_job(top)) and not tests_passed(rows or [], job):
+        return False
     if gates := failures(top, rows)[1]:
         rows = [r for r in latest(rows) if r not in gates]
     if (state := rollup_state(rows)) != "none":

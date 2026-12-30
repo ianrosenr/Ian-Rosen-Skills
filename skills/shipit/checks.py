@@ -11,14 +11,20 @@ import sys
 import time
 from pathlib import Path
 
+from repo_tests import ci_job, of_job
+
 INTERVAL = 15
 
 
-def summarize(checks):
-    """Return ("pass" | "failed" | "pending", failed checks). No checks yet counts as pending."""
+def summarize(checks, job=""):
+    """Return ("pass" | "failed" | "pending", failed checks). No checks yet counts as pending. job: the CI test job, that must run and not be skipped."""
     if not checks or any(c["bucket"] == "pending" for c in checks):
         return "pending", []
     failed = [c for c in checks if c["bucket"] in ("fail", "cancel")]
+    parts = of_job([c["name"] for c in checks], job) if job else []
+    failed += [c for c in checks if c["name"] in parts and c["bucket"] == "skipping"]
+    if job and not parts and not failed:
+        return "pending", []
     return ("failed" if failed else "pass"), failed
 
 
@@ -99,13 +105,14 @@ def wait_checks(pr, cwd=None, timeout=570):
     """
     if not has_ci(cwd):
         return "none", []
+    job = ci_job(cwd)
     end, conflicts = time.monotonic() + timeout, 0
     while True:
         try:
             checks = json.loads(subprocess.run(["gh", "pr", "checks", str(pr), "--json", "name,bucket,link"], cwd=cwd, capture_output=True, text=True, timeout=120).stdout)
         except (ValueError, subprocess.TimeoutExpired):  # "no checks reported": GitHub has not started them yet
             checks = []
-        state, failed = summarize(checks)
+        state, failed = summarize(checks, job)
         if state != "pending" or time.monotonic() > end:
             return state, failed
         conflicts = conflicts + 1 if not checks and has_conflict(pr, cwd) else 0
