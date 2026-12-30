@@ -258,6 +258,15 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 3. The implementer fixes each comment, answers it, or replies with a proposal when you asked for one. The reviewer checks the fixes. shipit pushes and replies on each thread.
 4. You resolve the threads and merge.
 
+## Open and merge a PR in a normal chat
+A normal chat (not a run of shipit) can use one script for a PR. Without it, an agent makes a separate call for the push, the PR, each look at the checks, the merge and the update of main.
+```bash
+python3 skills/shipit/pr.py open "<title>" <text.md>          # push, open the PR, wait for the checks
+python3 skills/shipit/pr.py open "<title>" <text.md> --merge  # the same, then merge. Only when you asked for the merge
+python3 skills/shipit/pr.py merged                            # you merged it on GitHub: update the local main
+```
+Run it in the folder of the branch. It stops at the first problem: a failed check, no check, a conflict with main, or changes with no commit. The file `.git/irs-owner-merges` stops each merge. The checks can take some minutes.
+
 ## Security review
 
 A second agent looks only for security holes in the change. It works at the same time as the first review. It can read files and search in them, and nothing else. Its rules and its list of attacks are from Cloudflare (`vendor/security-audit/`).
