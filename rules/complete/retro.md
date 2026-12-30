@@ -18,7 +18,7 @@ Each model call reads the whole conversation again. Read each file one time. Pri
    - `R/IMPLEMENTME.md`, when the gap can be in the plan of the item;
    - the commit of the fix (`git show <sha>`), only the files that the finding names;
    - the present text of the one skill file or script that owns the step, from `origin/main` of the Skills repo. The table below names it.
-3. Read `CHANGELOG.md` of the Skills repo with `grep -n` for the rule. Its "Why" parts say why a rule exists. Never read the whole file.
+3. Search the git history of the Skills repo for the reason of the rule: `git log -S'<words of the rule>'`.
 4. Do not read a transcript (`session-*.json`), the whole diff of the item, or a skill file that the gap does not touch. The owner asks for more -> read it then.
 
 | Step | Owner of the step |
@@ -40,7 +40,7 @@ Each model call reads the whole conversation again. Read each file one time. Pri
 3. First ask: can a tool catch this class of miss (a lint rule, a test, a hook, a check in a script)? Yes -> propose that instead of more skill text, because an agent can miss text. The check belongs in the app repo -> propose a new action item for its plan.md, and change no skill. Else a skill edit: the smallest change that stops this class of miss. Show the diff; apply only what the user approves.
 4. A text in `rules/` -> change the file in `modes/` or `parts/`, never in `complete/`. Then run `python3 rules/join.py`. A part belongs to each mode that names it: check that the change is right for each one.
 5. Test case per gap: `tests/cases/<skill>/<slug>/` in the Skills repo (format: Skills repo README, Tests). Build the fixture by hand from this run's files, trimmed to the minimum. No secrets, no recorded model output, no saved session. `expected.md` = the user's words from step 2. A changed script -> add a case to its test file in `tests/` and run only that file.
-6. Bump the version of each edited skill file (minor: new rule; patch: wording). A text in `rules/` has its version in `rules/contracts.json`: bump each mode that uses it and add a CHANGELOG.md line.
+6. Bump the version of each edited skill file (minor: new rule; patch: wording). A text in `rules/` has its version in `rules/contracts.json`: bump each mode that uses it. Put the reason for the change in the commit message.
 7. Work in a new git worktree of the Skills repo, from `origin/main`. Branch `retro-t<n>-<slug>`, commit, push, `gh pr create` as ready, not draft (body: gaps, skill edits, new cases, `## Summary`, and the sections that `skills/shipit/pr_proof.py` writes: run it with no words to see how). Never merge.
 Skill tests are paused. Do not run `tests/run.py`. Do not wait for CI.
 The Skills repo is public. Put no text, name, host or URL from the app repo in the PR, the commits or the files. Name a report only by its ID.

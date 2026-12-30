@@ -37,8 +37,8 @@ import waiting  # noqa: E402
 import work_folder  # noqa: E402
 import work_report  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
+from builds import ENDS, Builds, limit_wait  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
-from builds import Builds  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
@@ -46,7 +46,7 @@ from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
-from run_record import read_json, write_json  # noqa: E402
+from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
@@ -62,6 +62,7 @@ TOLD = {"rests": "The chat had no work. Its agent starts now with your message."
         "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
         "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
+STOP_WAIT = 80  # seconds for the end of a stop. act.py waits 100
 
 
 class Home:
@@ -469,16 +470,58 @@ class Home:
 
     def tell(self, chat, text):
         """The lead agent writes in a separate chat for the owner."""
-        if chat == LEAD:
-            raise ValueError("This is your own chat. `tell` is for a separate chat")
-        if chat not in self.chats.all:
-            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
-        if not text.strip():
-            raise ValueError("The message has no text")
+        self.check_message(chat, text)
         context = self.builds.context(chat)
         before = self.chats.send(chat, text.strip(), "lead", f"{FROM_LEAD}\n\n{context}" if context else FROM_LEAD)
         self.builds.given(chat, context)
         return TOLD[before]
+
+    def check_message(self, chat, text=None):
+        """What `tell` and `stop-chat` need: a separate chat that is there, and a text that is not empty (None: no text)."""
+        if chat == LEAD:
+            raise ValueError("This is your own chat. `tell` and `stop-chat` are for a separate chat")
+        if chat not in self.chats.all:
+            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
+        if text is not None and not text.strip():
+            raise ValueError("The message has no text")
+
+    def stop_chat(self, chat, text=None):
+        """Stop, for the lead agent. It waits until the build is gone and the agent rests. The text goes only then: a turn that stops can lose it."""
+        self.check_message(chat, text)
+        end = time.monotonic() + STOP_WAIT  # from here: the lock of the builds can be busy for a long time
+        late = f"The stop is not finished after {STOP_WAIT} seconds{', so the text is not sent' if text else ''}. Run the command again later"
+        if not self.builds.lock.acquire(timeout=STOP_WAIT):
+            raise ValueError(late)
+        try:
+            build, busy = self.builds.of(chat), self.chats.live.get(chat, {}).get("busy")
+            self.chats.interrupt(chat)
+            self.builds.stop(chat, hold=True)  # a result that starts the agent again would start a turn that nobody stops
+        finally:
+            self.builds.lock.release()
+        while True:
+            done = False
+            if self.builds.lock.acquire(timeout=max(0, end - time.monotonic())):
+                try:
+                    self.builds.look_chat(chat)  # only this chat: the build of another one can take long
+                    done = not self.builds.of(chat) and not self.chats.live.get(chat, {}).get("busy")
+                finally:
+                    self.builds.lock.release()
+            if done and (text is None or time.monotonic() <= end):
+                break
+            if time.monotonic() > end:
+                raise ValueError(late)
+            time.sleep(0.1)
+        result = (read_json(Path(build["place"]) / "result.json") or {}) if build else {}
+        itself = bool(build) and result.get("pid") == build["pid"] and result["state"] != PAUSED and not limit_wait(result)  # it ended before the stop could reach it. A wait for a usage limit is not an end
+        ran = [name for name, runs in (("the build", build and not itself), ("the agent", busy)) if runs]
+        said = f"Stopped: {' and '.join(ran)}." if ran else "" if itself else "Nothing ran in this chat."
+        if itself:
+            where = result.get("url") or result.get("reason")
+            said = f"The build ended by itself, so the stop did not end it. Its result: {ENDS.get(result['state'], result['state'])}{f' ({where})' if where else ''}. {said}".strip()
+        if text is None:
+            return said
+        told = self.tell(chat, text)
+        return f"{said} {'Its agent starts now with your message.' if told == TOLD['rests'] else told}"
 
     def provider(self, data):
         """The provider that the window names. None: the one that runs a new chat now."""
@@ -589,6 +632,10 @@ class Home:
             if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")
             return self.tell(*words)
+        if do == "stop-chat":
+            if caller != LEAD:
+                raise ValueError("Only the lead agent can stop another chat")
+            return self.stop_chat(*words)
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

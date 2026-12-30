@@ -123,6 +123,12 @@ You can write in a chat yourself, or ask the lead agent, for example "tell the l
 - A question with choices, or a yes for a command, stays open: only you answer it, in the window. The agent reads the message after your answer.
 - A question in the text does not stay open: the message takes the chat off "Waiting on you". `act.py tell` says this to the lead agent.
 
+You can also ask the lead agent to stop a chat. It uses `act.py stop-chat <chat id>`, which does the same as **Stop** in that chat, and says what stopped.
+- With a text, `act.py stop-chat <chat id> "<text>"`, the agent of the chat gets the text after the stop is finished. So the chat can start a new build at once.
+- The build ended by itself before the stop -> the command says so, with its result. The result does not start the agent: it goes with the next message.
+- The stop is not finished after 80 seconds -> the text is not sent, and the command says so.
+- Only the lead agent can use it.
+
 ## Images in a message
 Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in the text box of a chat with `Cmd+V`. A small preview shows above the text. The **×** on it removes it.
 - A message can have more than one image, and it needs no text. Click a sent image to see it in full size.

@@ -12,5 +12,5 @@
 To change a rule:
 1. Change the file in `modes/`, `parts/`, `added/` or `files/`.
 2. Run `python3 rules/join.py`.
-3. Raise the version of each changed mode in `contracts.json`, and add a CHANGELOG.md line.
+3. Raise the version of each changed mode in `contracts.json`.
 4. Run `uv run --with pytest pytest -q tests/test_rules.py tests/test_contracts.py`.
