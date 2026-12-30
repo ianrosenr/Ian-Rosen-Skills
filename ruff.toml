@@ -1,0 +1,7 @@
+# The lint check of this repo (CLAUDE.md, list `## Checks`). It looks only for a name with no use:
+# an import (F401) and a local variable (F841). A review found such imports by hand, and each one cost a fix and one more review.
+# An import that only pytest uses (a fixture) keeps its comment `# noqa: F401`.
+extend-exclude = ["tests/cases", "vendor"]
+
+[lint]
+select = ["F401", "F841"]

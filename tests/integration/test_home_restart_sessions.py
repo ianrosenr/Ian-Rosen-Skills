@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import home_world  # noqa: E402,F401 (it puts home/ on the path)
 from session_helpers import click, required_plan  # noqa: E402
 from test_home import app, codex_sent, git, h, said, until, use, w  # noqa: E402,F401
-from test_question_sessions import DONE, PLAN, follow, rests, with_plan_branch  # noqa: E402
+from test_question_sessions import PLAN, follow, rests, with_plan_branch  # noqa: E402
 
 import ahead  # noqa: E402
 import restart  # noqa: E402

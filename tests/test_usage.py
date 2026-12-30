@@ -1,5 +1,4 @@
 """Free tests of the usage in the app home/, with a false claude and codex. Run: uv run --with pytest pytest tests/test_usage.py"""
-import json
 import threading
 import time
 

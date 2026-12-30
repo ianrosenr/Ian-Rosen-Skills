@@ -26,6 +26,7 @@
 shipit runs these before each review. Keep them short: the full suite runs on GitHub.
 - `uv run -q --with-requirements tests/requirements.txt tests/check_frontmatter.py`
 - `uv run -q --with-requirements tests/requirements.txt pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py tests/test_session_stubs.py`
+- `uv run -q --with-requirements tests/requirements.txt ruff check -q .`
 - `uv run -q --with-requirements tests/requirements.txt mypy`
 - `uv run -q --with-requirements tests/requirements.txt mypy --config-file mypy-core.ini`
 - `PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with-requirements tests/requirements.txt python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules`
