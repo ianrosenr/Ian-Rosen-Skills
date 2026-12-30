@@ -116,6 +116,7 @@ Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cl
 | `--max-budget-usd` (build 10, fix 5, check 5, page 5) | Stops a session at the cap. | A runaway session cannot cost much. The cap is an estimate, so it can go over a little. |
 | `FORCE_PROMPT_CACHING_5M=1` | 5-minute cache writes. | No subagents, so calls are seconds apart. It is in the env-vars docs now. |
 | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | No auto memory. | The session needs only the spec and the repo. |
+| `BASH_MAX_TIMEOUT_MS=240000` | A command of more than 4 minutes goes on in the background, and the agent gets a call. Claude Code stops no command for it. | The cache lives 5 minutes. Each call starts that time again. |
 | `BASH_MAX_OUTPUT_LENGTH=10000` | Shorter Bash output (default 30000 characters). | Long test logs fill the context. |
 | Fresh session per step, spec + git commits as the handoff | Build, check and fix never share a conversation. | Context rot: recall drops as context grows. The check is independent of the build. |
 

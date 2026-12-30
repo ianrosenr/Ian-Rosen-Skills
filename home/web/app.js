@@ -71,7 +71,7 @@ function drawRail() {
   const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
@@ -374,7 +374,7 @@ function drawChat(where) {
   while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy;
+  v.stop.hidden = !about?.busy && !about?.waits;
   v.model?.draw();
   v.compact.disabled = Boolean(about?.busy || about?.asks.length);
   v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
@@ -439,6 +439,10 @@ function conflictPart(c) {
   if (kind === "question") return askForm(null, { id: `conflict ${c.id}`, kind: "questions", questions: [{ id: "answer", question: text, options }] }, async (r) => { await send(r.answers.answer); toast("An agent corrects the conflict with your answer."); });
   return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the conflict with main: " : "Conflict with main. "), inline(text)),
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
+}
+
+function orderPart(c) {
+  return h("p", {}, h("strong", {}, "Merge ", c.first.map((x, i) => [i ? " and " : "", h("a", { href: x.url, target: "_blank", rel: "noreferrer" }, x.label)]), " first."));
 }
 
 function taskCard(c) {
@@ -554,7 +558,7 @@ function drawPane(force = true) {
       chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");

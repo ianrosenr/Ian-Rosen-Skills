@@ -14,7 +14,7 @@ The prompt gives each path and value.
 - `tools`: the folder with `reviewer-ui.md` and `reviewer-tiers.md`. `browser.py`: the path of a script for the browser proof.
 
 The prompt holds `spec`, `rules` and `input` whole. Do not open their files.
-A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run `test_cmd` and each lint, format and typecheck command of `.github/workflows/`, one time each, quietly. `truth.py` says `not run` -> skip it.
+A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run each lint, format and typecheck command of `.github/workflows/`, and the tests of the changed code, one time each, quietly. Do not run a full test suite that a workflow runs on each PR. No workflow runs `test_cmd` on a PR -> run `test_cmd` one time. `truth.py` says `not run` -> skip it.
 
 {{text-of-others}}
 

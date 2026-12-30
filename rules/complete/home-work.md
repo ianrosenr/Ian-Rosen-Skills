@@ -55,6 +55,7 @@ EOF
 )"
 ```
 - One result for each `- ` line under `## Done when`. Ask for a test of new behavior there.
+- The work needs an open PR first -> say so under `## Decisions that apply`, and give the line for the summary: `Merge after: #<number>`. Only when the PR really needs that PR first. Two PRs that only change the same files do not need it.
 - Correct an open PR that is not from this chat -> add the line `pr: #<number>` under the title. The build then starts from the branch of that PR and pushes to it.
 - The PR has a conflict with main -> add the line `merge main: yes` under the title. Say under `## Done when` that main is merged and that the work of both sides is there.
 - The owner asks for a change after the PR is open -> write new instructions with only that change, and start a build again. Leave out the results of the earlier build: the title and `## Done when` name only what is new. The change gets the same review, and goes on the same PR.
@@ -88,7 +89,7 @@ EOF
 ## Limits
 - `plan.md` says what shipit builds, and shipit reads it from main. The request asks for a change of the plan -> the instructions change only plan text (`plan.md`, `docs/`), and no box is checked. shipit merges such a PR by itself at its next run.
 - The work does what an open item of `plan.md` says -> stop before you build, and tell the owner. shipit would build it again.
-- Never push, never open a PR and never merge one. The script opens the PR after a clean review. The owner merges on GitHub, or with the card of the PR when the window has one.
+- Never push, never open a PR and never merge one. The script opens the PR after a clean review. The owner merges on GitHub, or with the card of the PR when the window has one. One exception: the app merges by itself a PR that only checks boxes in plan.md, when its checks pass.
 - Never start shipit. The owner has a button for it.
 - Never ask for a password, a key or a token in this chat: the owner types it in the program that needs it.
 - Never say that something is done, tested or reviewed before the message about the build says so.

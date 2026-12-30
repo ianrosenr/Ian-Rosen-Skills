@@ -94,6 +94,19 @@ def item_chat(h):
     return chat
 
 
+def test_the_owner_can_stop_a_chat_that_waits_for_a_usage_limit(window, h):
+    h.post("provider", {"provider": "claude"})  # Automatic would move the chat at once, with no wait
+    chat = item_chat(h)
+    window.open()
+    stop = window.page.locator("#pane").get_by_role("button", name="Stop")
+    stop.wait_for(state="hidden")
+    with h.chats.lock:
+        h.chats.waits.add(chat, [], False, "")
+    stop.click()
+    stop.wait_for(state="hidden")
+    assert "wait" not in h.chats.all[chat]
+
+
 def test_each_border_drags_its_panel(window):
     window.open()
     rail, pane, card = window.sizes()
