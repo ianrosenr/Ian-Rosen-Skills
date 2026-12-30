@@ -171,7 +171,7 @@ class Home:
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
-            lines += held.lines(self.repos[r["name"]])
+            lines += held.lines(self.repos, self.repos[r["name"]])
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
@@ -193,6 +193,8 @@ class Home:
         """Ask GitHub about all repos at the same time. The looks wait for it."""
         with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
             list(pool.map(lambda r: (r.refresh(), held.tidy(r, self.repos)), self.repos.values()))
+        for r in held.all_unlisted(self.repos):  # after the fetch of each plan
+            held.tidy(r, self.repos)
 
     def tell_lead(self, text):
         self.refresh()
@@ -463,13 +465,13 @@ class Home:
 
     def do_merge(self, data):
         c = self.find_card(data["card"])
+        if hold := held.on_card(c, self.repos):  # the file, not the last look. A PR of a repo that is not listed has no facts
+            raise ValueError(f"This PR is {holds.said(hold)}. End the hold first")
         if not c["pr"]:
             raise ValueError("GitHub did not give the facts of this PR yet. Wait one minute")
         if c["pr"]["sha"] != data["sha"]:
             raise ValueError("The PR has new code since you opened it. Read it again")
-        repo, pr = self.repos[c["repo"]], c["pr"]
-        if hold := held.on_card(c, self.repos):  # the file, not the last look
-            raise ValueError(f"This PR is {holds.said(hold)}. End the hold first")
+        repo = self.repos[c["repo"]]
         actions.merge(c["url"], data["sha"])
         if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
             self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again

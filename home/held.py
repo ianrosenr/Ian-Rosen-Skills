@@ -8,12 +8,14 @@ import re
 import subprocess
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import holds
 import work_md
 from builds import MODE as WORK
 from plan_md import parse_plan
+from repos import Repo
 from run_record import read_json
 from wave_report import PULL
 from work import place
@@ -41,10 +43,39 @@ def address(repo, number):
     return f"https://github.com/{repo.github}/pull/{number}"
 
 
+@lru_cache
+def clone_in(folder):
+    return Repo(folder)  # it asks git for the address one time
+
+
+def clone(plan_repo, name):
+    """The clone ../<name> that a plan item builds in (wave.py), or None. The app does not have to list it."""
+    folder = plan_repo.folder.parent / name
+    return clone_in(folder) if (folder / ".git").is_dir() else None
+
+
+def there_of(repos, plan_repo, name):
+    return repos.get(name) or clone(plan_repo, name)
+
+
+def unlisted(repos, plan_repo):
+    """The repos that the app does not list, and that an item of this plan builds in."""
+    names = {i["repo"].split("/")[-1] for c in parse_plan(plan_repo.plan()) for i in c["items"] if i["repo"]}
+    names -= {*repos, plan_repo.github.split("/")[-1]}
+    return [r for name in sorted(names) if (r := clone(plan_repo, name))]
+
+
+def all_unlisted(repos):
+    """unlisted() of all plans, each repo one time."""
+    return list({r.folder: r for plan_repo in list(repos.values()) for r in unlisted(repos, plan_repo)}.values())
+
+
 def repo_at(repos, url):
-    """The repo of the folder that has the PR with this address, or None."""
-    pull = PULL.search(url)
-    return next((r for r in repos.values() if r.github.lower() == pull[1].lower()), None) if pull else None
+    """The repo that has the PR with this address: a listed one, or one that a plan item builds in. None: no such repo."""
+    if not (pull := PULL.search(url)):
+        return None
+    has = lambda r: r.github.lower() == pull[1].lower()
+    return next((r for r in repos.values() if has(r)), None) or next((r for r in all_unlisted(repos) if has(r)), None)
 
 
 def built_for(plan_repo, item, pr):
@@ -110,7 +141,7 @@ def target(repos, chats, looks, word):
     other = other.split("/")[-1]
     if other == (repo.github.split("/")[-1] or repo.name):
         other = ""
-    there = repos.get(other) if other else repo
+    there = there_of(repos, repo, other) if other else repo
     prs = (there.prs or []) if there else []
     if pull := next((p for p in prs if (built_for(repo, item, p) if other else not p.get("isCrossRepository", True) and item_of(p["headRefName"]) == item)), None):
         repo_there, on = of_pr(there, pull["number"])
@@ -152,7 +183,8 @@ def put(repos, chats, looks, word, reason, after=""):
 
 def release(repos, chats, looks, word):
     repo = repos.get(word.partition(":")[0])
-    on = next((h for h in holds.load(repo.common) if h["target"] == word and not h.get("closed")), None) if repo else None  # the plan can have no such item any more
+    places = [repo, *unlisted(repos, repo)] if repo else []  # a hold can be in the clone that built the item
+    repo, on = next(((r, h) for r in places for h in holds.load(r.common) if h["target"] == word and not h.get("closed")), (None, None))  # the plan can have no such item any more
     if not on:
         repo, on = target(repos, chats, looks, word)
     with LOCK:
@@ -170,7 +202,7 @@ def tidy(repo, repos):
     for hold in holds.load(repo.common):
         if not repo.github:
             continue
-        there = repos.get(hold["in"]) if hold.get("in") else repo  # where the PR is
+        there = there_of(repos, repo, hold["in"]) if hold.get("in") else repo  # where the PR is
         over, found, closed = bool(hold["after"]) and state_of(hold["after"]) == "MERGED", 0, bool(hold.get("closed"))
         branch = ""
         if not over and hold.get("pr"):
@@ -182,12 +214,14 @@ def tidy(repo, repos):
         elif not over and there and there.github:
             ours = lambda p: built_for(repo, hold["item"], p) if hold.get("in") else holds.match(hold, branch=p["headRefName"], fork=p.get("isCrossRepository", True))
             pull = next((p for p in there.prs or [] if ours(p)), None)
-            if not pull:  # it can be merged or closed already, after the hold began
+            if not pull:  # the app does not list the repo, or the PR was merged or closed already, after the hold began
                 fields = "number,title,body,state,headRefName,createdAt,isCrossRepository"
                 every = gh("pr", "list", "--repo", there.github, "--state", "all", "--limit", "100", "--json", fields) or []
-                ended = [p for p in every if p.get("state") in ENDED and p.get("createdAt", "") >= hold["at"] and ours(p)]
-                over = any(p["state"] == "MERGED" for p in ended)
-                pull, closed = (ended[0], True) if ended and not over else (None, closed)
+                pull = next((p for p in every if p.get("state") == "OPEN" and ours(p)), None)
+                if not pull:
+                    ended = [p for p in every if p.get("state") in ENDED and p.get("createdAt", "") >= hold["at"] and ours(p)]
+                    over = any(p["state"] == "MERGED" for p in ended)
+                    pull, closed = (ended[0], True) if ended and not over else (None, closed)
             if pull:
                 found, branch = pull["number"], pull["headRefName"] if hold.get("in") else hold.get("branch", "")
         if over or found or closed != bool(hold.get("closed")):
@@ -202,6 +236,12 @@ def change(repo, there, hold, over, found, branch, closed):
             return
         new = {k: v for k, v in hold.items() if k not in ("closed", "in")}
         new.update({"closed": True} if closed else {}, **({"pr": found} if found else {}))
+        twins = [h for h in holds.load(there.common) if h.get("pr") == found and h["id"] != hold["id"]] if found else []
+        if twins:  # the PR has a hold already: the newer one wins
+            newest = max([new, *twins], key=lambda h: h["id"])
+            new.update({k: newest[k] for k in ("target", "reason", "after", "at", "id") if k in newest})
+            if there is repo:
+                now = [h for h in now if h not in twins]
         if found and hold.get("in"):  # first the new place, then the old one: the hold is never in no file
             new.update(item="", branch=branch)
             holds.save(there.common, [*(h for h in holds.load(there.common) if h.get("pr") != found), new])
@@ -245,6 +285,7 @@ def mark(looks, repos, chats):
     return looks
 
 
-def lines(repo):
-    """Each hold of a repo, for the <state> of the lead agent."""
-    return [f"  hold: {h['target']} On hold: {h['reason']}" + (f" (ends by itself after {h['after']} is merged)" if h["after"] else "") for h in holds.load(repo.common) if not h.get("closed")]
+def lines(repos, repo):
+    """Each hold of a repo, for the <state> of the lead agent. Also the holds in the clones that the app does not list."""
+    found = [h for r in (repo, *unlisted(repos, repo)) for h in holds.load(r.common)]
+    return [f"  hold: {h['target']} On hold: {h['reason']}" + (f" (ends by itself after {h['after']} is merged)" if h["after"] else "") for h in found if not h.get("closed")]

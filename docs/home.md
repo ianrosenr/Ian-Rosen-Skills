@@ -197,6 +197,7 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 A hold is for a PR that is not ready, for example because you changed a decision that it uses.
 - You change a decision in the lead chat -> the lead agent holds each open PR and building item that uses the old one, and tells you why.
 - A held PR is not under "Waiting on you". It is under "Working" as "On hold: <reason>". Its card has no **Merge**, and has **End the hold**. A held PR whose chat asks a question stays under "Questions".
+- A hold also works for a PR in a repo that the app does not list, when a plan item builds there (`repo: <name>`, clone at `../<name>`).
 - No automatic merge of shipit merges it. A hold posts nothing on GitHub, and you can still merge the PR there yourself.
 - A hold ends when you or the lead agent end it, when its PR is merged or closed, or after the PR that must merge first is merged. A PR that was closed and opens again is on hold again.
 - The holds are in `.git/shipit/holds.json` of the repo, so they stay after a restart.

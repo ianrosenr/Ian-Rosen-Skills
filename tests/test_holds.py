@@ -8,7 +8,7 @@ import pytest
 
 from home_world import PR, URL
 from test_builds import WORK, act, chat  # noqa: F401
-from test_home import git  # noqa: F401
+from test_home import git, works_on  # noqa: F401
 from test_home import app, cards, h, lists, make, needs_node, other_pr, repos, show, skills, until, w, wave  # noqa: F401
 
 import builds  # noqa: E402
@@ -264,3 +264,83 @@ def test_a_held_pr_with_a_question_about_its_conflict_stays_under_questions(h):
     assert lists(h)["Questions"] == ["app:T-1", "app:T-2"]
     state = h.short_state()
     assert f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed Keep red or blue? On hold: old" in state
+
+
+# ------------------------------------------------------------ an item that builds in a repo that the app does not list
+
+
+@pytest.fixture
+def unlisted(h, lib):
+    """me/lib has no plan.md, so the app does not list it."""
+    del h.repos["lib"]
+    h.look()
+    return repos.Repo(lib.folder)
+
+
+@pytest.mark.parametrize("word", [LIB, "app:T-1"])
+def test_a_hold_holds_a_card_of_a_repo_that_is_not_listed(h, w, unlisted, word):
+    r = lead(h, "hold", word, "old")
+    assert r.returncode == 0, r.stderr
+    assert cards(h)["app:T-1"]["held"]["reason"] == "old"
+    assert f"  hold: {word} On hold: old" in h.short_state()
+    with pytest.raises(ValueError, match="on hold: old. End the hold first"):
+        h.post("merge", {"card": "app:T-1", "sha": "abc123"})
+    assert not [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+    assert lead(h, "release", word).returncode == 0 and not holds.load(unlisted.common) and not kept(h)
+
+
+@pytest.mark.parametrize("end, left", [("MERGED", []), ("CLOSED", [True])])
+def test_an_item_hold_moves_to_its_pr_in_a_repo_that_is_not_listed_and_ends_with_it(h, unlisted, monkeypatch, end, left):
+    assert lead(h, "hold", "app:T-4", "old").returncode == 0
+    monkeypatch.setattr(held, "gh", lambda *a: None)
+    h.refresh()
+    assert [(x["item"], x["in"]) for x in kept(h)] == [("T-4", "lib")]
+    monkeypatch.setattr(held, "gh", lambda *a: [built(state="OPEN", createdAt="2000-01-01T00:00:00Z")])
+    h.refresh()
+    assert not kept(h) and [x["pr"] for x in holds.load(unlisted.common)] == [31]
+    monkeypatch.setattr(held, "gh", lambda *a: None)
+    h.refresh()
+    assert [x.get("closed") for x in holds.load(unlisted.common)] == [None]
+    monkeypatch.setattr(held, "gh", lambda *a: {"state": end})
+    h.refresh()
+    assert [x.get("closed") for x in holds.load(unlisted.common)] == left
+
+
+def test_release_of_an_item_ends_its_hold_that_moved_to_a_repo_that_is_not_listed(h, unlisted, monkeypatch):
+    lead(h, "hold", "app:T-4", "old")
+    monkeypatch.setattr(held, "gh", lambda *a: [built(state="OPEN", createdAt="2999-01-01T00:00:00Z")])
+    h.refresh()
+    r = lead(h, "release", "app:T-4")
+    assert r.returncode == 0, r.stderr
+    assert not holds.load(unlisted.common)
+
+
+# ------------------------------------------------------------ a hold that moves to a PR with a hold
+
+
+@pytest.mark.parametrize("other", [False, True])
+@pytest.mark.parametrize("newer", ["item", "pr"])
+def test_a_hold_that_moves_to_its_pr_keeps_the_newer_hold_on_it(h, lib, other, newer):
+    repo, item = (lib, "T-4") if other else (h.repos["app"], "T-2")
+    repo.prs = []  # the app does not see the PR yet, so the two holds are not on one target
+    url = f"https://github.com/{repo.github}/pull/31"
+    sets = {"item": (f"app:{item}", "from the item", OTHER), "pr": (url, "from the PR", "")}
+    for name in sorted(sets, key=lambda name: name == newer):
+        r = lead(h, "hold", *[x for x in sets[name] if x])
+        assert r.returncode == 0, r.stderr
+    repo.prs = [built(url=url, title=f"{item}: Search", headRefName=f"{item.lower()}-search")]
+    held.tidy(h.repos["app"], h.repos)
+    assert [(x["reason"], x["after"], x["pr"]) for x in holds.load(repo.common)] == [(sets[newer][1], sets[newer][2], 31)]
+    assert not other or not kept(h)
+
+
+@needs_node
+def test_a_held_pr_with_a_question_and_a_chat_that_works_shows_under_working_in_both(h):
+    lead(h, "hold", URL, "old")
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    works_on(h, chat)
+    cards(h)["app:T-1"]["conflict"] = {"kind": "question", "text": "Keep red or blue?"}
+    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1"]}
+    state = h.short_state()
+    assert f"  works: app:T-1 Login page [PR] {URL} the chat {chat} works on it On hold: old" in state
+    assert "waits for the owner: app:T-1" not in state
