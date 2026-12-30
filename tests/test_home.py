@@ -47,18 +47,20 @@ IN_A_THREAD = chosen.Chosen.look  # what the app does. tests/conftest.py replace
 
 
 @pytest.fixture
-def w(tmp_path, monkeypatch):
+def w(tmp_path, monkeypatch, request):
     world = World(tmp_path)
     for k, v in world.env.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
     monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
     monkeypatch.delenv("IRS_PROVIDER", raising=False)
     monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
     world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers
     monkeypatch.setattr(usage_limits, "ask", lambda provider: (provider not in world.gone, world.limits.get(provider)))
-    monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
-    world.lock = tmp_path / "wave.lock"
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
+        world.lock = tmp_path / "wave.lock"
     return world
 
 
@@ -445,6 +447,7 @@ def test_the_open_questions_of_an_item_go_to_the_planning_agent(h, w, monkeypatc
         h.post("questions", {"card": "app:T-1"})
 
 
+@pytest.mark.parametrize("w", [True], indirect=True)
 @pytest.mark.parametrize("suffix, plan_arg", [
     (", then `/irs:shipit` there: it builds the item again.", False),
     (", then `/irs:shipit` there: it builds the item again.", True),
