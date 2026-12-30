@@ -30,6 +30,7 @@ HEADLESS_ENV = {
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1",  # its rules say what it does with git
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "3600000",
     "FORCE_PROMPT_CACHING_5M": "1",  # docs/token-management.md
+    "BASH_MAX_TIMEOUT_MS": "240000",  # a longer command goes on in the background, and the agent gets a call before its cache of 5 minutes ends
 }
 # What Claude Code says when the plan of the owner has no usage left. It is the result of a session that ended with an error. An epoch time can follow a `|`.
 USAGE_LIMIT = re.compile(r"(?i)\b(?:usage|session|weekly|5-hour|opus|sonnet) limit\b|hit your [\w -]*limit|limit reached|out of extra usage")
