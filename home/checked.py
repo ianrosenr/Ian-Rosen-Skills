@@ -1,7 +1,7 @@
 """The items that the owner checked off in the window. It only keeps them off the list: plan_tick.py checks a task in plan.md.
 
 An owner task stays off. Another item comes back when a newer run of shipit still needs the owner, or when its state changed.
-An open PR that is not a draft stays on the list: only the draft flag of GitHub takes it off "PRs".
+An open PR that is not a draft stays on the list: only the draft flag of GitHub takes it off "PRs". It gets no mark.
 """
 
 import json
@@ -23,6 +23,8 @@ class Checked:
         return json.dumps([card["state"], card["url"], card["detail"], result.stat().st_mtime if result.exists() else 0])
 
     def add(self, card, folder):
+        if card.get("pr") and not card["pr"]["draft"]:
+            return self.back(card["id"])  # it stays listed, and a mark would hide it when it is a draft again
         self.save({**self.marks, card["id"]: self.mark(card, folder)})
 
     def back(self, card_id):

@@ -233,3 +233,23 @@ def test_with_no_reported_check_only_a_repo_with_no_ci_is_ready(tmp_path, workfl
         w.git("commit", "-q", "-m", "no CI")
     assert drafts.passed(w.app, {"statusCheckRollup": [], "headRefOid": w.git("rev-parse", "HEAD")}) is (workflow is None)
     assert not drafts.passed(w.app, {"statusCheckRollup": [], "headRefOid": "f" * 40})
+
+
+def test_a_merge_of_main_keeps_the_draft_that_the_owner_set_after_a_push_that_failed(tmp_path, monkeypatch):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    open_pr(w)
+    move_main(w)
+    hook = w.tmp / "app.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    folder = tmp_path / "app-worktrees" / "update-T-1"
+    with pytest.raises(Stop):
+        worktrees.update_branch(w.app, folder, "t-1-x")
+    look(w)
+    assert not w.pr()["isDraft"]
+    hook.unlink()
+    w.gh(prs=[{**w.pr(), "isDraft": True}], ci="pass")  # the owner sets it back
+    assert worktrees.update_branch(w.app, folder, "t-1-x") is None
+    look(w)
+    assert w.pr()["isDraft"]

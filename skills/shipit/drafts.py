@@ -154,7 +154,7 @@ def promote(top, common, number):
             return False
         if pr["isDraft"]:
             run("gh", "pr", "ready", str(number), cwd=top)
-        save(common, number, approved=pr["headRefOid"], due=False)
+        save(common, number, approved=pr["headRefOid"], due=False, next="")  # no push is on the way now
         return pr["isDraft"]
 
 

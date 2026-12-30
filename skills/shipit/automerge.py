@@ -13,6 +13,7 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from checks import FAILED
 from run_record import read_json
 
 LIST = ".github/shipit-critical.txt"
@@ -44,7 +45,6 @@ TEST = re.compile(r"(^|/)tests?/|\.test\.[tj]sx?$")  # a file src/test_x.py can 
 TEXT = re.compile(r"^docs/.*\.(md|html|svg|d2)$|\.md$")
 PLAIN = re.compile(r"^(?!docs/(adr/|(decisions|hosting|outside-systems)\.md$))((.*/)?README\.md|CHANGELOG\.md|docs/.*\.(md|html|svg|d2))$")  # text whose fix needs no second review. A decision, a hosting fact and a command that agents run are not plain text
 TEXT_FIX = "clean after round 1 (text fix)"  # the result of a build whose fix needed no second review
-FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 
 
 def git(cwd, *args):

@@ -208,6 +208,17 @@ def test_the_app_marks_a_draft_of_a_work_chat_ready_when_its_checks_pass(h, w):
     assert [c[2] for c in w.calls("gh") if "ready" in c] == ["20"] and cards(h)["app:pr-21"]["pr"]["draft"]  # 21 is not a PR of shipit
 
 
+@pytest.mark.parametrize("before", [False, True])
+def test_done_on_a_ready_pr_does_not_hide_it_when_it_is_a_draft_later(h, w, before):
+    if before:  # the owner took it off as a draft, then it became ready
+        show(h, w, other_pr(20, isDraft=True))
+        h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20))
+    h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20, isDraft=True))
+    assert "app:pr-20" in lists(h)["Drafts"]
+
+
 def test_a_pr_from_a_fork_names_no_item(h, w):
     found = show(h, w, PR, other_pr(8, "t-2-x", isCrossRepository=True))
     assert found["app:T-2"]["url"] == "" and found["app:pr-8"]["state"] == "PR open"
