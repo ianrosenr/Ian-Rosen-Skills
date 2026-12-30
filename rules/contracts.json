@@ -209,7 +209,7 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "retro": {
-   "version": "1.1.1",
+   "version": "1.2.0",
    "role": "retro",
    "start": "typed",
    "job": "Find why one run was not clean, with the owner",
@@ -319,7 +319,7 @@
    "returns": ["findings file", "block of 25 lines"]
   },
   "conflict": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
