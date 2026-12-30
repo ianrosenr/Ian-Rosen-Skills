@@ -1,5 +1,6 @@
 """shipit home and a new version: the planning sessions obey the queue, and what they keep survives the restart."""
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -7,10 +8,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import home_world  # noqa: E402,F401 (it puts home/ on the path)
 from session_helpers import click, required_plan  # noqa: E402
-from test_home import app, git, h, said, until, w  # noqa: E402,F401
+from test_home import app, git, h, said, until, use, w  # noqa: E402,F401
 from test_question_sessions import DONE, PLAN, follow, rests, with_plan_branch  # noqa: E402
 
 import ahead  # noqa: E402
+import question_sessions  # noqa: E402
 import restart  # noqa: E402
 
 
@@ -47,39 +49,75 @@ def test_a_session_waits_in_the_queue_and_starts_one_time_after_the_restart(h, w
         close(x)
 
 
+def test_a_queued_session_starts_its_skill_on_the_provider_that_gets_it(h, w):
+    row = required_plan(w, h, PLAN)
+    use(h, w, claude=99, codex=10)
+    h.versions.pending = "new"
+    chat = click(h, row)
+    assert h.chats.about(chat)["provider"] == "codex" and h.chats.about(chat)["queued"]
+    w.gone.add("codex")
+    use(h, w, claude=10)
+    h.versions.pending = ""
+    h.chats.flush()
+    rests(h, chat)
+    assert h.chats.about(chat)["provider"] == "claude"
+    assert said(h, chat)[-1].startswith("This session is about")  # the false claude says it only for /irs:grill
+
+
 def test_no_plan_merge_starts_while_messages_wait_and_the_restart_waits_for_one_that_runs(h, w, tmp_path, monkeypatch):
     with_plan_branch(w, tmp_path, h)
-    tries = []
-    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", lambda n, cwd, head: (tries.append(n), (False, "#9: a check failed"))[1])
+    head = git(w.app, "rev-parse", "plan-chunk-2")
+    w.set_prs([{"number": 9, "headRefName": "plan-chunk-2", "headRefOid": head, "files": [{"path": "plan.md"}], "isCrossRepository": False, "isDraft": False}])
+    monkeypatch.setenv("MERGE_NO", "1")  # GitHub refuses the merge, so the branch stays
+
+    def merges():
+        return [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+
     h.versions.pending = "new"
     h.follow_plans(True)
-    assert not tries and not h.sessions.running
+    assert not merges() and not h.sessions.running
     h.sessions.running.add("app")
     assert "a merge of a plan PR" in restart.waits(h) and not restart.decide(h)
     h.sessions.running.clear()
     h.versions.pending = ""
     follow(h)
-    assert tries == [2]
+    assert len(merges()) == 1
 
     x = again(h, w, tmp_path)
     try:
         follow(x, fresh=True)
-        assert tries == [2]  # one time for each commit of the branch, also after a restart
+        assert len(merges()) == 1  # one time for each commit of the branch, also after a restart
     finally:
         close(x)
 
 
-def test_a_problem_with_main_stays_after_a_restart(h, w, tmp_path, monkeypatch):
+def test_a_problem_with_main_stays_after_a_restart(h, w, tmp_path):
     with_plan_branch(w, tmp_path, h)
-    monkeypatch.setattr(ahead, "update_main", lambda _: "no network")
+    git(w.app, "remote", "set-url", "origin", str(tmp_path / "gone"))
     follow(h)
+    problem = h.sessions.stuck["app"]
     x = again(h, w, tmp_path)
     try:
         follow(x, fresh=True)
-        assert x.sessions.stuck == {"app": "no network"}
-        assert len([e for e in x.chats.entries("lead") if "no network" in e["text"]]) == 1
+        assert x.sessions.stuck == {"app": problem}
+        assert len([e for e in x.chats.entries("lead") if problem in e["text"]]) == 1
     finally:
         close(x)
+
+
+def test_a_failed_write_after_a_merge_does_not_keep_the_restart_waiting(h, w, tmp_path, monkeypatch):
+    with_plan_branch(w, tmp_path, h)
+    git(w.app, "remote", "set-url", "origin", str(tmp_path / "gone"))
+    failed = []
+
+    def full_disk(file, data):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(question_sessions, "write_json", full_disk)  # a full disk is outside the app
+    monkeypatch.setattr(threading, "excepthook", lambda args: failed.append(args.exc_type))
+    follow(h)
+    until(lambda: failed)
+    assert failed == [OSError] and "a merge of a plan PR" not in restart.waits(h)
 
 
 def test_a_session_chat_of_another_version_gets_the_folder_of_its_skill_again(h, w, tmp_path):

@@ -82,9 +82,10 @@ class Builds:
 
     def run(self, chat, build, go_on):
         env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
-        script = build.get("script", "")
-        # chats.json is in a folder that the lead agent can write: run only a copy that the app keeps
-        if not (Path(script).is_file() and Path(script).resolve().is_relative_to(self.kept.resolve())):
+        saved = build.get("script", "")
+        # chats.json is in a folder that the lead agent can write: run only a copy that the app keeps. Check and run the same resolved path, so a link cannot change between the two
+        script = str(Path(saved).resolve())
+        if not (saved and Path(script).is_file() and Path(script).is_relative_to(self.kept.resolve())):
             script = str(SCRIPT)  # a new build. It keeps the files of this version until its end
         with (Path(build["place"]) / "output.log").open("a") as out:
             p = subprocess.Popen([sys.executable, script, *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)

@@ -265,6 +265,13 @@ def test_the_agents_cannot_write_the_files_that_the_app_runs(h, tmp_path):
     h.builds.run(chat, {"place": str(place), "script": str(evil), "starts": 0}, go_on=True)
     h.builds.mine[chat].wait(30)
     assert h.builds.of(chat)["script"] == str(builds.SCRIPT) and not marker.exists()
+    kept = make(tmp_path / "kept").resolve()
+    (kept / "work.py").write_text("")
+    (link := tmp_path / "link.py").symlink_to(kept / "work.py")  # the agent can point its link to another file after the check
+    h.builds.kept = kept
+    h.builds.run(chat, {"place": str(place), "script": str(link), "starts": 0}, go_on=True)
+    h.builds.mine[chat].wait(30)
+    assert h.builds.of(chat)["script"] == str(kept / "work.py")
 
 
 @pytest.mark.parametrize("state, running, failed", [

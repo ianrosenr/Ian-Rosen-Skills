@@ -205,10 +205,12 @@ class Sessions:
                 self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}. "
                                               f"You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-{n}` in {repo.folder}.")
         finally:
-            self.keep_found()
-            self.running.discard(repo.name)
-            self.keep_lock(repo)
-            self.wake()
+            try:
+                self.keep_found()
+            finally:  # also when the write fails: a repo that stays in `running` stops the restart and the queue
+                self.running.discard(repo.name)
+                self.keep_lock(repo)
+                self.wake()
 
     def keep_found(self) -> None:
         with self.lock:

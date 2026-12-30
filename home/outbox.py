@@ -42,6 +42,14 @@ class Outbox:
                 run.append(item)
             return run
 
+    def reword(self, chat, old, new):
+        """Give each message of the chat that starts with `old` the start `new`. The record of the chat keeps its words."""
+        with self.lock:
+            for item in self.items:
+                if item["chat"] == chat and item["text"].startswith(old):
+                    item["text"] = new + item["text"][len(old):]
+            self.save()
+
     def mark(self, run):
         with self.lock:
             for item in run:
