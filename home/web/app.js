@@ -400,6 +400,7 @@ async function load(chat) {
   const came = s.coming.get(chat) || []; // the messages that come before the answer. The answer can have some of them
   s.coming.set(chat, came);
   const { entries } = await ask(`chat?id=${encodeURIComponent(chat)}`);
+  if (s.coming.get(chat) !== came) return load(chat); // start() or another call ended this wait: this answer can be old
   if (!s.entries.has(chat)) { // not cleared, and not loaded by another call, in the meantime
     const has = new Set(entries.map((e) => e.id));
     s.entries.set(chat, entries.concat(came.filter((e) => !has.has(e.id))));

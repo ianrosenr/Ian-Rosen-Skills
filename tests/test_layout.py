@@ -123,6 +123,22 @@ def test_a_message_that_comes_while_a_chat_loads_stays(window, h):
     p.locator("#lead .log", has_text="This comes during the load.").wait_for(timeout=5000)
 
 
+def test_a_load_from_before_a_break_does_not_hide_the_messages_of_the_break(window, h):
+    p, held = window.page, []
+    p.route("**/api/chat?id=lead", lambda route: held.append((route, route.fetch())) if len(held) < 2 else route.continue_())
+    p.reload()
+    until(lambda: p.wait_for_timeout(20) or held)
+    with h.windows.lock:  # the event stream ends, as Windows.tell ends it for a full queue
+        for q in h.windows.queues:
+            q.put_nowait(None)
+        h.windows.queues.clear()
+    h.chats.entry("lead", "agent", "This comes during the break.")
+    until(lambda: p.wait_for_timeout(20) or len(held) == 2)  # the page connected again and asks again
+    for route, answer in held:
+        route.fulfill(response=answer)
+    p.locator("#lead .log", has_text="This comes during the break.").wait_for(timeout=5000)
+
+
 def test_each_border_drags_its_panel(window):
     window.open()
     rail, pane, card = window.sizes()
