@@ -6,7 +6,6 @@ The events for the owner of this object (on_event): ("delta", text) ("text", tex
 
 import json
 import queue
-import re
 import subprocess
 import threading
 import uuid
