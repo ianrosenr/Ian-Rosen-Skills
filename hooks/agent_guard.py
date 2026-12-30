@@ -32,14 +32,17 @@ LONGEST = 240  # seconds
 SLEEP = re.compile(r"(?:^|[;&|(]|\bdo\b|\bthen\b)\s*sleep\s+(\d+(?:\.\d+)?)([smhd]?)\b", re.M)
 
 MERGE = re.compile(r"\bgh\s+pr\s+(?:-\S+\s+\S+\s+)*merge\b|\bgh\s+api\b[^;&|\n]*(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
-API_WRITE = re.compile(r"\bgh\s+api\b[^;&|\n]*\s(?:(?:-X|--method)[\s=]*(?!GET\b)\w+|-f|-F|--field|--raw-field|--input)")
+API_WRITE = re.compile(r"\bgh\s+api\b[^;&|\n]*\s(?:(?:-X|--method)[\s=]*[\"']?(?!GET\b)\w+|-f|-F|--field|--raw-field|--input)")
 PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
 
 
-def merges(command):
-    """True when the command merges a PR, or pushes to main. A quoted text does not count for a push."""
+def merges(command, in_quotes=True):
+    """True when the command merges a PR, or pushes to main. A quoted text does not count for a push.
+    in_quotes False: a merge command that starts in a quoted text does not count either, so an agent can search for these words."""
     command = HEREDOC.sub("", command)
-    return bool(MERGE.search(command) or PUSH_MAIN.search(QUOTED.sub("''", command)))
+    quoted = [] if in_quotes else [q.span() for q in QUOTED.finditer(command)]
+    merge = any(not any(start < m.start() < end for start, end in quoted) for m in MERGE.finditer(command))
+    return merge or bool(PUSH_MAIN.search(QUOTED.sub("''", command)))
 
 
 def publishes(command):
@@ -71,7 +74,7 @@ def main() -> int:
         return 2
     if agent not in AGENTS and agent != HOME:
         return 0
-    if agent in AGENTS and merges(command):
+    if agent in AGENTS and merges(command, in_quotes=False):
         print(f"{agent} never merges a PR and never pushes to main: only the owner merges.", file=sys.stderr)
         return 2
     if agent == "check-agent" and API_WRITE.search(HEREDOC.sub("", command)):

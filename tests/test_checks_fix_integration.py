@@ -229,8 +229,10 @@ def test_a_work_chat_hears_the_end_of_the_checks_one_time_for_each_commit(h, w):
         new.server.server_close()
 
 
-def test_the_agent_gets_the_log_while_the_run_works_and_an_old_folder_does_not_stop_it(h, w):
+@pytest.mark.parametrize("old_gh", ["", "1"])
+def test_the_agent_gets_the_log_while_the_run_works_and_an_old_folder_does_not_stop_it(h, w, old_gh):
     red(w)
+    w.set("OLD_GH", old_gh)
     git(w.app, "fetch", "-q")
     git(w.app, "worktree", "add", "-q", "--detach", str(w.app.parent / "app-worktrees" / "checks-7"), "origin/work-x")  # of a correction that was killed
     w.set("RUN_WORKS", "1")
@@ -258,6 +260,11 @@ def test_shipit_does_not_merge_a_plan_pr_that_an_agent_corrected(h, w):
     h.turn()
     ok, why = plan_pr.merge({"number": 7, "headRefOid": w.head(), "files": [{"path": "README.md"}]}, w.app, timeout=0)
     assert not ok and "no reviewer" in why
+
+
+@pytest.mark.parametrize("line", ["self.skipTest('no')", "raise unittest.SkipTest", "@skipIf(True, 'no')", "@pytest.mark.skip"])
+def test_each_way_to_skip_a_test_is_found(line):
+    assert checks_pr.SKIP.search(line)
 
 
 @pytest.mark.parametrize("name, test", [

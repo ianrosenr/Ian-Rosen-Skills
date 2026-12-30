@@ -31,7 +31,9 @@ elif a[:2] == ["pr", "view"] and os.environ.get("GH_DOWN"):
     sys.exit("error connecting to api.github.com")
 elif a[:2] == ["run", "view"] and os.environ.get("RUN_WORKS"):
     sys.exit("run 1 is still in progress")
-elif a[0] == "api" and a[1].endswith("/logs"):
+elif a[0] == "api" and a[1].endswith("/logs"):  # a new gh needs the flag for colored logs, an old gh does not know it
+    if ("--allow-escape-sequences" in a) == bool(os.environ.get("OLD_GH")):
+        sys.exit("unknown flag" if os.environ.get("OLD_GH") else "the response contains terminal escape sequences")
     print("the log of the one job")
 elif a[:2] in (["pr", "list"], ["pr", "view"]):
     rows = json.load(open(os.environ["PRS"]))

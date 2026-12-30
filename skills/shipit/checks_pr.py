@@ -27,7 +27,7 @@ from shell import run
 MODE = "check-fix"
 TEST_FILE = re.compile(r"(?i:(^|/)(tests?|__tests__|specs?|e2e|cypress)/|(^|/)test_[^/]+$|(^|/)conftest\.py$|[_.](test|spec|cy|e2e)\.\w+$)"
                        r"|[a-z0-9]Tests?\.(java|kt|swift|cs|php|scala|m)$")  # FooTest.java, but not latest.java
-SKIP = re.compile(r"mark\.(skip|skipif|xfail)\b|unittest\.skip|pytest\.(skip|xfail)\(|\b(it|test|describe)\.(skip|only)\b|\b(xit|xdescribe)\(|\bt\.Skip(Now|f)?\(|@Disabled\b|@Ignore\b|XCTSkip")
+SKIP = re.compile(r"mark\.(skip|skipif|xfail)\b|unittest\.skip|\bskipTest\(|\bSkipTest\b|@skip(If|Unless)?\(|pytest\.(skip|xfail)\(|\b(it|test|describe)\.(skip|only)\b|\b(xit|xdescribe)\(|\bt\.Skip(Now|f)?\(|@Disabled\b|@Ignore\b|XCTSkip")
 WORKFLOWS = ".github/workflows/"
 JOBS, LOG_END = 4, 15000  # the failed jobs that the agent gets, and the last characters of each log
 
@@ -40,8 +40,10 @@ def logs(top, failed):
         job = drafts.JOB.search(link)
         log = ""
         if job:  # `run view` gives no log while another job of the run works. The API gives the log of one ended job
-            log = run("gh", "run", "view", "--repo", job[1], "--job", job[2], "--log-failed", cwd=top, check=False) or run(
-                "gh", "api", f"repos/{job[1]}/actions/jobs/{job[2]}/logs", cwd=top, check=False)
+            api = ("gh", "api", f"repos/{job[1]}/actions/jobs/{job[2]}/logs")
+            # A new gh gives a colored log only with the flag. An old gh does not know the flag
+            log = (run("gh", "run", "view", "--repo", job[1], "--job", job[2], "--log-failed", cwd=top, check=False)
+                   or run(*api, "--allow-escape-sequences", cwd=top, check=False) or run(*api, cwd=top, check=False))
         out.append(f"check: {row.get('name') or row.get('context')}\nlink: {link}\n{log[-LOG_END:] or 'no log'}")
     return "\n\n".join(out)
 

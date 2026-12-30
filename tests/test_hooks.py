@@ -144,6 +144,14 @@ def test_each_typed_skill_needs_its_own_session(skill):
     ("implementer", "gh api graphql -f query='mutation { mergePullRequest }'", 2),
     ("check-agent", "gh api repos/me/app/issues -f title=x", 2),
     ("check-agent", "gh api repos/me/app/actions/jobs/1/logs", 0),
+    ("check-agent", 'gh api -X "DELETE" repos/me/app/git/refs/heads/x', 2),
+    ("check-agent", "gh api --method 'POST' repos/me/app/issues", 2),
+    ("check-agent", 'gh api --method="PATCH" repos/me/app', 2),
+    ("check-agent", 'gh api -X "GET" repos/me/app', 0),
+    ("reviewer", 'grep -rn "gh pr merge" skills', 0),
+    ("implementer", "grep -rn 'gh api repos/me/app/pulls/7/merge' docs", 0),
+    ("implementer", 'gh api -X PUT "repos/me/app/pulls/7/merge"', 2),
+    ("implementer", "gh pr -R me/app merge 7", 2),
 ])
 def test_an_agent_cannot_merge_or_write_with_gh_api(role, command, code):
     hook = Path(__file__).parent.parent / "hooks" / "agent_guard.py"
