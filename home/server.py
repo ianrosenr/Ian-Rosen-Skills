@@ -1,6 +1,6 @@
 """The local web server of the app: the window of the owner, and the commands of the lead agent (act.py).
 
-Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
+Only this Mac can reach it (127.0.0.1). It also serves the files of the page (web/). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
 The keys of the agents open only `/agent`: they cannot merge. Each chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
@@ -40,6 +40,7 @@ TERMINAL_KEY = "X-Terminal-Key"
 LOCKED = "This browser cannot open a terminal yet."
 LIMIT = 1_000_000  # bytes of one request
 SEND_LIMIT = 28_000_000  # a message with images: 20 MB of images (pictures.py) as base64, and its text. nginx.conf has the same limit
+IDLE = 60  # seconds. A client that sends nothing of its request, or reads nothing of the answer, loses its connection after this time
 
 
 class Windows:
@@ -162,6 +163,18 @@ def make_server(home, port=0):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = IDLE  # an event stream reads nothing from its window, so this does not cut it
+
+        def parse_request(self):
+            """Refuse a request whose end is not clear: the rest of it can count as the next request."""
+            if not super().parse_request():
+                return False
+            sizes = self.headers.get_all("Content-Length", ["0"])
+            if "Transfer-Encoding" in self.headers or len(sizes) != 1 or not re.fullmatch("[0-9]{1,12}", sizes[0].strip()):
+                self.reply(400, {"error": "wrong request"}, Connection="close")
+                return False
+            self.size = int(sizes[0])
+            return True
 
         def log_message(self, *_):
             pass
@@ -194,8 +207,15 @@ def make_server(home, port=0):
         def do_GET(self):
             url = urlsplit(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            if self.size:  # nothing reads the body of a GET, so it must not count as the next request
+                self.close_connection = True
             if not self.here():
+                port = self.server.server_port
+                if self.headers.get("Host") == f"localhost:{port}" and self.path.startswith("/"):  # one address, so one login
+                    return self.reply(302, b"", "text/plain", Location=f"http://127.0.0.1:{port}{self.path}")
                 return self.reply(403, {"error": "wrong address"})
+            if url.path == "/healthz":
+                return self.reply(200, b"ok", "text/plain")
             if url.path == "/enter":
                 cookie = home.doors.enter(query.get("code", ""))
                 if not cookie:
@@ -223,11 +243,15 @@ def make_server(home, port=0):
         def do_POST(self):
             if not self.here() or self.headers.get("Content-Type") != "application/json":
                 return self.reply(403, {"error": "wrong address"}, Connection="close")
-            size = int(self.headers.get("Content-Length") or 0)
-            if size > (SEND_LIMIT if self.path == "/api/send" and self.owner() else LIMIT):  # only the owner can send much
+            if self.size > (SEND_LIMIT if self.path == "/api/send" and self.owner() else LIMIT):  # only the owner can send much
                 return self.reply(413, {"error": "The message is too large"}, Connection="close")
             try:
-                data = json.loads(self.rfile.read(size) or b"{}")
+                body = self.rfile.read(self.size)
+            except TimeoutError:
+                self.close_connection = True
+                return
+            try:
+                data = json.loads(body or b"{}")
             except ValueError:
                 return self.reply(400, {"error": "no JSON"})
             if self.path == "/agent":
@@ -279,7 +303,6 @@ def make_server(home, port=0):
 
         def terminal_stream(self, query):
             """The output of all terminals, on one connection of the window. It has no queue, so a flood cuts nothing off."""
-            self.connection.settimeout(60)  # a window that reads nothing does not hold this thread for all time
             def gone():  # an open window sends nothing more, so input that can be read and is empty is its end
                 return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
 

@@ -288,7 +288,7 @@ def test_the_window_names_a_bad_version_only_until_a_newer_one_starts(tmp_path, 
 
 
 @pytest.mark.parametrize("name, old, new", [
-    ("page.py", None, "\ndef open_docker():\n    raise NameError('the page does not start')\n"),
+    ("old_container.py", None, "\ndef free_port(port):\n    raise NameError('the app does not start')\n"),
     ("home.py", "        self.root, self.windows, self.doors = ", "        open('/no/such/file')\n        self.root, self.windows, self.doors = "),
 ])
 def test_a_version_that_fails_after_it_loads_is_not_taken_as_good(tmp_path, name, old, new):
@@ -383,7 +383,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
     w, folder, stub = World(tmp_path), make(tmp_path / "home"), make(tmp_path / "stub")
     kept = boot.app_folder(folder)
     place = make(stub / "place")
-    for name, text in (("docker", '#!/bin/sh\n[ "$1" = info ]\n'), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\nexit 1\n")):
+    for name, text in (("docker", "#!/bin/sh\nexit 1\n"), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\nexit 1\n")):
         (tmp_path / "bin" / name).write_text(text)
         (tmp_path / "bin" / name).chmod(0o755)
     first = tmp_path / "aaaaaaaaaaaa"
@@ -447,6 +447,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
         bad = publish(tmp_path / "me", first, broken=True)
         up(lambda: ask("start")["version"]["failed"] == bad)
         old_page = ask("start")["version"]["page"]
+        assert old_page  # from the start of the app, so an open page can see a change
         second = publish(tmp_path / "me", first, page="// the new page\n")
         version = up(lambda: (v := ask("start")["version"])["pending"] == second and v)
         assert version["running"] == "aaaaaaaaaaaa" and version["queues"] and any("answer in the chat" in x for x in version["waits"])

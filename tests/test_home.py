@@ -1703,7 +1703,7 @@ def test_only_the_owner_can_send_much(h):
         return c.getresponse().status
     cookie = {"Cookie": f"shipit_home={h.doors.new_cookie()}"}
     assert status("/api/send", 28_000_001, **cookie) == status("/api/send", 1_000_001) == status("/api/change", 1_000_001, **cookie) == status("/agent", 1_000_001, **cookie) == 413
-    conf = (app.page.COMPOSE.parent / "nginx.conf").read_text()
+    conf = (app.HERE / "container" / "nginx.conf").read_text()
     large = re.search(r"location = /api/send \{[^}]*\}", conf)[0]  # no other path lets a large request through
     assert "client_max_body_size 28m;" in large and "proxy_pass http://$app;" in large and conf.count("client_max_body_size") == 1
     assert "proxy_request_buffering off;" in large  # the app gets the request at once, and nginx does not keep it first
@@ -2579,7 +2579,7 @@ def test_the_window_gets_in_with_a_code_that_works_one_time(h):
     assert call(h, "POST", "/api/interrupt", {"chat": LEAD}, Cookie=cookie, Origin="https://evil.com")[0] == 403
 
 
-def test_the_page_of_the_container_gets_in_too(h):
+def test_the_address_of_the_page_gets_in_too(h):
     h.page = app.page.URL
     assert "Max-Age" in call(h, "GET", h.enter().removeprefix(h.page), Host="127.0.0.1:4747")[2]
     status, _, cookie = call(h, "GET", h.enter().removeprefix(h.page), Host="127.0.0.1:4747")
@@ -2621,19 +2621,14 @@ def test_the_service_starts_at_the_login_and_finds_the_programs(tmp_path):
     assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/boot.py"] and x["EnvironmentVariables"]["PATH"]
 
 
-def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monkeypatch):
-    shutil.copytree(app.page.COMPOSE.parents[1], tmp_path / "home")
-    monkeypatch.setattr(app.page, "COMPOSE", tmp_path / "home" / "container" / "compose.yaml")
+def test_the_page_has_a_new_version_only_when_a_file_of_it_changed(tmp_path, monkeypatch):
+    shutil.copytree(app.page.WEB, tmp_path / "web")
+    monkeypatch.setattr(app.page, "WEB", tmp_path / "web")
     old = app.page.version()
-    (tmp_path / "home" / "home.py").write_text("")
-    assert app.page.version() == old
-    (tmp_path / "home" / "web" / "app.js").write_text("new")
+    (tmp_path / "home.py").write_text("")
+    assert old and app.page.version() == old
+    (tmp_path / "web" / "app.js").write_text("new")
     assert app.page.version() != old
-
-
-def test_the_container_and_the_app_use_the_same_ports():
-    folder = app.page.COMPOSE.parent
-    assert f"host.docker.internal:{app.page.PORT};" in (folder / "nginx.conf").read_text() and "127.0.0.1:${IRS_HOME_PAGE_PORT:-4747}:8080" in app.page.COMPOSE.read_text() and app.page.URL == "http://127.0.0.1:4747"
 
 
 def test_the_key_of_the_lead_agent_opens_no_merge(h, w):

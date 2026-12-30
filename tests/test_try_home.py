@@ -13,10 +13,13 @@ from pathlib import Path
 import pytest
 
 import home_world  # noqa: F401  (it adds home/ to the path)
+import old_container
 import page
 import server
 import try_home
 import try_home_app
+
+ROOT = try_home.ROOT
 
 
 @pytest.fixture
@@ -32,20 +35,20 @@ def mine(tmp_path, monkeypatch):
 
 
 def test_each_value_of_the_test_is_another_one_than_the_real_one():
-    used = dict(re.findall(r"\$\{(\w+):-([^}]*)\}", page.COMPOSE.read_text()))
-    assert used == {"IRS_HOME_NAME": "shipit-dash", "IRS_HOME_PORT": "4749", "IRS_HOME_PAGE_PORT": "4747", "IRS_HOME_RESTART": "unless-stopped", "PAGE_VERSION": "latest"}
-    assert all(try_home.SETTINGS[k] != v for k, v in used.items() if k != "PAGE_VERSION")
+    compose = (ROOT / "home" / "container" / "compose.yaml").read_text()
+    assert f"name: {try_home.NAME}\n" in compose and f"container_name: {try_home.NAME}\n" in compose and try_home.NAME != old_container.NAME
+    assert f'"127.0.0.1:{try_home.PAGE}:8080"' in compose and f'APP_PORT: "{try_home.SETTINGS["IRS_HOME_PORT"]}"' in compose and 'restart: "no"' in compose
     assert not (try_home.DATA.parent / "home").is_relative_to(try_home.DATA)
     show = [sys.executable, "-c", "import page; print(page.URL, page.PORT)"]
     env = {k: v for k, v in os.environ.items() if not k.startswith("IRS_HOME")}
-    said = [subprocess.run(show, cwd=page.COMPOSE.parents[1], env={**env, **more}, capture_output=True, text=True).stdout.strip() for more in ({}, try_home.SETTINGS)]
-    assert said == ["http://127.0.0.1:4747 4749", "http://localhost:4757 4759"]
+    said = [subprocess.run(show, cwd=ROOT / "home", env={**env, **more}, capture_output=True, text=True).stdout.strip() for more in ({}, try_home.SETTINGS)]
+    assert said == ["http://127.0.0.1:4747 4747", "http://localhost:4757 4759"]
 
 
 def test_the_image_build_changes_only_the_port_of_the_app():
-    build = (page.COMPOSE.parent / "Dockerfile").read_text()
+    build = (ROOT / "home" / "container" / "Dockerfile").read_text()
     old = re.search(r"s/(host[^/]+)/", build)[1]
-    assert "ARG APP_PORT=4749" in build and (page.COMPOSE.parent / "nginx.conf").read_text().count(old) == 1
+    assert "ARG APP_PORT=4749" in build and (ROOT / "home" / "container" / "nginx.conf").read_text().count(old) == 1
 
 
 def test_the_test_app_answers_only_at_its_own_address(monkeypatch):
@@ -105,21 +108,22 @@ def test_docker_and_its_starter_get_nothing_that_the_app_of_a_branch_can_change(
     monkeypatch.setenv("DUMMY_TOKEN", "x")
     seen = {}
 
-    def starter(*args, cwd, env):
-        build = try_home.Path(cwd)
+    def starter(*args, env, timeout):
+        build = Path(args[3]).parents[1]  # docker compose -f <build>/container/compose.yaml
         seen.update(env=env, build=build, files={str(p.relative_to(build)): p.read_text() for p in build.rglob("*") if p.is_file()})
         return subprocess.CompletedProcess(args, 1, "", "stop here")
 
     monkeypatch.setattr(try_home, "run", starter)
+    monkeypatch.setattr(try_home.shutil, "which", lambda name: name)
     monkeypatch.setattr(try_home.subprocess, "Popen", lambda *a, **k: type("App", (), {"kill": lambda s: None, "wait": lambda s: None})())
     monkeypatch.setattr(try_home.signal, "signal", lambda *a: None)
     with pytest.raises(SystemExit, match="stop here"):
         try_home.hold(os.open(mine / "data.lock", os.O_RDWR | os.O_CREAT))
     assert not seen["build"].is_relative_to(try_home.DATA)  # the sandbox lets the app write only in DATA
     real = try_home.ROOT / "home"
-    assert seen["files"] == {"page.py": (real / "page.py").read_text(), "container/compose.yaml": (real / "container" / "compose.yaml").read_text(),
+    assert seen["files"] == {"container/compose.yaml": (real / "container" / "compose.yaml").read_text(),
                              **{n: f"branch {n}" for n in ("container/Dockerfile", "container/nginx.conf", "web/index.html")}}
-    assert "DUMMY_TOKEN" not in seen["env"] and seen["env"]["IRS_HOME_NAME"] == try_home.NAME
+    assert "DUMMY_TOKEN" not in seen["env"] and seen["env"]["IRS_HOME_PORT"] == try_home.SETTINGS["IRS_HOME_PORT"]
 
 
 @pytest.mark.parametrize("name", ["web", "web/secret", "container/Dockerfile"])
