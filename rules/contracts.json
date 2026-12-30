@@ -221,7 +221,7 @@
    "returns": ["PR in the Skills repo", "reply to the owner"]
   },
   "quick-talk": {
-   "version": "1.1.0",
+   "version": "1.2.0",
    "role": "quick",
    "start": "typed",
    "job": "Settle architecture, logistics, security and cost of a small tool",
@@ -333,7 +333,7 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.4.1",
+   "version": "1.5.0",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
@@ -358,7 +358,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.1.1",
+   "version": "2.2.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",

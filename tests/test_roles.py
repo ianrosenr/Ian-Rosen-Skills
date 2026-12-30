@@ -12,6 +12,8 @@ import roles  # noqa: E402
 
 def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
     calls = []
+    monkeypatch.setenv("IRS_PROVIDER", "claude")
+    monkeypatch.setattr(roles.providers, "missing", lambda provider=None: "")
     monkeypatch.setattr(roles, "update_plugin", lambda: None)  # never update the real plugin in a test
     monkeypatch.setattr(roles.os, "execvpe", lambda name, args, env: calls.append((args, env)))
     monkeypatch.setattr(sys, "argv", ["roles.py", "grill", "chunk", "3"])
@@ -23,6 +25,8 @@ def test_launcher_puts_the_prompt_before_the_options(monkeypatch):
 
 def test_a_talk_gets_its_rules_and_its_input_in_a_file(monkeypatch):
     calls = []
+    monkeypatch.setenv("IRS_PROVIDER", "claude")
+    monkeypatch.setattr(roles.providers, "missing", lambda provider=None: "")
     monkeypatch.setattr(roles, "update_plugin", lambda: None)
     monkeypatch.setattr(roles.os, "execvpe", lambda name, args, env: calls.append((args, env)))
     monkeypatch.setattr(sys, "argv", ["roles.py", "retro", "chunk", "3"])
