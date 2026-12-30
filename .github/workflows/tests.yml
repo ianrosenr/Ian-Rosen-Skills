@@ -35,4 +35,4 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq zsh
           git config --global user.name tests
           git config --global user.email tests@users.noreply.github.com
-      - run: uv run --with pytest --with pytest-xdist --with pyte --with playwright --with pytest-split pytest -q -n 4 -rs tests --ignore=tests/cases --splits 3 --group ${{ matrix.part }} --splitting-algorithm least_duration
+      - run: uv run --with-requirements tests/requirements.txt pytest -q -n 4 -rs tests --ignore=tests/cases --splits 3 --group ${{ matrix.part }} --splitting-algorithm least_duration

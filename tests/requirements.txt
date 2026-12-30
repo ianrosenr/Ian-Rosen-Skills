@@ -1,0 +1,15 @@
+# The packages of the tests of this repo, each with one fixed version, so the Mac and GitHub run the same tools.
+# Used by: AGENTS.md and .github/workflows/tests.yml. Change a version only in its own PR.
+execnet==2.1.2
+greenlet==3.5.6
+iniconfig==2.3.1
+packaging==26.4
+playwright==1.66.1
+pluggy==1.7.0
+pygments==2.21.1
+pyte==0.8.2
+pytest==9.2.0
+pytest-split==0.11.0
+pytest-xdist==3.9.0
+pyyaml==6.0.5
+wcwidth==0.9.6
