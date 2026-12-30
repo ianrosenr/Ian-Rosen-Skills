@@ -115,7 +115,7 @@ The shell starts in the repo of the item or chat that is open on the right. None
 - **A new version of the skills:** a terminal with a program besides its shell delays the [restart of the app](#a-new-version-of-the-app). The app then closes the idle terminals. It never closes a terminal that runs a program. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
 - **Environment:** the app makes it new: `TERM`, `LANG` (UTF-8), `HOME`, `USER`, `SHELL` and a short `PATH`. Your shell files add the rest, as in the Terminal app. No key and no `IRS_` value of the app is in it.
 - **Privacy:** what you type and what shows goes to no file, log, agent or chat. The app keeps the newest 1 MB of output of each terminal in memory, and the terminal modes that older output set (bracketed paste, arrow keys, full screen). Your shell keeps its own history file.
-- **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. The page and the dialog show the same code of 4 digits. Press **Allow** only when they match, and the terminal opens. After a **No**, the app shows no new dialog for 10 seconds. The browser keeps the key. It asks again only when the app does not know the key, or cannot prove itself at a click on **Terminal** (for example after its file of the logins is new).
+- **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. The page and the dialog show the same code of 4 digits. Press **Allow** only when they match, and the terminal opens. After a **No**, the app shows no new dialog for 10 seconds. The browser keeps the key until the app ends. The app keeps it only in memory. So after each start of the app, your Mac asks again at your next **Terminal**. It also asks again when the app cannot prove itself at a click on **Terminal** (for example after its file of the logins is new).
 - Two windows show the same terminals. The size is the one of the window that set it last.
 
 ### Why it works like this
@@ -130,6 +130,7 @@ These parts are new in the app, or different from shipit:
 | A terminal needs a second key, not only the login cookie | A browser sends a cookie to each server on `127.0.0.1`, whatever its port. Another server there must not get a shell. The page keeps the key in the storage of its own address and sends it in a header |
 | The dialog shows a code of the page | The owner sees that the dialog belongs to the page where they pressed **Terminal** |
 | The app proves itself before the page sends the key (`/api/peer`) | While the app is down, another program can listen on its port. It cannot make the proof, so the page sends it no key. After a wrong proof, a click on **Terminal** removes the stored key and asks for a new one |
+| A terminal key works only until the app ends | While the app is down, another program can serve a page on its address and read the key that the browser keeps. That key opens nothing after the next start |
 | The app keeps the terminal modes of dropped output (`pty_modes.py`) | A program sets bracketed paste or the full screen one time. A reload after much output still needs them |
 | The page reads the stream with `fetch`, not with `EventSource` | `EventSource` cannot send a header |
 | Old output is marked | The page can answer a question of a program to the terminal. For output that shows a second time, no answer goes to the shell |
@@ -602,7 +603,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `web/`
 - `work_folder.py`: the worktree of a work chat
 
-Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login and of each terminal key, not the login or the key. In the same file it keeps the secret for its proofs, which opens nothing.
+Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login and of each terminal key, not the login or the key. The hashes of the logins are in a file, and the hashes of the terminal keys only in memory. In the same file it keeps the secret for its proofs, which opens nothing.
 
 ## Test a change of the app
 The test container shows the page and the app of one branch, with made-up data, while the real app runs. You need Docker Desktop, a macOS computer and this repo.

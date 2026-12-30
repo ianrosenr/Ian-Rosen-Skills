@@ -7,7 +7,8 @@ The lead agent gets the key `lead`, which can also write in another chat. The ke
 The key `lead`, the keys of the chats and their secret are in no file.
 A terminal of the window (terminals.py) needs the cookie and also the terminal key of that login: no key of an agent reaches it.
 A browser sends the cookie to each server on 127.0.0.1, whatever its port. So the terminal key is not a cookie: only the page of the app has it,
-in its storage, and sends it in a header. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
+in its storage, and sends it in a header. The app keeps terminal keys only in memory. While the app is down, another program can serve a page on its
+address and read that storage: each key there is then from an app that ended, and opens nothing. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
 Before the page sends the key, the app proves with /api/peer that it is the app: another program can listen on its port while it is down.
 """
 
@@ -73,11 +74,12 @@ class Windows:
 
 
 class Doors:
-    """Who can get in. file: the hashes of the cookies, and of the terminal keys. Also the secret of the proofs (peer())."""
+    """Who can get in. file: the hashes of the cookies, and the secret of the proofs (peer()). The hashes of the terminal keys are only in memory."""
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
         self.secret = secrets.token_bytes(32)  # for the keys of the chats
+        self.terminals = set()  # never in a file: a stored key must not work after the app ended
         try:
             self.windows = set(json.loads(self.file.read_text()))
         except (OSError, ValueError):
@@ -112,13 +114,16 @@ class Doors:
     def keep(self, login):
         with self.lock:
             self.windows.add(self.mark(login))
-            self.file.touch(mode=0o600)
-            self.file.write_text(json.dumps(sorted(self.windows)))
+            self.write()
+
+    def write(self):
+        self.file.touch(mode=0o600)
+        self.file.write_text(json.dumps(sorted(self.windows)))
 
     def terminal_key(self, cookie):
         """A new key that opens the terminals, only together with this cookie."""
         key = secrets.token_urlsafe(32)
-        self.keep(f"{cookie} {key}")
+        self.terminals.add(self.mark(f"{cookie} {key}"))
         return key
 
     def peer(self, name):
@@ -127,14 +132,15 @@ class Doors:
             secret = next((x for x in self.windows if x.startswith(PROOF)), None)
             if not secret:
                 secret = PROOF + secrets.token_hex(32)
-                self.windows.add(secret)  # in the file with the logins: the next keep() writes it
+                self.windows.add(secret)  # in the file with the logins
+                self.write()
         return hmac.new(secret.encode(), name.encode(), hashlib.sha256).hexdigest()
 
     def proof(self, name, nonce):
         return hmac.new(self.peer(name).encode(), nonce.encode(), hashlib.sha256).hexdigest()
 
     def opens_terminals(self, cookie, key):
-        return self.mark(f"{cookie} {key}") in self.windows
+        return self.mark(f"{cookie} {key}") in self.terminals
 
     def knows(self, cookie):
         return self.mark(cookie) in self.windows
@@ -165,9 +171,38 @@ def make_server(home, port=0):
         protocol_version = "HTTP/1.1"
         timeout = IDLE  # an event stream reads nothing from its window, so this does not cut it
 
+        def handle_one_request(self):
+            """All headers of a request get IDLE seconds together, as in nginx: `timeout` starts again at each byte."""
+            try:
+                self.rfile.peek(1)  # the wait for a request is not part of the time of its headers
+            except OSError:
+                self.close_connection = True
+                return
+            self.late = threading.Event()
+            self.timer = threading.Timer(IDLE, self.cut)
+            self.timer.start()
+            try:
+                super().handle_one_request()
+            finally:
+                self.timer.cancel()
+
+        def cut(self):
+            """End the read of headers that take too long."""
+            self.late.set()
+            try:
+                self.connection.shutdown(socket.SHUT_RD)
+            except OSError:
+                pass  # closed already
+
         def parse_request(self):
             """Refuse a request whose end is not clear: the rest of it can count as the next request."""
-            if not super().parse_request():
+            clear = super().parse_request()
+            self.timer.cancel()
+            self.timer.join()  # it cannot cut the answer now
+            if self.late.is_set():  # the headers that came are not all of them
+                self.close_connection = True
+                return False
+            if not clear:
                 return False
             sizes = self.headers.get_all("Content-Length", ["0"])
             if "Transfer-Encoding" in self.headers or len(sizes) != 1 or not re.fullmatch("[0-9]{1,12}", sizes[0].strip()):
@@ -181,11 +216,16 @@ def make_server(home, port=0):
 
         def reply(self, code, body, kind="application/json", **headers):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(code)
-            for name, value in {**SAFE, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data)), **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
-                self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(code)
+                for name, value in {**SAFE, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data)), **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                rest = memoryview(data)
+                while rest:  # each send() has its own time limit. sendall() has one for all of it, so it cuts a slow reader
+                    rest = rest[self.connection.send(rest):]
+            except OSError:  # the window closed, or reads nothing. No second answer must go into this one
+                self.close_connection = True
 
         def here(self):
             """False for a page of another site: its name can point to this Mac (DNS rebinding), or it can send a form."""
@@ -270,7 +310,7 @@ def make_server(home, port=0):
                 code = str(data.get("code", ""))
                 if self.headers.get("Origin") and re.fullmatch("[0-9]{4}", code) and home.allow_terminal(code):  # the code goes into the dialog
                     name = secrets.token_hex(8)
-                    peer = f"{name}:{home.doors.peer(name)}"  # before terminal_key(), which writes the file
+                    peer = f"{name}:{home.doors.peer(name)}"
                     return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie()), "peer": peer})
                 return self.reply(403, {"error": "You did not allow it."})
             if self.path.startswith("/api/terminal_") and not self.shell():

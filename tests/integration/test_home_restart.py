@@ -287,6 +287,80 @@ def test_the_window_names_a_bad_version_only_until_a_newer_one_starts(tmp_path, 
     assert versions.Versions(tmp_path, running).failed == failed if running == state["good"] else not versions.Versions(tmp_path, running).failed
 
 
+def false_docker(tmp_path, text):
+    (tmp_path / "bin" / "docker").write_text(f"#!/bin/sh\n{text}\n")
+    (tmp_path / "bin" / "docker").chmod(0o755)
+
+
+def test_a_stop_while_the_old_container_goes_away_does_not_count_as_a_failed_start(tmp_path):
+    w, folder, called = World(tmp_path), make(tmp_path / "home"), tmp_path / "called"
+    false_docker(tmp_path, f'touch "{called}"\nexec sleep 30')
+    (folder / "settings.json").write_text(json.dumps({"root": str(w.root)}))
+    kept = make(boot.app_folder(folder))
+    boot.write(kept, {"good": "v0", "next": "v1", "tries": 1, "bad": []})
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        held.listen()
+        env = {**os.environ, **w.env, "IRS_HOME_FOLDER": str(folder), "IRS_HOME_PORT": str(held.getsockname()[1]), "IRS_HOME_VERSION": "v1"}
+        env.pop("IRS_PROVIDER", None)
+        process = subprocess.Popen([sys.executable, str(ROOT / "home" / "home.py"), "--service"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            until(called.exists, 30)
+            process.terminate()
+            said = process.communicate(timeout=30)[0]
+        finally:
+            process.kill()
+    assert process.returncode == 0 and "Traceback" not in said and boot.read(kept)["tries"] == 0
+
+
+def test_an_open_page_loads_again_after_a_new_version_with_changed_page_files_starts(tmp_path, chrome):
+    w, folder, code = World(tmp_path), make(tmp_path / "home"), tmp_path / "code"
+    false_docker(tmp_path, "exit 1")
+    shutil.copytree(ROOT, code, ignore=boot.LEFT_OUT)
+    (folder / "settings.json").write_text(json.dumps({"root": str(w.root)}))
+    (folder / "browsers.json").write_text(json.dumps([hashlib.sha256(b"c").hexdigest()]))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    env = {**os.environ, **w.env, "IRS_HOME_FOLDER": str(folder), "IRS_HOME_PORT": str(port)}
+    for name in ("IRS_PROVIDER", "IRS_HOME_PAGE", "IRS_HOME_VERSION"):
+        env.pop(name, None)
+
+    def start():
+        return subprocess.Popen([sys.executable, str(code / "home" / "home.py"), "--service"], env=env, stdout=log, stderr=subprocess.STDOUT)
+
+    def ready():
+        try:
+            urllib.request.urlopen(f"{url}/healthz", timeout=1).close()
+        except OSError:
+            return False
+        return True
+
+    context = chrome.new_context()
+    log = (tmp_path / "app.log").open("w")
+    process = start()
+    try:
+        until(ready, 30)
+        context.add_cookies([{"name": "shipit_home", "value": "c", "url": url}])
+        page = context.new_page()
+        page.goto(url)
+        page.locator("#lead textarea").wait_for()
+        process.terminate()
+        process.wait(30)
+        with (code / "home" / "web" / "app.js").open("a") as f:
+            f.write('\ndocument.documentElement.dataset.fresh = "yes";\n')
+        with page.expect_event("load", timeout=30_000):
+            process = start()
+        page.wait_for_url(f"{url}/")
+        page.locator("html[data-fresh=yes]").wait_for()  # the changed file runs
+    finally:
+        context.close()
+        process.terminate()
+        process.wait(30)
+        log.close()
+
+
 @pytest.mark.parametrize("name, old, new", [
     ("old_container.py", None, "\ndef free_port(port):\n    raise NameError('the app does not start')\n"),
     ("home.py", "        self.root, self.windows, self.doors = ", "        open('/no/such/file')\n        self.root, self.windows, self.doors = "),
@@ -303,6 +377,7 @@ def test_a_version_that_fails_after_it_loads_is_not_taken_as_good(tmp_path, name
     file.write_text(text.replace(old, new) if old else text + new)
     boot.write(kept, {"good": "good", "next": "new", "tries": 0, "bad": []})
     (folder / "settings.json").write_text(json.dumps({"root": str(w.root)}))
+    false_docker(tmp_path, "exit 1")  # a busy port must never remove the real container of the owner
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

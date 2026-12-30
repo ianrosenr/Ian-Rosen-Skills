@@ -139,6 +139,31 @@ def test_a_busy_port_removes_only_the_old_container_and_waits_for_the_port(tmp_p
         x.stop()
 
 
+@pytest.mark.parametrize("wait, whole", [(0.3, True), (1.5, False)], ids=["slow-reader", "reads-nothing"])
+def test_the_time_limit_never_puts_a_second_answer_into_a_large_one(tmp_path, monkeypatch, wait, whole):
+    monkeypatch.setattr(server, "IDLE", 0.6 if whole else 0.3)
+    home = SimpleNamespace(windows=server.Windows(), doors=server.Doors(tmp_path / "browsers.json"), get=lambda path, query: "x" * 20_000_000)
+    s = server.make_server(home)
+    threading.Thread(target=s.serve_forever, args=(0.01,), daemon=True).start()
+    cookie = f"shipit_home={home.doors.new_cookie()}"
+    try:
+        with socket.create_connection(("127.0.0.1", s.server_port), 10) as client:
+            client.sendall(f"GET /api/big HTTP/1.1\r\nHost: 127.0.0.1:{s.server_port}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n".encode())
+            answer = bytearray()
+            for _ in range(4 if whole else 1):  # the slow reader takes longer than IDLE in total, never at one time
+                time.sleep(wait)
+                size = len(answer) + 4_000_000
+                while len(answer) < size and (part := client.recv(65536)):
+                    answer += part
+            while part := client.recv(65536):
+                answer += part
+        body = answer.partition(b"\r\n\r\n")[2]
+        assert answer.count(b"HTTP/1.1") == 1 and (len(body) == 20_000_002) == whole
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
 def test_healthz_answers_with_no_login_only_at_the_address_of_the_app(app):
     assert ask(app.port, "/healthz")[::2] == (200, "ok")
     assert ask(app.port, "/healthz", headers={"Host": "evil.com"})[0] == 403
@@ -193,6 +218,18 @@ def test_a_slow_or_idle_client_is_closed_and_an_event_stream_is_not(tmp_path, mo
             with socket.create_connection(("127.0.0.1", s.server_port), 5) as client:
                 client.sendall(start.encode())
                 assert client.recv(100) == b""  # closed by the server, not by the 5 seconds of this client
+        with socket.create_connection(("127.0.0.1", s.server_port), 5) as client:  # one byte at a time: the limit is for all headers together
+            client.sendall(b"GET /healthz HTTP/1.1\r\n")
+            client.settimeout(0.05)
+            def closed():
+                try:
+                    client.sendall(b"a")
+                    return client.recv(100) == b""
+                except TimeoutError:
+                    return False
+                except OSError:
+                    return True
+            until(closed, 5)
         c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5)
         c.request("GET", "/events", headers={"Cookie": cookie})
         stream = c.getresponse()

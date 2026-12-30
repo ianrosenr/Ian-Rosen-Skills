@@ -970,9 +970,14 @@ def serve(root):
         signal.signal(sign, end)
     running, version = FOLDER / "running.json", os.environ.pop("IRS_HOME_VERSION", "")  # set by boot.py. Else the app gets no new version
     os.environ.pop("IRS_HOME_FOLDER", None)  # an agent that starts a test copy of the app must not get the folder of this one
-    old_container.free_port(page.PORT)
     try:
+        old_container.free_port(page.PORT)
         home = Home(FOLDER, root, page.PORT, LIST, version)
+    except KeyboardInterrupt:
+        print("shipit home stops.", flush=True)
+        if version:
+            Versions(boot.app_folder(FOLDER), version).not_tried()  # a stop from outside says nothing about the version
+        return None
     except OSError as e:
         if e.errno != errno.EADDRINUSE:  # an error of this version: the start counts
             raise

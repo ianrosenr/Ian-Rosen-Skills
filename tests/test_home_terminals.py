@@ -352,6 +352,14 @@ def test_the_dialogs_say_what_the_browser_can_do(h, home, monkeypatch, name):
         assert not ask() and len(asked) == 2
 
 
+def test_a_terminal_key_does_not_work_after_the_app_ends_and_is_in_no_file(h):
+    cookie = h.doors.new_cookie()
+    key = h.doors.terminal_key(cookie)
+    again = server.Doors(h.doors.file)  # the app after its next start
+    assert h.doors.opens_terminals(cookie, key) and again.knows(cookie) and not again.opens_terminals(cookie, key)
+    assert h.doors.mark(f"{cookie} {key}") not in h.doors.file.read_text()
+
+
 def test_the_app_proves_itself_to_a_browser_with_the_secret_of_that_browser(h, home):
     h.allow_terminal = lambda code: True
     owner = {"Cookie": f"shipit_home={h.doors.new_cookie()}"}
@@ -712,6 +720,16 @@ def test_a_browser_from_before_the_terminals_asks_the_owner_again(window):
     p.locator("#dock .screen:visible").click()
     run(x, "echo back-$((4+4))", "back-8")
     assert x.asked == [1] and not x.errors, x.errors
+
+
+def test_after_a_new_start_of_the_app_the_next_terminal_asks_the_owner_again(window):
+    x, p = window, window.page
+    old = p.evaluate("localStorage.getItem('terminals-key')")
+    x.h.doors.terminals.clear()  # as a new start of the app
+    x.asked.clear()
+    p.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    assert x.asked == [1] and p.evaluate("localStorage.getItem('terminals-key')") != old
 
 
 def test_more_than_one_terminal_and_close(window, tmp_path):
