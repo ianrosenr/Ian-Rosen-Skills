@@ -137,3 +137,15 @@ def test_each_hook_file_exists_and_each_one_is_used():
 @pytest.mark.parametrize("skill", ["grill", "architecture", "research", "ready", "implementme", "retro", "quick"])
 def test_each_typed_skill_needs_its_own_session(skill):
     assert hook("role_session", None, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 2 and hook("role_session", skill, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 0
+
+
+@pytest.mark.parametrize("role, command, code", [
+    ("check-agent", "gh api -X PUT repos/me/app/pulls/7/merge", 2),
+    ("implementer", "gh api graphql -f query='mutation { mergePullRequest }'", 2),
+    ("check-agent", "gh api repos/me/app/issues -f title=x", 2),
+    ("check-agent", "gh api repos/me/app/actions/jobs/1/logs", 0),
+])
+def test_an_agent_cannot_merge_or_write_with_gh_api(role, command, code):
+    hook = Path(__file__).parent.parent / "hooks" / "agent_guard.py"
+    data = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    assert subprocess.run([sys.executable, str(hook)], input=data, text=True, capture_output=True, env={**os.environ, "IRS_ROLE": role}).returncode == code

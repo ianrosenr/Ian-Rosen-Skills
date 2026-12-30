@@ -57,6 +57,8 @@ def of_run(run_dir):
             out.append((changed(file), "The code is written."))
         elif label == MODE:
             out.append((began, "An agent corrects the conflict."))
+        elif label == "check-fix":  # MODE of checks_pr.py
+            out.append((began, "An agent corrects the failed check."))
     out += [(x["at"], checks_result(x["passed"])) for x in (state.get("repo_checks") or {}).values()]
     end = (read_json(run_dir / "result.json") or {}).get("state")
     last = changed(run_dir / "result.json") or changed(run_dir / "state.json")

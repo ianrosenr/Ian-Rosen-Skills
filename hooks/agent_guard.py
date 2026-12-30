@@ -1,6 +1,7 @@
 """PreToolUse hook (Bash): the limits of the shipit agents. Exit code 2 blocks the tool call.
 
-- An agent never pushes and never opens or merges a PR.
+- An agent never pushes and never opens or merges a PR, also not with `gh api`.
+- The agent that corrects a failed check reads logs of others, so it writes nothing with `gh api`.
 - An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
 - The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
 - An agent that must not change a file (IRS_NO_EDIT: `never_edits` in rules/contracts.json) does not use an edit tool. The program sends each call of such a tool here. Each tool that is not the shell counts.
@@ -31,6 +32,7 @@ LONGEST = 240  # seconds
 SLEEP = re.compile(r"(?:^|[;&|(]|\bdo\b|\bthen\b)\s*sleep\s+(\d+(?:\.\d+)?)([smhd]?)\b", re.M)
 
 MERGE = re.compile(r"\bgh\s+pr\s+(?:-\S+\s+\S+\s+)*merge\b|\bgh\s+api\b[^;&|\n]*(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
+API_WRITE = re.compile(r"\bgh\s+api\b[^;&|\n]*\s(?:(?:-X|--method)[\s=]*(?!GET\b)\w+|-f|-F|--field|--raw-field|--input)")
 PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
 
 
@@ -69,6 +71,12 @@ def main() -> int:
         return 2
     if agent not in AGENTS and agent != HOME:
         return 0
+    if agent in AGENTS and merges(command):
+        print(f"{agent} never merges a PR and never pushes to main: only the owner merges.", file=sys.stderr)
+        return 2
+    if agent == "check-agent" and API_WRITE.search(HEREDOC.sub("", command)):
+        print(f"{agent} only reads with `gh api`.", file=sys.stderr)
+        return 2
     if skips_hooks(command):
         print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
         return 2

@@ -1,11 +1,17 @@
 """Free tests: the app corrects a failed check of a PR. The world of test_conflicts.py: real git, a false gh and a false agent.
 Run: uv run --with pytest pytest tests/test_checks_fix_integration.py"""
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
 from test_conflicts import app, git, h, w  # noqa: F401  h and w are fixtures
+import checks_pr  # noqa: E402
 import drafts  # noqa: E402
+import item_steps  # noqa: E402
+import plan_pr  # noqa: E402
 import repos  # noqa: E402
 
 FIX = 'echo "LIMIT = 2" > a.py; say \'{"status":"done","files":[{"file":"a.py","how":"set the limit"}],"checks":["pytest: 1 passed"]}\''
@@ -21,6 +27,7 @@ def check(conclusion, job=11, name="test", at=1):
 @pytest.fixture(autouse=True)
 def no_gates_of_other_tests():
     drafts._gates.clear()
+    drafts._unknown.clear()
 
 
 def red(w, rows=None, files=None, **more):
@@ -108,6 +115,11 @@ def test_a_try_that_changes_no_file_gives_the_reason_and_never_repeats(h, w):
     ({"a.py": "1\n", "test_a.py": "assert 1\n"}, "rm test_a.py; say '{\"status\":\"done\"}'", "deletes the test file test_a.py"),
     (None, "mkdir -p .github/workflows; echo x > .github/workflows/ci.yml; git add .github; say '{\"status\":\"done\"}'", "changes .github/workflows/ci.yml"),
     (None, f"{FIX}; git commit -qam x", "made a commit itself"),
+    ({"a.py": "1\n", "test_a.py": "assert 1\n"}, ": > test_a.py; say '{\"status\":\"done\"}'", "empties or skips tests in test_a.py"),
+    ({"a.py": "1\n", "test_a.py": "assert 1\n"}, "echo 'pytest.skip()' >> test_a.py; say '{\"status\":\"done\"}'", "empties or skips tests in test_a.py"),
+    ({"a.py": "1\n", "conftest.py": "x = 1\n"}, "echo 'y = 2' >> conftest.py; say '{\"status\":\"done\"}'", "the settings of the tests"),
+    (None, "echo x > AGENTS.md; git add AGENTS.md; say '{\"status\":\"done\"}'", "the rules of the agents"),
+    (None, "mkdir -p .github/actions; echo x > .github/actions/a.yml; git add .github; say '{\"status\":\"done\"}'", "a file of CI or of a deploy"),
 ])
 def test_a_correction_that_shipit_refuses_is_not_pushed(h, w, files, agent, why):
     red(w, files=files)
@@ -215,3 +227,59 @@ def test_a_work_chat_hears_the_end_of_the_checks_one_time_for_each_commit(h, w):
     finally:
         new.chats.stop()
         new.server.server_close()
+
+
+def test_the_agent_gets_the_log_while_the_run_works_and_an_old_folder_does_not_stop_it(h, w):
+    red(w)
+    git(w.app, "fetch", "-q")
+    git(w.app, "worktree", "add", "-q", "--detach", str(w.app.parent / "app-worktrees" / "checks-7"), "origin/work-x")  # of a correction that was killed
+    w.set("RUN_WORKS", "1")
+    w.set("AGENT", FIX)
+    h.turn()
+    assert w.agents() == 1 and w.show("a.py") == "LIMIT = 2"
+    assert "the log of the one job" in (w.tmp / "log.prompt").read_text()
+
+
+def test_an_error_before_the_agent_is_no_try(h, w):
+    red(w)
+    w.set("GH_DOWN", "1")
+    w.set("AGENT", FIX)
+    h.turn()
+    h.turn()
+    assert w.agents() == 0 and not state(w).get("tries")
+    w.set("GH_DOWN", "")
+    h.turn()
+    assert w.agents() == 1
+
+
+def test_shipit_does_not_merge_a_plan_pr_that_an_agent_corrected(h, w):
+    red(w, files={"README.md": "text\n"})
+    w.set("AGENT", 'echo more >> README.md; say \'{"status":"done"}\'')
+    h.turn()
+    ok, why = plan_pr.merge({"number": 7, "headRefOid": w.head(), "files": [{"path": "README.md"}]}, w.app, timeout=0)
+    assert not ok and "no reviewer" in why
+
+
+@pytest.mark.parametrize("name, test", [
+    ("spec/user_spec.rb", True), ("src/user_spec.rb", True), ("src/FooTest.java", True), ("Tests/AppTests.swift", True), ("e2e/login.cy.ts", True),
+    ("conftest.py", True), ("test_a.py", True), ("web/a.test.tsx", True), ("src/latest.java", False), ("src/contest.py", False), ("a.py", False),
+])
+def test_which_files_are_test_files(name, test):
+    assert bool(checks_pr.TEST_FILE.search(name)) == test
+
+
+def test_github_with_no_steps_is_not_asked_again_at_once(monkeypatch):
+    asked = []
+    monkeypatch.setattr(drafts, "run", lambda *a, **k: asked.append(a) or '{"message": "rate limit"}')
+    assert [drafts.is_gate(".", check("FAILURE")) for _ in range(3)] == [None] * 3 and len(asked) == 1
+
+
+def test_the_page_says_that_an_agent_corrects_the_check(tmp_path):
+    (tmp_path / "state.json").write_text(json.dumps({"agents": {"check-fix": {"at": 1}}}))
+    assert "An agent corrects the failed check." in [text for _, text in item_steps.of_run(tmp_path)]
+
+
+@pytest.mark.parametrize("module", ["builds", "check_news"])
+def test_a_module_of_the_app_can_be_the_first_import(module):
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    subprocess.run([sys.executable, "-c", f"import {module}"], env=env, check=True)

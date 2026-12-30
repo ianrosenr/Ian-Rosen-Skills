@@ -18,6 +18,7 @@ import build_wait
 import usage_stop
 import work_md
 from board import stage
+from check_news import inside
 from contracts import ROOT
 from programs import clean_env
 from run_lock import stop_run
@@ -38,11 +39,6 @@ def words(line):
     label, mark, said = line.partition(": ")
     name = stage("runs", label)[1] if label.partition("-")[0] in ("impl", "review", "security") and mark else label
     return f"{name[:1].upper()}{name[1:]}{mark}{said}"
-
-
-def inside(text):
-    """A text for a <build> block. It has no tag, so it cannot close the block."""
-    return text.replace("<", "\\u003c")
 
 
 def limit_wait(result):

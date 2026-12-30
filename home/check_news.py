@@ -6,7 +6,11 @@ The record of the chat (chats.json) has `watch`: {pr, told: the last commit that
 import time
 
 import drafts
-from builds import inside
+
+
+def inside(text):
+    """A text for a <build> or <checks> block. It has no tag, so it cannot close the block."""
+    return text.replace("<", "\\u003c")
 
 
 def watch(chats, chat, number):

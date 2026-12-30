@@ -27,6 +27,12 @@ a = sys.argv[1:]
 open(os.environ["LOG"], "a").write(json.dumps(a) + "\n")
 if a[:2] == ["api", "user"]:
     print("me")
+elif a[:2] == ["pr", "view"] and os.environ.get("GH_DOWN"):
+    sys.exit("error connecting to api.github.com")
+elif a[:2] == ["run", "view"] and os.environ.get("RUN_WORKS"):
+    sys.exit("run 1 is still in progress")
+elif a[0] == "api" and a[1].endswith("/logs"):
+    print("the log of the one job")
 elif a[:2] in (["pr", "list"], ["pr", "view"]):
     rows = json.load(open(os.environ["PRS"]))
     print(json.dumps(rows if a[1] == "list" else next(p for p in rows if str(p["number"]) == a[2])))

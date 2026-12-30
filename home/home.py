@@ -442,7 +442,7 @@ class Home:
         if branch and (work := f"{repo.name}:{branch}") in self.chats.all:  # the PR of a work chat: a change there gets a review
             return {"chat": work}
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
-        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
+        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected", "checkfix", "fixed") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         first = self.chats.all.get(c["id"])  # the first chat of an item has the id of the item. A chat with another provider has its own id
         chat = c["id"] if not first or first["provider"] == provider else f"{c['id']}:{provider}"

@@ -14,6 +14,7 @@ import fcntl
 import json
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 
 import automerge
@@ -27,6 +28,8 @@ REFUSED = re.compile(r"(?i)draft pull requests are not supported")  # what GitHu
 GATE = "Draft PR - tests not run"  # the name of the step in a workflow
 JOB = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/actions/runs/\d+/job/(\d+)")
 _gates = {}  # (repo, job) -> is it a draft gate. A job that ended never changes
+_unknown = {}  # (repo, job) -> when GitHub gave no steps
+ASK_AGAIN = 60  # seconds. The app looks each few seconds, and GitHub can have a rate limit
 
 
 def _said(row):
@@ -38,9 +41,12 @@ def is_gate(top, row):
     if not (job := JOB.search(row.get("detailsUrl") or "")):
         return False
     if job.groups() not in _gates:
+        if job.groups() in _unknown and time.monotonic() - _unknown[job.groups()] < ASK_AGAIN:
+            return None
         try:
             steps = json.loads(run("gh", "api", f"repos/{job[1]}/actions/jobs/{job[2]}", cwd=top, check=False))["steps"]
         except (ValueError, KeyError, TypeError):
+            _unknown[job.groups()] = time.monotonic()
             return None
         failed = [s.get("name") for s in steps if s.get("conclusion") == "failure"]
         _gates[job.groups()] = bool(failed) and all(n == GATE for n in failed)
