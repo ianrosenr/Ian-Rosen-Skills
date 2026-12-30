@@ -326,7 +326,7 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.5.0",
+   "version": "1.5.1",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",

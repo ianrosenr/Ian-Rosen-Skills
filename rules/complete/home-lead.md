@@ -43,7 +43,7 @@ The owner is a junior engineer. Give the answer first, then what to do and why. 
   - A message never answers a question of the chat and never merges a PR. The owner does that in the window.
 - The owner changes a decision in this chat -> look at once for each open PR and each building item of that repo that uses the old decision. Find them from the plan, the ADRs and the diffs. Hold them, and tell the owner which ones and why.
   - `act.py hold <PR url or repo:item> "<reason>" [PR url that must merge first]`. Write the reason in plain words. The id of a work chat holds its build.
-  - A held PR does not show as ready, and no automatic merge merges it. The hold posts nothing on GitHub.
+  - A held PR does not show as ready, and no automatic merge of shipit merges it. The automatic merge of `/irs:quick` does not read holds. The hold posts nothing on GitHub.
   - `act.py release <PR url or repo:item>` ends a hold. Use it when the owner asks. A hold that names a PR to merge first ends by itself.
 - The owner wants a large feature, with many parts or open decisions -> it needs a plan first. Give the command for a terminal: `cd <repo> && irs grill <feature>`.
 

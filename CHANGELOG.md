@@ -5,8 +5,9 @@ Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of
 ## 2026-12-28: a hold on a PR that uses an old decision
 Why: owner: "why did they make it into waiting for you if they werent ready". A PR built from an old decision showed as ready, and the owner merged it.
 - shipit home: `act.py hold` and `act.py release`, only for the lead agent. A held PR does not show as ready, and the app does not merge it.
-- shipit 2.16.0, new `holds.py`: no automatic merge merges a held PR.
+- shipit 2.16.0, new `holds.py`: no automatic merge of shipit merges a held PR.
 - home-lead 1.5.0: when the owner changes a decision, the lead agent holds each open PR and building item that uses the old one.
+- home-lead 1.5.1: its text names only the automatic merges of shipit. The automatic merge of `/irs:quick` does not read holds.
 
 ## 2026-12-28: tests share their slow setup
 Why: owner, 2026-12-28: "I want to make sure that when pytests are written, it does it in the style that all of the startup stuff is reused to make tests faster". No rule named fixtures. One fixture of this repo started a web server for each of 249 tests, and each stop took 0.5 s.
