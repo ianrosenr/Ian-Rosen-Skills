@@ -61,6 +61,7 @@ def corrections(w):
     states = {11: ("Keep the list sorted", "keep-sorted", {"state": "works", "pid": os.getpid()}),  # the false ps says that this process is the script
               12: ("Set the upload limit", "upload-limit", {"state": "failed", "head": "abc123", "text": "The test needs a key that only you can add in the settings of the repo."}),
               13: ("Correct the date format", "date-format", {"state": "corrected", "files": ["src/dates.py"], "code": ["src/dates.py"]})}
+    (Path(os.environ["HOME"]) / "fix").write_text(str(os.getpid()))  # this process is its script, for the false ps
     folder = w.app / ".git" / "shipit" / "checks"
     folder.mkdir(parents=True, exist_ok=True)
     prs = []
@@ -77,7 +78,9 @@ def world(folder):
     w = home_world.World(folder)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
-                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py checks_pr.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
+                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\n"
+                       "[ \"$4\" = \"$(cat \"$HOME/fix\" 2>/dev/null)\" ] && exec echo 'python3 checks_pr.py'\n"  # the correction of PR 11
+                       "kill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
