@@ -3,7 +3,7 @@ name: ui
 description: 'Finds and fixes weird interactions, spacing and formatting faults of a web page on phone and desktop. args: "[page, file or fault]"'
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # UI fixes
@@ -13,7 +13,7 @@ Fork of Vercel's Web Interface Guidelines (MIT, see LICENSE), `command.md` at co
 Scope: $ARGUMENTS. No scope given -> ask which page.
 
 ## Steps
-1. Run the app. Take a screenshot of each page and state in scope at 360x640, 390x844 and 1440x900. No browser -> say so, and work from the code.
+1. Run the app. Take a screenshot of each page and state in scope at 360x640, 390x844 and 1440x900. No browser -> say so, and work from the code. Run every browser check headless, unless the owner explicitly asks for a window.
 2. Use each control in scope: tap, keyboard, Escape, back, reload, long text, empty list. Write down what goes wrong.
 3. Check the code against the rules below. A rule that the app breaks on purpose is not a fault.
 4. Fix each fault at its cause, with the tokens and the style of the app. Do not change the look, the navigation or the features: list such ideas for the owner.

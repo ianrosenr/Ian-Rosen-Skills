@@ -16,6 +16,9 @@ import threading
 from pathlib import Path
 
 CODE = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]).resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+from browser import launch_chrome  # noqa: E402  (of this repo: an older checkout can have none)
+
 sys.path.insert(0, str(CODE / "tests"))
 
 import home_world  # noqa: E402  (also puts home/ of that code on the path)
@@ -96,7 +99,7 @@ def frames(page, browser, border, way):
 def main():
     with tempfile.TemporaryDirectory() as temp, sync_playwright() as p:
         home = made_up(Path(temp))
-        browser = p.chromium.launch(channel="chrome")
+        browser = launch_chrome(p)
         page = browser.new_page(viewport={"width": 1400, "height": 800})
         page.goto(home.enter())
         page.locator("#rail button.row", has_text="Login page").first.click()
