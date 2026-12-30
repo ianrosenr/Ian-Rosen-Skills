@@ -15,8 +15,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SHIPIT = ROOT / "skills" / "shipit"
 sys.path.insert(0, str(SHIPIT))
+sys.path.insert(0, str(ROOT / "home"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ahead  # noqa: E402
+import build_line  # noqa: E402
+import build_news  # noqa: E402
+import builds  # noqa: E402
+import item_steps  # noqa: E402
 import providers  # noqa: E402
 import roles  # noqa: E402
 import sessions  # noqa: E402
@@ -142,6 +147,33 @@ def test_a_reviewer_cannot_use_the_edit_tool(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": CODE, "review-1": {**CLEAN, "edit": "README.md"}})
     r = w.build()
     assert r["state"] == "pr" and w.tried() == {"review-1": {"edit tool": True}} and (w.app / "README.md").read_text() == "read\n", w.out
+
+
+@pytest.mark.parametrize("chosen", ["by name", "auto"])
+def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, name, chosen):
+    """What shipit home reads from a build: steps.log for the line and the chat, and the run folder for the steps of a page."""
+    from test_work import Chat
+
+    assert name in FAKES
+    others = {p: 95 for p in NAMES if p != name}  # near their limits, so `auto` selects this provider
+    w = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN}, **({"provider": name} if chosen == "by name" else {"provider": "auto", "usage": others}))
+    (w.app / "AGENTS.md").write_text("## Checks\n- `true`\n")
+    w.git("add", "AGENTS.md")
+    w.git("commit", "-q", "-m", "checks")
+    w.git("push", "-q", "origin", "HEAD:main")
+    assert w.work()["state"] == "pr", w.out
+    lines = (w.place / "steps.log").read_text().splitlines()
+    wanted = [build_news.REVIEW, "The checks of the repo passed.", "Review 1: no problem found.", "Security review: no problem found."]
+    said = [build_news.REVIEW for x in lines if x.startswith("review-1: ")][:1] + [m[1] for m in map(build_news.message, lines) if m]
+    assert sorted(said) == sorted(wanted), lines
+    names = [build_line.step(lines[:n], builds.words) for n in range(1, len(lines) + 1)]
+    assert {"Building", "Review 1: checks of the repo", "Review 1", build_line.GITHUB} <= set(names), lines
+    assert all(names[n] == names[n - 1] for n, x in enumerate(lines) if ": it ran on " in x), lines
+    working = ["security-1: started", "review-1: started", f"review-1: it ran on {providers.name(name)}, because of a limit"]
+    assert build_line.step(working, builds.words) == "Review 1"  # review 1 can still work: shipit can ask it for its answer again
+    assert sorted(text for _, text in item_steps.of_run(w.place)) == sorted(["The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: no problem found.", "Security review: no problem found.", "The PR is open."])
+    state = json.loads((w.place / "state.json").read_text())
+    assert state["pr_at"] and state["checks_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
 
 
 # ---------------------------------------------------------------- each mode starts with its contract

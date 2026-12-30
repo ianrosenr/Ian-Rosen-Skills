@@ -74,7 +74,7 @@ The top left corner shows each limit of each provider that you are signed in to:
 
 ## An item that agents work on
 Click an item of a run of shipit under "Working" to see what the agents do on it now. The pane only shows facts: it has no button that changes the build, and no chat. A PR that a chat works on opens its card and that chat.
-- It shows the step now, when the step started, what the item must do, the link of the PR, and the newest actions of the agents. It reads them again every 3 seconds.
+- It shows the step now, when the step started, what the item must do, the link of the PR, and [the major steps](#the-page-of-an-item). The newest actions of the agents are behind **Details**. It reads them again every 3 seconds.
 - "Your comments on PR ..." opens too. There you see the start of the run, because shipit does not write the start of each step.
 - The item now waits for you -> its card opens in the same place. It ended in another way -> the pane shows the new state.
 - "Runs on" names the provider of the session that runs now. With Automatic, one item can have steps of Claude and steps of Codex.
@@ -100,7 +100,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 
 A chat starts only its own build. Each chat has its own key, and `act.py build`, `continue` and `note` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
 
-- The chat shows each step, for example "Review 1: started".
+- The chat does not show each step as a message. You see the step in one line ([how](#how-you-see-that-a-build-moves)).
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
 - An agent has a question that only you can decide -> the agent of the chat asks you.
 - You want a change after the PR is open -> write it in the same chat. It gets the same review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
@@ -110,6 +110,31 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
 - Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
+
+### How you see that a build moves
+The row of the chat in the list has one line that changes in place, for example `Tests run, 4 min`. The row of its PR shows the same line, and so does the end of the chat. The minutes count the time in this step.
+| The line says | The build |
+|---|---|
+| `Building`, `Fixing`, `Review 1`, `Security review` | runs that agent |
+| `Review 1: checks of the repo` | runs the checks of the repo before the review |
+| `Tests run` | runs a test program |
+| `Waits for the tests of another chat` | waits for a test lock (`lockf` or `flock`) that the build of another chat holds |
+| `Waits for other tests` | waits for a test lock that something else holds |
+| `Waits for the checks of GitHub` | opened the PR, and waits for its checks |
+
+A chat that asks you something keeps "asks you".
+
+During a build, the chat gets one short message for each major step. No agent runs for them. Each one comes one time for each build:
+- The code is written and the first review starts.
+- The checks of the repo passed or failed, before a review.
+- The result of each review and of the security review. A question, and a last review with problems, come only in the end message.
+- The checks of GitHub passed or failed, when GitHub gives a result.
+
+The app also writes a message when there is no progress for 15 minutes (`QUIET` in `home/build_news.py`), with the reason when the app knows it. Progress is a new action of an agent, a new commit, or a new step. A wait is not progress. One message comes for each stop. A stopped build gets no new message.
+
+### The page of an item
+The page of an item that agents work on shows only the major steps, for example "The plan is ready", "Review 1 started" and "The PR is open". The same is true for the page of a conflict or of your comments on a PR.
+The single actions and the texts of the agents are behind **Details**. It is closed at first. When you open it, it stays open, also after you load the page again.
 
 ## Proof in the PR of a work chat
 A PR of a work chat has the same form as a PR of shipit:
@@ -390,6 +415,9 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `act.py`: the commands of the lead agent
 - `actions.py`
 - `auto_start.py`: when a build starts by itself
+- `build_line.py`: the line of a build
+- `build_news.py`: the messages of a build
+- `build_wait.py`: what a build waits for
 - `builds.py`: starts and shows the build of a work chat
 - `chats.py`
 - `checked.py`: the items that you checked off
@@ -399,6 +427,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `compact.py`: the summary for **Compact**
 - `conflicts.py`: when a conflict is corrected; `skills/shipit/conflict_pr.py` does it
 - `home.py`: start, and what each button does
+- `item_steps.py`: the major steps on the page of an item
 - `limit_wait.py`: a chat that a usage limit stopped goes on by itself
 - `models.py`: the models that a chat can use
 - `page.py`: Docker

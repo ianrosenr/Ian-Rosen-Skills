@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import automerge
@@ -15,6 +16,7 @@ from contracts import RULES
 from implementme_md import touch_files
 from page_files import changes_page
 from pr_proof import needs_proof
+from repo_checks import passed
 from run_record import ANDON, FAILED, FAILING, NOT_CLEAN, End, read_json, write_json
 from security_review import SecurityReview
 from shell import Stop, run
@@ -108,12 +110,18 @@ class Rounds:
             replies = list(pr_threads.newest(d for p in sorted(self.run_dir.glob("impl-*.json")) if (d := read_json(p))).values()) if self.comments else None
             notes = None if prior else (read_json(self.run_dir / f"{self.last_implementer()}.json") or {}).get("notes") or []
             look_at = changed_files(self.wt, fix_base) if prior else files
-            return message(
+            codes = []
+            text = message(
                 *project_rules(self.wt), block("spec", self.spec),
                 *([block("comments file", self.comments)] if self.comments else []),
                 *([block("prior findings", open_findings(findings)), block("implementer result", json.dumps({key: fix[key] for key in ("fixed", "disputed", "notes") if fix.get(key)}, indent=1))] if prior else []),
-                block("input", review_input.text(self.wt, self.base, self.spec, look_at, notes, replies)),
+                block("input", review_input.text(self.wt, self.base, self.spec, look_at, notes, replies, codes)),
                 base=self.base, **({"fix_base": fix_base} if prior else {}), R=self.run_dir, out=out, tools=RULES, **{"browser.py": HERE / "browser.py"})
+            if (ok := passed(codes)) is not None:  # a fact for the owner: the page and the chat of shipit home show it
+                self.agents.state.setdefault("repo_checks", {})[str(k)] = {"passed": ok, "at": time.time()}
+                self.agents.state.save()
+                self.agents.say(f"review-{k}: the checks of the repo {'pass' if ok else 'failed'}")
+            return text
 
         return self.agents.run(mode, f"review-{k}", prompt, [*(["reviewer-work"] if self.work else []), *(["reviewer-ui"] if mode != "reviewer-round1-docs" and changes_page(self.wt, files) else [])])
 
