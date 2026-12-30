@@ -84,6 +84,8 @@ for line in sys.stdin:
             limits = json.load(open(os.environ["USAGE"]))["claude"]
             say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
             end(); continue
+        if t.startswith("HOLD"):  # it waits in the program: a test starts its turn
+            continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
         tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})

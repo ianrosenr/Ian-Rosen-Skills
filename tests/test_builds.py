@@ -18,6 +18,7 @@ import build_news  # noqa: E402
 import build_wait  # noqa: E402
 import builds  # noqa: E402
 import home as app  # noqa: E402
+import providers  # noqa: E402
 import work_report  # noqa: E402
 
 WORK = r'''
@@ -87,6 +88,36 @@ def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # n
     ended(h, x)
     assert said(h, x, "event") == ["[shipit] The build is ready."]
     assert '"url": "https://github.com/me/app/pull/9"' in until(lambda: [t for t in said(h, x) if '"state": "pr"' in t])[0]
+
+
+@pytest.mark.parametrize("provider", list(providers.PROVIDERS))
+def test_a_queued_compaction_lets_a_build_go_on_and_the_chat_gets_its_result(h, w, chat, monkeypatch, provider):  # noqa: F811
+    x = chat(gate=True)
+    h.chats.move(x, provider)
+    for text in ("one", "two"):
+        before = len(said(h, x))
+        h.post("send", {"chat": x, "text": text})
+        until(lambda: len(said(h, x)) > before and not h.chats.live[x]["busy"])
+    h.builds.start(x, TASK)
+    old, held, finish = h.chats.all[x]["session"], [], h.chats.compacted
+    monkeypatch.setattr(h.chats, "compacted", lambda *a: held.append(a))  # the compaction does not end before the build
+    h.post("compact", {"chat": x})  # just after a turn: it waits for the pause
+    about = h.chats.about(x)
+    assert about["compact_queued"] and about["builds"] and not about["compacts"]
+    h.chats.calm[x] -= 3  # the pause holds
+    h.chats.look_queued()
+    about = h.chats.about(x)
+    assert about["compacts"] and about["builds"] and not about["compact_queued"]
+    until(lambda: held)
+    assert h.builds.of(x)  # the build goes on
+    (chat.folder / "release").touch()
+    ended(h, x)
+    finish(*held[0])
+    assert h.chats.all[x]["session"] != old
+    until(lambda: not h.chats.about(x)["busy"])
+    got = lambda: json.dumps([w.calls(provider), said(h, x)])  # the false claude answers with the message, and the false codex logs it
+    assert until(lambda: "The build is ready" in got() and "pull/9" in got())
+    assert "[shipit] The build is ready." in said(h, x, "event")
 
 
 def test_stop_in_the_window_stops_the_build_and_the_agent_waits_for_the_owner(h, w, chat):  # noqa: F811

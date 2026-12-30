@@ -65,15 +65,17 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .head > div { flex-basis: 10em; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: auto; min-width: 0; max-width: 100%; }
 .slot { display: contents; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); margin-left: auto; max-width: 100%; } /* Compact and the other buttons go to the next row together. In a very narrow panel, they also wrap */
 .tools .with { margin: 0; min-width: 0; }
-.tools .why { order: 1; color: var(--soft); font-size: 13px; } /* after the buttons: Compact stays next to the other buttons */
-.tools .why:empty { display: none; }
+.head .why { flex-basis: 100%; min-width: 0; text-align: right; color: var(--soft); font-size: 13px; } /* The status has its own row and does not set the width of the controls. */
+.head .why:empty { display: none; }
 
 #pane .head:has(.tools) > div { flex-basis: 100%; overflow-wrap: anywhere; }
 #pane .head .tools { flex-basis: 100%; justify-content: flex-start; }
 #pane .tools .with { flex-basis: 100%; max-width: 100%; overflow-wrap: anywhere; }
 #pane .tools .with [role="status"] { flex: 1 1 10em; min-width: 0; } /* a long status wraps its words beside the model list, not below it */
-#pane .tools .why { overflow-wrap: anywhere; }
+#pane .tools .buttons { justify-content: flex-start; margin-left: 0; }
+#pane .head .why { text-align: left; overflow-wrap: anywhere; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s4); overscroll-behavior: contain; }
 .log > div { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }

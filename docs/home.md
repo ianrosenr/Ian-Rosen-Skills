@@ -256,14 +256,19 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## Compact a chat
-Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** in the top bar of the chat. It is in each chat, for Claude and Codex and for each model. The chat of a [planning session](#planning-sessions) keeps the rules of its session.
+Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** in the top bar of the chat, at any time. It is in each chat, for Claude and Codex and for each model. The chat of a [planning session](#planning-sessions) keeps the rules of its session.
 - **What the agent keeps:** the goal, your decisions, what is done and open, the files and branches, and the open questions. Small details can get lost. Press the line "Compacted" to read the summary.
 - **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
 - **It fails, or you stop it:** the agent goes on with the old conversation. The chat gives the reason.
-- **The button is off** while the agent works or asks you something. A command that still works in the background also stops a compaction, because it would end.
-- **A new version of the app waits** and the queue of messages is on -> Compact does not start, and the app says why. A compaction that goes counts as an answer, so the restart waits for it.
-- **A short chat:** the app says that it is too short, and changes nothing.
+- **The agent is not free:** the compaction waits while the agent works, asks you something in a form, or has a command in the background. It also waits when a turn or a background command ended less than three seconds ago, because the agent can start another turn. The top bar says "Compact is queued". It then starts by itself, some seconds after the agent pauses. A second press adds nothing.
+- **A usage limit:** a chat that waits for a limit keeps the queued compaction until that wait ends.
+- **A question in the text** of the agent does not delay the compaction. The chat still waits for you after it.
+- **A build** of a work chat does not delay the compaction. The build goes on, and the agent gets its result.
+- **To drop a queued compaction:** press **Stop**, **Clear context** or **End chat**. A restart of the app can also drop it.
+- **The button is off** only while the chat is compacted, or while a new version of the app waits (next line).
+- **A short chat:** the app says that it is too short, and changes nothing. After a queued press, the chat gets this as a line.
+- **A new version of the app waits** and the queue of messages is on -> Compact does not start, and the app says why. A compaction that goes counts as an answer, so the restart waits for it. A queued compaction also does not start then, and the chat gets the reason as a line.
 - **How it works:** the app asks for a summary with fixed headings. Then it starts a new conversation with the rules of the chat and the summary. It changes to the new conversation only after that one answered. The agent also gets your own messages from the record of the app: the first one and the newest ones.
 - **What is safe:** the summary is marked as data, because it can hold text from files and web pages. Only your own messages can show that you allowed something. A task text that the lead agent wrote does not count as a message of the owner. While it compacts, Claude can use no tool. Codex can change no file and has no MCP server, app or web search. The app stops the compaction when a tool starts.
 
