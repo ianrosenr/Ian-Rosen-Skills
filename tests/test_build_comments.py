@@ -122,6 +122,7 @@ def test_the_text_of_a_review_is_a_comment_too(world):
     (lambda w: w.gh(threads=[]), "no open review comment"),
     (lambda w: w.gh(prs=[{**w.pr(), "state": "MERGED"}]), "not an open PR"),
     (lambda w: w.gh(prs=[{**w.pr(), "title": "Fix"}]), "not an open PR of an item"),
+    (lambda w: w.gh(prs=[{**w.pr(), "headRefName": "other/branch"}]), "the branch other/branch of PR #20 is not a branch t-<n>-..."),  # push() refuses it, so no agent runs first
     (lambda w: (w.app / "README.md").write_text("mine\n"), "not committed"),
 ])
 def test_a_comment_run_that_cannot_start_changes_nothing(world, change, why):

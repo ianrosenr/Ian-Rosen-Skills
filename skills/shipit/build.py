@@ -48,6 +48,7 @@ from worktrees import save_partial
 
 HERE = Path(__file__).resolve().parent
 CI_TIMEOUT = 1200  # seconds to wait for the CI checks of the PR
+ITEM_BRANCH = re.compile(r"t-\d+-")  # shipit pushes only to the branch of an item
 NOW = lambda: datetime.datetime.now(datetime.timezone.utc)  # noqa: E731
 
 
@@ -91,7 +92,7 @@ class Build:
 
     def push(self):
         branch = run("git", "branch", "--show-current", cwd=self.wt)
-        if not re.match(r"t-\d+-", branch):
+        if not ITEM_BRANCH.match(branch):
             raise Stop(f"the branch {branch or '(none)'} is not a branch t-<n>-..., so shipit does not push it")
         self.push_to(branch)
         return branch
@@ -422,6 +423,8 @@ class CommentBuild(Build):
         if pr["state"] != "OPEN" or not m:
             raise End(STOPPED, f"PR #{self.number} is not an open PR of an item (its title is: {pr['title']})")
         self.item, self.title = m.groups()
+        if not ITEM_BRANCH.match(pr["headRefName"]):  # before an agent starts: push() refuses this branch after the paid work
+            raise End(STOPPED, f"the branch {pr['headRefName']} of PR #{self.number} is not a branch t-<n>-..., so shipit does not push to it")
         self.line, self.goal = f"- [ ] {self.item}: {self.title}", f"Address the review comments of PR #{self.number}."
         folder = self.common / "shipit" / self.item
         runs = sorted(folder.glob("comments-*"), key=lambda p: int(p.name.split("-")[1]))
