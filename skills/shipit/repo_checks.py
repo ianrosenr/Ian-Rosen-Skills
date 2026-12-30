@@ -21,12 +21,19 @@ def commands(agents_md, test_cmd):
     return list(dict.fromkeys(found))
 
 
+def passed(codes):
+    """True or False when the exit codes of results() show it. None: no check ran, or none failed and one did not run to its end."""
+    if any(codes):
+        return False
+    return True if codes and None not in codes else None
+
+
 def changed(wt):
     return {f for f in run("git", "diff", "HEAD", "--name-only", "-z", cwd=wt).split("\0") if f}
 
 
-def results(wt, test_cmd, env):
-    """The text `Checks` for the reviewer. A tracked file that a check changed gets its old content back."""
+def results(wt, test_cmd, env, codes=None):
+    """The text `Checks` for the reviewer. A tracked file that a check changed gets its old content back. codes: a list that gets the exit code of each check, or None for a check that did not run to its end."""
     path, before, out = Path(wt) / "AGENTS.md", changed(wt), []
     text = path.read_text() if path.exists() else ""
     for folder, command in commands(text, test_cmd):
@@ -35,7 +42,11 @@ def results(wt, test_cmd, env):
             r = subprocess.run(["bash", "-c", command], cwd=Path(wt) / folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as e:
             out.append(f"- {name}: not run ({type(e).__name__})")
+            if codes is not None:
+                codes.append(None)
             continue
+        if codes is not None:
+            codes.append(r.returncode)
         lines = [x for x in r.stdout.decode(errors="replace").splitlines() if x.strip()]
         if r.returncode:
             out.append(f"- {name}: FAILED, exit code {r.returncode}. Its last lines:\n" + "\n".join(f"  {x[:500]}" for x in lines[-LAST:]))

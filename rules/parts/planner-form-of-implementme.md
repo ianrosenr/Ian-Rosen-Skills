@@ -32,6 +32,7 @@ purpose: <who gets what from this item, and which part of Vision it serves>
 - reuse: `<path>:<function>`: <for what>
 
 ## Tests
+- integration: `tests/integration/<file>::<test name>`: <what it does through the real entrance>, asserts <what the user sees> | none: <why>
 - `<test file>::<test name>`: asserts <what>
 
 ## Out of scope

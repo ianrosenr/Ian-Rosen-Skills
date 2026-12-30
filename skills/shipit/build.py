@@ -18,10 +18,12 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import automerge
 import ctrl_c
+import drafts
 import on_pr
 import pr_body
 import pr_threads
@@ -96,7 +98,10 @@ class Build:
 
     def push_to(self, branch, commit="HEAD"):
         there = run("git", "ls-remote", "origin", f"refs/heads/{branch}", cwd=self.wt)
-        if there.split("\t")[0] != run("git", "rev-parse", commit, cwd=self.wt):
+        sha = run("git", "rev-parse", commit, cwd=self.wt)
+        if there.split("\t")[0] == sha:
+            return drafts.pushed(self.common, branch, sha)  # the run stopped just after the push
+        with drafts.pushing(self.wt, self.common, branch, sha, note=self.agents.note):
             run("git", "push", "-q", "-u", "origin", f"{commit}:refs/heads/{branch}", cwd=self.wt)
 
     def find_pr(self, branch):
@@ -108,11 +113,13 @@ class Build:
         """Open the PR one time. GitHub does not take the screenshots -> the PR opens without them."""
         file = self.run_dir / "pr-body.md"
         pr = self.find_pr(branch)
+        if not pr:
+            self.state.save(opening=branch)  # so a run that stops after this still knows that the PR is its own
         for with_images in ([True, False] if images else [True]) if not pr else []:
             file.write_text(body(with_images))
             more = [x for p in images for x in ("--attach", p)] if with_images else []
             try:
-                run("gh", "pr", "create", "--base", base, "--head", branch, "--title", title, "--body-file", str(file), *more, cwd=self.wt)
+                drafts.create(self.wt, ["--base", base, "--head", branch, "--title", title, "--body-file", str(file), *more], self.agents.note)
             except Stop as e:
                 if not with_images or not images:
                     raise
@@ -121,7 +128,13 @@ class Build:
                 break
         if not pr:
             raise Stop("gh pr create gave no error, but GitHub shows no open PR")
-        self.state.save(pr=str(pr["number"]), url=pr["url"])
+        self.state.save(pr=str(pr["number"]), url=pr["url"], pr_at=time.time())
+        self.manage(branch)
+
+    def manage(self, branch):
+        """The PR that this build opened is a draft that shipit marks ready."""
+        if self.state.get("opening") == branch:
+            drafts.register(self.common, int(self.state["pr"]), branch, self.head())
 
     def edit_pr(self, number, body, images):
         """Change the text of the PR. GitHub does not take the screenshots -> the text goes without them."""
@@ -145,7 +158,11 @@ class Build:
 
     def wait_for_checks(self, pr):
         self.say(f"PR {pr}: waiting for its checks")
-        self.state.save(checks=checks_line(*wait_checks(pr, cwd=self.wt, timeout=CI_TIMEOUT), CI_TIMEOUT))
+        self.state.save(checks=checks_line(*wait_checks(pr, cwd=self.wt, timeout=CI_TIMEOUT), CI_TIMEOUT), checks_at=time.time())
+        try:
+            drafts.promote(self.wt, self.common, int(pr))
+        except Stop as e:  # the next look of shipit or of shipit home tries again
+            self.agents.note(f"PR {pr} is not marked ready yet: {e}")
 
     def cost(self):
         """The tables of cost.py. A report without them is still a report."""

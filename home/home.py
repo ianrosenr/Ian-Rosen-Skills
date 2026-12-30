@@ -146,7 +146,7 @@ class Home:
                 all_repos.append(repo)
                 looks.append(look)
         self.broken = broken
-        looks = repos.join_prs(looks, all_repos, set(self.ticks))
+        looks = repos.join_prs(looks, all_repos)
         order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         self.merges.show(looks, all_repos, set(self.ticks))
@@ -692,7 +692,7 @@ class Home:
             if words[0] != caller:
                 raise ValueError("A chat starts only its own build. To ask a work chat for a build, the lead agent uses `act.py tell`.")
             self.builds.start(words[0], words[1] if do == "build" else None)
-            return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
+            return "The build started. The chat shows the step of the build in one line. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":

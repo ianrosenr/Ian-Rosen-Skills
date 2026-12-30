@@ -1,9 +1,10 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
-import { cardBorder } from "./layout.js";
+import { cardBorder, commandBorders, drawList } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, waiting, working } from "./waiting.js";
+import { keeps } from "./details.js";
+import { asks, drafts, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -52,6 +53,8 @@ const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 const STATE = { PR: "review the PR", "PR open": "review the PR", "PR, no CI": "review the PR", "PR, CI not done": "review the PR", "PR, CI failed": "a check failed", "PR, conflict": "conflict with main",
   "plan PR": "review the plan", "docs PR": "review the PR", "owner task": "your task", "needs you": "questions for you", andon: "an agent asks you", "approve plan": "read the plan", "not clean": "the review found problems",
   failing: "an agent could not finish", failed: "an error stopped it", paused: "paused", stopped: "stopped", blocked: "blocked", "PR closed": "you closed the PR" };
+const CHECK_WORDS = { passed: "checks passed", running: "checks run", failed: "a check failed", none: "no checks" };
+const conflictWord = (pr) => pr.conflict === null ? "conflict not known yet" : pr.conflict ? "conflict with main" : "no conflict";
 
 function row(dot, name, word, open, onclick, extra) {
   const inside = [h("span", { className: `dot ${dot}` }), h("span", { className: "name" }, name, h("span", { className: "word" }, word)), extra];
@@ -67,21 +70,26 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, busy) => {
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const cardRow = (c, chat, part) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
-    const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    const words = part === "Working" ? ["an agent works on the PR"]
+      : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
+        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`];
+    const dot = part === "Working" ? "works" : part === "Drafts" ? "" : "you";
+    return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
-  const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
-  $("rail").replaceChildren(
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
+  const focus = document.activeElement?.dataset?.key;
+  providerPart.draw(); // first: drawList restores the scroll positions of the full content
+  drawList([
     usagePanel, // the same element each time
     providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
+      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
+      group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
@@ -96,9 +104,7 @@ function drawRail() {
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
     ].filter(Boolean),
-  );
-  providerPart.draw();
-  $("rail").scrollTop = scroll;
+  ]);
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
 }
@@ -228,7 +234,7 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
-// The program and the model of a chat, always above its text box. The select is also the way to change the model.
+// The program and the model of a chat, always in its top bar. The select is also the way to change the model.
 const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
 
 function modelRow(chat) {
@@ -318,6 +324,26 @@ function drawTerminals() {
 
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
+// The controls of a chat in the top bar: its model and Compact. The same ones stay while the same chat is on the screen,
+// so an open model list and the focus stay when the window draws again.
+function chatBar(where, chat) {
+  if (!chat) return null;
+  const old = views.get(where);
+  if (old?.chat === chat && old.bar && (old.bar.model || !s.chats.has(chat))) return old.bar;
+  // No act() here: it turns the button on again before the compaction ends.
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const why = h("span", { className: "why", role: "status" }), model = s.chats.has(chat) ? modelRow(chat) : null;
+  return { el: h("span", { className: "slot" }, model?.el, compact, why), model, compact, why };
+}
+
+// A top bar: the title, the controls of the chat, the buttons. The element stays in the page. Only what is new changes.
+function headBar() {
+  const title = h("div"), chat = h("span", { className: "slot" }), buttons = h("span", { className: "slot" });
+  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, buttons));
+  return { el, draw: (titles, ...list) => { title.replaceChildren(...titles); buttons.replaceChildren(...list.filter(Boolean).flat()); },
+    controls: (bar) => { if (chat.firstChild !== (bar?.el || null)) chat.replaceChildren(...(bar ? [bar.el] : [])); } };
+}
+
 function chatView(where, chat, label, first) {
   // first: makes the chat when the owner sends the first message. Then `chat` is null.
   const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
@@ -354,14 +380,11 @@ function chatView(where, chat, label, first) {
     }
   } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  // No act() here: it turns the button on again before the compaction ends.
-  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
-  const why = h("span", { role: "status" });
-  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map(), term: h("div", { className: "term-place" }) };
-  if (chat && s.chats.has(chat)) view.model = modelRow(chat);
+  const bar = chatBar(where, chat);
+  const view = { chat, key, log, inner, box, strip, stop, live, works, bar, asks: new Map(), term: h("div", { className: "term-place" }) };
   views.set(where, view);
   drawImages(key);
-  return [log, view.term, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, commandBorders[where], view.term, h("div", { className: "write" }, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -381,9 +404,11 @@ function drawChat(where) {
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
   v.stop.hidden = !about?.busy && !about?.waits;
-  v.model?.draw();
-  v.compact.disabled = Boolean(about?.busy || about?.asks.length);
-  v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  if (v.bar) {
+    v.bar.model?.draw();
+    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }
@@ -397,14 +422,15 @@ async function load(chat) {
   if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
 }
 
-const leadHead = h("header", { className: "head" });
+const leadHead = headBar(), paneHead = headBar();
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), terminalButton(LEAD),
-    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
+  leadHead.draw([h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")], terminalButton(LEAD),
+    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" }));
 }
 
 function drawLead() {
-  $("lead").replaceChildren(leadHead, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  $("lead").replaceChildren(leadHead.el, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  leadHead.controls(views.get("lead").bar);
   drawChat("lead");
 }
 
@@ -489,7 +515,9 @@ function drawWork() {
   const { repo, item } = s.open.work;
   if (s.work?.of !== s.open.work) {
     const head = h("div", {}, h("h2", {}, "Opens…"), h("p", {}, repo)), card = h("div", { className: "card" }), time = h("span"), inner = h("div", {});
-    s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
+    const major = h("div", {}), actions = h("div", { className: "body" }), details = keeps(h("details", { className: "pr" }, h("summary", {}, "Details"), actions), localStorage, "work-details");
+    inner.append(major, details);
+    s.work = { of: s.open.work, head, card, time, major, actions, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
     views.delete("pane");
     paneDrawn = "";
     $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, cardBorder, s.work.log);
@@ -497,7 +525,7 @@ function drawWork() {
   const w = s.work, d = w.data;
   if (!d) return;
   w.time.textContent = began(d);
-  const { lines, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
+  const { lines, steps, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
   if (now !== w.drawn) {
     const top = w.card.scrollTop, had = w.card.contains(document.activeElement);
     w.drawn = now;
@@ -509,13 +537,16 @@ function drawWork() {
     if (had) w.card.querySelector("a")?.focus();
     w.card.scrollTop = top;
   }
+  w.major.replaceChildren(...(steps.length
+    ? steps.map((x) => h("p", { className: "msg" }, h("time", {}, x.at ? clock(x.at) : ""), ` ${x.text}`))
+    : [h("p", { className: "empty" }, d.works ? "No major step yet." : "No major step is known, and no agent works on it now.")]));
   const fresh = lines.filter((x) => !w.seen.has(x.id));
-  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  if (!w.seen.size) w.actions.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : "No action of an agent is known."));
   for (const x of fresh) {
     w.seen.add(x.id);
-    w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
+    w.actions.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
   }
-  if (fresh.length && end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
+  if (end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
 }
 
 async function loadWork() {
@@ -552,26 +583,29 @@ function drawPane(force = true) {
   const typing = $("pane").contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA" ? document.activeElement : null;
   const label = typing?.getAttribute("aria-label"), at = typing?.selectionStart, bodyOpen = $("pane").querySelector("details.pr")?.open, old = views.get("pane"), scroll = old && !nearEnd(old.log) ? old.log.scrollTop : null;
   paneDrawn = now;
-  const onBorder = document.activeElement === cardBorder;
+  const onBorder = [cardBorder, commandBorders.pane].find((x) => x === document.activeElement);
   const title = c?.name || chat?.title || "This item does not wait for you any more";
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
   if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
   const places = [...$("pane").querySelectorAll(".term, .term pre")].map((el) => [el, el.scrollTop]);
-  $("pane").replaceChildren(
-    h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? terminalButton(o.chat) : null,
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
-      c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
-      h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+  paneHead.draw([h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))],
+    chat ? terminalButton(o.chat) : null,
+    chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+    c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: c.pr && !c.pr.draft ? "Wipe its chat. A PR that is ready stays on your list" : "Take this off your list and wipe its chat" }) : null,
+    h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close"));
+  // The top bar stays in the page, and all below it is new.
+  if (paneHead.el.parentNode !== $("pane")) $("pane").replaceChildren(paneHead.el);
+  while (paneHead.el.nextSibling) paneHead.el.nextSibling.remove();
+  paneHead.controls(c || chat ? views.get("pane").bar : null);
+  $("pane").append(...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
   drawTerminals();
   for (const [el, top] of places) el.scrollTop = top; // an element that moves in the page loses it
   if (scroll !== null && old.chat === o.chat) views.get("pane").log.scrollTop = scroll;
-  if (onBorder) cardBorder.focus();
+  onBorder?.focus();
   if (label) { const box = [...$("pane").querySelectorAll("textarea")].find((x) => x.getAttribute("aria-label") === label); box?.focus(); box?.setSelectionRange(at, at); }
 }
 
@@ -614,7 +648,7 @@ const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // th
 const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
   const now = shown();
-  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !chat) notify(`${c.name}: ${STATE[c.state] || c.state}`); // a chat that asks gave its own notification
+  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
   s.seen = ids(now);
 }
 

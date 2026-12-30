@@ -9,6 +9,7 @@ import re
 import threading
 
 import run_report
+import test_value
 import usage_stop
 import work_md
 from failure_report import save_report
@@ -104,7 +105,7 @@ def facts(build, end):
         "item": f"work-{number[0] if number else build.wt.name}", "repo": build.repo or build.common.parent.name, "title": work_md.title(spec), "line": work_md.title(spec),
         "goal": work_md.section(spec, "Goal"), "mode": "work chat", "reason": reason, "result": f"failed ({run_report.cell(reason)})" if end.state == FAILED else data["result"],
         "checks": data["checks"] or "no PR", "sessions": [{k: v for k, v in s.items() if v is not None} for s in data["sessions"]], "answers": answers, "comments": [],
-        "implementations": [(x, {"fixed": d.get("fixed")}) for x, d in data["implementations"]], "reviews": [safe_review(r, secret) for r in reviews],
+        "implementations": [(x, {"fixed": d.get("fixed"), "test_failures": safe_failures(d, hidden)}) for x, d in data["implementations"]], "reviews": [safe_review(r, secret) for r in reviews],
         "events": [e.split(":")[0] if e.startswith("the security review did not run") else e for e in data["events"]],
         "cost": cut_steps(cost) if hidden else cost, "sizes": build.sizes(), "type": build.item_type(), "chat_modes": [CHAT_MODE],
     }
@@ -125,6 +126,12 @@ def safe_reason(end, hidden, secret):
     if findings := end.more.get("findings"):
         reason += ": " + " | ".join(f"{i}: security finding ({HIDDEN})" if (i := f.split(":")[0]) in secret else f for f in findings)
     return reason
+
+
+def safe_failures(answer, hidden):
+    """The test failures. A name or a cause can tell a security finding, so then only the kind and the value stay."""
+    found = test_value.failures([answer])
+    return [{"test": f"{f['kind']} test ({HIDDEN})", "value": f["value"]} for f in found] if hidden else found
 
 
 def safe_review(review, secret):

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -372,6 +373,7 @@ def test_only_the_reviewed_commit_goes_to_github(chat):
     c = chat({})
     build = WorkBuild.__new__(WorkBuild)
     build.wt, reviewed = c.app, c.git("rev-parse", "HEAD")
+    build.common, build.agents = c.app / ".git", SimpleNamespace(note=print)
     c.git("commit", "-q", "--allow-empty", "-m", "nobody read this")
     build.push_to("work-x-1", reviewed)
     assert c.pushed() == reviewed != c.git("rev-parse", "HEAD")

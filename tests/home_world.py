@@ -206,9 +206,25 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {}})
 '''
 GH = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, subprocess, sys
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
+if sys.argv[1:3] == ["pr", "create"]:
+    prs, a = json.load(open(os.environ["PRS"])), sys.argv
+    with open(os.environ["PRS"] + ".made", "a") as f:
+        f.write("x")
+    number = 30 + os.path.getsize(os.environ["PRS"] + ".made")  # GitHub never gives a number two times
+    head = subprocess.run(["git", "rev-parse", "origin/" + a[a.index("--head") + 1]], capture_output=True, text=True).stdout.strip()
+    json.dump([*prs, {"number": number, "state": "OPEN", "isDraft": "--draft" in a, "headRefOid": head, "statusCheckRollup": [{"conclusion": "SUCCESS"}]}], open(os.environ["PRS"], "w"))
+    print(f"https://github.com/me/app/pull/{number}")
+if sys.argv[1:3] in (["pr", "view"], ["pr", "ready"]):
+    prs = json.load(open(os.environ["PRS"]))
+    p = next((p for p in prs if str(p["number"]) == sys.argv[3]), None)
+    if p and sys.argv[2] == "view":
+        print(json.dumps({"state": "OPEN", **p}))
+    elif p:
+        p["isDraft"] = "--undo" in sys.argv
+        json.dump(prs, open(os.environ["PRS"], "w"))
 if sys.argv[1:3] == ["pr", "list"]:
     if os.environ.get("GH_AWAY"):
         sys.exit("error connecting to api.github.com")

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
 import automerge  # noqa: E402
 import conflicts  # noqa: E402
+import drafts  # noqa: E402
 import home as app  # noqa: E402
 import repos  # noqa: E402
 from test_home import lists, needs_node  # noqa: E402
@@ -157,7 +158,8 @@ def test_a_conflict_in_text_is_corrected_and_the_dirty_main_folder_stays(h, w):
     old, before = w.head(), git(w.app, "status", "--porcelain")
     w.set("AGENT", f"both README.md; touch junk.txt; {DONE % 'README.md'}")
     assert asks(h.turn()) == {}
-    assert [(r["item"], r["group"]) for r in h.before[0]["rows"]] == [("pr-7", "works")] and not h.before[0]["cards"]
+    assert [(r["item"], r["group"]) for r in h.before[0]["rows"]] == [("pr-7", "works")]
+    assert [(c["id"], c["works"], c["pr"]["conflict"], c.get("conflict")) for c in h.before[0]["cards"]] == [("app:pr-7", True, True, None)]  # the PR stays on the list
     text = w.show("README.md")
     assert "our line" in text and "their line" in text and "<<<" not in text
     assert git(w.hub, "rev-list", "--parents", "-n", "1", "work-x").split()[1:] == [old, git(w.hub, "rev-parse", "main")]  # a merge: no rebase and no force
@@ -193,7 +195,7 @@ def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
     assert h.turn()["app:pr-7"]["conflict"]["kind"] == "question" and w.agents() == 1
     w.set("AGENT", f"echo 'LIMIT = 9' > a.py; {DONE % 'a.py'}")
     h.post("conflict", {"card": "app:pr-7", "answer": "9"})
-    assert not h.state[0]["cards"]
+    assert [c["works"] for c in h.state[0]["cards"]] == [True]
     assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
 
 
@@ -248,13 +250,13 @@ def test_a_branch_that_somebody_uses_waits(h, w, monkeypatch, how):
     assert git(folder, "rev-parse", "HEAD") == w.head()  # the folder of the chat moves too, so its next push works
 
 
-def test_each_open_pr_shows_one_time_also_during_its_correction(h, w):
+def test_each_open_pr_has_one_card_also_during_its_correction(h, w):
     w.conflict()
     other = {**w.pr, "number": 8, "title": "Another", "url": w.pr["url"].replace("/7", "/8"), "headRefName": "work-y", "mergeable": "MERGEABLE"}
     w.github = lambda ask=w.github: (ask(), (w.tmp / "prs").write_text(json.dumps([w.pr, other])))  # GitHub has two open PRs
     w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
     after = h.turn()
-    assert [c["id"] for c in h.before[0]["cards"]] == ["app:pr-8"] and [r["item"] for r in h.before[0]["rows"]] == ["pr-7"]
+    assert sorted(c["id"] for c in h.before[0]["cards"]) == ["app:pr-7", "app:pr-8"] and [r["item"] for r in h.before[0]["rows"]] == ["pr-7"]
     assert sorted(c["id"] for c in h.state[0]["cards"]) == ["app:pr-7", "app:pr-8"] and not h.state[0]["rows"] and after["app:pr-7"]["corrected"]["files"] == ["README.md"]
 
 
@@ -275,7 +277,7 @@ def test_the_chat_of_a_pr_with_an_open_question_stops_the_correction(h, w, monke
     monkeypatch.setitem(h.chats.questions, "app:pr-7", True)  # its last message asks, and it does not work
     assert list(h.turn()) == ["app:pr-7"] and not h.state[0]["rows"] and w.agents() == 0
     if shutil.which("node"):
-        assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
+        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
     h.chats.questions["app:pr-7"] = False  # the owner answered
     assert asks(h.turn()) == {} and w.agents() == 1
 
@@ -400,6 +402,18 @@ def test_the_agent_gets_only_the_files_that_the_script_did_not_correct(h, w):
     assert asked.strip() == "README.md" and w.show("SKILL.md") == "version: 1.7.0" and "their line" in w.show("README.md")
 
 
+def test_a_correction_by_an_agent_makes_a_managed_pr_a_draft_and_approves_the_merge(h, w):
+    w.conflict()
+    common = h.repos["app"].common
+    drafts.register(common, 7, "work-x", w.head())
+    drafts.save(common, 7, due=False)
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    calls = [json.loads(x) for x in (w.tmp / "log").read_text().splitlines()]
+    assert ["pr", "ready", "7", "--undo"] in calls
+    assert (drafts.record(common, 7)["approved"], drafts.record(common, 7)["next"]) == (w.head(), "")
+
+
 def test_a_conflict_that_a_run_saw_and_that_is_gone_is_a_normal_pr(h, w):
     w.conflict("n.md", "x\n", "x\n", "t-1-x")
     (w.app / ".git" / "shipit").mkdir(exist_ok=True)
@@ -521,18 +535,18 @@ def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_th
 
 
 @needs_node
-def test_a_pr_with_a_conflict_and_its_chat_that_works_are_one_row(h, w, monkeypatch):
+def test_a_pr_with_a_conflict_and_its_chat_that_works_are_two_rows(h, w, monkeypatch):
     w.conflict()
     h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")
     live = {"busy": True, "asks": {}}
     monkeypatch.setitem(h.chats.live, "app:pr-7", live)
     h.turn()
     for _ in range(2):
-        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
+        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Working": ["app:pr-7"]}
         h.look()
     live["asks"] = {"1": {"id": "1"}}  # the question tool: the chat is busy too
     h.look()
-    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
+    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
     h.chats.live.pop("app:pr-7")
 
 
@@ -541,7 +555,7 @@ def test_a_question_of_a_conflict_is_under_questions(h, w):
     w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     h.turn()
-    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
+    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
 
 def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
     w.conflict()

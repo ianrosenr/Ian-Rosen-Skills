@@ -3,6 +3,7 @@
 import json
 
 import automerge
+import drafts
 from failure_report import fact
 from plan_md import plan_checks
 from run_record import result
@@ -54,6 +55,11 @@ class ItemPrs:
         ci = automerge.ci_state(facts["statusCheckRollup"])
         if facts["headRefOid"] != head or ci == "pending" or facts["mergeStateStatus"] == "UNKNOWN":
             return None, "", False, True  # not known yet: the next look asks again
+        if facts["isDraft"] and drafts.can_promote(self.top, self.common, int(number), facts):
+            # The checks ended after the start of this look, or `gh pr ready` failed: the next look marks it ready. 3 times at most.
+            self.refused[tid] = [x for x in self.refused.get(tid, []) if x == ("ready", head)] + [("ready", head)]
+            if len(self.refused[tid]) < 3:
+                return None, "shipit marks it ready at the next look", False, True
         before, after = (run("git", "show", f"{ref}:plan.md", cwd=self.top) for ref in ("origin/main", head))
         checked = plan_checks(before, after)
         report = run_dir / "report.md"  # a build from before result.json has only its report
@@ -62,7 +68,7 @@ class ItemPrs:
         self.why[tid], self.gaps[tid] = why, automerge.proof_gaps(automerge.last_review(run_dir))
         if why:
             verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False, False)
-            if ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
+            if facts["isDraft"] or ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
                 return verdict  # GitHub or the owner can change this with no new commit, so the next look asks again
         elif live and merged_one:
             return None, "shipit merges it after the other merge", False, True  # it needs the newest main first

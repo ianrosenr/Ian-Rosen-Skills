@@ -66,6 +66,8 @@ def warnings(implementme, folder):
         out += [f"Approach has no `{key}:`" for key in APPROACH if not re.search(rf"(?m)^\s*- \**{key}\b", sections["Approach"])]
     if "Done when" in sections and not re.search(r"(?m)^\s*- ", sections["Done when"]):
         out.append("Done when has no item")
+    if "Tests" in sections and not re.search(r"(?m)^\s*- integration: *(`[^`]*integration[^`]*`|none: *\S)", sections["Tests"]):
+        out.append("Tests has no line `- integration: `<a path with the word integration>::<test>`: ...` or `- integration: none: <why>`")
     for kind, names, rest in re.findall(r"(?im)^\s*[-*] \**(touch|read)\b\**\s*:?\**\s*((?:`[^`]+`(?:, | and )?)+)(.*)$", sections.get("Files", "")):
         for name in re.findall(r"`([^`]+)`", names):
             path = re.sub(r":\d+(-\d+)?$", "", name)
