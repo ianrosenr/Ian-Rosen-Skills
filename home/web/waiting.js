@@ -43,7 +43,8 @@ function place(card, cards, chats, runs) {
   if (card.held) return { part: "Working" }; // it does not wait for the owner
   if (runs.some((r) => r.repo === (card.pr?.repo || card.repo) && String(r.pr) === String(card.pr?.number))) return { part: "Row" };
   if (!isPr(card)) return { part: "Tasks" };
-  if (card.pr?.draft) return { part: "Drafts" };
+  const comes = card.conflict?.kind === "later" || ["later", "wait"].includes(card.checkfix?.kind);
+  if (card.pr?.draft && !comes) return { part: "Drafts" }; // a draft that the app will correct is under "Working", with that reason
   return notReady(card) || { part: "PRs" };
 }
 

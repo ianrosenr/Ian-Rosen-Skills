@@ -62,7 +62,8 @@ def place(card, cards, chats, runs):
         return "Row", None, ""
     if not is_pr:
         return "Tasks", None, ""
-    if pr and pr["draft"]:
+    comes = (card.get("conflict") or {}).get("kind") == "later" or (card.get("checkfix") or {}).get("kind") in ("later", "wait")
+    if pr and pr["draft"] and not comes:  # a draft that the app will correct is under Working, with that reason
         return "Drafts", None, ""
     part, why = not_ready(card) or ("PRs", "")
     return part, None, why

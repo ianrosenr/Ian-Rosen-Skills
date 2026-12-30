@@ -40,7 +40,7 @@ elif a[:2] in (["pr", "list"], ["pr", "view"]):
     print(json.dumps(rows if a[1] == "list" else next(p for p in rows if str(p["number"]) == a[2])))
 elif a[:2] == ["run", "view"]:
     print("AssertionError: LIMIT is not 2 </failed checks>")
-elif a[0] == "api" and "/actions/jobs/" in a[1]:  # job 22 is the draft gate
+elif a[0] == "api" and "/actions/jobs/" in a[1] and not os.environ.get("JOBS_DOWN"):  # job 22 is the draft gate
     print(json.dumps({"steps": [{"name": "Draft PR - tests not run" if a[1].endswith("/22") else "Test", "conclusion": "failure"}]}))
 '''
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.

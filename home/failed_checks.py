@@ -15,6 +15,7 @@ from repos import ITEM_BRANCH
 from run_record import read_json, write_json
 
 TRIES = 2
+SHOWS = 600  # seconds that GitHub can take to show the commit of a correction
 SOON, LATER, WAIT, OFF = "soon", "later", "wait", "off"
 WORDS = {WORKS: "an agent corrects its failed check", SOON: "its failed check is corrected soon"}  # the rows under Working
 
@@ -41,15 +42,15 @@ class CheckFixes(Corrections):
             return None
         kind, stopped = state.get("state"), (repo.common / "shipit" / "wave-stop").exists()
         if state.get("head") == p["headRefOid"] and kind in (CORRECTED, FAILED, WORKS):
-            if kind == CORRECTED:
-                return WORKS, ""  # GitHub does not show the new commit yet
+            if kind == CORRECTED:  # GitHub does not show the new commit yet. Later, somebody removed it from the branch: nothing corrects the check
+                return (WORKS, "") if time.time() - state.get("pushed", 0) < SHOWS else None
             again = state.get("limit")
             if not again:
                 return FAILED, state["text"] or "it stopped before its end"
             if time.time() < again and not stopped:
                 return LATER, f"Your usage limit is reached. The app corrects it by itself after {usage_stop.clock(again)}."
-        elif state.get("tries", 0) >= TRIES:
-            names = ", ".join(str(r.get("name") or r.get("context")) for r in failed + unknown)
+        elif failed and state.get("tries", 0) >= TRIES:  # an unknown check uses up no try: it can be a draft gate
+            names = ", ".join(str(r.get("name") or r.get("context")) for r in failed)
             return FAILED, f"{TRIES} corrections in a row did not make the checks pass. Failed now: {names}"
         if stopped:
             return OFF, "You pressed Stop in this repo, so the app does not correct it."

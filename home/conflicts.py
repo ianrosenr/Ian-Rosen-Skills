@@ -13,7 +13,6 @@ from corrections import USED, Corrections
 from repos import ITEM_BRANCH, git
 from run_record import read_json
 from shell import Stop
-from waiting import card_of
 
 CALM = 60  # seconds that a conflict stays the same before a start: the owner can merge more, or press Stop
 SOON, LATER, OFF = "soon", "later", "off"

@@ -4,12 +4,15 @@ import json
 import os
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 
 import pytest
 
 from test_conflicts import app, git, h, w  # noqa: F401  h and w are fixtures
 import checks_pr  # noqa: E402
 import drafts  # noqa: E402
+import failed_checks  # noqa: E402
 import item_steps  # noqa: E402
 import plan_pr  # noqa: E402
 import repos  # noqa: E402
@@ -259,6 +262,51 @@ def test_a_draft_with_only_the_gate_becomes_ready_and_passes_only_with_the_new_r
     assert repos.checks(w.pr) == "failed"  # the old run of the gate
     w.pr["statusCheckRollup"].append(check("SUCCESS", job=23, name="skill-tests", at=2))
     assert repos.checks(w.pr) == "passed"
+
+
+def later(monkeypatch, module):
+    """The clock of this module is one hour later."""
+    wall, steady = time.time, time.monotonic
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: wall() + 3600, monotonic=lambda: steady() + 3600, strptime=time.strptime))
+
+
+@needs_node
+def test_a_correction_that_somebody_removed_from_the_branch_leaves_the_pr_under_tasks(h, w, monkeypatch):
+    red(w)
+    old = w.head()
+    w.set("AGENT", FIX)
+    h.turn()
+    git(w.hub, "update-ref", "refs/heads/work-x", old)  # a force push back
+    h.turn()
+    assert where(h) == ([], ["an agent corrects its failed check"])  # GitHub can still show the old commit
+    later(monkeypatch, failed_checks)
+    h.turn()
+    assert where(h) == (["Tasks"], []) and w.agents() == 1
+
+
+@needs_node
+def test_a_draft_gate_with_no_answer_after_two_tries_asks_nothing(h, w):
+    red(w)
+    w.set("AGENT", 'echo "# try" >> a.py; say \'{"status":"done"}\'')
+    h.turn()
+    h.turn()
+    w.pr.update(isDraft=True, statusCheckRollup=[check("FAILURE", job=22, name="skill-tests"), check("SUCCESS", name="tests")])
+    w.set("JOBS_DOWN", "1")
+    h.turn()
+    assert where(h) == (["Working"], []) and w.agents() == 2
+
+
+@needs_node
+def test_a_pr_that_became_ready_waits_for_the_new_run_of_its_gate(h, w, monkeypatch):
+    red(w, [check("FAILURE", job=22, name="skill-tests"), check("SUCCESS", name="tests")], isDraft=True)
+    drafts.register(w.app / ".git", 7, "work-x", w.head())
+    h.turn()
+    w.pr["isDraft"] = False
+    h.turn()
+    assert where(h) == (["Working"], []) and "checks run" in h.agent("state", [])
+    later(monkeypatch, repos)  # GitHub never ran the check again
+    h.turn()
+    assert where(h) == (["Tasks"], []) and "a check failed" in h.agent("state", [])
 
 
 def test_a_work_chat_hears_the_end_of_the_checks_one_time_for_each_commit(h, w):

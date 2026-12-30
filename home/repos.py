@@ -22,6 +22,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
+GATE_SHOWS = 600  # seconds that GitHub can take to run a draft gate again
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
 ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:, then `/irs:shipit`|;|\.|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
@@ -164,6 +165,7 @@ class Repo:
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
         self.mergeable = {}
+        self.gated = {}  # (PR, commit) -> when the app first saw it ready with only a failed draft gate
         self.read = 0.0  # when the last read of the PRs that GitHub answered started
         self.listed = False  # True: repos.txt names this folder
 
@@ -195,10 +197,27 @@ class Repo:
         if self.github and (prs := open_prs(self.github)) is not None:
             if not only_look:
                 drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
+                self.wait_for_gates(prs)
             # Keep the last known value for display only. Automatic actions use the current GitHub state.
             self.mergeable = {(p["number"], p["headRefOid"]): self.mergeable.get((p["number"], p["headRefOid"]), "UNKNOWN")
                               if p["mergeable"] == "UNKNOWN" else p["mergeable"] for p in prs}
             self.prs, self.read = prs, at
+
+    def wait_for_gates(self, prs):
+        """A PR of shipit that became ready keeps its failed draft gate until GitHub runs the check again. For GATE_SHOWS seconds, that check counts as running."""
+        seen = {}
+        for p in prs:
+            if p["isDraft"] or not drafts.record(self.common, p["number"]):
+                continue
+            failed, gates, unknown = drafts.failures(self.folder, p["statusCheckRollup"])
+            if not gates or failed or unknown:
+                continue
+            key = p["number"], p["headRefOid"]
+            seen[key] = self.gated.get(key) or time.monotonic()
+            if time.monotonic() - seen[key] < GATE_SHOWS:
+                for row in gates:
+                    row.update(conclusion="", completedAt=None)
+        self.gated = seen
 
     def unread(self):
         """The look of a repo that the app cannot read, when it has no older one."""
