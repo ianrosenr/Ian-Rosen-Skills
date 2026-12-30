@@ -47,18 +47,20 @@ IN_A_THREAD = chosen.Chosen.look  # what the app does. tests/conftest.py replace
 
 
 @pytest.fixture
-def w(tmp_path, monkeypatch):
+def w(tmp_path, monkeypatch, request):
     world = World(tmp_path)
     for k, v in world.env.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
     monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
     monkeypatch.delenv("IRS_PROVIDER", raising=False)
     monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
     world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers
     monkeypatch.setattr(usage_limits, "ask", lambda provider: (provider not in world.gone, world.limits.get(provider)))
-    monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
-    world.lock = tmp_path / "wave.lock"
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
+        world.lock = tmp_path / "wave.lock"
     return world
 
 
@@ -443,6 +445,32 @@ def test_the_open_questions_of_an_item_go_to_the_planning_agent(h, w, monkeypatc
     assert h.post("questions", {"card": "app:T-2"})["chat"] == chat and len(said(h, chat, "owner")) == 1
     with pytest.raises(ValueError):
         h.post("questions", {"card": "app:T-1"})
+
+
+@pytest.mark.parametrize("w", [True], indirect=True)
+@pytest.mark.parametrize("suffix, plan_arg", [
+    (", then `/irs:shipit` there: it builds the item again.", False),
+    (", then `/irs:shipit` there: it builds the item again.", True),
+    ("; then /irs:shipit there.", False),
+    (". Then `/irs:shipit` there.", False),
+    (")", False),
+    ("", False),
+])
+def test_questions_action_uses_the_reported_folder(h, w, suffix, plan_arg):
+    folder = w.root / "example-worktrees" / "T-2, example"
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q")
+    (folder / "IMPLEMENTME.md").write_text("# T-2: Example\n\n## Questions\nWhich files?\n")
+    arg = f" plan={w.app / 'plan.md'}" if plan_arg else ""
+    result = json.loads(json.dumps(RESULT))
+    result["items"][1].update(state="failing", detail=f"Read the reason. The plan is wrong -> correct it with `/irs:implementme T-2{arg}` in {folder}{suffix}")
+    w.set_result(result)
+    h.look()
+    chat = h.post("questions", {"card": "app:T-2"})["chat"]
+    assert "Ask me the questions of T-2." in until(lambda: said(h, chat))[0]
+    assert w.calls("claude")[0]["cwd"] == str(folder.resolve())
+    if plan_arg:
+        assert f"--plan {w.app / 'plan.md'}" in h.chats.all[chat]["given"]
 
 
 @pytest.mark.parametrize("allow, word", [(True, "allow"), (False, "deny")])
