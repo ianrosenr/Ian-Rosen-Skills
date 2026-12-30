@@ -6,7 +6,7 @@ import { clearCommands, closeCommands, commandsOf, reloadCommands, takeCommand, 
 import { setItemOpen } from "./panes.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { keeps } from "./details.js";
-import { asks, drafts, inSession, waiting, working } from "./waiting.js";
+import { asks, drafts, inSession, waiting, repoRows, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -74,12 +74,12 @@ function drawRail() {
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
   const holdOf = (c) => s.repos.find((r) => r.name === c.repo)?.held?.[c.id];
   const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, holdOf(c) ? `${asks(c) ? "asks you · " : ""}On hold: ${holdOf(c).reason} · ${c.repo}` : asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, part) => {
+  const cardRow = (c, chat, part, why) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const hold = c.held ? `On hold: ${c.held.reason}` : "";
-    const words = part === "Working" ? [hold || "an agent works on the PR"]
+    const words = part === "Working" ? [hold || why || "an agent works on the PR"]
       : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
-        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`, hold];
+        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${why || state}`, hold];
     const dot = part === "Working" ? (hold && !chat?.busy ? "" : "works") : part === "Drafts" ? "" : "you";
     return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
@@ -90,8 +90,8 @@ function drawRail() {
     const what = `${title} in ${repo}`;
     return chat ? el : h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(i.session)) }, "✓"));
   };
-  const now = working(cards(), chats, sessions()), hidden = inSession(sessions());
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
+  const now = working(cards(), chats, s.runs, sessions()), shows = repoRows(cards(), chats, s.runs), hidden = inSession(sessions());
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat, g.title, i.why) : chatRow(i.chat))));
   const focus = document.activeElement?.dataset?.key;
   providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
@@ -100,7 +100,7 @@ function drawRail() {
     providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.held ? `On hold: ${x.held.reason}` : x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr && !now.rows.some((i) => i.card.held && i.card.repo === r.repo && String(i.card.pr?.number) === String(r.pr))).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
+      group("Working", [...rows("works").filter((x) => shows.item(x.repo, x.item)).map((x) => itemRow(x.repo, x.item, x.name, `${x.held ? `On hold: ${x.held.reason}` : x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr && shows.run(r)).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working", i.why)), ...now.others.map(chatRow)]),
       group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),

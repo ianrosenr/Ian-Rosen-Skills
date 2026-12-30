@@ -121,6 +121,10 @@ class Repo:
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
+            known = {(p["number"], p["headRefOid"]): p["mergeable"] for p in self.prs or []}
+            for p in prs:  # UNKNOWN: GitHub computes it again. The same commit keeps its last value, so its row does not move
+                if p["mergeable"] == "UNKNOWN":
+                    p["mergeable"] = known.get((p["number"], p["headRefOid"]), "UNKNOWN")
             self.prs = prs
 
     def merged_item(self, tid):

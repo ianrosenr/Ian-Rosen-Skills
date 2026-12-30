@@ -278,7 +278,7 @@ def test_the_chat_of_a_pr_with_an_open_question_stops_the_correction(h, w, monke
     monkeypatch.setitem(h.chats.questions, "app:pr-7", True)  # its last message asks, and it does not work
     assert list(h.turn()) == ["app:pr-7"] and not h.state[0]["rows"] and w.agents() == 0
     if shutil.which("node"):
-        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
+        assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
     h.chats.questions["app:pr-7"] = False  # the owner answered
     assert asks(h.turn()) == {} and w.agents() == 1
 
@@ -536,18 +536,18 @@ def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_th
 
 
 @needs_node
-def test_a_pr_with_a_conflict_and_its_chat_that_works_are_two_rows(h, w, monkeypatch):
+def test_a_pr_with_a_conflict_and_its_chat_that_works_is_one_row_under_working(h, w, monkeypatch):
     w.conflict()
     h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")
     live = {"busy": True, "asks": {}}
     monkeypatch.setitem(h.chats.live, "app:pr-7", live)
     h.turn()
     for _ in range(2):
-        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Working": ["app:pr-7"]}
+        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
         h.look()
     live["asks"] = {"1": {"id": "1"}}  # the question tool: the chat is busy too
     h.look()
-    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
     h.chats.live.pop("app:pr-7")
 
 
@@ -556,7 +556,7 @@ def test_a_question_of_a_conflict_is_under_questions(h, w):
     w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     h.turn()
-    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
 
 def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
     w.conflict()
