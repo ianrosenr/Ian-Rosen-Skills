@@ -54,8 +54,8 @@ WORDS = {"files": {"README.md": "new\n"}, "answer": {"status": "done", "summary"
 class Chat(World):
     """A repo with no plan.md. Its GitHub is a folder, and the branch is the one of a work chat."""
 
-    def __init__(self, tmp, cfg, github=True):
-        super().__init__(tmp, cfg, branch="work-x-1")
+    def __init__(self, tmp, cfg, github=True, **more):
+        super().__init__(tmp, cfg, branch="work-x-1", **more)
         (self.app / "IMPLEMENTME.md").unlink()
         self.git("rm", "-q", "plan.md")
         shutil.rmtree(self.app / ".github")
@@ -378,7 +378,8 @@ def test_only_the_reviewed_commit_goes_to_github(chat):
 
 
 @pytest.mark.parametrize("killed", [False, True])
-def test_stop_run_ends_the_build_and_its_agents(chat, killed):
+def test_stop_run_ends_the_build_and_its_agents(chat, killed, monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
     c = chat({"impl-1": CODE, "review-1": {**CLEAN, "sleep": 60}, "security-1": {"sleep": 60}})
     (c.place / "instructions.md").write_text(TASK)
     p = subprocess.Popen([sys.executable, str(SHIPIT / "work.py")], cwd=c.app, env=c.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

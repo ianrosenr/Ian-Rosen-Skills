@@ -8,6 +8,7 @@
     act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
     act.py build <chat id> <text>     only for a work chat: start the agents that build and review what the instructions say
     act.py continue <chat id>         only for a work chat: go on with its build at the step where it stopped
+    act.py note <chat id> <text>      only for a work chat: add lines to the report of its build, for the daily review
     act.py done <repo>:<item>         the owner did this owner task: check it in plan.md with a small PR, and merge that PR
     act.py chats                      the separate chats
     act.py chat <chat id>             the last messages of one chat
@@ -23,7 +24,7 @@ import sys
 import urllib.error
 import urllib.request
 
-COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "done": 1, "chats": 0, "chat": 1, "tell": 2, "stop-chat": (1, 2), "open": 1}
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "note": 2, "done": 1, "chats": 0, "chat": 1, "tell": 2, "stop-chat": (1, 2), "open": 1}
 
 
 def main():
