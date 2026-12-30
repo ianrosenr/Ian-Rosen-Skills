@@ -379,7 +379,8 @@ def terminal_dialog(monkeypatch):
 
 @pytest.fixture
 def shells(h, tmp_path, monkeypatch, terminal_dialog):
-    """The pane of these tests is a real terminal, with an empty home folder."""
+    """The pane of these tests is a real terminal, with an empty home folder.
+    A test names it before `window`: the page then closes first, so it asks nothing about a stopped terminal."""
     monkeypatch.setenv("HOME", str(make(tmp_path / "me")))
     yield
     h.terminals.stop()
@@ -390,7 +391,7 @@ def open_terminal(window):
     window.page.locator("#dock .xterm-rows").wait_for()
 
 
-def test_large_facts_leave_room_for_the_terminal(h, window, shells):
+def test_large_facts_leave_room_for_the_terminal(h, shells, window):
     item_chat(h)
     window.open()
     window.drag("card", 3000)
@@ -399,7 +400,7 @@ def test_large_facts_leave_room_for_the_terminal(h, window, shells):
     assert_all_inside(window, 1400)
 
 
-def test_a_long_draft_in_a_low_window_stays_inside_with_the_terminal_open(h, window, shells):
+def test_a_long_draft_in_a_low_window_stays_inside_with_the_terminal_open(h, shells, window):
     item_chat(h)
     window.open()
     open_terminal(window)
@@ -439,7 +440,7 @@ def height(window, selector):
     return window.box(selector)["height"]
 
 
-def test_the_terminal_pane_has_a_border_at_the_bottom_and_at_the_right(h, window, shells):
+def test_the_terminal_pane_has_a_border_at_the_bottom_and_at_the_right(h, shells, window):
     window.open()
     assert window.page.get_by_role("separator", name=BORDERS["bottom"]).count() == 0  # closed pane: no border
     open_terminal(window)  # an item is open -> the pane is at the bottom
@@ -460,7 +461,7 @@ def test_the_terminal_pane_has_a_border_at_the_bottom_and_at_the_right(h, window
     assert close(window.box("#right")["width"], wide - 30)
 
 
-def test_the_bottom_border_keeps_the_reading_position(h, window, shells):
+def test_the_bottom_border_keeps_the_reading_position(h, shells, window):
     terminal_beside_long_chats(h, window)
     log = window.page.locator("#lead .log")
     log.evaluate("log => { log.scrollTop = 900; }")
@@ -470,7 +471,7 @@ def test_the_bottom_border_keeps_the_reading_position(h, window, shells):
     assert after[0] == before[0] and abs(after[1] - before[1]) < 0.15
 
 
-def test_a_very_far_drag_of_the_bottom_border_leaves_each_part(h, window, shells):
+def test_a_very_far_drag_of_the_bottom_border_leaves_each_part(h, shells, window):
     terminal_beside_long_chats(h, window)
     for by in (3000, -3000):
         window.drag("bottom", by)
@@ -566,7 +567,7 @@ def test_a_group_taller_than_the_window_scrolls_inside_and_its_border_does_not_j
 
 
 @pytest.mark.parametrize("width, high", [(1000, 600), (900, 500), (1400, 500)])
-def test_an_open_terminal_pane_with_no_set_size_keeps_its_smallest_height(h, window, shells, width, high):
+def test_an_open_terminal_pane_with_no_set_size_keeps_its_smallest_height(h, shells, window, width, high):
     item_chat(h)
     window.page.set_viewport_size({"width": width, "height": high})
     open_terminal(window)
@@ -608,7 +609,7 @@ def test_a_redraw_of_the_list_keeps_the_sizes_the_scroll_and_the_focus(h, w, win
 
 
 @pytest.mark.parametrize("width", [721, 1000, 1080])
-def test_a_middle_window_has_each_border_between_two_visible_parts(h, w, window, shells, width):
+def test_a_middle_window_has_each_border_between_two_visible_parts(h, w, shells, window, width):
     item_chat(h)
     list_with_groups(h, w, window)
     window.page.set_viewport_size({"width": width, "height": 800})
