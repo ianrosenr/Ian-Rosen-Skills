@@ -60,15 +60,31 @@ class Runs:
         for key in list(self.now):
             threading.Thread(target=self.follow, args=(key, None), daemon=True).start()
 
+    def chats_file(self, name):
+        return self.folder / f"{name}.chats.json"
+
+    def write_chats(self, name, busy):
+        """The items of a repo whose chat works. The run does not build their corrected plan (wave.py). The caller has the lock."""
+        write_json(self.chats_file(name), {"items": sorted(c.split(":")[1] for c in busy if c.startswith(f"{name}:"))})
+
+    def tell_chats(self, busy):
+        """Give each run of the items the chats that work now."""
+        with self.lock:
+            for name, pr in self.now:
+                if not pr:
+                    self.write_chats(name, busy)
+
     def start(self, repo, pr="", busy=()):
-        """busy: the ids of the chats that work now. The run does not build the corrected plan of their items (wave.py)."""
+        """busy: the ids of the chats that work now."""
         key = (repo.name, str(pr))
         with self.lock:
             if key in self.now or (not pr and running(repo.github)):
                 raise ValueError(f"shipit already runs in {repo.name}")
             log = self.log(key)
             env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")} | {"IRS_HOME_RUN": "1"}  # ship.py then opens no window for a session
-            env["IRS_CHAT_ITEMS"] = ",".join(sorted(c.split(":")[1] for c in busy if c.startswith(f"{repo.name}:")))
+            if not pr:
+                self.write_chats(repo.name, busy)
+                env["IRS_CHATS_FILE"] = str(self.chats_file(repo.name))
             with log.open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key], self.pids[key] = int(time.time()), p.pid

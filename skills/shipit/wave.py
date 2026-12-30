@@ -90,7 +90,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     one_wave(this_full, top, log, stop_file)
     stop_file.unlink(missing_ok=True)
     started(stop_file)
-    began, chat_items = time.time(), set(os.environ.get("IRS_CHAT_ITEMS", "").split(","))  # shipit home: the items whose chat works at this start
+    began = time.time()
     worktrees = top.parent / f"{top.name}-worktrees"
     this_repo = this_full.split("/")[-1]
     # An item built in another repo: its PR body says this line (build.py). Several apps can share
@@ -242,9 +242,10 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
         def build_again(tid):
-            """True when the plan of a failed item was corrected before this run, and no chat of the item worked then.
+            """True when the plan of a failed item was corrected before this run, and no chat of the item works now.
             A correction during the run waits for the next run: a chat can still write the plan."""
-            return tid not in chat_items and bool(corrected(shipit(tid), wt[tid])) and (wt[tid] / "IMPLEMENTME.md").stat().st_mtime < began
+            chats = os.environ.get("IRS_CHATS_FILE")  # shipit home writes there the items whose chat works, at each change
+            return not (chats and tid in (read_json(Path(chats)) or {}).get("items", [])) and bool(corrected(shipit(tid), wt[tid])) and (wt[tid] / "IMPLEMENTME.md").stat().st_mtime < began
 
         def saved_pr(tid):
             """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run.

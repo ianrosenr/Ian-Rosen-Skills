@@ -2743,7 +2743,7 @@ def test_a_plan_that_is_corrected_during_a_run_starts_after_that_run(auto, h, w,
 def test_a_working_chat_of_a_corrected_item_does_not_repeat_the_start(auto, h, w, tmp_path):
     only(w, "T-2", "T-4")
     add_to(failed_build(w, "failing"), "More.")
-    (tmp_path / "ship.py").write_text(f"import os\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'chats')!r}, 'a').write(os.environ['IRS_CHAT_ITEMS'] + ';')")
+    (tmp_path / "ship.py").write_text(f"import os\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'chats')!r}, 'a').write(open(os.environ['IRS_CHATS_FILE']).read() + ';')")
     chat = h.chats.add("app:T-4", "Search", w.app, repo="app", item="T-4")
 
     def rest():
@@ -2753,13 +2753,33 @@ def test_a_working_chat_of_a_corrected_item_does_not_repeat_the_start(auto, h, w
     h.post("send", {"chat": chat, "text": "WAIT"})
     assert [auto(), auto(), auto()] == [1, 1, 1]  # T-2 starts one time: the run did not build it
     assert "press Build" in h.state[0]["hold"]
-    assert (tmp_path / "chats").read_text() == "T-4;"  # that run leaves T-4 out
+    assert json.loads((tmp_path / "chats").read_text().removesuffix(";")) == {"items": ["T-4"]}  # that run leaves T-4 out
     rest()
     assert auto() == 2 and auto() == 2
     h.post("send", {"chat": chat, "text": "WAIT"})
     assert auto() == 2  # the same corrected plan had its start
     rest()
     assert auto() == 2
+
+
+def test_a_run_that_goes_learns_which_chats_work(auto, h, w, tmp_path):
+    only(w, "T-2", "T-4")
+    gate = tmp_path / "gate"
+    gate.touch()
+    (tmp_path / "ship.py").write_text(f"import os, time\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'file')!r}, 'w').write(os.environ['IRS_CHATS_FILE'])\nwhile os.path.exists({str(gate)!r}): time.sleep(0.02)\n")
+    chat = h.chats.add("app:T-4", "Search", w.app, repo="app", item="T-4")
+    for _ in range(2):
+        h.look()
+        h.start_builds()
+    until(lambda: (tmp_path / "file").exists() and (tmp_path / "file").read_text())
+    chats = Path((tmp_path / "file").read_text())
+    assert json.loads(chats.read_text()) == {"items": []}
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert json.loads(chats.read_text()) == {"items": ["T-4"]}  # at once, with no look of the app
+    h.post("interrupt", {"chat": chat})
+    until(lambda: json.loads(chats.read_text()) == {"items": []})
+    gate.unlink()
+    until(lambda: not h.runs.active())
 
 
 @pytest.mark.parametrize("why", ["stop", "approve", "closed", "github", "full", "tick"])

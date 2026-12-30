@@ -115,6 +115,7 @@ class Home:
         self.chats: Chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                             {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen, self.compaction_starts)
         self.chats.gate = lambda: restart.queues(self)
+        self.chats.working_changed = self.tell_runs
         self.builds = Builds(self.chats, self.wake.set, self.versions.folder / "versions")  # a build ended -> ask GitHub at once: its PR is new
         self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set, folder / "ready-started.json")
         # a chat of an earlier version has paths of its copy, and the app deletes that copy
@@ -230,8 +231,15 @@ class Home:
             self.said_version = now
             self.windows.tell({"type": "version", "version": now})
 
+    def tell_runs(self):
+        """Give the runs that go the chats that work now."""
+        with self.chats.lock:  # always before the lock of the runs, so an old list never replaces a new one
+            if self.runs.active():
+                self.runs.tell_chats(self.busy_ids())
+
     def start_builds(self):
         """Start shipit in each repo where an item can build without the owner."""
+        self.tell_runs()  # also for a chat that is gone while it worked
         busy = self.busy_ids()
         for look in self.state:
             name, repo = look["name"], self.repos[look["name"]]
@@ -240,6 +248,7 @@ class Home:
             if items := self.auto.due(repo, look, busy):
                 with suppress(ValueError):  # a run from a terminal was first
                     self.runs.start(repo, busy=busy)
+                    self.tell_runs()  # a chat can start to work during the start
                     self.auto.started(repo)
                     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit starts by itself in {name}: {', '.join(items)}", flush=True)
                     self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
@@ -773,6 +782,7 @@ class Home:
             self.wake.set()
             return
         self.runs.start(repo, busy=self.busy_ids())
+        self.tell_runs()
         self.windows.tell({"type": "state", **self.about()})
 
     def do_stop_run(self, data):

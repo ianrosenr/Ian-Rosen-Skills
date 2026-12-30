@@ -375,14 +375,28 @@ def test_a_corrected_plan_builds_an_item_on_an_open_pr_again(world):
     assert states(w.end(w.start()))["T-2"] == "planned" and w.count("build", "T-2") == 2 and w.count("plan", "T-2") == 1
 
 
-def test_a_run_leaves_a_corrected_item_whose_chat_works(world, monkeypatch):
+def test_a_run_leaves_a_corrected_item_whose_chat_works(world, monkeypatch, tmp_path):
     w = world(["T-1: a (after: none)"], {"T-1": {"result": "not clean"}})
     w.end(w.start())
     correct(w, "T-1", {})
-    monkeypatch.setenv("IRS_CHAT_ITEMS", "T-1")  # shipit home: the chat of T-1 works
+    (tmp_path / "chats.json").write_text('{"items": ["T-1"]}')  # shipit home: the chat of T-1 works
+    monkeypatch.setenv("IRS_CHATS_FILE", str(tmp_path / "chats.json"))
     assert states(w.end(w.start())) == {"T-1": "not clean"} and w.count("build", "T-1") == 1
-    monkeypatch.delenv("IRS_CHAT_ITEMS")
+    (tmp_path / "chats.json").write_text('{"items": []}')
     assert states(w.end(w.start())) == {"T-1": "PR, no CI"} and w.count("build", "T-1") == 2
+
+
+def test_a_chat_that_starts_during_a_run_keeps_the_waiting_corrected_item(world, monkeypatch, tmp_path):
+    shared = {"result": "not clean", "touch": ["src/a.py"]}
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": shared, "T-2": shared})
+    monkeypatch.setenv("IRS_CHATS_FILE", str(tmp_path / "chats.json"))
+    w.end(w.start())
+    correct(w, "T-1", {"build": 2})
+    correct(w, "T-2", {})
+    w.start()
+    w.until(lambda: w.count("build", "T-1") == 2)  # T-2 waits: T-1 holds the file
+    (tmp_path / "chats.json").write_text('{"items": ["T-2"]}')  # the chat of T-2 starts to work
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "not clean"} and w.count("build", "T-2") == 1
 
 
 def test_a_plan_that_is_corrected_during_a_run_waits_for_the_next_run(world):
