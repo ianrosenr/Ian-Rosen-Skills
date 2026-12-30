@@ -11,6 +11,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import usage_stop
 import work_md
 from board import stage
 from contracts import ROOT
@@ -39,9 +40,14 @@ def inside(text):
     return text.replace("<", "\\u003c")
 
 
+def limit_wait(result):
+    """When a build with this result goes on by itself, after a usage limit. 0: it does not wait."""
+    return usage_stop.again(result.get("reason", "")) if result.get("state") == "failed" else 0
+
+
 class Builds:
-    def __init__(self, chats):
-        self.chats, self.mine, self.lock = chats, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+    def __init__(self, chats, ended=lambda: None):
+        self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
 
     def of(self, chat):
         return self.chats.all.get(chat, {}).get("build")
@@ -77,12 +83,13 @@ class Builds:
             return p.poll() is None
         return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"])], capture_output=True, text=True).stdout  # an earlier start of the app started it
 
-    def stop(self, chat):
-        """Stop the build and the agents that it started. It returns at once, and look() tells the chat."""
+    def stop(self, chat, hold=False):
+        """Stop the build and the agents that it started. It returns at once, and look() tells the chat.
+        hold: the result does not start the agent, also when the build ended by itself. It goes with the next message."""
         with self.lock:
             if not (build := self.of(chat)):
                 return
-            self.chats.update(chat, build={**build, "stopped": True, "step": "The build stops"})
+            self.chats.update(chat, build={**build, "stopped": True, "hold": hold or build.get("hold", False), "step": "The build stops"})
         self.chats.tell_about(chat)
 
         def end():
@@ -97,9 +104,12 @@ class Builds:
     def look(self):
         """Show the new steps of each build, and take the end of a build. The app calls it every few seconds."""
         for chat in list(self.chats.all):
-            with self.lock:
-                if build := self.of(chat):
-                    self.look_at(chat, build)
+            self.look_chat(chat)
+
+    def look_chat(self, chat):
+        with self.lock:
+            if build := self.of(chat):
+                self.look_at(chat, build)
 
     def look_at(self, chat, build):
         folder, alive = Path(build["place"]), self.runs(chat, build)  # first this: a build writes its result before it ends
@@ -119,22 +129,36 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
-        self.tell(chat, result)
+        if again := limit_wait(result):
+            if build.get("stopped"):
+                result["state"] = PAUSED
+            elif time.time() >= again:
+                return self.run(chat, {**build, "starts": 0, "waits": 0}, go_on=True)
+            else:
+                if not build.get("waits"):
+                    step = f"Your usage limit is reached. The build goes on by itself after {usage_stop.clock(again)}"
+                    self.chats.entry(chat, "event", f"{step}.")
+                    self.chats.update(chat, build={**build, "waits": again, "step": step})
+                    self.chats.tell_about(chat)
+                return
+        self.tell(chat, result, build.get("hold", False))
 
-    def tell(self, chat, result):
-        """Give the result to the agent of the chat. After Stop it waits for the next message of the owner."""
+    def tell(self, chat, result, hold=False):
+        """Give the result to the agent of the chat. After Stop, or with hold, it waits for the next message."""
         said, facts = f"[shipit] {ENDS.get(result['state'], result['state'])}.", f"<build>\n{inside(json.dumps(result, indent=1))}\n</build>"
         self.mine.pop(chat, None)
-        self.chats.update(chat, build=None, facts=facts if result["state"] == PAUSED else "")
-        if result["state"] == PAUSED:
+        waits = hold or result["state"] == PAUSED
+        self.chats.update(chat, build=None, facts=facts if waits else "")
+        if waits:
             self.chats.entry(chat, "event", said)
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
-            except ValueError as e:  # for example, Claude is not there
+            except ValueError as e:  # for example, the program is not there
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
+        self.ended()
 
     def context(self, chat):
         """What the agent of the chat must know with the next message of the owner."""

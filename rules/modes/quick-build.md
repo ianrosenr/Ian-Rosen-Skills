@@ -47,6 +47,8 @@ This applies to app code, CI, deploys and scripts.
 
 {{commit-and-one-call}}
 
+{{test-setup}}
+
 ## Build (TDD, per "Done when" item)
 1. Write the test; run it; see it fail for the right reason.
 2. Write the minimum code to pass; run it.

@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
+from build_world import HOOKS_LIST  # noqa: E402
 
 PLAN = """# Plan
 ### Chunk 1: Base | status: ready
@@ -42,7 +43,7 @@ def compact(t, text, end, size, tool, wait):
     end(); return True
 '''
 CLAUDE = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 ''' + COMPACT + r'''
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "subscriptionType": "max"})); sys.exit()
@@ -81,7 +82,12 @@ for line in sys.stdin:
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
         tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})
-        if compact(t, text, end, size, tool, lambda: None):
+        if "claude" in json.load(open(os.environ["USAGE"])).get("full", []):  # the plan of the owner has no usage left (the texts of Claude Code)
+            if "HALF" in t:
+                tool()
+            say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "You've hit your session limit · resets 3pm"}]}})
+            end(is_error=True, result="You've hit your session limit · resets 3pm|" + str(int(time.time()) + 7200))
+        elif compact(t, text, end, size, tool, lambda: None):
             pass
         elif "BACKGROUND" in t:
             say({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1"}]}); text("It works."); end()
@@ -111,13 +117,15 @@ for line in sys.stdin:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
     elif m["type"] == "control_response":
+        if "claude" in json.load(open(os.environ["USAGE"])).get("full", []):  # the limit comes after the answer of the owner
+            end(is_error=True, result="You've hit your session limit"); continue
         text("Reply: " + json.dumps(m["response"]["response"])); end()
     elif m["type"] == "control_request" and m["request"]["subtype"] == "interrupt":
         say({"type": "result", "subtype": "error_during_execution", "is_error": True}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
 '''
 CODEX = r'''#!/usr/bin/env python3
 import json, os, sys, time
-''' + COMPACT + r'''
+''' + HOOKS_LIST.split("if sys.argv")[0] + COMPACT + r'''
 usage = json.load(open(os.environ["USAGE"]))["codex"]
 if sys.argv[1:] == ["login", "status"]:
     if usage:
@@ -125,11 +133,20 @@ if sys.argv[1:] == ["login", "status"]:
     sys.stderr.write("Not logged in\n"); sys.exit(1)
 say = lambda o: print(json.dumps(o), flush=True)
 model = "gpt-x" if os.environ.get("BLIND") else "gpt-a"
+held = []  # not in the log yet: a program that only gets the question about its hooks is not a chat
+def log(row):
+    held.append(json.dumps(row) + "\n")
+    if "codex" in row and row["codex"].get("method") not in ("initialize", "initialized", "hooks/list"):
+        with open(os.environ["LOG"], "a") as f:
+            f.writelines(held)
+        held.clear()
+log({"codex_start": {"args": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "no_push": os.environ.get("IRS_NO_PUSH"), "no_edit": os.environ.get("IRS_NO_EDIT"), "pushurl": os.environ.get("GIT_CONFIG_VALUE_0"), "token": os.environ.get("IRS_HOME_TOKEN"), "key": os.environ.get("OPENAI_API_KEY")}})
 for line in sys.stdin:
     m = json.loads(line)
-    with open(os.environ["LOG"], "a") as f:
-        f.write(json.dumps({"codex": m}) + "\n")
+    log({"codex": m})
     how = m.get("method")
+    if how == "hooks/list":
+        say({"id": m["id"], "result": hooks_list()})
     if how in ("turn/start", "turn/steer"):  # images
         m["params"]["input"] = [p for p in m["params"]["input"] if p["type"] == "text"] or [{"text": ""}]
     if how in ("thread/start", "thread/resume", "turn/start"):
@@ -151,7 +168,11 @@ for line in sys.stdin:
         say({"id": m["id"], "result": {}}); say({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}})
         t = m["params"]["input"][0]["text"]
         item = lambda how, **x: say({"method": f"item/{how}", "params": {"item": x}})
-        if compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
+        if "codex" in json.load(open(os.environ["USAGE"])).get("full", []):  # the plan of the owner has no usage left (the text of Codex 0.166.0)
+            if "HALF" in t:
+                item("started", type="commandExecution", id="c1", command="ls")
+            say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "failed", "error": {"message": "You've hit your usage limit. Try again at 3:00 PM."}}}})
+        elif compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
                    lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
             pass
         elif "SHELL" in t:  # the messages of Codex 0.166.0
@@ -177,6 +198,8 @@ for line in sys.stdin:
         say({"id": m["id"], **usage})
     elif how == "turn/steer" and "LATE" in m["params"]["input"][0]["text"]:  # the turn ended before the message came
         say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}); say({"id": m["id"], "error": {"code": -32600, "message": "no active turn to steer"}})
+    elif m.get("id") == 90 and "codex" in json.load(open(os.environ["USAGE"])).get("full", []):  # the limit comes after the answer of the owner
+        say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "status": "failed", "error": {"message": "You've hit your usage limit."}}}})
     elif m.get("id") == 90:
         say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": m["result"]["decision"]}}}); say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}})
     elif "id" in m:
@@ -187,8 +210,14 @@ import json, os, sys
 with open(os.environ["LOG"], "a") as f:
     f.write(json.dumps({"gh": sys.argv[1:]}) + "\n")
 if sys.argv[1:3] == ["pr", "list"]:
-    print(open(os.environ["PRS"]).read())
+    if os.environ.get("GH_AWAY"):
+        sys.exit("error connecting to api.github.com")
+    print(open(os.environ["MERGED" if "merged" in sys.argv else "PRS"]).read())
+if sys.argv[1:3] == ["pr", "checks"]:
+    print(json.dumps([{"name": "tests", "bucket": "pass", "link": ""}]))
 if sys.argv[1:3] == ["pr", "merge"]:  # then GitHub does not list it any more
+    if os.environ.get("MERGE_NO"):
+        sys.exit("a review is required")
     left = [p for p in json.load(open(os.environ["PRS"])) if str(p["number"]) != sys.argv[3]]
     json.dump(left, open(os.environ["PRS"], "w"))
 if sys.argv[1:3] == ["api", "user"]:
@@ -210,17 +239,19 @@ def codex_limits(first, second, hours=3):
 class World:
     def __init__(self, tmp):
         self.root, self.app, self.log, self.prs = tmp / "w", tmp / "w" / "app", tmp / "log", tmp / "prs.json"
+        self.merged = tmp / "merged.json"
         self.app.mkdir(parents=True)
         self.log.touch()
         self.usage = tmp / "usage.json"
         self.set_usage([claude_limit("session", 62, 2), claude_limit("weekly_all", 35, 100), claude_limit("weekly_scoped", 88, 100, "Fable")], codex_limits(17, 48))
         self.set_prs([PR])
+        self.set_merged([])
         for name, text in (("claude", CLAUDE), ("codex", CODEX), ("gh", GH)):
             file = tmp / "bin" / name
             file.parent.mkdir(exist_ok=True)
             file.write_text(text)
             file.chmod(0o755)
-        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
+        self.env = {"PATH": f"{tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOG": str(self.log), "PRS": str(self.prs), "MERGED": str(self.merged), "USAGE": str(self.usage), "HOME": str(tmp / "me"), "ANTHROPIC_API_KEY": "secret",
                     "GIT_ALLOW_PROTOCOL": "file"}  # no test asks GitHub
         (self.app / "plan.md").write_text(PLAN)
         for args in (["init", "-q", "-b", "main"], ["remote", "add", "origin", "https://github.com/me/app.git"]):
@@ -230,6 +261,13 @@ class World:
 
     def set_prs(self, prs):
         self.prs.write_text(json.dumps(prs))
+
+    def set_merged(self, prs):
+        self.merged.write_text(json.dumps(prs))
+
+    def set_full(self, *names):
+        """The providers whose plan has no usage left: each turn of their program ends with that error."""
+        self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "full": names}))
 
     def set_usage(self, claude, codex):
         """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""

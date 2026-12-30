@@ -1,5 +1,5 @@
 // The window of shipit home. The server has all facts. This file shows them and sends what the owner does.
-import { cardBorder } from "./layout.js";
+import { cardBorder, drawList } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import * as shells from "./pty.js";
 import { clearCommands, closeCommands, commandsOf, reloadCommands, takeCommand, toggleCommands } from "./agent_commands.js";
@@ -15,7 +15,8 @@ const s = {
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
-  view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+  chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
+  view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
 async function ask(path, data, headers) {
@@ -67,18 +68,20 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
-  const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
-  $("rail").replaceChildren(
+  const focus = document.activeElement?.dataset?.key;
+  providerPart.draw(); // first: drawList restores the scroll positions of the full content
+  drawList([
     h("div", { className: "new-term" }, terminalButton(), shells.count() && shells.hidden() ? h("button", { type: "button", className: "btn small", onclick: act(shells.reveal) }, `Show terminals (${shells.count()})`) : null),
     usagePanel, // the same element each time
+    providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
       group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
@@ -95,11 +98,37 @@ function drawRail() {
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
     ].filter(Boolean),
-  );
-  $("rail").scrollTop = scroll;
+  ]);
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
 }
+
+// Who runs all new chats and builds: the app selects it ("auto"), or one provider. The same elements stay, so an open list stays open.
+const providerPart = (() => {
+  const select = h("select", { "aria-label": "Provider of new chats and new builds", onchange: act(async () => {
+    const name = s.accounts[select.value]?.name || select.value;
+    try { await ask("provider", { provider: select.value }); toast(select.value === "auto" ? "The app selects the provider of new chats and new builds now." : `New chats and new builds use ${name} now.`); } finally { draw(); }
+  }) });
+  const what = h("p", { className: "empty" }), help = h("div", {});
+  let drawn;
+  const draw = () => {
+    const { choice, now, why, lead, fixed } = s.chosen, a = s.accounts[now] || {}, auto = choice === "auto", name = (id) => s.accounts[id]?.name || id;
+    const options = [["auto", "Automatic", false]].concat(Object.entries(s.accounts).map(([id, x]) => [id, `${x.name}${x.installed === false ? " (not installed)" : x.signed_in === false ? " (signed out)" : ""}`, x.installed === false && id !== choice]));
+    if (drawn !== JSON.stringify(options)) {
+      drawn = JSON.stringify(options);
+      select.replaceChildren(...options.map(([value, text, disabled]) => h("option", { value, disabled }, text)));
+    }
+    if (select.value !== choice) select.value = choice;
+    select.disabled = fixed;
+    what.textContent = fixed ? "IRS_PROVIDER is set for this app, so you cannot change it here." : auto ? `Now: ${name(now)} runs each new chat and each new build${why ? `, because ${why}` : ""}. The app selects it: the first provider, and the next one from 90 % of a usage limit. An open chat keeps its provider until that provider is full.`
+      : "For each new chat and each new build. An open chat keeps its provider.";
+    help.replaceChildren(...[
+      a.installed === false ? h("p", { className: "bad" }, `${a.name} is not installed on this Mac. Select another provider.`) : null,
+      a.installed && a.signed_in === false ? h("div", { className: "repo" }, h("span", { className: "bad" }, `${a.name} is signed out`), signIn(now)) : null,
+      lead && lead !== now ? h("p", { className: "empty" }, auto ? `The lead agent stays on ${name(lead)} until ${name(lead)} is full.` : `The lead agent works with ${name(lead)} now. It changes when it stops.`) : null].filter(Boolean));
+  };
+  return { el: h("section", { className: "group provider" }, h("h2", {}, "Provider"), h("label", { className: "repo" }, h("span", {}, "Agents run on"), select), what, help), draw };
+})();
 
 function foot() {
   return h("div", { className: "foot" },
@@ -149,16 +178,24 @@ function entry(e, chat) {
 }
 
 function history(chat) {
-  // Tool lines that follow each other become one closed line.
+  // Tool lines that follow each other become one closed line. The same elements stay at each draw, so an open line stays open.
   const out = [];
   let tools = [];
   const flush = () => {
-    if (tools.length) out.push(h("details", { className: "steps" }, h("summary", {}, `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`), tools.map((t) => h("p", {}, t.text))));
+    if (tools.length) {
+      const el = tools[0].el ??= h("details", { className: "steps" }, h("summary"));
+      const added = tools.slice(el.children.length - 1); // the first child is the summary
+      if (added.length) {
+        el.append(...added.map((t) => h("p", {}, t.text)));
+        el.firstChild.textContent = `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`;
+      }
+      out.push(el);
+    }
     tools = [];
   };
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(entry(e, chat)); }
+    else { flush(); out.push(e.role === "sign_in" ? entry(e, chat) : e.el ??= entry(e, chat)); } // sign_in changes with the login
   }
   flush();
   return out;
@@ -186,17 +223,18 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
   } }, fields.map((f) => f.set), h("div", { className: "actions" }, h("button", { className: "btn main" }, "Send answers")));
 }
 
-// The program and the model of a chat, always above its text box. The select is also the way to change the model.
+// The program and the model of a chat, always in its top bar. The select is also the way to change the model.
 const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
 
 function modelRow(chat) {
-  const about = s.chats.get(chat), { provider } = about, who = s.accounts[provider]?.name || provider;
-  const when = h("optgroup"), note = h("span", { role: "status" });
+  const when = h("optgroup"), note = h("span", { role: "status" }), who = h("span", {});
   const select = h("select", { "aria-label": "Model of this chat", onchange: act(async () => { try { await ask("model", { chat, model: select.value }); } finally { draw(); } }) }, when);
   let drawn;
   const draw = () => {
-    const c = s.chats.get(chat), { list = [] } = s.models[provider] || {};
+    const c = s.chats.get(chat);
     if (!c) return;
+    const { provider } = c, { list = [] } = s.models[provider] || {}; // a chat can move to another provider
+    who.textContent = `${s.accounts[provider]?.name || provider} ·`;
     const now = c.model || c.default, real = list.find((m) => m.id === now)?.real || now;
     const options = [["", `${nameOf(provider, c.default)} (default)`], ...list.filter((m) => m.id !== c.default || m.id === c.model).map((m) => [m.id, m.name])];
     if (!options.some(([id]) => id === c.model)) options.push([c.model, c.model]);
@@ -209,7 +247,7 @@ function modelRow(chat) {
     when.label = `A new model starts ${start}`;
     note.textContent = c.uses && c.uses === real ? "in use" : c.uses ? `${nameOf(provider, c.uses)} is in use${c.late ? `, the new model starts ${start}` : ""}` : c.busy ? "selected, no answer yet" : `selected, starts ${start}`;
   };
-  return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
+  return { el: h("div", { className: "with" }, who, select, note), draw };
 }
 
 const mb = (bytes) => `${bytes / 1e6} MB`;
@@ -263,6 +301,26 @@ const terminalButton = () => h("button", { type: "button", className: "btn", tit
 
 const views = new Map(); // where -> {chat, log, inner, box, ...}: the elements of the chat that is on the screen
 
+// The controls of a chat in the top bar: its model and Compact. The same ones stay while the same chat is on the screen,
+// so an open model list and the focus stay when the window draws again.
+function chatBar(where, chat) {
+  if (!chat) return null;
+  const old = views.get(where);
+  if (old?.chat === chat && old.bar && (old.bar.model || !s.chats.has(chat))) return old.bar;
+  // No act() here: it turns the button on again before the compaction ends.
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const why = h("span", { className: "why", role: "status" }), model = s.chats.has(chat) ? modelRow(chat) : null;
+  return { el: h("span", { className: "slot" }, model?.el, compact, why), model, compact, why };
+}
+
+// A top bar: the title, the controls of the chat, the buttons. The element stays in the page. Only what is new changes.
+function headBar() {
+  const title = h("div"), chat = h("span", { className: "slot" }), buttons = h("span", { className: "slot" });
+  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, buttons));
+  return { el, draw: (titles, ...list) => { title.replaceChildren(...titles); buttons.replaceChildren(...list.filter(Boolean).flat()); },
+    controls: (bar) => { if (chat.firstChild !== (bar?.el || null)) chat.replaceChildren(...(bar ? [bar.el] : [])); } };
+}
+
 function chatView(where, chat, label, first) {
   // first: makes the chat when the owner sends the first message. Then `chat` is null.
   const inner = h("div", { "aria-live": "polite", "aria-relevant": "additions" }), log = h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": label }, inner);
@@ -299,14 +357,11 @@ function chatView(where, chat, label, first) {
     }
   } }, strip, box, stop, h("button", { className: "btn main" }, "Send"));
   const live = h("div", { className: "msg agent" }), works = h("div", { className: "works-line" }, h("span", { className: "dot works" }), h("span", {}, "Working…"));
-  // No act() here: it turns the button on again before the compaction ends.
-  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
-  const why = h("span", { role: "status" });
-  const view = { chat, key, log, inner, box, strip, stop, live, works, compact, why, asks: new Map() };
-  if (chat && s.chats.has(chat)) view.model = modelRow(chat);
+  const bar = chatBar(where, chat);
+  const view = { chat, key, log, inner, box, strip, stop, live, works, bar, asks: new Map() };
   views.set(where, view);
   drawImages(key);
-  return [log, h("div", { className: "write" }, view.model?.el, chat ? h("div", { className: "with" }, compact, why) : null, form)];
+  return [log, h("div", { className: "write" }, form)];
 }
 
 function nearEnd(log) { return log.scrollHeight - log.scrollTop - log.clientHeight < 80; }
@@ -320,13 +375,17 @@ function drawChat(where) {
   for (const a of about?.asks || []) if (!v.asks.has(a.id)) v.asks.set(a.id, askForm(v.chat, a)); // the same element stays, so a half answer stays
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
-  v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  const now = [...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : [])];
+  now.forEach((el, n) => { if (v.inner.childNodes[n] !== el) v.inner.insertBefore(el, v.inner.childNodes[n] || null); }); // the others do not move, so a selected text stays
+  while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy;
-  v.model?.draw();
-  v.compact.disabled = Boolean(about?.busy || about?.asks.length);
-  v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  v.stop.hidden = !about?.busy && !about?.waits;
+  if (v.bar) {
+    v.bar.model?.draw();
+    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+  }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
 }
@@ -340,14 +399,15 @@ async function load(chat) {
   if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
 }
 
-const leadHead = h("header", { className: "head" });
+const leadHead = headBar(), paneHead = headBar();
 function drawLeadHead() {
-  leadHead.replaceChildren(...[h("div", {}, h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")), commandsButton(LEAD),
-    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" })].flat());
+  leadHead.draw([h("h1", {}, "Lead agent"), h("p", {}, "Sees all your repos. Always here.")], commandsButton(LEAD),
+    twoSteps("clear", "Clear context", "Yes, clear it", async () => { await ask("clear", {}); views.get("lead").box.focus(); }, { className: "btn small plain", title: "The lead agent forgets this conversation. The old messages stay in a file on this Mac" }));
 }
 
 function drawLead() {
-  $("lead").replaceChildren(leadHead, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  $("lead").replaceChildren(leadHead.el, ...chatView("lead", LEAD, "Talk to the lead agent"));
+  leadHead.controls(views.get("lead").bar);
   drawChat("lead");
 }
 
@@ -388,6 +448,10 @@ function conflictPart(c) {
   if (kind === "question") return askForm(null, { id: `conflict ${c.id}`, kind: "questions", questions: [{ id: "answer", question: text, options }] }, async (r) => { await send(r.answers.answer); toast("An agent corrects the conflict with your answer."); });
   return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the conflict with main: " : "Conflict with main. "), inline(text)),
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
+}
+
+function orderPart(c) {
+  return h("p", {}, h("strong", {}, "Merge ", c.first.map((x, i) => [i ? " and " : "", h("a", { href: x.url, target: "_blank", rel: "noreferrer" }, x.label)]), " first."));
 }
 
 function taskCard(c) {
@@ -442,7 +506,7 @@ function drawWork() {
     w.drawn = now;
     w.head.replaceChildren(h("h2", {}, d.name), h("p", {}, [d.word, repo, d.item || item].join(" · ")));
     w.card.replaceChildren(...[
-      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
+      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), d.provider ? h("span", {}, "Runs on: ", h("strong", {}, d.provider)) : null, w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
       h("p", {}, h("strong", {}, "What it must do: "), d.task ? inline(d.task) : "not known yet"),
       d.done ? h("p", {}, h("strong", {}, "Done when: "), inline(d.done)) : null].filter(Boolean));
     if (had) w.card.querySelector("a")?.focus();
@@ -497,13 +561,16 @@ function drawPane(force = true) {
   const picker = h("select", { "aria-label": "Agent of this chat", onchange: (e) => { s.provider = e.target.value; } }, Object.entries(s.accounts).filter(([, a]) => a.installed).map(([id, a]) => h("option", { value: id, selected: id === s.provider }, `${a.name} · ${nameOf(id, s.models[id]?.default)}`)));
   const parts = chatView("pane", o.chat || null, chat?.title?.startsWith("Questions") ? "Write to the planning agent" : "Talk about this", async () => (await ask("talk", { card: o.card, provider: s.provider })).chat);
   if (!o.chat && c) parts.at(-1).prepend(h("div", { className: "with" }, "Talk with", picker));
-  $("pane").replaceChildren(
-    h("header", { className: "head" }, h("div", {}, h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))),
-      chat ? commandsButton(o.chat) : null,
-      chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
-      c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
-      h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+  paneHead.draw([h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))],
+    chat ? commandsButton(o.chat) : null,
+    chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
+    c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
+    h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close"));
+  // The top bar stays in the page, and all below it is new.
+  if (paneHead.el.parentNode !== $("pane")) $("pane").replaceChildren(paneHead.el);
+  while (paneHead.el.nextSibling) paneHead.el.nextSibling.remove();
+  paneHead.controls(c || chat ? views.get("pane").bar : null);
+  $("pane").append(...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
@@ -574,6 +641,11 @@ function take(m) {
   } else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
+  } else if (m.type === "provider") {
+    s.chosen = m.provider;
+    s.provider = m.provider.now;
+    drawRail();
+    if (s.open && !s.open.chat) drawPane(); // its choice of an agent starts with the new provider
   } else if (m.type === "models") {
     s.models = m.models;
     if (s.open && !s.open.chat) drawPane(); // its choice of an agent names the model
@@ -622,7 +694,7 @@ function take(m) {
 
 async function start() {
   const all = await ask("start");
-  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, chosen: all.provider, provider: s.provider || all.provider.now, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
   shells.set(all.terminals);
   s.entries.clear();

@@ -12,7 +12,9 @@ Every repo made by `/new-repo` already declares it in `.claude/settings.json`, s
 
 Working on the skills themselves: `claude --plugin-dir ~/Projects/Skills` loads your local copy (edits apply on the next session) instead of the installed one.
 
-Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest).
+Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest, pytest-xdist with `-n 4`).
+
+shipit chooses the provider of each session by itself (Claude Code or Codex), from the usage of each plan. Each agent and each typed skill works on each provider. `shipit provider codex` names one provider. The rule of the choice, the limits of each provider, and how to add one: [docs/providers.md](docs/providers.md).
 
 ## The flow
 Two files drive everything in the app repo:
@@ -87,7 +89,7 @@ One line item, one run, one PR. You stay in control at three points: approving I
 Waves: architecture gives each item an `after:` mark, for example `(after: T-10)`. No mark = after the item above it. `/irs:shipit` with no IMPLEMENTME.md runs `wave.py`:
 1. It finds the wave: each unchecked item of a ready chunk whose `after:` items are checked on main.
 2. Each item gets a git worktree (a second working folder on its own branch) in `<repo>-worktrees/T-<n>`.
-3. In each worktree, a fresh `claude -p` session writes IMPLEMENTME.md (`/irs:implementme T-n wave`). An item with Questions stops and waits for you.
+3. In each worktree, a fresh headless session writes IMPLEMENTME.md (`/irs:implementme T-n wave`). An item with Questions stops and waits for you.
 4. Two items that touch the same file: the later one waits until the PR of the other one is merged.
 5. `build.py` runs the build below. At most 4 items run or wait for your merge at the same time.
 6. While a PR waits for you, it plans the item that needs it. It merges small, proven changes that are not critical by itself (`auto-merge off` stops that), and then starts the next items. It ends when each PR waits for you, and gives one line per item: merged, PR, needs you or not clean. After your merge, the next `/irs:shipit` updates the other PRs and starts the next items. One wave runs for one repo at a time.
@@ -115,7 +117,7 @@ Build of one item:
                       next: the daily report review         │
   6. PR  ← ─────────────────────────────────────────────────┘
      removes IMPLEMENTME.md, checks the line item off in plan.md,
-     body: summary, proof, "Closes #<issue>"
+     body: summary, one real run, "Before you merge", "Closes #<issue>"
   you review on GitHub, then merge: issue closes, branch is deleted
 ```
 - False text is a finding in review 1. Later it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text.
@@ -136,7 +138,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
   3. stop list                   secrets, auth, exposed port or URL, personal data, deleting data,
                                  paid service, paid dependency; each one that applies -> asked and approved; automerge: yes unless you ask to read the PR
   4. spec                        docs/quick/<slug>.md; you say "build it"
-  5. quick.py (background)       branch quick-<slug>, then fresh claude -p sessions:
+  5. quick.py (background)       branch quick-<slug>, then fresh headless sessions:
                                  build (sonnet)
                                  check (opus: bugs, security, stop list)
                                  findings -> fix -> check round 2 (never a third)
@@ -173,7 +175,7 @@ Use `/irs:quick` for a tool where you do not care how the code looks inside. Use
 | IMPLEMENTME.md looks right | `/irs:shipit` (a hook shows the command for a terminal) |
 | You want to learn the tech while you decide and review | `learn on` on any of grill, architecture, implementme or shipit. It stays on in this clone until `learn off`. |
 | You left review comments on a PR | `/irs:shipit <PR#>` |
-| Report says "not clean", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. To finish the item, ask Claude in its worktree. Optional: `/irs:retro` |
+| Report says "not clean", or a PR comment shows the reviewer should have caught something | Nothing: the daily report review reads the report. To finish the item, ask your coding agent in its worktree. Optional: `/irs:retro` |
 | After a `/irs:retro` PR merged | `/irs:shipit` (re-runs the same item) or `/irs:implementme T-n` first if IMPLEMENTME.md was the gap. A wave item: run them in its `<repo>-worktrees/T-n` folder |
 | Chunk finished, next chunk's Grill session unticked | `/irs:grill chunk N` |
 | New feature idea | `/irs:grill <feature>` (becomes a new chunk, in the version where it fits) |
@@ -214,16 +216,16 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page templates `page/templates/` |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `rules/complete/planner-*.md`; before the session `skills/shipit/plan_hand.py`, `plan_input.py`; check of the plan `plan_check.py`; learn mode, question tiers, form of a question: `learn.md`, `tiers.md`, `asking.md` in `skills/implementme/` |
-| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
+| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`, the local file of the full check `stored_check.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; conflicts `conflict_pr.py`, the clear ones with no agent `simple_conflicts.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
 | retro | `rules/complete/retro.md` |
 | quick | `rules/complete/quick-*.md`, spec template `skills/quick/spec-template.md`, runner `skills/quick/quick.py` |
 
 ## Agents: rules, tools and limits
-`rules/contracts.json` has one contract for each kind of session: its model, its tools and why it needs each one, its cost and time limits, what it gets and what it returns. The scripts start each session from it. A free test compares the start command with the contract.
+`rules/contracts.json` has one contract for each kind of session: its level (`rules/providers.json` has the model of each level for each provider), its tools and why it needs each one, its cost and time limits, what it gets and what it returns. The adapter of the chosen provider (`skills/shipit/provider_<name>.py`) starts each session from it. A free test compares the start command with the contract.
 
 `rules/modes/` has the text of each kind of session. A rule that more than one uses is one file in `rules/parts/`. `python3 rules/join.py` writes the complete texts to `rules/complete/`: never change those by hand. See [rules/README.md](rules/README.md).
 
-Each file carries its own version. An agent has its version in `rules/contracts.json`. CHANGELOG.md records every bump.
+Each file carries its own version. An agent has its version in `rules/contracts.json`.
 
 ## Tests
 Skill tests are paused (owner). `tests/run.py` exits at start, and CI `skill-tests` runs no cases and passes. Writing new cases is still fine; nothing runs them. To run tests again, remove the `sys.exit` line in `tests/run.py` and the early `exit 0` in the workflow.

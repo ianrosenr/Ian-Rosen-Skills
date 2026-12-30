@@ -28,30 +28,34 @@
   #app.has-bottom #pane > .card { flex: 0 0 auto; max-height: none; }
 }
 
-@media not all and (max-width: 1080px) {
+/* The borders of the bottom panes. A middle window has them too: there, each pane is at the bottom. */
+@media not all and (max-width: 720px) {
   #app.has-bottom { grid-template-rows: minmax(360px, 1fr) minmax(140px, var(--bottom, 38%)); }
+  .border.of-rail, .border.of-pane { grid-row: 1; }
+  #bottom > .movable { min-width: 240px; }
+  #bottom > .movable:has(~ .movable) { --split-bottom: inherit; flex: 0 1 var(--split-bottom, 50%); }
+  .border.of-bottom { position: absolute; left: 0; right: 0; top: -5px; height: 9px; cursor: row-resize; }
+  .border.of-bottom::after { left: 0; right: 0; top: 4px; height: 2px; }
+  .border.of-split-bottom { position: relative; width: 0; flex-shrink: 0; cursor: col-resize; }
+  .border.of-split-bottom::before { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; }
+  .border.of-split-bottom::after { top: 0; bottom: 0; left: -1px; width: 2px; }
+}
+
+@media not all and (max-width: 1080px) {
   #app.has-right { grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr) minmax(320px, var(--right, 40%)); }
   #app.open.has-right { grid-template-columns: minmax(180px, var(--rail, 240px)) minmax(280px, 1fr) minmax(300px, var(--pane, 30%)) minmax(280px, var(--right, 24%)); }
-  .border.of-rail, .border.of-pane { grid-row: 1; }
   .turn { display: inline-flex; }
   .handle { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
   #right > .movable { min-height: 100px; }
-  #bottom > .movable { min-width: 240px; }
-  #right > .movable:has(~ .movable) { flex: 0 1 var(--split-right, 50%); }
-  #bottom > .movable:has(~ .movable) { flex: 0 1 var(--split-bottom, 50%); }
+  #right > .movable:has(~ .movable) { --split-right: inherit; flex: 0 1 var(--split-right, 50%); }
   #right > .movable ~ .movable { border-top: 1px solid var(--line); }
   #bottom > .movable ~ .movable { border-left: 1px solid var(--line); }
 
   .border.of-right { position: absolute; top: 0; bottom: 0; left: -5px; width: 9px; cursor: col-resize; }
   .border.of-right::after { top: 0; bottom: 0; left: 4px; width: 2px; }
-  .border.of-bottom { position: absolute; left: 0; right: 0; top: -5px; height: 9px; cursor: row-resize; }
-  .border.of-bottom::after { left: 0; right: 0; top: 4px; height: 2px; }
   .border.of-split-right { position: relative; height: 0; flex-shrink: 0; cursor: row-resize; }
   .border.of-split-right::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 9px; }
   .border.of-split-right::after { left: 0; right: 0; top: -1px; height: 2px; }
-  .border.of-split-bottom { position: relative; width: 0; flex-shrink: 0; cursor: col-resize; }
-  .border.of-split-bottom::before { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; }
-  .border.of-split-bottom::after { top: 0; bottom: 0; left: -1px; width: 2px; }
 }
 
 #drop { position: fixed; z-index: 4; display: grid; place-items: center; pointer-events: none; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }

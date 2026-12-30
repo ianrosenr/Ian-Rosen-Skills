@@ -11,10 +11,10 @@ let itemOpen = false;
 
 const first = (place) => () => places[place].querySelector(".movable");
 const borders = { // each place: the border at its edge, and the border between its two panes
-  right: [border("right", "Width of the right column", -1, () => places.right, () => app, "right").el,
-    border("split-right", "Height of the upper pane", 1, first("right"), () => places.right).el],
-  bottom: [border("bottom", "Height of the bottom panes", -1, () => places.bottom, () => app, "bottom").el,
-    border("split-bottom", "Width of the left pane", 1, first("bottom"), () => places.bottom).el],
+  right: [border("right", "Width of the right column", { across: true, sign: -1, panel: () => places.right, box: () => app, controls: "right" }).el,
+    border("split-right", "Height of the upper pane", { panel: first("right"), box: () => places.right }).el],
+  bottom: [border("bottom", "Height of the bottom panes", { sign: -1, panel: () => places.bottom, box: () => app, controls: "bottom" }).el,
+    border("split-bottom", "Width of the left pane", { across: true, panel: first("bottom"), box: () => places.bottom }).el],
 };
 
 const placeOf = ({ name }) => !wide.matches ? "bottom" : localStorage.getItem(`place-${name}`) || (itemOpen ? "bottom" : "right");

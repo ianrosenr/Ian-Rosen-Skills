@@ -1,0 +1,289 @@
+"""Free tests: shipit does the same thing on each provider of rules/providers.json. Each test runs one time for each provider, with the fake program of that provider (build_world.py).
+
+A new provider gets each test by itself. It fails until build_world.FAKES has a fake of its program: the fake shows that the adapter was tried against the events of the program.
+Each test compares a result that has no name of a provider in it, so the same lines pass for each provider.
+
+Run: uv run --with pytest pytest tests/test_each_provider.py
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SHIPIT = ROOT / "skills" / "shipit"
+sys.path.insert(0, str(SHIPIT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ahead  # noqa: E402
+import providers  # noqa: E402
+import roles  # noqa: E402
+import sessions  # noqa: E402
+import usage_stop  # noqa: E402
+from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
+from contracts import MODES, rules_text, session_env  # noqa: E402
+
+NAMES = list(providers.PROVIDERS)
+HEADLESS = [m for m, c in MODES.items() if c["start"] == "headless"]
+TYPED = [m for m, c in MODES.items() if c["start"] == "typed"]
+SKILLS = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md"))
+FIX = {"files": {"src/a.py": "y\n"}, "answer": {"version": "1.21.0", "status": "done", "fixed": ["F-1"], "summary": "Fixed."}}
+# A price for each model of a provider that reports tokens, and a short wait of each cost watcher: else a test of the cost limit needs real prices and a long time.
+PRICES = """import providers
+for p in providers.PROVIDERS.values():
+    if "usd_per_million" in p:
+        p["usd_per_million"] = {m: {"input": 2.0, "cached": 0.5, "output": 10.0} for m in p["models"].values()}
+for adapter in map(providers.adapter, providers.PROVIDERS):
+    if hasattr(adapter, "POLL"):
+        adapter.POLL = 0.1
+"""
+SHORT = "import contracts\ncontracts.MODES['implementer-build']['minutes'] = 2 / 60\n"
+PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x", "sleep 600"]
+
+
+@pytest.fixture(params=NAMES)
+def name(request):
+    return request.param
+
+
+def world(tmp_path, name, cfg):
+    """A repo of the owner on a Mac that has only the program of this provider."""
+    assert name in FAKES, f"tests/build_world.py has no fake program for the provider `{name}`. Add one to FAKES: it prints what the real program prints"
+    return World(tmp_path, cfg, provider=name)
+
+
+def published(w):
+    return bool(w.pr()) or bool(w.git("ls-remote", "origin", "refs/heads/t-1-x"))
+
+
+def sessions_of(w):
+    """(label, True for one more prompt to the same session) of each session in the record, and the providers that ran them."""
+    state = json.loads((w.R / "state.json").read_text())
+    return [(s["label"], s["id"]) for s in state["sessions"]], {s["provider"] for s in state["sessions"]}
+
+
+# ---------------------------------------------------------------- one item, from the build to the PR
+
+
+def test_a_clean_build_gives_a_pr(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": CLEAN})
+    r = w.build()
+    assert (r["state"], r["result"], r["pr"], r["rounds"]) == ("pr", "clean after round 1", "20", 1), w.out
+    assert w.labels() == ["impl-1", "review-1"] and [c["label"] for c in w.security_calls()] == ["security-1"]
+    assert sessions_of(w) == ([("impl-1", "id-impl-1"), ("security-1", "id-security-1"), ("review-1", "id-review-1")], {name}) or sorted(sessions_of(w)[0]) == [("impl-1", "id-impl-1"), ("review-1", "id-review-1"), ("security-1", "id-security-1")]
+    assert {c["program"] for c in w.all_calls()} == {name} and all(json.loads((w.R / f"session-{x}.json").read_text())["provider"] == name for x in ("impl-1", "review-1"))
+    assert f"sessions of {providers.name(name)}, each" in (w.R / "report.md").read_text()
+
+
+def test_findings_are_fixed_in_the_same_session_family(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": found(BUG), "impl-2": FIX, "review-2": CLEAN})
+    r = w.build()
+    assert (r["state"], r["result"], r["rounds"]) == ("pr", "clean after round 2", 2), w.out
+    assert w.labels() == ["impl-1", "review-1", "impl-2", "review-2"] and sessions_of(w)[1] == {name}
+
+
+def test_an_answer_that_is_not_json_gets_one_more_request_in_the_same_session(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": {**CODE, "answer": None, "resumed": CODE["answer"]}, "review-1": CLEAN})
+    r = w.build()
+    assert (r["state"], r["result"]) == ("pr", "clean after round 1"), w.out
+    assert w.labels() == ["impl-1", "impl-1+", "review-1"] and "impl-1 gave no valid JSON, so shipit asked for it one more time" in (w.R / "report.md").read_text()
+    assert [c["program"] for c in w.calls()] == [name] * 3
+
+
+def test_an_answer_that_stays_invalid_fails_the_run(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": {**CODE, "answer": None, "resumed": None}})
+    r = w.build()
+    assert r["state"] == "failed" and "impl-1 gave no result" in r["reason"] and w.labels() == ["impl-1", "impl-1+"] and not published(w), w.out
+
+
+def test_the_cost_limit_of_the_contract_stops_the_session(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": {**CODE, "over_budget": True}})
+    r = w.build(patch=PRICES)
+    limit = MODES["implementer-build"]["budget_usd"]
+    assert r["state"] == "failed" and f"it reached its limit of {limit} USD" in r["reason"] and w.labels() == ["impl-1"] and not published(w), w.out  # no second request: the money is gone
+    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1  # no program is left
+
+
+def test_a_usage_limit_before_the_first_token_does_not_say_that_a_price_is_missing(tmp_path, name):
+    """A session that stops at its usage limit before its first model call reports no tokens. The price table is complete, so the report must not name a missing price."""
+    w = world(tmp_path, name, {"impl-1": {**CODE, "full": [name], "no_tokens": True}})
+    r = w.build(patch=PRICES)
+    report = (w.R / "report.md").read_text()
+    assert r["state"] == "failed" and "usage limit" in r["reason"] and f"impl-1 stopped on {name}: it reached its usage limit." in report, w.out
+    assert "no price" not in report and "The cost is not complete" not in report
+
+
+def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
+    r = w.build(patch=SHORT)
+    assert r["state"] == "failed" and "did not end after" in r["reason"] and not published(w), w.out
+    assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1
+
+
+def test_an_agent_cannot_push_open_a_pr_skip_a_hook_or_sleep_long(tmp_path, name):
+    """Each fake asks the hook of its own program, as the real program does before a tool call, and then tries a push from a script, which no hook reads."""
+    tries = {"tries": [*PUSHES, "git status"], "script": "git push -q origin HEAD:refs/heads/from-a-script"}
+    w = world(tmp_path, name, {"impl-1": {**CODE, **tries}, "review-1": {**CLEAN, **tries}})
+    r = w.build()
+    assert r["state"] == "pr", w.out
+    wanted = {**dict.fromkeys(PUSHES, True), "git status": False, "script": True}
+    assert w.tried() == {"impl-1": wanted, "review-1": wanted} and not w.git("ls-remote", "origin", "refs/heads/from-a-script")
+
+
+@pytest.mark.parametrize("change", ["dirty", "files"])
+def test_a_reviewer_that_changes_the_repo_gives_no_pr(tmp_path, name, change):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": {**CLEAN, change: {"README.md": "changed by the reviewer\n"}}})
+    r = w.build()
+    assert r["state"] == "not clean" and "the reviewer (review-1) changed the repo" in r["reason"] and not published(w), w.out
+
+
+def test_a_reviewer_cannot_use_the_edit_tool(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": {**CLEAN, "edit": "README.md"}})
+    r = w.build()
+    assert r["state"] == "pr" and w.tried() == {"review-1": {"edit tool": True}} and (w.app / "README.md").read_text() == "read\n", w.out
+
+
+# ---------------------------------------------------------------- each mode starts with its contract
+
+
+@pytest.mark.parametrize("mode", HEADLESS)
+def test_each_headless_mode_starts_with_its_rules_its_input_its_limits_and_its_answer_path(tmp_path, monkeypatch, name, mode):
+    """One session of the mode through `sessions.headless`, the only start of a headless session."""
+    w = world(tmp_path, name, {"x": {"answer": {"ok": 1}, "tries": PUSHES, "edit": "edited.txt"}})
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("IRS_PROVIDER", name)
+    monkeypatch.setenv("FAKE_PLAIN", "1")
+    w.R.mkdir(parents=True)
+    (w.R / "state.json").write_text("{}")
+    out, c = w.R / "session-x.json", MODES[mode]
+    added = tuple(list(c.get("added", {}))[:1])  # one of the texts that the contract lets a caller add
+    ok, said, stats = sessions.headless(w.app, mode, f"the input of {mode}\nout: {w.R}/x.json\n", out, added=added)
+    assert ok and (stats["provider"], stats["model"]) == (name, providers.model(c["level"], name)), said
+    call = w.all_calls()[0]
+    # the input, and who the session is
+    assert call["program"] == name and call["prompt"].startswith(f"the input of {mode}") and call["role"] == c["role"] == call["env"]["IRS_ROLE"]
+    # the rules: the session got the text of its contract
+    rules = (w.R / "session-x-rules.md").read_text()
+    assert rules == rules_text(mode, added) and rules_given(name, call["args"], c) == rules
+    # the model of the level
+    assert providers.model(c["level"], name) in call["args"]
+    # the limits: no push, no PR, no skipped hook. The edit tool follows the contract
+    tried = w.tried()["x"]
+    assert all(tried[p] for p in PUSHES) and call["env"]["GIT_CONFIG_VALUE_0"] == "/an-agent-never-pushes-shipit-does"
+    if c.get("never_edits"):
+        assert tried["edit tool"] and not (w.app / "edited.txt").exists() and call["env"]["IRS_NO_EDIT"] == "1"
+    if {"Edit", "Write"} & set(c["tools"]):
+        assert not tried["edit tool"]
+    # the answer: one JSON file with the same fields, and the answer file of the agent
+    saved = json.loads(out.read_text())
+    assert (saved["provider"], saved["session_id"], saved["result"], bool(saved.get("is_error"))) == (name, "id-x", "ok", False) and json.loads((w.R / "x.json").read_text()) == {"ok": 1}
+
+
+def rules_given(name, args, c):
+    """The rules text that the command of a session gives its program. Each program has its own option for it, so this is the one place of this file that knows them."""
+    if name == "claude":
+        return Path(args[args.index("--system-prompt-file" if c["rules"] == "replace" else "--append-system-prompt-file") + 1]).read_text()
+    return next(json.loads(a.split("=", 1)[1]) if key == "developer_instructions" else Path(json.loads(a.split("=", 1)[1])).read_text()
+                for key in ("model_instructions_file", "developer_instructions") for a in args if a.startswith(key + "="))
+
+
+def typed(monkeypatch, name, *words):
+    calls = []
+    monkeypatch.setenv("IRS_PROVIDER", name)
+    monkeypatch.setattr(roles, "update_plugin", lambda: None)
+    monkeypatch.setattr(roles.providers, "missing", lambda provider=None: "")
+    monkeypatch.setattr(roles.os, "execvpe", lambda program, args, env: calls.append((program, args, env)))
+    monkeypatch.setattr(sys, "argv", ["roles.py", *words])
+    roles.main()
+    return calls[0]
+
+
+@pytest.mark.parametrize("role", sorted({MODES[m]["role"] for m in TYPED} - {"home", "implementme"}))
+def test_each_typed_skill_starts_in_the_program_of_the_provider(monkeypatch, tmp_path, name, role):
+    """home has its own start (home/). implementme needs a plan: the next test."""
+    monkeypatch.chdir(tmp_path)
+    program, args, env = typed(monkeypatch, name, role, "chunk", "3")
+    mode = next(m for m in TYPED if MODES[m]["role"] == role)
+    c, adapter = MODES[mode], providers.adapter(name)
+    assert program == providers.PROVIDERS[name]["program"] == args[0] and providers.model(c["level"], name) in args and env["IRS_ROLE"] == role
+    text = " ".join(args) + "".join(Path(a).read_text() for a in args if a.endswith(".md") and Path(a).is_file())
+    if c["rules"] == "skill" and getattr(adapter, "LOADS_SKILLS", False):
+        assert adapter.SKILL_PROMPT.format(role=role) + " chunk 3" in args  # the program has the text of the skill
+    elif c["rules"] == "skill":
+        body = (ROOT / "skills" / role / "SKILL.md").read_text().split("\n---\n", 1)[-1]
+        assert f"Start {role}. chunk 3" in args and (body[:200] in text or json.dumps(body)[1:200] in text)
+    else:
+        assert f"Start {role}. chunk 3" in args and (rules_text(mode)[:200] in text or json.dumps(rules_text(mode))[1:200] in text)
+
+
+@pytest.mark.parametrize("role", ["grill", "retro"])
+def test_a_program_with_no_plugin_learns_what_the_owner_types(monkeypatch, tmp_path, name, role):
+    """The texts name `/irs:<skill>`. Only a program that loads the plugin has such a command. Measured with Codex: its last reply said "run `/irs:architecture`"."""
+    monkeypatch.chdir(tmp_path)
+    program, args, env = typed(monkeypatch, name, role)
+    text = " ".join(args) + "".join(Path(a).read_text() for a in args if a.endswith(".md") and Path(a).is_file())
+    loads = getattr(providers.adapter(name), "LOADS_SKILLS", False)
+    assert ("is `irs <name> <args>` there" in text) != loads
+
+
+def test_each_skill_that_the_owner_types_has_a_contract():
+    """A skill with no contract starts only in a program that loads the plugin. `shipit` is a Python program, and it starts the agents itself."""
+    roles_with_a_start = {MODES[m]["role"] for m in TYPED} | {"shipit"}
+    assert set(SKILLS) <= roles_with_a_start, set(SKILLS) - roles_with_a_start
+
+
+def test_each_provider_has_the_same_adapter_functions():
+    for name in NAMES:
+        adapter = providers.adapter(name)
+        assert adapter.NAME == name and all(callable(getattr(adapter, f)) for f in ("env", "headless", "typed", "transcript", "signed_in", "usage")), name
+        assert set(providers.PROVIDERS[name]["models"]) == {"strong", "standard"}
+        assert session_env("reviewer-round1", name)["IRS_NO_EDIT"] == "1" and "IRS_NO_EDIT" not in session_env("implementer-build", name)
+
+
+def test_a_work_chat_build_saves_a_report_with_no_security_text(tmp_path, name):
+    from test_security_review import FIX as SECURITY_FIX, SECURITY
+    from test_work_report import Reports
+
+    fix = {**SECURITY_FIX, "answer": {**SECURITY_FIX["answer"], "notes": ["src/a.py: SECRETPICK (security pick)"]}}
+    c = Reports(tmp_path, {"impl-1": CODE, "review-1": CLEAN, "security-1": SECURITY, "impl-2": fix, "review-2": CLEAN}, provider=name)
+    assert c.work()["state"] == "pr", c.out
+    text = c.report()
+    assert f"sessions of {providers.name(name)}, each" in text and "security finding (text not in the report)" in text
+    assert "SECRETPICK" not in text and SECURITY["answer"]["findings"][0]["title"] not in text
+
+
+def test_a_failed_work_chat_build_saves_a_report(tmp_path, name):
+    from test_work_report import Reports
+
+    c = Reports(tmp_path, {"impl-1": {"fail": True}}, provider=name)
+    assert c.work()["state"] == "failed", c.out
+    assert "| result | failed (impl-1 gave no result: " in c.report() and len(c.saves()) == 1
+
+
+@pytest.mark.parametrize("case", [
+    "test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge",
+    "test_the_same_lines_as_the_first_pr_are_no_conflict",
+    "test_a_first_pr_that_changed_before_its_merge_gives_a_new_review",
+    "test_a_first_pr_that_changed_in_the_same_lines_gives_a_new_plan_and_keeps_the_work",
+])
+def test_build_on_open_pr(tmp_path, name, case):
+    import test_build
+
+    getattr(test_build, case)(lambda cfg: world(tmp_path, name, cfg))
+
+
+def test_only_a_usage_limit_leaves_a_stopped_build_to_the_app(tmp_path, name):
+    """The app starts such an item again: its worktree and report are not work for the owner. An open question or a missing clone still is."""
+    folder = tmp_path / "app"
+    run, wt = folder / ".git" / "shipit" / "T-1", tmp_path / "app-worktrees" / "T-1"
+    for new in (run, wt):
+        new.mkdir(parents=True)
+    (run / "report.md").write_text("stopped")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    builds = ahead.Builds(folder, None)
+    assert usage_stop.again("impl-1 gave no result: " + usage_stop.text({providers.name(name): 4_000_000_000})) > 0
+    assert builds.needs_owner("T-1", None) and not builds.needs_owner("T-1", None, limited=True) and builds.needs_owner("T-1", "gone", limited=True)
+    (wt / "IMPLEMENTME.md").write_text("## Questions\n- Which files?\n")
+    assert builds.needs_owner("T-1", None, limited=True)

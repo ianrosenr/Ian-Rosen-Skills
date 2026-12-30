@@ -4,7 +4,7 @@ This file records how the skills keep token cost low, the measurements behind ea
 
 ## Models
 
-Each skill sets its own model in its frontmatter (`model:`), so no step depends on the user's default model. A test showed that frontmatter `model:` also applies in a headless `claude -p` session (2026-12-08).
+Each mode has a level in `rules/contracts.json`, and `rules/providers.json` has the model of that level, so no step depends on the user's default model. This page has the measurements with Claude Code. Until 2026-12-28 each skill named its model in its frontmatter (`model:`). A test showed that frontmatter `model:` also applies in a headless `claude -p` session (2026-12-08).
 
 | Step | Model | Why |
 |---|---|---|
@@ -89,7 +89,7 @@ Before: `"advisorModel": "opus"` gave each session and subagent an Opus advisor.
 
 ## The 5-minute cache for headless sessions
 
-Claude Code writes the cache of a headless session with the 1-hour lifetime. `contracts.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless session (`HEADLESS_ENV`): the planner, the implementer, the reviewer and the Learn writer.
+Claude Code writes the cache of a headless session with the 1-hour lifetime. `provider_claude.py` sets `FORCE_PROMPT_CACHING_5M=1` for each headless session (`HEADLESS_ENV`): the planner, the implementer, the reviewer and the Learn writer.
 
 - Why: an implementme session makes its model calls seconds apart, so a 5-minute cache does not expire. A 5-minute write costs 1.25x input, a 1-hour write 2x.
 - Measurement: info-collector T-19 implementme (2026-12-08) cost $1.47. Cache writes were about 50% of that cost (74k tokens at the 1-hour lifetime), output about 35%, cache reads about 10%. The expected saving is about $0.22 per session, about 15-20%.
@@ -116,6 +116,7 @@ Each headless session of `/irs:quick` starts lean. Sources: Claude Code docs (cl
 | `--max-budget-usd` (build 10, fix 5, check 5, page 5) | Stops a session at the cap. | A runaway session cannot cost much. The cap is an estimate, so it can go over a little. |
 | `FORCE_PROMPT_CACHING_5M=1` | 5-minute cache writes. | No subagents, so calls are seconds apart. It is in the env-vars docs now. |
 | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | No auto memory. | The session needs only the spec and the repo. |
+| `BASH_MAX_TIMEOUT_MS=240000` | A command of more than 4 minutes goes on in the background, and the agent gets a call. Claude Code stops no command for it. | The cache lives 5 minutes. Each call starts that time again. |
 | `BASH_MAX_OUTPUT_LENGTH=10000` | Shorter Bash output (default 30000 characters). | Long test logs fill the context. |
 | Fresh session per step, spec + git commits as the handoff | Build, check and fix never share a conversation. | Context rot: recall drops as context grows. The check is independent of the build. |
 

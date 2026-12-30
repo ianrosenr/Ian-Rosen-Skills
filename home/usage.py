@@ -1,82 +1,40 @@
 """How much of their plans the owner used. The installed programs give the numbers, with their own login: no model call, no token of the plan.
 
-- Claude: the prompt `/usage`. Claude Code answers it by itself, with `usage_report` (code.claude.com/docs/en/agent-sdk/typescript, SDKUsageReport).
-  Only this field counts: when Claude Code gets no numbers, its text shows old ones with no mark.
-- Codex: `account/rateLimits/read` of `codex app-server` (its README).
+The adapter of each provider reads them (`usage()` in skills/shipit/provider_<name>.py): shipit chooses the provider of a session with the same numbers.
 
 Both ask a server that has its own request limit. So a read comes only every 5 minutes, and later after each failure.
+The reads fail while the computer sleeps, so the waits start again after a real wake.
 """
 
-import json
-import subprocess
 import threading
 import time
-from contextlib import suppress
-from datetime import datetime
 
+import provider_claude
+import provider_codex
+import providers
+import usage_read
 from programs import NAMES, clean_env, find
 
 EVERY, MOST = 300, 3600  # seconds between two reads, and the longest wait after failures
 SOON = 60  # a limit starts again -> read a little after that, but never earlier than this
 TIMEOUT = 60
-CLAUDE = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""]
-CODEX = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "shipit_home", "title": "shipit home", "version": "1.0.0"}, "capabilities": None}},
-         {"method": "initialized"}, {"id": 2, "method": "account/rateLimits/read"}]
-LENGTHS = {1440: "Daily limit", 10080: "Weekly limit", 43200: "Monthly limit"}  # minutes
+SLEPT, AWAKE = 60, 30  # seconds: a sleep this long counts, and the waits start again after this much awake time with no new one
+# The reading itself is in skills/shipit (`usage()` in the adapter of each provider, usage_read.py), so shipit and the app share it. models.py uses these names.
+CLAUDE, CODEX = provider_claude.USAGE_ARGS, provider_codex.USAGE_MESSAGES
 
 
 def answer(name, args, messages, folder, wanted):
-    """Start the program, send it the messages, and return the first line of its output that `wanted` accepts."""
-    p = subprocess.Popen([find(name), *args], cwd=folder, env=clean_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-    timer = threading.Timer(TIMEOUT, p.kill)
-    timer.start()
-    try:
-        p.stdin.write("".join(json.dumps(m) + "\n" for m in messages))
-        p.stdin.flush()  # it stays open: codex ends when its input ends
-        for line in p.stdout:
-            if line.startswith("{") and wanted(data := json.loads(line)):
-                return data
-        raise ValueError("no answer")
-    finally:
-        with suppress(OSError):
-            p.stdin.close()  # both programs end now, and first write what they must
-        with suppress(subprocess.TimeoutExpired):
-            p.wait(5)
-        timer.cancel()
-        p.kill()
-        p.wait()
-        p.stdout.close()
+    """Start the program of the owner, send it the messages, and return the first line of its output that `wanted` accepts."""
+    return usage_read.answer([find(name), *args], messages, folder, wanted, clean_env(), TIMEOUT)
 
 
-def claude(folder):
-    ask = {"type": "user", "message": {"role": "user", "content": "/usage"}, "parent_tool_use_id": None, "session_id": ""}
-    said = answer("claude", CLAUDE, [ask], folder, lambda m: m.get("type") == "result" or "usage_report" in m)
-    return [{"name": claude_name(x), "percent": x.get("percent"), "resets": x.get("resets_at") and datetime.fromisoformat(x["resets_at"]).timestamp()} for x in said["usage_report"]["rate_limits"]["limits"]]
+def read(name, folder):
+    """The limits of one provider, with the program and the login of the owner: [{name, percent, resets}]."""
+    limits = providers.adapter(name).usage(folder, lambda options, messages, wanted: answer(name, options, messages, folder, wanted))
+    return [{k: v for k, v in x.items() if k != "model"} for x in limits]
 
 
-def claude_name(x):
-    """The names that `/usage` shows."""
-    scope = x.get("scope") or {}
-    of = (scope.get("model") or scope.get("surface") or {}).get("display_name")
-    if x["kind"] == "session":
-        return "Current session"
-    if x["group"] == "weekly":
-        return f"Current week ({of or 'all models'})" if of or x["kind"] == "weekly_all" else "Current week"
-    return " ".join([x["kind"].replace("_", " ").capitalize(), *([f"({of})"] if of else [])])
-
-
-def codex(folder):
-    said = answer("codex", ["app-server", "--listen", "stdio://"], CODEX, folder, lambda m: m.get("id") == 2)["result"]
-    out = []
-    for key, x in (said.get("rateLimitsByLimitId") or {"codex": said["rateLimits"]}).items():
-        for w in filter(None, (x.get("primary"), x.get("secondary"))):
-            minutes = w.get("windowDurationMins")
-            name = LENGTHS.get(minutes) or (f"{minutes / 60:g}h limit" if minutes else "Limit")
-            out.append({"name": name if key == "codex" else f"{x.get('limitName') or key}: {name}", "percent": w.get("usedPercent"), "resets": w.get("resetsAt")})
-    return out
-
-
-READ = {"claude": claude, "codex": codex}
+READ = {name: lambda folder, name=name: read(name, folder) for name in NAMES}
 
 
 class Usage:
@@ -84,6 +42,7 @@ class Usage:
 
     def __init__(self, folder, changed):
         self.folder, self.changed, self.all, self.lock = folder, changed, {}, threading.Lock()
+        self.asleep, self.woke = time.time() - time.monotonic(), None  # woke: when the last sleep was seen, until the waits start again
 
     def about(self, name):
         x = self.all.get(name) or {}
@@ -91,6 +50,7 @@ class Usage:
 
     def look(self, names):
         """Start a read for each provider whose time came. It does not wait for the answer."""
+        self.wake()
         for name in names:
             with self.lock:
                 x = self.all.setdefault(name, {"next": 0, "fails": 0, "busy": False})
@@ -99,19 +59,36 @@ class Usage:
                 x["busy"] = True
             threading.Thread(target=self.read, args=(name, x), daemon=True).start()
 
+    def wake(self):
+        """After a sleep, forget the failures and the waits. The numbers stay."""
+        asleep, now = time.time() - time.monotonic(), time.monotonic()  # monotonic() stops during a sleep, so only a sleep makes `asleep` grow
+        if asleep - self.asleep > SLEPT:
+            self.woke = now  # a short wake before the next sleep starts the count again
+        self.asleep = asleep
+        if self.woke is None or now - self.woke < AWAKE:
+            return
+        self.woke = None
+        with self.lock:
+            for x in list(self.all.values()):
+                x.update(next=0, fails=0, again=x["busy"])  # again: the read that runs now can be from before the network came back
+
     def read(self, name, x):
         try:
             limits, error = READ[name](self.folder), ""
         except Exception:  # signed out, no network, too many requests, or an answer with another shape. No number is better than a wrong one
             limits, error = None, f"{NAMES[name]} did not give the numbers."
         now = time.time()
-        if error:
-            x["fails"] += 1
-            x.update(error=error, next=now + min(EVERY * 2 ** x["fails"], MOST))
-        else:
-            again = [r["resets"] + 5 for r in limits if r["resets"] and r["resets"] > now]
-            x.update(limits=limits, at=now, error="", fails=0, next=max(now + SOON, min([now + EVERY, *again])))
-        x["busy"] = False
+        with self.lock:
+            again = x.pop("again", False)
+            if error and again:
+                x.update(error=error, next=now + SOON)
+            elif error:
+                x["fails"] += 1
+                x.update(error=error, next=now + min(EVERY * 2 ** x["fails"], MOST))
+            else:
+                resets = [r["resets"] + 5 for r in limits if r["resets"] and r["resets"] > now]
+                x.update(limits=limits, at=now, error="", fails=0, next=max(now + SOON, min([now + EVERY, *resets])))
+            x["busy"] = False
         if self.all.get(name) is x:  # else the owner signed in or out in the meantime
             self.changed(name, error)
 
