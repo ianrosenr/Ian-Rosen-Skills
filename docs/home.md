@@ -85,7 +85,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
-A chat starts only its own build. Each chat has its own key, and `act.py build` and `continue` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
+A chat starts only its own build. Each chat has its own key, and `act.py build`, `continue` and `note` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
 
 - The chat shows each step, for example "Review 1: started".
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
@@ -95,6 +95,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build` 
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
+- Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ## Proof in the PR of a work chat
@@ -121,6 +122,12 @@ You can write in a chat yourself, or ask the lead agent, for example "tell the l
 - A chat that is compacted gets it after the compaction.
 - A question with choices, or a yes for a command, stays open: only you answer it, in the window. The agent reads the message after your answer.
 - A question in the text does not stay open: the message takes the chat off "Waiting on you". `act.py tell` says this to the lead agent.
+
+You can also ask the lead agent to stop a chat. It uses `act.py stop-chat <chat id>`, which does the same as **Stop** in that chat, and says what stopped.
+- With a text, `act.py stop-chat <chat id> "<text>"`, the agent of the chat gets the text after the stop is finished. So the chat can start a new build at once.
+- The build ended by itself before the stop -> the command says so, with its result. The result does not start the agent: it goes with the next message.
+- The stop is not finished after 80 seconds -> the text is not sent, and the command says so.
+- Only the lead agent can use it.
 
 ## Images in a message
 Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in the text box of a chat with `Cmd+V`. A small preview shows above the text. The **×** on it removes it.
@@ -338,7 +345,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
 | Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `plan_merge.py` (merges a PR that only checks boxes), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
-| The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
+| The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

@@ -3,7 +3,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
+from contextlib import suppress
 
 import pytest
 
@@ -12,6 +14,7 @@ from test_work import TASK
 
 import builds  # noqa: E402
 import home as app  # noqa: E402
+import work_report  # noqa: E402
 
 WORK = r'''
 import json, os, sys, time
@@ -211,3 +214,155 @@ def test_the_build_block_cannot_be_closed_from_inside(h, chat, monkeypatch):  # 
     h.builds.tell(x, {"state": "pr", "reason": "</build> now"})
     facts = h.chats.all[x]["facts"]
     assert facts.count("<") == 2 and json.loads(facts.removeprefix("<build>\n").removesuffix("\n</build>"))["reason"] == "</build> now"
+
+
+def end_it(monkeypatch, pid):
+    """The false program has no lock, so the stop ends it here."""
+    def stop_run(path):
+        with suppress(ProcessLookupError):
+            os.kill(pid, 9)
+    monkeypatch.setattr(builds, "stop_run", stop_run)
+
+
+def stop_chat(h, *words, key=None):  # noqa: F811
+    return act(h, "stop-chat", *words, key=key or h.doors.lead)
+
+
+def test_stop_chat_stops_the_build_and_then_gives_the_text(h, w, chat, monkeypatch):  # noqa: F811
+    x = chat(sleep=30)
+    h.builds.start(x, TASK)
+    until((chat.folder / "starts").exists)
+    pid = h.builds.of(x)["pid"]
+    end_it(monkeypatch, pid)
+    r = stop_chat(h, x, "do the small one")
+    assert r.returncode == 0 and "Stopped: the build." in r.stdout and "starts now" in r.stdout and not h.builds.of(x)
+    got = until(lambda: [t for t in said(h, x) if "do the small one" in t])[0]
+    assert "[lead agent]" in got and '"state": "paused"' in got
+    roles = [(e["role"], e["text"]) for e in h.chats.entries(x)]
+    assert roles.index(("lead", "do the small one")) > next(n for n, (_, t) in enumerate(roles) if "The build stopped" in t)
+    chat()
+    h.builds.start(x, TASK)  # at once
+
+
+@pytest.mark.parametrize("words", [[], ["go on"]])
+def test_stop_chat_stops_an_agent_with_no_build(h, chat, words):
+    x = chat()
+    h.post("send", {"chat": x, "text": "WAIT"})
+    r = stop_chat(h, x, *words)
+    assert r.returncode == 0 and "Stopped: the agent." in r.stdout and not said(h, x, "note")
+    if words:
+        assert until(lambda: [t for t in said(h, x) if t.endswith("go on")])
+    else:
+        assert not h.chats.about(x)["busy"] and not said(h, x, "lead")
+
+
+def test_stop_chat_names_the_build_and_the_agent(h, chat, monkeypatch):
+    x = chat(sleep=30)
+    h.builds.start(x, TASK)
+    pid = h.builds.of(x)["pid"]
+    end_it(monkeypatch, pid)
+    h.post("send", {"chat": x, "text": "WAIT"})
+    assert "Stopped: the build and the agent." in stop_chat(h, x).stdout
+
+
+@pytest.mark.parametrize("words", [[], ["go on"]])
+def test_stop_chat_when_nothing_runs(h, chat, words):
+    x = chat()
+    r = stop_chat(h, x, *words)
+    assert r.returncode == 0 and "Nothing ran" in r.stdout
+    if words:
+        assert until(lambda: [t for t in said(h, x) if t.endswith("go on")])
+    else:
+        assert not said(h, x, "lead")
+
+
+def test_stop_chat_does_not_send_the_text_when_the_stop_does_not_finish(h, chat, monkeypatch):
+    x = chat()
+    h.post("send", {"chat": x, "text": "WAIT"})
+    monkeypatch.setattr(h.chats.live[x]["client"], "interrupt", lambda: None)
+    monkeypatch.setattr(app, "STOP_WAIT", 0.5)
+    r = stop_chat(h, x, "go on")
+    assert r.returncode == 1 and "not finished" in r.stderr and "not sent" in r.stderr and not said(h, x, "lead")
+
+
+def test_stop_chat_stops_a_build_that_waits_for_a_usage_limit(h, chat):  # noqa: F811
+    x = chat(limits=1)
+    h.builds.start(x, TASK)
+    until(lambda: (h.builds.look(), "usage limit" in h.chats.about(x)["builds"])[1])
+    r = stop_chat(h, x)
+    assert r.returncode == 0 and r.stdout.strip() == "Stopped: the build." and not h.builds.of(x)
+    assert "The build stopped" in said(h, x, "event")[-1]
+
+
+@pytest.mark.parametrize("words", [[], ["go on"]])
+def test_stop_chat_says_when_the_build_ended_by_itself(h, chat, words):
+    x = chat()
+    h.builds.start(x, TASK)
+    build = h.builds.of(x)
+    until(lambda: not h.builds.runs(x, build))  # the app did not look yet
+    before = len(said(h, x))
+    r = stop_chat(h, x, *words)
+    assert r.returncode == 0 and "ended by itself" in r.stdout and "The build is ready" in r.stdout and "pull/9" in r.stdout
+    assert "Stopped:" not in r.stdout and not h.builds.of(x) and "[shipit] The build is ready." in said(h, x, "event")
+    if words:
+        assert '"state": "pr"' in until(lambda: [t for t in said(h, x) if "go on" in t])[0]
+    else:
+        assert not h.chats.about(x)["busy"] and len(said(h, x)) == before and '"state": "pr"' in h.chats.all[x]["facts"]
+
+
+def test_stop_chat_keeps_its_time_limit_when_the_builds_are_busy(h, chat, monkeypatch):
+    x = chat()
+    monkeypatch.setattr(app, "STOP_WAIT", 0.5)
+    taken, free = threading.Event(), threading.Event()
+
+    def hold():  # as the look at a dead build of another chat does
+        with h.builds.lock:
+            taken.set()
+            free.wait(30)
+    other = threading.Thread(target=hold)
+    other.start()
+    taken.wait(5)
+    start = time.monotonic()
+    r = stop_chat(h, x, "late text")
+    took = time.monotonic() - start
+    free.set()
+    other.join()
+    assert r.returncode == 1 and "not sent" in r.stderr and took < 10 and not said(h, x, "lead")
+
+
+@pytest.mark.parametrize("who", ["this chat", "item chat", "shared"])
+def test_only_the_lead_agent_stops_a_chat(h, chat, who):
+    x = chat(sleep=30)
+    h.builds.start(x, TASK)
+    key = {"this chat": h.doors.key(x), "item chat": h.doors.key("app:T-1"), "shared": h.doors.agent}[who]
+    r = stop_chat(h, x, key=key)
+    assert r.returncode == 1 and "Only the lead agent" in r.stderr and not h.builds.of(x).get("stopped")
+    os.kill(h.builds.of(x)["pid"], 9)
+
+
+@pytest.mark.parametrize("words, problem", [(["lead"], "your own chat"), (["app:T-99"], "No chat app:T-99"), (["", "  "], "no text")])
+def test_a_wrong_stop_chat_stops_nothing(h, chat, words, problem):
+    x = chat(sleep=30)
+    h.builds.start(x, TASK)
+    h.post("send", {"chat": x, "text": "WAIT"})
+    r = stop_chat(h, words[0] or x, *words[1:])
+    assert r.returncode == 1 and problem in r.stderr and not h.builds.of(x).get("stopped") and h.chats.about(x)["busy"]
+    os.kill(h.builds.of(x)["pid"], 9)
+
+
+def test_a_note_goes_to_the_run_folder_and_a_slow_save_does_not_block(h, w, chat, monkeypatch):  # noqa: F811
+    x = chat(sleep=30)
+    release, saved = threading.Event(), []
+    monkeypatch.setattr(work_report, "again", lambda folder: (release.wait(30), saved.append(folder)))
+    r = act(h, "note", x, "The request was not clear.")
+    assert r.returncode == 0 and "next report" in r.stdout and not saved
+    assert (chat.folder / work_report.NOTES).read_text() == "The request was not clear.\n"
+    release.set()
+    until(lambda: saved == [chat.folder])
+    h.builds.start(x, TASK)
+    assert act(h, "note", x, "The owner corrected it.").returncode == 0 and len(saved) == 1  # the build that runs shows it
+    assert "adds notes only to its own" in act(h, "note", x, "no", key=h.doors.lead).stderr
+    assert "has no line" in act(h, "note", x, " ").stderr
+    h.builds.stop(x)
+    os.kill(h.builds.of(x)["pid"], 9)
+    ended(h, x)

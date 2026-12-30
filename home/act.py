@@ -8,11 +8,13 @@
     act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
     act.py build <chat id> <text>     only for a work chat: start the agents that build and review what the instructions say
     act.py continue <chat id>         only for a work chat: go on with its build at the step where it stopped
+    act.py note <chat id> <text>      only for a work chat: add lines to the report of its build, for the daily review
     act.py done <repo>:<item>         check a finished item in plan.md with a small PR, and merge that PR: an owner task that the owner did, or an item whose PR is merged
                                      The app also merges, with no command, an open PR that only checks boxes in plan.md, when its checks pass
     act.py chats                      the separate chats
     act.py chat <chat id>             the last messages of one chat
     act.py tell <chat id> <text>      send a text to a separate chat, also while its agent works. Only the lead agent can do this
+    act.py stop-chat <chat id> [text] the same as Stop in a separate chat: its build and its agent. Then the agent gets the text. Only the lead agent can do this
     act.py open <repo>:<item>         show the owner an item in the window
 There is no other merge: only the owner merges code, with the button on the card.
 """
@@ -23,12 +25,13 @@ import sys
 import urllib.error
 import urllib.request
 
-COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "done": 1, "chats": 0, "chat": 1, "tell": 2, "open": 1}
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "note": 2, "done": 1, "chats": 0, "chat": 1, "tell": 2, "stop-chat": (1, 2), "open": 1}
 
 
 def main():
     words = sys.argv[1:]
-    if not words or COMMANDS.get(words[0]) != len(words) - 1:
+    counts = COMMANDS.get(words[0]) if words else None
+    if len(words) - 1 not in (counts if isinstance(counts, tuple) else (counts,)):
         sys.exit(__doc__)
     request = urllib.request.Request(f"{os.environ['IRS_HOME_URL']}/agent", json.dumps({"do": words[0], "words": words[1:]}).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['IRS_HOME_TOKEN']}"})
