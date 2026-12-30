@@ -58,6 +58,7 @@ EOF
 )"
 ```
 - One result for each `- ` line under `## Done when`. Ask for a test of new behavior there.
+- Before the build, answer four questions: What else uses this? What if it stops halfway? What if two things happen at once? Can text from a stranger reach it? Put only each answer that matters for this change under `## Decisions that apply`, as a line `- Risk: <answer>`. No answer matters -> no extra line.
 - Never put the text or the pictures of the PR under `## Done when`. The PR opens after the review, so no agent can prove such a result. Put it under `## Decisions that apply`.
 - The work needs an open PR first -> say so under `## Decisions that apply`, and give the line for the summary: `Merge after: #<number>`. Only when the PR really needs that PR first. Two PRs that only change the same files do not need it.
 - Correct an open PR that is not from this chat -> add the line `pr: #<number>` under the title. The build then starts from the branch of that PR and pushes to it.

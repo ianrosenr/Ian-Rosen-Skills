@@ -8,6 +8,7 @@ The task file is the instructions of a work chat of the app shipit home. It is n
 - The repo has no list of checks -> run its tests and the checks that it has.
 - Other people can read `summary` and each commit message. Never name a security finding (`S-<n>`) there, and never describe the hole: say what the code does now.
 - `summary`: always give it in the mode build.
+- Mode build, "Before you return": also check your whole diff against each `Risk:` line. Look for code that nothing uses ("## Code").
 
 ### The task has a section `## Merge of main`
 1. Run `git merge <the commit of main in that section>`. Correct each conflict, and keep the work of both sides.
