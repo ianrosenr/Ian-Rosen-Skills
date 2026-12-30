@@ -1,8 +1,8 @@
 ---
 name: browser
-description: 'Does a browser task for the owner in Google Chrome: open a page, log in, fill a form, click through a site, read it or take a screenshot. Use it when the owner says "open a browser", "go to this site" or asks for any task on a web page. It runs headless, or in a window where the owner can do a step such as a login. args: "[task]"'
+description: 'Does a browser task for the owner in Google Chrome: open a page, log in, fill a form, click through a site, read it or take a screenshot. Use it when the owner says "open a browser", "go to this site" or asks for any task on a web page. It runs headless. It opens a window only when the owner explicitly asks for one. args: "[task]"'
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # Browser task
@@ -33,9 +33,11 @@ python3 S close <session>
 A pop-up window becomes the page of the commands. When it closes, the page before it comes back.
 
 ## Headless or visible
-- Use `--visible` when the owner must do a step (a login, a code, a captcha) or asks to see the window.
-- Else do not use it: the session is headless.
-- A headless session cannot become visible. Close it, and open a visible one.
+- The session is headless.
+- Use `--visible` only when the owner explicitly asks for a window. A login, a code or a captcha is not such a request.
+- Never change to a visible window on your own, also not after a headless failure.
+- `session.py` refuses `--visible` in an agent session with no owner, and under pytest or CI. It starts no browser then.
+- A headless session cannot become visible. For a window, close it, and open a visible one.
 
 ## Sites
 - Name each host of the task in `open`, in full: `example.com` and `www.example.com` are two hosts.
@@ -45,10 +47,14 @@ A pop-up window becomes the page of the commands. When it closes, the page befor
 - The limit is on pages and frames only. A permitted page can load images, scripts and styles from other hosts, and can send data to them.
 
 ## A step of the owner
-1. Open a visible session, and go to the page.
-2. Ask the owner to do the step in the window, and to tell you when it is done. Use your question tool, or end your reply with the question.
-3. Wait. Do not run `read` or `shot` until the owner says that the step is done.
-4. Continue in the same session.
+A step such as a login, a code or a captcha needs the owner.
+1. Stay headless.
+2. Say what the step is. Ask to open a window for it. Use your question tool, or end your reply with the question.
+3. Wait for the yes. Without a yes, open no window.
+4. After the yes, close the session. Open a visible one, and go to the page.
+5. Ask the owner to do the step in the window, and to tell you when it is done.
+6. Wait. Do not run `read` or `shot` until the owner says that the step is done.
+7. Continue in the same session.
 
 ## Rules
 - WARNING: The owner types each password and each code in the window. Never ask for one in the chat, and never fill one yourself.

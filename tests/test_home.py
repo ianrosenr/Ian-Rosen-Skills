@@ -2686,6 +2686,43 @@ def test_result_of_the_world_is_a_real_one():
     assert {s["state"] for s in RESULT["items"]} <= set(home_world.sys.modules["wave_report"].NEXT)
 
 
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_the_page_of_an_item_has_only_major_steps_apart_from_its_actions(h, w, wave, provider):
+    wave("T-2: runs: review-1")
+    wt = w.root.resolve() / "app-worktrees" / "T-2"
+    run = w.app / ".git" / "shipit" / "T-2"
+    run.mkdir(parents=True)
+    if provider == "claude":
+        session_file(wt, "s1", tool("Bash", command="cat /etc/x"), {"type": "text", "text": "The tests pass."})
+    else:  # shipit keeps the events of Codex in the run folder
+        (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+        items = [("item.started", {"id": "1", "type": "command_execution", "command": "cat /etc/x"}), ("item.completed", {"id": "2", "type": "agent_message", "text": "The tests pass."})]
+        (run / "session-impl-1-events.jsonl").write_text("".join(json.dumps({"type": kind, "item": item}) + "\n" for kind, item in items))
+    agents = {"impl-1": {"done": True, "at": 1}, "review-1": {"done": True, "at": 3}, "impl-2": {"done": True, "at": 8}}
+    (run / "state.json").write_text(json.dumps({"plan": "p", "started": "2026-12-27T02:00:00Z", "agents": agents, "repo_checks": {"1": {"passed": True, "at": 2}},
+                                                "url": URL, "pr_at": 4e9, "checks": "checks: failed: ci /Users/me/x", "checks_at": 5e9}))
+    for label, data in (("impl-1", {"status": "done", "notes": ["/Users/me/x"]}), ("review-1", {"verdict": "findings"})):
+        (run / f"{label}.json").write_text(json.dumps(data))
+        os.utime(run / f"{label}.json", (4 if label == "review-1" else 1.5,) * 2)
+    facts = h.get("work", {"repo": "app", "item": "T-2"})
+    assert [x["text"] for x in facts["steps"]] == ["The plan is ready.", "The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: problems found.", "The PR is open.", "The checks of GitHub failed."]
+    assert [x["text"] for x in facts["lines"]] == ["Reads files", "The tests pass."] and "/Users" not in json.dumps(facts["steps"])
+    (run / "result.json").write_text(json.dumps({"state": "andon", "reason": "cat /etc/x"}))
+    assert [x["text"] for x in h.get("work", {"repo": "app", "item": "T-2"})["steps"]].count("An agent has a question for you.") == 1
+
+
+@needs_node
+def test_details_is_closed_at_first_and_stays_open_after_a_refresh():
+    code = (f"import {{ keeps }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'details.js').as_uri())};"
+            "const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };"
+            "const el = () => ({ addEventListener(_, f) { this.toggle = f; } });"
+            "const first = keeps(el(), storage, 'd'), seen = [first.open]; first.open = true; first.toggle();"
+            "const second = keeps(el(), storage, 'd'); seen.push(second.open); second.open = false; second.toggle();"
+            "seen.push(keeps(el(), storage, 'd').open); console.log(JSON.stringify(seen));")
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == [False, True, False]
+
+
 def test_a_pr_card_names_the_files_of_the_full_check(h, w):
     for item, number in (("T-1", 7), ("T-9", 10)):
         run_dir = w.app / ".git" / "shipit" / item

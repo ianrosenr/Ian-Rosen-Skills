@@ -2,7 +2,7 @@
  "about": "What each agent gets. The scripts read this file at each start: the adapter of the chosen provider (skills/shipit/provider_<name>.py) makes the options of its program from it. level: strong or standard, and rules/providers.json has the model of each level. tools: the names are those of Claude Code, and each other adapter gives the nearest limit of its program (docs/providers.md). start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of the program), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. never_edits: a session that must not change a file with a tool of its program (a reviewer, and an agent that only talks). Claude Code gives it no Edit and no Write tool, and hooks/agent_guard.py blocks the edit tool of a program that always has one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.6.0",
+   "version": "1.7.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -14,10 +14,10 @@
    "minutes": 60,
    "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "paths: out, page text"],
-   "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix": {
-   "version": "1.7.0",
+   "version": "1.8.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -29,10 +29,10 @@
    "minutes": 60,
    "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "paths: out, page text"],
-   "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-comments": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
@@ -44,10 +44,10 @@
    "minutes": 60,
    "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole, without a Learn part", "comments whole", "paths: out, page text, truth.py"],
-   "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix-comments": {
-   "version": "1.5.0",
+   "version": "1.6.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
@@ -59,10 +59,10 @@
    "minutes": 60,
    "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole", "comments whole", "findings whole (F-n, C-n)", "paths"],
-   "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "reviewer-round1": {
-   "version": "1.8.0",
+   "version": "1.9.1",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -94,7 +94,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.9.0",
+   "version": "1.10.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -110,7 +110,7 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-comments": {
-   "version": "1.7.0",
+   "version": "1.8.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -169,7 +169,7 @@
    "returns": ["why", "time", "cost", "steps", "not_checked"]
   },
   "planner-wave": {
-   "version": "1.3.0",
+   "version": "1.4.0",
    "role": "planner",
    "start": "headless",
    "job": "Write IMPLEMENTME.md: the complete task of one item",
@@ -184,7 +184,7 @@
    "returns": ["IMPLEMENTME.md", "notes"]
   },
   "planner-hand": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "implementme",
    "start": "typed",
    "job": "The same as planner-wave, with the owner present",
@@ -233,7 +233,7 @@
    "returns": ["docs/quick/<slug>.md", "reply to the owner"]
   },
   "quick-build": {
-   "version": "1.2.0",
+   "version": "1.3.0",
    "role": "quick-agent",
    "start": "headless",
    "job": "Build one whole small tool from its spec",

@@ -63,6 +63,15 @@ def test_the_checks_come_from_the_list_and_a_tracked_file_gets_its_text_back(app
     assert "rm x" not in text and (app / "a.py").read_text() == "a\n" and "put the old content back: a.py" in text
 
 
+def test_a_check_that_did_not_run_to_its_end_is_not_a_pass(app, monkeypatch):
+    monkeypatch.setattr(repo_checks, "TIMEOUT", 1)
+    (app / "AGENTS.md").write_text("## Checks\n- `true`\n")
+    codes = []
+    assert "not run (TimeoutExpired)" in repo_checks.results(app, "sleep 5", dict(os.environ), codes)
+    assert codes == [None, 0] and repo_checks.passed(codes) is None
+    assert [repo_checks.passed(x) for x in ([0], [None, 1], [], [None])] == [True, False, None, None]
+
+
 def test_a_check_keeps_a_change_that_was_there_before(app):
     (app / "plan.md").write_text("mine\n")
     repo_checks.results(app, "true", dict(os.environ))

@@ -2,6 +2,7 @@
 import asyncio
 import http.server
 import json
+import shutil
 import subprocess
 import sys
 import threading
@@ -24,6 +25,48 @@ def test_in_a_sandbox_no_session_starts_and_the_agent_gets_the_reason(monkeypatc
     monkeypatch.setattr(session.subprocess, "Popen", started)
     with pytest.raises(SystemExit, match="macOS sandbox.*outside the sandbox"):
         session.main(["open", "localhost"])
+    assert not started.mock_calls
+
+
+def open_with_no_browser(monkeypatch, *words):
+    """`open` with a false session process. Return the `visible` word that the process got, or None when none started."""
+    started = []
+
+    def popen(command, **options):
+        started.append(command)
+        (Path(command[3]) / "s").touch()  # the socket: the session is ready
+        return Mock()
+
+    monkeypatch.setattr(session, "sandboxed", lambda: False)
+    monkeypatch.setattr(session.subprocess, "Popen", popen)
+    try:
+        session.main(["open", *words, "localhost"])
+    finally:
+        for command in started:
+            shutil.rmtree(command[3])
+    return started[0][4] if started else None
+
+
+def an_owner(monkeypatch):
+    """A process with the owner in it. Call it in the test itself: pytest sets its variable again at the start of each phase."""
+    for name in ("IRS_UNATTENDED", "PYTEST_CURRENT_TEST", "CI"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_a_session_is_headless_and_a_window_opens_only_when_it_is_asked_for(monkeypatch):
+    an_owner(monkeypatch)
+    assert open_with_no_browser(monkeypatch) == "0"
+    assert open_with_no_browser(monkeypatch, "--visible") == "1"
+
+
+@pytest.mark.parametrize("marker, reason", [("IRS_UNATTENDED", "no owner"), ("PYTEST_CURRENT_TEST", "pytest or CI"), ("CI", "pytest or CI")])
+def test_without_the_owner_a_visible_session_is_refused_and_nothing_starts(monkeypatch, marker, reason):
+    an_owner(monkeypatch)
+    monkeypatch.setenv(marker, "1")
+    started = Mock()
+    monkeypatch.setattr(session.subprocess, "Popen", started)
+    with pytest.raises(SystemExit, match=reason):
+        session.main(["open", "--visible", "localhost"])
     assert not started.mock_calls
 
 

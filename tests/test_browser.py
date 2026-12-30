@@ -38,6 +38,30 @@ def test_outside_a_sandbox_chrome_starts_one_time_with_the_options_of_the_caller
     p.chromium.launch.assert_called_once_with(channel="chrome", args=["--x"])
 
 
+def an_owner(monkeypatch):
+    """A process with the owner in it. Call it in the test itself: pytest sets its variable again at the start of each phase."""
+    for name in ("IRS_UNATTENDED", "PYTEST_CURRENT_TEST", "CI"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(browser, "sandboxed", lambda: False)
+
+
+@pytest.mark.parametrize("marker, reason", [("IRS_UNATTENDED", "no owner"), ("PYTEST_CURRENT_TEST", "pytest or CI"), ("CI", "pytest or CI")])
+def test_no_visible_window_starts_without_the_owner(monkeypatch, marker, reason):
+    an_owner(monkeypatch)
+    monkeypatch.setenv(marker, "1")
+    p = Mock()
+    with pytest.raises(RuntimeError, match=reason):
+        browser.launch_chrome(p, **{"headless": False})
+    assert not p.chromium.mock_calls
+
+
+def test_a_visible_window_starts_when_the_owner_is_there(monkeypatch):
+    an_owner(monkeypatch)
+    p = Mock()
+    browser.launch_chrome(p, **{"headless": False})
+    p.chromium.launch.assert_called_once_with(channel="chrome", **{"headless": False})
+
+
 def test_another_system_is_no_sandbox_and_loads_no_library_of_macos(monkeypatch):
     monkeypatch.setattr(browser.sys, "platform", "linux")
     monkeypatch.setattr(browser.ctypes, "CDLL", Mock(side_effect=AssertionError("not on Linux")))
@@ -54,7 +78,16 @@ def test_the_real_check_finds_the_sandbox_of_macos():
     assert run.stdout.strip() == "True"
 
 
+def tracked(*patterns):
+    """The files of this repo that are not test cases and not vendor code."""
+    names = subprocess.run(["git", "ls-files", "-z", *patterns], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
+    return [ROOT / x for x in names if x and not x.startswith("tests/cases/") and "vendor" not in Path(x).parts]
+
+
+def test_no_tracked_file_asks_for_a_headed_chrome():
+    assert [x for x in tracked() if x.is_file() and re.search(rb"headless\s*=\s*False", x.read_bytes())] == []
+
+
 def test_only_browser_py_starts_a_browser():
-    names = subprocess.run(["git", "ls-files", "-z", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
-    paths = [ROOT / x for x in names if x and not x.startswith("tests/cases/") and "vendor" not in Path(x).parts]
+    paths = tracked("*.py")
     assert [x for x in paths if x != BROWSER and re.search(r"chromium\.launch\w*\(", x.read_text())] == []

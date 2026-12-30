@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shipit"))
-from browser import Sandboxed, launch_chrome, sandboxed  # noqa: E402
+from browser import Sandboxed, launch_chrome, no_window, sandboxed  # noqa: E402
 
 IDLE = 30 * 60  # seconds with no command, then the session closes
 START = 60  # seconds that Chrome gets to start
@@ -221,6 +221,8 @@ def send(folder, command, args):
 
 def open_session(hosts, visible, idle):
     """Start the process of a new session. Return its folder."""
+    if visible and (why := no_window()):
+        sys.exit(f"error: {why}")
     if sandboxed():
         sys.exit("error: Chrome cannot start in a macOS sandbox: it crashes there. Run this command outside the sandbox.")
     folder = Path(tempfile.mkdtemp(prefix="irs-browser-", dir="/tmp"))  # /tmp: the path of a socket has a short limit
@@ -248,7 +250,7 @@ def main(words=None):
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("open", help="start a session, and print its folder")
     start.add_argument("hosts", nargs="+", metavar="HOST", help="each site of the task")
-    start.add_argument("--visible", action="store_true", help="a window that the owner can see and use")
+    start.add_argument("--visible", action="store_true", help="a window, only when the owner explicitly asks for it")
     start.add_argument("--idle", type=float, default=IDLE, help=argparse.SUPPRESS)
     for name, names, about in (("goto", ["URL"], "open a page"), ("read", [], "the page as text"), ("click", ["TARGET"], "click"),
                                ("fill", ["TARGET", "TEXT"], "write in a field"), ("press", ["KEY"], "press a key"), ("select", ["TARGET", "VALUE"], "select an option"),
