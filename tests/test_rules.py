@@ -73,3 +73,4 @@ def test_a_reviewer_puts_a_problem_that_is_not_a_bug_in_notes(mode):
     assert 'This wins over a "-> finding" in the checklist, for these problems only.' in text
     assert "No findings is a valid result." in text
     assert "|naming|" not in text
+    assert "report nothing that is not a defect" not in text
