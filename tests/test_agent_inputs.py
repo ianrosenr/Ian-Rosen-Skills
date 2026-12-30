@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+import agent_input  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_input  # noqa: E402
 import repo_checks  # noqa: E402
@@ -129,3 +130,53 @@ def test_irs_implementme_never_touches_changes_of_the_owner(app):
     with pytest.raises(Stop, match="not committed"):
         plan_hand.prepare(app, ["T-1"])
     assert (app / "a.py").read_text() == "mine\n"
+
+
+def rules_after_main_changed(app, own=None):
+    """What an agent gets in a branch, after main got a newer AGENTS.md. own: what the branch wrote in the file."""
+    git(app, "checkout", "-q", "-b", "work")
+    if own:
+        (app / "AGENTS.md").write_text(own)
+        git(app, "commit", "-qam", "own rules")
+    git(app, "checkout", "-q", "main")
+    (app / "AGENTS.md").write_text("new rules of main\n")
+    git(app, "commit", "-qam", "new rules")
+    git(app, "push", "-q")
+    git(app, "checkout", "-q", "work")
+    return "\n".join(agent_input.project_rules(app))
+
+
+def test_an_agent_gets_the_newest_rules_of_main(app):
+    text = rules_after_main_changed(app)
+    assert "new rules of main" in text and "echo tests run" not in text
+
+
+def test_a_branch_that_changes_the_rules_keeps_its_own(app):
+    text = rules_after_main_changed(app, own="rules of the branch\n")
+    assert "rules of the branch" in text and "new rules of main" not in text
+
+
+def test_a_change_of_the_rules_that_is_not_committed_counts_too(app):
+    (app / "AGENTS.md").write_text("not committed\n")
+    assert "not committed" in "\n".join(agent_input.project_rules(app))
+
+
+def test_the_rules_come_from_the_file_behind_a_link(app):
+    (app / "CLAUDE.md").write_text("rules behind the link\n")
+    (app / "AGENTS.md").unlink()
+    (app / "AGENTS.md").symlink_to("CLAUDE.md")
+    git(app, "add", ".")
+    git(app, "commit", "-qm", "link")
+    git(app, "push", "-q")
+    git(app, "checkout", "-q", "-b", "work")
+    git(app, "checkout", "-q", "main")
+    (app / "CLAUDE.md").write_text("newer rules behind the link\n")
+    git(app, "commit", "-qam", "newer")
+    git(app, "push", "-q")
+    git(app, "checkout", "-q", "work")
+    assert agent_input.project_rules(app) == ["<AGENTS.md>\nnewer rules behind the link\n</AGENTS.md>"]
+
+
+def test_a_repo_with_no_main_on_a_server_uses_its_folder(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text("only here\n")
+    assert agent_input.project_rules(tmp_path) == ["<CLAUDE.md>\nonly here\n</CLAUDE.md>"]
