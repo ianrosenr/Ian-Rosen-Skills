@@ -3,6 +3,7 @@ import { cardBorder, commandBorders, drawList } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
+import { keeps } from "./details.js";
 import { asks, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
@@ -67,11 +68,11 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, [c.order, (busy && chat?.builds) || `${word} · ${c.repo}`].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
@@ -502,7 +503,9 @@ function drawWork() {
   const { repo, item } = s.open.work;
   if (s.work?.of !== s.open.work) {
     const head = h("div", {}, h("h2", {}, "Opens…"), h("p", {}, repo)), card = h("div", { className: "card" }), time = h("span"), inner = h("div", {});
-    s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
+    const major = h("div", {}), actions = h("div", { className: "body" }), details = keeps(h("details", { className: "pr" }, h("summary", {}, "Details"), actions), localStorage, "work-details");
+    inner.append(major, details);
+    s.work = { of: s.open.work, head, card, time, major, actions, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
     views.delete("pane");
     paneDrawn = "";
     $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, cardBorder, s.work.log);
@@ -510,7 +513,7 @@ function drawWork() {
   const w = s.work, d = w.data;
   if (!d) return;
   w.time.textContent = began(d);
-  const { lines, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
+  const { lines, steps, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
   if (now !== w.drawn) {
     const top = w.card.scrollTop, had = w.card.contains(document.activeElement);
     w.drawn = now;
@@ -522,13 +525,16 @@ function drawWork() {
     if (had) w.card.querySelector("a")?.focus();
     w.card.scrollTop = top;
   }
+  w.major.replaceChildren(...(steps.length
+    ? steps.map((x) => h("p", { className: "msg" }, h("time", {}, x.at ? clock(x.at) : ""), ` ${x.text}`))
+    : [h("p", { className: "empty" }, d.works ? "No major step yet." : "No major step is known, and no agent works on it now.")]));
   const fresh = lines.filter((x) => !w.seen.has(x.id));
-  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  if (!w.seen.size) w.actions.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : "No action of an agent is known."));
   for (const x of fresh) {
     w.seen.add(x.id);
-    w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
+    w.actions.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
   }
-  if (fresh.length && end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
+  if (end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
 }
 
 async function loadWork() {

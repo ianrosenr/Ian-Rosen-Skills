@@ -21,15 +21,15 @@ def notes_text(notes):
     return "\n".join(f"- {n.get('text') if isinstance(n, dict) else n}" for n in notes) or "- none"
 
 
-def text(wt, base, spec, files, notes=None, replies=None):
-    """base: the commit before the item. files: what the reviewer must look at. notes, replies: only when this review gets them."""
+def text(wt, base, spec, files, notes=None, replies=None, codes=None):
+    """base: the commit before the item. files: what the reviewer must look at. notes, replies: only when this review gets them. codes: gets the exit codes of the checks."""
     test_cmd = re.search(r"(?m)^chunk:.*\btest_cmd: *`([^`]+)`", spec)
     truth = script("truth.py", "--base", base, cwd=wt)
     warnings = [x for x in truth.splitlines() if x.startswith(("warn:", "block:"))]
     parts = {
         "Changed files": "\n".join(f"- {f}" for f in files) or "- none",
         "Critical": script("automerge.py", base, cwd=wt),
-        "Checks": results(wt, test_cmd and test_cmd[1], session_env("reviewer-round1")),
+        "Checks": results(wt, test_cmd and test_cmd[1], session_env("reviewer-round1"), codes),
         "truth.py": truth if truth == "not run" else "\n".join(warnings) or "no warning",
     }
     if notes is not None:
