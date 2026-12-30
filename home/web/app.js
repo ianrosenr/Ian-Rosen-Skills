@@ -663,7 +663,7 @@ const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // th
 const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
   const now = shown();
-  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
+  if (s.seen) for (const { card: c, chat, why } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${why || STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
   s.seen = ids(now);
 }
 
