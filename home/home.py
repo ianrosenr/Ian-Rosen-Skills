@@ -44,6 +44,7 @@ from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
+from held import WHY, Held  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
@@ -73,6 +74,8 @@ class Home:
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
         self.broken = set()  # the repos that the last look could not read
+        self.held = Held(folder / "held.json")
+        self.mark_held(self.repos.values())
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -96,14 +99,23 @@ class Home:
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(self.folder), given=f"act.py: python3 {HERE / 'act.py'}\nThe repos of the owner:\n{names or '- none'}")
 
+    def mark_held(self, some):
+        listed = repos.listed(self.file)
+        for repo in some:
+            self.held.mark(repo, listed)
+
     def add_repos(self):
         """Add each repo that is new on the list or in the folder, and return them. A repo that the app has stays the same object."""
         with self.adding:
-            new = []
+            new, listed = [], repos.listed(self.file)
             for f in repos.find_repos(self.root, self.file):
                 if f.name not in self.repos:
                     try:
-                        new.append(repos.Repo(f))
+                        repo = repos.Repo(f)
+                        if f.resolve() not in listed:
+                            self.held.add(f)
+                        self.held.mark(repo, listed)
+                        new.append(repo)
                     except (OSError, subprocess.SubprocessError) as e:  # the next look tries again
                         print(f"new repo {f}: {type(e).__name__}: {e}", file=sys.stderr)
             if new:  # a new dict: another thread can read the old one now
@@ -117,6 +129,7 @@ class Home:
         """Read each repo, and tell the windows when something changed. A repo that the app cannot read keeps its last look."""
         known, chats = self.repos, self.busy_chats()
         all_repos, looks, broken = [], [], set()
+        self.mark_held(known.values())  # the owner can write a line in repos.txt at any time
         for repo in known.values():
             try:
                 look = {**repo.look(), "stopped": (repo.common / "shipit" / "wave-stop").exists()}
@@ -132,7 +145,8 @@ class Home:
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
-            look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
+            repo = self.repos[look["name"]]
+            look["hold"] = (WHY if repo.held else self.auto.hold(repo, look)) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
             if before and not look["running"] and not any(a["repo"] == look["name"] for a in self.runs.active()):  # a run from a terminal. follow() tells the others
@@ -534,6 +548,10 @@ class Home:
 
     def do_run(self, data):
         repo = self.repos[data["repo"]]
+        if repo.held:  # this is the yes of the owner
+            self.held.release(repo.folder)
+            repo.held = False
+            self.wake.set()  # ask GitHub at once
         if not repo.plan():
             stop = repo.common / "shipit" / "wave-stop"
             if not stop.exists():

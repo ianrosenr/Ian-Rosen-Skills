@@ -2265,6 +2265,32 @@ def test_the_app_finds_a_new_repo_with_a_plan_in_the_shown_folder(h, w):
     assert [(r["name"], r["plan"]) for r in h.state] == [("app", True), ("fresh", False)]  # an empty plan.md
 
 
+@pytest.mark.parametrize("yes", ["build", "line"])
+def test_a_repo_that_the_running_app_finds_waits_for_the_yes_of_the_owner(h, w, listed, monkeypatch, yes):
+    folder = new_repo(w.root / "fresh", plan=True)
+    (folder / "plan.md").write_text((w.app / "plan.md").read_text())
+    git(folder, "remote", "add", "origin", "https://github.com/other/fresh.git")
+    ran, started = [], []
+    monkeypatch.setattr(repos, "git", lambda f, *a, real=repos.git: (f == folder and ran.append(a[0])) or real(f, *a))
+    monkeypatch.setattr(repos, "open_prs", lambda name: (name == "other/fresh" and ran.append("prs")) or [])
+    monkeypatch.setattr(h.runs, "start", lambda repo, pr="": started.append(repo.name))
+    repo, = h.add_repos()
+    repo.refresh()
+    h.look()
+    h.start_builds()
+    assert next(r for r in h.state if r["name"] == "fresh")["hold"] == "new in your folder, press Build"
+    assert ran == ["remote"] and not started  # no fetch, no question to GitHub
+    assert app.Held(h.held.file).folders == {str(folder)}  # also after a restart of the app
+    if yes == "build":
+        h.do_run({"repo": "fresh"})
+        assert started == ["fresh"] and not app.Held(h.held.file).folders
+    else:
+        listed.write_text(f"{folder}\n")
+        h.look()
+    repo.refresh()
+    assert not repo.held and "fetch" in ran and "prs" in ran
+
+
 def test_a_second_repo_with_a_used_folder_name_does_not_replace_the_first(h, w, listed, tmp_path):
     first, second = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "a" / "tool")
     listed.write_text(f"{first}\n{second}\n{new_repo(tmp_path / 'c' / 'app')}\n")

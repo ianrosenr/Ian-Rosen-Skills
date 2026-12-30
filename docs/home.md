@@ -12,6 +12,7 @@ irs home
 - It shows each repo with a `plan.md` in the folder above your repo. Another folder: `irs home ~/Projects`. It remembers the folder.
 - To add a repo with no `plan.md`, or one in another folder, press **Add repo** under **Repos**, and type its folder. The path starts with `/` or `~`. The app writes it on a new line of `~/.claude/shipit/repos.txt`. You can also write that line yourself.
 - The app shows a new repo within about 10 seconds, with no restart. That is true for a new line of the list, and for a new repo with a `plan.md` in your folder.
+- A new repo that the running app finds in your folder waits for your yes: the app starts nothing in it, and does not ask GitHub about it. Press **Build**, or write its folder on a line of `repos.txt`.
 - Two repos with one folder name cannot both show. The app keeps the one that it has. At its start, the one in your folder wins, then the first line of the list.
 - A repo that the app cannot read, or whose folder is gone, does not stop the other repos. It keeps its last state in the window.
 - The app does not remove a repo while it runs. Delete its line, then run `irs home stop` and `irs home`.
@@ -207,6 +208,7 @@ The app starts shipit about one minute after an item can build: after a merge, a
 **Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer does not continue by itself: send it a message.
 
 It does not start a build when:
+- the running app found the repo in your folder, and you did not say yes to it yet ([how](#open-it));
 - you pressed **Stop** in that repo. **Build** turns the automatic starts on again;
 - `approve-plans` is on, because a start approves each plan that waits;
 - you closed a PR of an item, because shipit then builds the item again. You do not want the item -> remove it from `plan.md`;
@@ -336,7 +338,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `repo_list.py` (the button **Add repo**), `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `repo_list.py` (the button **Add repo**), `held.py` (the new repos that wait for your yes), `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 

@@ -29,6 +29,23 @@ def has_plan(folder):
     return "plan.md" in (f.name for f in folder.iterdir())
 
 
+def lines(file):
+    """The folders that the owner wrote in the file, as typed."""
+    with suppress(OSError):
+        for line in file.read_text(errors="replace").splitlines() if file else []:
+            if line.strip() and not line.strip().startswith("#"):
+                yield line.strip()
+
+
+def listed(file):
+    """The folders of the file, as real paths."""
+    found = set()
+    for line in lines(file):
+        with suppress(OSError, RuntimeError, ValueError):
+            found.add(Path(line).expanduser().resolve())
+    return found
+
+
 def find_repos(root, file=None):
     """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count.
     A link in the folder keeps its own name.
@@ -46,10 +63,8 @@ def find_repos(root, file=None):
     with suppress(OSError):
         for p in sorted(Path(root).resolve().iterdir()):
             take(p, False)
-    with suppress(OSError):
-        for line in file.read_text(errors="replace").splitlines() if file else []:
-            if line.strip() and not line.strip().startswith("#"):
-                take(line.strip(), True)
+    for line in lines(file):
+        take(line, True)
     return sorted(found.values())
 
 
@@ -117,13 +132,17 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.held = False  # True: the owner did not say yes to this repo yet (held.py)
 
     def plan(self):
         """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
-        return git(self.folder, "show", "origin/main:plan.md") or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
+        return (not self.held and git(self.folder, "show", "origin/main:plan.md")) or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
 
     def refresh(self):
-        """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
+        """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know.
+        A held repo: no. Its own .git/config can name a program that a fetch runs."""
+        if self.held:
+            return
         with suppress(OSError, subprocess.TimeoutExpired):  # OSError: the folder is gone
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
