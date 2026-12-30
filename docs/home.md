@@ -247,7 +247,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 `plan.md` on the main branch of GitHub says what shipit builds. A wrong box there makes shipit build an item again, or wait for no reason.
 - **Reads:** the app fetches main once a minute, and reads only that `plan.md`. Edits in your main folder that are not on main do not count.
 - **Merge button:** after the merge of an item, the app looks at main. The box of the item is not checked -> it checks it with a small PR.
-- **Merge on GitHub:** the app does not check the box by itself. A chat can run `act.py done <repo>:<item>`, and the app then checks it with a small PR.
+- **Merge on GitHub:** the app does not check the box by itself. The box is still open -> a chat can run `act.py done <repo>:<item>`, and the app then checks it with a small PR.
   - It works only when GitHub shows a merged PR of the item: base `main`, not from a fork, a branch `t-<n>-...` and a title that starts with `T-<n>: `.
 - **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary.
   - "Only checks boxes": the only file is `plan.md`, and the only change is new check marks. A chunk with each box checked can also get `status: done`.
@@ -255,7 +255,10 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
   - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, no check for 10 minutes, or no answer of GitHub for 10 minutes.
   - To turn it off in a repo: `touch .git/irs-owner-merges`. **Stop** does not turn it off.
 - **Done:** one change at a time, from the newest main, in its own folder. The PR changes only that box. At the end the app reads main again, and says "checked" only when main shows it.
-- **Chats:** the chat of an item never edits `plan.md`. A work chat edits it only when you ask for a change of the plan. These are rules in their texts, not locks.
+- **Chats:** a PR that the chat of an item opens also checks the box of that item, so you merge one time.
+  - The chat does this only when the PR does the whole item, and never for an owner task. It changes nothing else in `plan.md`.
+  - A PR of the item is open already, with the box open -> the chat asks you before it pushes the check to the branch.
+  - A work chat edits `plan.md` only when you ask for a change of the plan. These are rules in their texts, not locks.
 - **A problem** shows in the lead chat.
 
 ## Claude and Codex

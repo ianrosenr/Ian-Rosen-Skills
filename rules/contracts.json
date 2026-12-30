@@ -346,7 +346,7 @@
    "returns": ["reply to the owner"]
   },
   "home-chat": {
-   "version": "1.5.0",
+   "version": "1.6.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
