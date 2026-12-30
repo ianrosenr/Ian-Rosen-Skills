@@ -48,7 +48,7 @@ from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
-from question_sessions import Sessions  # noqa: E402
+from question_sessions import Sessions, waits_line  # noqa: E402
 from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
@@ -200,8 +200,7 @@ class Home:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
             if x := r.get("session"):
-                where = f"in the chat {x['chat']}" if x["chat"] else "It has no chat yet" if x["next"] == "ready" else "Only the owner starts it"
-                lines.append(f"  waits for the owner: a planning session in {r['name']}: /irs:{x['next']} chunk {x['n']} ({x['name']}). {where}")
+                lines.append(waits_line(x))
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats, [r["session"] for r in self.state if r.get("session")])]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."

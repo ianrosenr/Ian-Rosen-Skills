@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import home_world
+from session_helpers import click, plan
 from test_home import git, h, lists, needs_node, on_github, said, until, w  # noqa: F401
 
 import actions  # noqa: E402
@@ -27,16 +28,6 @@ PLAN = home_world.PLAN + """### Chunk 2: Search | status: draft
 ASKED = PLAN.replace("- [ ] Grill session\n- [ ] Arch", "- [x] Grill session\n- [ ] Arch", 1)
 DONE = ASKED.replace("- [ ] Architecture session", "- [x] Architecture session")
 READY = DONE.replace("Search | status: draft", "Search | status: ready")
-
-
-def plan(w, h, text):
-    (w.app / "plan.md").write_text(text)
-    h.look()
-    return next(x for x in h.state if x["name"] == "app")["session"]
-
-
-def click(h, row):
-    return h.post("session", {"repo": row["repo"], "n": row["n"], "next": row["next"]})["chat"]
 
 
 def rests(h, chat):
@@ -367,25 +358,29 @@ def test_stop_in_a_repo_stops_the_automatic_ready(h, w):
     assert row["next"] == "ready"
 
 
-def test_no_session_starts_while_the_app_merges_the_plan(h, w, tmp_path, monkeypatch):
+@pytest.mark.parametrize("published", [False, True])  # True: origin/main already has the new plan, so there is no row
+def test_no_session_starts_while_the_app_merges_the_plan(h, w, tmp_path, monkeypatch, published):
     hub, gone, end = with_plan_branch(w, tmp_path, h), threading.Event(), threading.Event()
 
-    def merge(n, cwd, head):  # as `gh pr merge --delete-branch`: the branch goes before main has the new plan
-        git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")
+    def merge(n, cwd, head):  # as `gh pr merge --delete-branch`: the branch goes, and the merge is not done yet
         git(w.app, "branch", "-qD", "plan-chunk-2")
+        if published:
+            git(w.app, "push", "-q", str(hub), f"{head}:main")
+            git(w.app, "fetch", "-q")
         gone.set()
         end.wait(10)
+        git(w.app, "push", "-q", str(hub), f"{head}:main")
         return True, "#9"
 
     monkeypatch.setattr(ahead.plan_pr, "merge_chunk", merge)
     h.sessions.follow(h.repos["app"], False)
     try:
         assert gone.wait(10)
-        row = plan(w, h, DONE)
+        assert (plan(w, h, DONE) is None) == published
         h.start_ready()
-        with pytest.raises(ValueError, match="newest main"):
-            click(h, row)
-        assert not w.calls("claude")
+        with pytest.raises(ValueError, match="does not wait" if published else "newest main"):
+            h.post("session", {"repo": "app", "n": 2, "next": "ready"})
+        assert not ready_chats(h) and not w.calls("claude")
     finally:
         end.set()
         until(lambda: not h.sessions.running)

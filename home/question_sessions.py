@@ -3,45 +3,53 @@ The owner starts grill and architecture. Ready starts by itself, one time for ea
 
 A step is (chunk, next session). The chat of a step has it in `step` until plan.md moves to another step, and then it is a normal chat.
 """
+from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import IO
 
 import ahead
-from chats import LEAD
+from chats import LEAD, Chats
 from contracts import MODES
 from plan_md import parse_plan
-from repos import git, has_plan
+from repos import Repo, git, has_plan
 from run_record import read_json, write_json
+from session_row import Next, SessionRow, Step
 from session_rules import first_message
 
 
 class Sessions:
     """tell: sends an event to the window. wake: makes the app look again now. file: keeps what ready started, also after the app starts again."""
 
-    def __init__(self, chats, tell, wake, file):
+    def __init__(self, chats: Chats, tell: Callable[[dict[str, str]], None], wake: Callable[[], None], file: Path) -> None:
         self.chats, self.tell, self.wake, self.file = chats, tell, wake, file
-        self.ready = read_json(file) or {}  # repo -> the chunk whose ready session had its start
-        self.lock, self.tried, self.running = threading.RLock(), {}, set()  # tried: repo -> the branch head of the last merge. running: repos that update main now
-        self.stuck = {}  # repo -> the problem with its main that the owner got
-        self.locks = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
+        # repo -> the chunk whose ready session had its start
+        self.ready: dict[str, int] = {repo: n for repo, n in (read_json(file) or {}).items() if isinstance(n, int)}
+        self.lock = threading.RLock()
+        self.tried: dict[str, str] = {}  # repo -> the branch head of the last merge
+        self.running: set[str] = set()  # the repos that update main now
+        self.stuck: dict[str, str] = {}  # repo -> the problem with its main that the owner got
+        self.locks: dict[str, IO[str]] = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
 
-    def busy(self):
+    def busy(self) -> set[str]:
         """The chats that work or ask something."""
         return {c["id"] for c in self.chats.list() if c["busy"] or c["asks"] or c["question"]}
 
-    def of(self, repo):
-        return [c for c in list(self.chats.all.values()) if c["repo"] == repo.name and c.get("step")]
+    def of(self, repo: Repo) -> list[tuple[str, Step]]:
+        """(chat, step) of each session chat of the repo."""
+        return [(c["id"], step) for c in list(self.chats.all.values()) if c["repo"] == repo.name and (step := c.get("step"))]
 
-    def hold(self, repo):
+    def hold(self, repo: Repo) -> bool:
         """Take the lock of ahead.py, so no terminal window starts a session of the repo. False: a window has it."""
         with self.lock:
             if repo.name not in self.locks and (held := ahead.lock(repo.folder)):
                 self.locks[repo.name] = held
             return repo.name in self.locks
 
-    def keep_lock(self, repo):
+    def keep_lock(self, repo: Repo) -> None:
         """The app has the lock while a session chat of the repo is not finished, or while it merges there."""
         with self.lock:
             if self.of(repo) or repo.name in self.running:
@@ -49,7 +57,7 @@ class Sessions:
             elif held := self.locks.pop(repo.name, None):
                 held.close()
 
-    def plan(self, repo):
+    def plan(self, repo: Repo) -> tuple[Step | None, int | None, bool]:
         """(the next draft chunk of the main folder or None, the draft chunk with a plan branch or None, True when origin/main has the next one as not draft)."""
         drafts = ahead.draft_chunks((repo.folder / "plan.md").read_text())
         if not drafts:
@@ -59,31 +67,31 @@ class Sessions:
         stale = any(c["n"] == drafts[0]["n"] and c["status"] != "draft" for c in parse_plan(git(repo.folder, "show", "origin/main:plan.md")))
         return drafts[0], waits, stale
 
-    def show(self, repo):
-        """The row of the repo: {repo, n, name, next, title, chat}, or None. chat: "" until the owner starts it."""
+    def show(self, repo: Repo) -> SessionRow | None:
+        """The row of the repo, or None."""
         if not has_plan(repo.folder):
             return None
         with self.lock:
             busy, (first, waits, stale) = self.busy(), self.plan(repo)
             chats = self.of(repo)
             # A step stays while its chat works. It also stays while the folder is not on main: that plan.md is of another branch
-            active = next((c for c in chats if c["id"] in busy), None) or (chats[0] if chats and not ahead.on_main(repo.folder) else None)
-            step = first and {k: first[k] for k in ("n", "name", "next")}
+            active = next((c for c in chats if c[0] in busy), None) or (chats[0] if chats and not ahead.on_main(repo.folder) else None)
+            step: Step | None = {"n": first["n"], "name": first["name"], "next": first["next"]} if first else None
             n = self.ready.get(repo.name)
             # The plan of main moved to another step -> the same ready step can start by itself when it comes back
             if n is not None and not active and waits is None and not stale and (not step or (step["n"], step["next"]) != (n, "ready")) and ahead.on_main(repo.folder):
                 self.started(repo, None)
-            for c in [] if active else chats:
-                if not step or (c["step"]["n"], c["step"]["next"]) != (step["n"], step["next"]):
-                    self.chats.update(c["id"], step=None)
+            for chat, old in [] if active else chats:
+                if not step or (old["n"], old["next"]) != (step["n"], step["next"]):
+                    self.chats.update(chat, step=None)
             self.keep_lock(repo)
             if active:
-                return row(repo, active["step"], active["id"])
+                return row(repo, active[1], active[0])
             if not step or waits is not None or stale:
                 return None
-            return row(repo, step, next((c["id"] for c in self.of(repo)), ""))
+            return row(repo, step, next((chat for chat, _ in self.of(repo)), ""))
 
-    def start(self, repo, n, then):
+    def start(self, repo: Repo, n: int, then: Next) -> str:
         """Start the session of the row in a new chat, or give the chat that it has. Return the chat."""
         with self.lock:
             found = self.show(repo)
@@ -100,7 +108,7 @@ class Sessions:
             mode = next(m for m, c in MODES.items() if c["role"] == then and c["rules"] == "skill")
             chat = f"{repo.name}:session-{int(time.time() * 1000)}"
             self.chats.add(chat, found["title"], repo.folder, mode, repo=repo.name)
-            self.chats.update(chat, step={k: found[k] for k in ("n", "name", "next")})
+            self.chats.update(chat, step={"n": found["n"], "name": found["name"], "next": found["next"]})
             try:
                 self.chats.send(chat, first_message(self.chats.all[chat]["provider"], then, f"chunk {n}"))
             except ValueError:
@@ -111,7 +119,7 @@ class Sessions:
                 self.started(repo, n)
             return chat
 
-    def started(self, repo, n):
+    def started(self, repo: Repo, n: int | None) -> None:
         """Keep the chunk whose ready session had its start. None: forget it."""
         if n is None:
             self.ready.pop(repo.name, None)
@@ -119,7 +127,7 @@ class Sessions:
             self.ready[repo.name] = n
         write_json(self.file, self.ready)
 
-    def start_ready(self, repo):
+    def start_ready(self, repo: Repo) -> str | None:
         """Start the ready session of the row with no click. Return the new chat, or None. Grill and architecture wait for the owner."""
         with self.lock:
             # A merge of a plan PR, or main is old after a problem (its plan.md can show a merged chunk as a draft), or the Stop of the owner
@@ -137,11 +145,11 @@ class Sessions:
                 self.chats.entry(LEAD, "note", f"Cannot start the ready check of chunk {found['n']} of {repo.name}: {e}. Press its check mark under Ready checks.")
                 return None
 
-    def follow(self, repo, fresh):
+    def follow(self, repo: Repo, fresh: bool) -> None:
         """While a plan branch waits, or after a problem with main: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
         fresh: GitHub was asked just now, so main can have a merge of the owner.
         It does nothing while the main folder is on another branch, or while a terminal window has the sessions."""
-        if not has_plan(repo.folder) or repo.name in self.running or any(c["id"] in self.busy() for c in self.of(repo)):
+        if not has_plan(repo.folder) or repo.name in self.running or any(chat in self.busy() for chat, _ in self.of(repo)):
             return
         first, waits, stale = self.plan(repo)
         if waits is None and not stale and repo.name not in self.stuck or not ahead.on_main(repo.folder):
@@ -156,9 +164,9 @@ class Sessions:
             self.running.add(repo.name)
         if merge:
             self.tried[repo.name] = head
-        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first and first["n"], merge, head), daemon=True).start()
+        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first["n"] if first else None, merge, head), daemon=True).start()
 
-    def update(self, repo, n, merge, head):
+    def update(self, repo: Repo, n: int | None, merge: bool, head: str) -> None:
         try:
             done = ahead.merge_plan(repo.folder / "plan.md", n, merge, head=head)
             if done is None:  # the owner changed the branch just now
@@ -184,5 +192,11 @@ class Sessions:
             self.wake()
 
 
-def row(repo, step, chat):
-    return {"repo": repo.name, **step, "title": f"{ahead.JOBS[step['next']]}: {step['name']}", "chat": chat}
+def row(repo: Repo, step: Step, chat: str) -> SessionRow:
+    return {"repo": repo.name, "n": step["n"], "name": step["name"], "next": step["next"], "title": f"{ahead.JOBS[step['next']]}: {step['name']}", "chat": chat}
+
+
+def waits_line(session: SessionRow) -> str:
+    """The line of the row in the state that the lead agent gets."""
+    where = f"in the chat {session['chat']}" if session["chat"] else "It has no chat yet" if session["next"] == "ready" else "Only the owner starts it"
+    return f"  waits for the owner: a planning session in {session['repo']}: /irs:{session['next']} chunk {session['n']} ({session['name']}). {where}"
