@@ -164,7 +164,7 @@ def test_an_open_pr_of_any_branch_in_a_repo_with_no_plan_is_a_card(h, w, bare):
     c = found["bare:pr-20"]
     assert (c["name"], c["repo"], c["url"], c["state"], c["pr"]["checks"], c["pr"]["conflict"]) == ("Fix 20", "bare", prs[0]["url"], "PR, conflict", "passed", True)
     assert found["bare:pr-21"]["pr"]["draft"] and found["bare:pr-22"]["item"] == "pr-22"  # no plan: a branch names no item
-    assert "bare:pr-20 Fix 20 [PR, conflict]" in h.agent("state", [])
+    assert "bare:pr-20 (title not shown) [PR, conflict]" in h.agent("state", [])  # the app only looks there
     assert set(show(h, w, prs[1], repo="bare")) & {"bare:pr-20", "bare:pr-21"} == {"bare:pr-21"}  # 20 is closed or merged
 
 
@@ -2801,6 +2801,12 @@ def test_the_app_only_looks_at_a_repo_with_no_plan_until_it_is_on_the_list(h, w,
     assert found["only_look"] and not found["rows"] and not found["hold"]
     assert card["state"] == "PR, conflict" and not card["step"] and card["pr"]["conflict"] and "conflict" not in card and "correct" not in json.dumps(card) and "correct" not in h.short_state()
     assert "fetch" not in ran and not fetched and not h.free
+    assert "only looks here" in h.short_state() and pr["url"] in h.short_state() and pr["title"] not in h.short_state()
+    (folder / ".git" / "shipit").mkdir(exist_ok=True)
+    (folder / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": "T-1", "state": "PR, conflict", "detail": pr["url"]}]}))
+    old, = look()["cards"]
+    assert old["state"] == "PR, conflict" and not old["step"]
+    (folder / ".git" / "shipit" / "wave-result.json").unlink()
     with pytest.raises(ValueError, match="no plan.md"):
         h.agent("start", ["fresh"])
     assert h.post("new", {"repo": "fresh"})["chat"].startswith("fresh:")
@@ -2833,6 +2839,20 @@ def test_the_list_wins_over_a_repo_with_no_plan_of_the_same_name_and_a_link_show
     file = tmp_path / "repos.txt"
     file.write_text(f"{mine}\n{tmp_path / 'c' / 'long'}\n")
     assert sorted(f.resolve() for f in repos.find_repos(w.root, file)) == sorted([w.app.resolve(), mine, (tmp_path / "c" / "long").resolve()])
+
+
+@pytest.mark.parametrize("how", ["button", "line"])
+def test_a_link_with_no_plan_stays_one_repo_when_it_goes_on_the_list(h, w, listed, tmp_path, how):
+    target = new_repo(tmp_path / "src" / "api" / "main")
+    (w.root / "api").symlink_to(target)
+    h.add_repos()
+    if how == "button":
+        assert ask_add(h, str(w.root / "api")) == (200, {"repo": "api"}) and listed.read_text() == f"{target}\n"
+    else:
+        listed.write_text(f"{target}\n")
+        assert not h.add_repos()
+    assert set(h.repos) == {"app", "api"} and h.repos["api"].listed
+    assert [f.name for f in repos.find_repos(w.root, listed)] == ["api", "app"]  # also at the next start of the app
 
 
 def test_a_second_repo_with_a_used_folder_name_does_not_replace_the_first(h, w, listed, tmp_path):

@@ -27,6 +27,7 @@ irs home
 A repo with no `plan.md` that is not in `repos.txt`: the app shows its open PRs and only looks.
 - It does not run `git fetch` there, and it starts no agent there by itself.
 - A PR with a conflict shows "Conflict with main". The app does not correct it.
+- The lead agent knows that the app only looks there. It gets the number and the URL of each PR, but not its title: a stranger can write a title.
 - The repo has no **Start** and no **Stop** button. **Chat** works.
 - To let the app work there, press **Add repo** and type its folder, or write the folder on a line of `repos.txt`. It then works like each repo of the list, with no restart.
 

@@ -65,7 +65,9 @@ def find_repos(root, file=None):
     def take(folder, typed=False):
         with suppress(OSError, RuntimeError, ValueError):  # RuntimeError: ~name, and no user has this name. ValueError: a line that is no path
             p = Path(folder).expanduser()
-            p = p.resolve() if typed else p  # the app knows a repo by its name, so a link in the folder keeps its name
+            if typed:  # the app knows a repo by its name, so a link in the folder keeps its name, also with a line for its target
+                p = p.resolve()
+                p = p if p in shown else next((s for s in shown if same_as(p, [s])), p)
             next(p.iterdir(), None)  # the app must be able to read it
             if (p / ".git").is_dir() and not same_as(p, found.values()):
                 found.setdefault(p.name, p)

@@ -114,7 +114,7 @@ class Home:
         with self.adding:
             new = []
             for f in repos.find_repos(self.root, self.file):
-                if f.name not in self.repos:
+                if f.name not in self.repos and not repos.same_as(f, [r.folder for r in [*self.repos.values(), *new]]):  # one folder, one repo
                     try:
                         new.append(repos.Repo(f))
                     except (OSError, subprocess.SubprocessError) as e:  # the next look tries again
@@ -231,10 +231,11 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines, runs = [], self.runs.active()
         chats = [c for c in self.chats.list() if c["id"] != LEAD]
-        cards = [c for r in self.state for c in r["cards"]]
+        hidden = {r["name"] for r in self.state if r["only_look"]}  # a stranger writes PR titles, so the lead agent gets none of these
+        cards = [{**c, "name": "(title not shown)"} if c["repo"] in hidden else c for r in self.state for c in r["cards"]]
         for r in self.state:
-            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
-            lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. The app only looks here: no agent starts by itself' if r['only_look'] else ''}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
+            lines += [waiting.card_line(c, cards, chats, runs) for c in cards if c["repo"] == r["name"]]
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
