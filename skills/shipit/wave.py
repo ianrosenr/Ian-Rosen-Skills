@@ -43,7 +43,7 @@ from item_prs import ItemPrs
 from wave_report import HELD
 from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
-from run_record import BUILT, OUTDATED, PR, SETTLED, archive, can_continue, read_json, write_json
+from run_record import BUILT, OUTDATED, PR, SETTLED, archive, can_continue, corrected, read_json, write_json
 from run_record import result as build_result
 from sessions import headless, session, stop_all
 from shell import Stop, common_dir, run, stop
@@ -320,6 +320,8 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 continue
             elif wt[tid].exists() and can_continue(shipit(tid)):  # a build that stopped or failed: build.py continues at the next step
                 planned.append(tid)
+            elif corrected(shipit(tid), wt[tid]):  # the plan of a failed build is corrected: build.py starts from zero
+                planned.append(tid)
             elif wt[tid].exists() and build_result(shipit(tid)).get("state") in SETTLED:
                 summary.append(build_line(tid, build_result(shipit(tid))))
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():  # a build of shipit 1
@@ -397,7 +399,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             if tid in jobs or tid in ended:
                 continue
             result = build_result(shipit(tid)) if on_top.get(ahead[tid]) == tid else {}
-            if result.get("state") in SETTLED:
+            if result.get("state") in SETTLED and not corrected(shipit(tid), wt[tid]):
                 summary.append(build_line(tid, result))
             elif result.get("state") == BUILT:
                 summary.append({"item": tid, "state": "planned", "detail": built_on(ahead[tid])})

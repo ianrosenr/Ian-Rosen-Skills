@@ -298,7 +298,7 @@ A second agent looks only for security holes in the change. It works at the same
 
 shipit runs at most three reviews. It leaves out the second one when the first one found only text defects and the fix changed only text files. Three reviews do not settle it -> the item stops, and it gets no PR. False text is a finding in round 1. In rounds 2 and 3 it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text at all.
 
-The branch, the folder and the report stay. shipit does not build the item again by itself: in the past, a build from zero made new code with new defects. You have two ways:
+The branch, the folder and the report stay. shipit does not build the item again with the same plan: in the past, a build from zero made new code with new defects. A corrected `IMPLEMENTME.md` with no open question is a new plan: the next run builds it from zero. With the same plan, you have two ways:
 - Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask your coding agent to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
 - Build it from zero: `git worktree remove --force <repo>-worktrees/T-<n>`, then `/irs:shipit`.
 

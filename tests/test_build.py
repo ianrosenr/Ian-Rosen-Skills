@@ -17,6 +17,7 @@ sys.path.insert(0, str(SHIPIT))
 import providers  # noqa: E402
 from contracts import MODES, rules_text  # noqa: E402
 from implementme_md import warnings  # noqa: E402
+from run_record import corrected  # noqa: E402
 
 
 @pytest.fixture
@@ -338,9 +339,11 @@ def test_a_second_build_of_the_same_item_does_not_start(world):
 def test_a_build_after_an_answer_starts_from_zero_and_keeps_the_old_commits(world):
     w = world({"impl-1": {**CODE, "answer": {"status": "andon", "andon": {"question": "Which colour?"}}}})
     assert w.build()["state"] == "andon"
+    assert "issue: #" in (w.app / "IMPLEMENTME.md").read_text() and not corrected(w.R, w.app)  # the build put that line in: it is no correction
     old_head = w.git("rev-parse", "HEAD")
     text = (w.app / "IMPLEMENTME.md").read_text()
     (w.app / "IMPLEMENTME.md").write_text(text.replace("It adds x.", "It adds x in red."))
+    assert corrected(w.R, w.app)
     w.cfg({"impl-1": CODE, "review-1": CLEAN})
     r = w.build()
     assert r["state"] == "pr" and w.git("rev-parse", r["old_branches"][0]) == old_head
@@ -438,7 +441,7 @@ def test_a_wrong_project_file_goes_back_to_the_implementer_one_time(world):
 # ---------------------------------------------------------------- on the open PR of another item
 
 
-def on_pr(world, **cfg):
+def on_pr(world, built=True, **cfg):
     """T-1 is built on the open PR `first`, and its build ended. merge(more): the owner merges that PR as one new commit, with more changes."""
     w = world({"impl-1": CODE, "review-1": CLEAN, **cfg})
     w.git("checkout", "-q", "-b", "first", "main")
@@ -448,6 +451,7 @@ def on_pr(world, **cfg):
     w.git("commit", "-q", "-m", "first")
     on = w.git("rev-parse", "HEAD")
     w.git("checkout", "-q", "-B", "t-1-x")
+    w.on = on
 
     def merge(**more):
         folder = w.tmp / "owner"
@@ -460,6 +464,8 @@ def on_pr(world, **cfg):
         w.git("push", "-q", cwd=folder)
         w.git("fetch", "-q")
     w.merge = merge
+    if not built:
+        return w
     r = w.build("--wave", "--on", on)
     assert r["state"] == "built" and not w.pr() and w.labels() == ["impl-1", "review-1"], w.out
     assert f"base: {on}" in w.calls()[1]["prompt"]  # the review sees only the change of T-1
@@ -472,6 +478,17 @@ def test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge(world):
     assert w.build("--wave")["state"] == "pr", w.out
     assert w.labels() == ["impl-1", "review-1"] and w.pr()  # nothing changed: no second review
     assert w.git("diff", "--name-only", "origin/main...HEAD").split() == ["plan.md", "src/a.py"]
+
+
+def test_a_corrected_plan_after_the_merge_of_the_first_pr_builds_on_main(world):
+    w = on_pr(world, built=False, **{"impl-1": {**CODE, "answer": {"status": "andon", "andon": {"question": "Which colour?"}}}})
+    assert w.build("--wave", "--on", w.on)["state"] == "andon", w.out
+    w.merge()
+    (w.app / "IMPLEMENTME.md").write_text((w.app / "IMPLEMENTME.md").read_text().replace("It adds x.", "It adds x in red."))
+    w.cfg({"impl-1": CODE, "review-1": CLEAN})
+    r = w.build("--wave")
+    assert r["state"] == "pr" and r["old_branches"], w.out
+    assert w.git("show", "HEAD:src/first.py") == "a = 1" and w.git("diff", "--name-only", "origin/main...HEAD").split() == ["plan.md", "src/a.py"]
 
 
 def test_the_same_lines_as_the_first_pr_are_no_conflict(world):

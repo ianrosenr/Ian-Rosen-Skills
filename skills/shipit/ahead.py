@@ -33,6 +33,7 @@ from implementme_md import questions_none  # noqa: E402
 from plan_md import find_wave, parse_plan  # noqa: E402
 from roles import CLONE, start_command  # noqa: E402
 from run_lock import lock_path  # noqa: E402
+from run_record import corrected  # noqa: E402
 from terminal import BOLD, YELLOW, Page  # noqa: E402
 from wave import LIMIT  # noqa: E402
 
@@ -286,15 +287,26 @@ class Builds:
         self.common = (folder / command_output(folder, "git", "rev-parse", "--git-common-dir")).resolve()
         self.name, self.tried, self.opened = folder.name, None, None  # (main, items) of the last start, and its time
 
+    def place(self, tid, other):
+        """(the main folder of the repo that builds the item, its worktree, its run dir). other: the name of that repo when it is not this one."""
+        root = self.folder.parent / other if other else self.folder
+        wt = root.parent / f"{root.name}-worktrees" / (f"{self.name}-{tid}" if other else tid)
+        return root, wt, (root / ".git" if other else self.common) / "shipit" / tid
+
+    def corrected(self, tid, other):
+        """The hash of the corrected plan of a failed item, or "" (run_record.py)."""
+        _, wt, run_dir = self.place(tid, other)
+        return corrected(run_dir, wt)
+
     def needs_owner(self, tid, other, limited=False):
         """True when a wave left this item for the owner: a build that is not clean, a plan with questions, or no clone of its repo (other).
         limited: only a usage limit stopped the item, so its worktree and report are not work for the owner. wave.py continues that build."""
-        root = self.folder.parent / other if other else self.folder
+        root, wt, run_dir = self.place(tid, other)
         if not (root / ".git").exists():
             return True
-        wt = root.parent / f"{root.name}-worktrees" / (f"{self.name}-{tid}" if other else tid)
-        plan, common = wt / "IMPLEMENTME.md", root / ".git" if other else self.common
-        return (not limited and wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
+        plan = wt / "IMPLEMENTME.md"
+        failed = not limited and wt.exists() and (run_dir / "report.md").exists() and not self.corrected(tid, other)
+        return failed or (plan.exists() and not questions_none(plan.read_text()))
 
     def prs_elsewhere(self, tid, other, repo):
         """The states of the PRs of an item that builds in another repo. The PR body names this plan (build.py, `marker`)."""

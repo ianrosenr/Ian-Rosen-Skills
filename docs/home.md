@@ -396,6 +396,8 @@ A hold is for a PR that is not ready, for example because you changed a decision
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
+**A failed item:** its build ended as `failing`, `andon` or `not clean`. Correct its `IMPLEMENTME.md`, for example in a chat of the item. The app then starts it by itself, when the plan has no open question and no chat of the item works. shipit builds it from zero, and the commits of the earlier build stay on a branch `old/...`. One corrected plan gets one automatic start. A run of another item goes -> the start comes after that run.
+
 **Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict or of a failed check -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer also goes on by itself: see [A chat that a usage limit stopped](#a-chat-that-a-usage-limit-stopped).
 
 It does not start a build when:
@@ -403,9 +405,9 @@ It does not start a build when:
 - `approve-plans` is on, because a start approves each plan that waits;
 - you closed a PR of an item, because shipit then builds the item again. You do not want the item -> remove it from `plan.md`;
 - 4 PRs of items wait for you, which is the limit of shipit;
-- the last automatic start was for the same main and the same items. So a run that cannot build an item does not repeat.
+- the last automatic start was for the same main, the same items and the same corrected plans. So a run that cannot build an item does not repeat.
 
-"Can start" in the list shows the reason. An item that failed waits for you. But a run that starts for another item also tries the failed item again.
+"Can start" in the list shows the reason. An item that failed waits for you, or for a corrected plan. But a run that starts for another item also tries an item with the state `failed` again.
 
 ## When a PR gets a conflict
 A conflict: your PR and main changed the same lines, so GitHub cannot merge the PR. The app corrects it by itself, also when no run goes. It does not do this in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at).
