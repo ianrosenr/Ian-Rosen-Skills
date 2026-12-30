@@ -229,14 +229,6 @@ def test_the_app_marks_a_draft_of_a_work_chat_ready_when_its_checks_pass(h, w):
     assert [c[2] for c in w.calls("gh") if "ready" in c] == ["20"] and cards(h)["app:pr-21"]["pr"]["draft"]  # 21 is not a PR of shipit
 
 
-def test_the_app_does_not_mark_a_draft_ready_in_a_repo_it_only_looks_at(h, w, bare):
-    drafts.register(h.repos["bare"].common, 20, "work-a-1", "sha20")
-    pr = in_bare(other_pr(20, "work-a-1", isDraft=True))
-    assert show(h, w, pr, repo="bare")["bare:pr-20"]["pr"]["draft"]
-    assert not [c for c in w.calls("gh") if "ready" in c]
-    assert drafts.record(h.repos["bare"].common, 20)["due"]
-
-
 @pytest.mark.parametrize("before", [False, True])
 def test_done_on_a_ready_pr_does_not_hide_it_when_it_is_a_draft_later(h, w, before):
     if before:  # the owner took it off as a draft, then it became ready

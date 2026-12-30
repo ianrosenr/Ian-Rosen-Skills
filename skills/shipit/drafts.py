@@ -6,6 +6,9 @@ A PR is managed when it has a record `<common git dir>/shipit/drafts/<number>.js
 - due: true until shipit saw the PR ready for that commit. It is one time, so a PR that the owner sets back to draft stays a draft.
 - next: the commit that shipit pushes, when it gets the approval. It stays until GitHub has that commit, also when the run stopped.
 - hold: the owner set the PR back to draft, and the push of `next` only merges main. That push gives no new permission to mark it ready.
+- back: shipit saw that the owner set the PR back to draft. It gives no reason for this draft. New work of shipit ends it.
+- seen: [head, time] when shipit home first saw the draft with this head. After NO_CHECKS_AFTER, no check is a problem.
+- failed: [head, error] when `gh pr ready` failed for this head.
 
 A draft gate is a failed job that only says that a draft runs no tests: its failed step has the name of GATE. It never stops a draft from getting ready.
 """
@@ -23,6 +26,8 @@ from repo_tests import ci_job, of_job
 from run_record import read_json, write_json
 from shell import Stop, run
 
+NO_CHECKS_AFTER = 600  # seconds that GitHub can take to start the checks of a new head
+NO_CHECKS = "GitHub did not start the checks. Open the PR on GitHub, check that GitHub Actions is on for the repo, then close the PR and open it again"
 REFUSED = re.compile(r"(?i)draft pull requests are not supported")  # what GitHub says when the plan of the repo has no drafts
 
 
@@ -35,6 +40,10 @@ ASK_AGAIN = 60  # seconds. The app looks each few seconds, and GitHub can have a
 
 def _said(row):
     return str(row.get("conclusion") or row.get("state") or "").upper()
+
+
+def _ended(row):
+    return _said(row) in FAILED | {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 
 def is_gate(top, row):
@@ -67,7 +76,7 @@ def failures(top, rows):
 def checks_end(top, rows):
     """None while a check runs, or when only a draft gate failed. Else the names of the failed checks: [] is a pass."""
     rows = latest(rows or [])
-    if not rows or any(_said(r) not in FAILED | {"SUCCESS", "NEUTRAL", "SKIPPED"} for r in rows):
+    if not rows or not all(map(_ended, rows)):
         return None
     failed, gates, unknown = failures(top, rows)
     if not failed and (gates or unknown):
@@ -156,7 +165,8 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
             approved = merged_into is None or same_work(top, held, merged_into)
             # A draft with no permission and no push on the way: the owner set it back. A merge of main is no new work.
             hold = merged_into is not None and found["isDraft"] and not held["due"] and bool(held.get("hold") or not held["next"])
-            save(common, number, due=False, next=commit if approved else "", hold=hold)
+            back = bool(held.get("back")) and merged_into is not None and found["isDraft"]  # a merge of main or a correction is not new work
+            save(common, number, due=False, next=commit if approved else "", hold=hold, back=back)
             if not found["isDraft"]:
                 try:
                     run("gh", "pr", "ready", str(number), "--undo", cwd=top)
@@ -220,9 +230,50 @@ def promote(top, common, number):
         if not held["due"] or not same_work(top, held, pr["headRefOid"]) or pr["isDraft"] and not passed(top, pr):
             return False
         if pr["isDraft"]:
-            run("gh", "pr", "ready", str(number), cwd=top)
-        save(common, number, approved=pr["headRefOid"], due=False, next="")  # no push is on the way now
+            try:
+                run("gh", "pr", "ready", str(number), cwd=top)
+            except Stop as e:
+                save(common, number, failed=[pr["headRefOid"], str(e).strip().splitlines()[-1][:200]])
+                raise
+        save(common, number, approved=pr["headRefOid"], due=False, next="", failed=None)  # no push is on the way now
         return pr["isDraft"]
+
+
+def stuck(top, common, pr):
+    """Why a managed draft does not become ready by itself. "": no reason now. None: the rule is not for this PR (no record, or the owner set it back).
+    pr: {number, headRefOid, statusCheckRollup, mergeable} of an open draft. A conflict is not in the text: the caller knows if an agent corrects it."""
+    number, head = pr["number"], pr["headRefOid"]
+    if not record(common, number):
+        return None
+    with lock(common, number):
+        arrived(common, number, head)
+        held = record(common, number)
+        if held.get("back"):
+            return None
+        reviewed = same_work(top, held, head)
+        if reviewed and not held["due"]:
+            if held["next"]:  # a push of shipit is on the way
+                return None if held.get("hold") else ""
+            save(common, number, back=True)  # shipit marked this work ready before
+            return None
+        if (held.get("seen") or [None])[0] != head:
+            held["seen"] = [head, time.time()]
+            save(common, number, seen=held["seen"])
+    late = time.time() - held["seen"][1] >= NO_CHECKS_AFTER
+    rows = latest(pr["statusCheckRollup"] or [])
+    red, _, unknown = failures(top, rows)
+    why = [] if reviewed else ["its newest commit has no review of shipit. Review it, then mark the PR ready on GitHub"]
+    if red:
+        why.append("a check failed")
+    elif reviewed and not unknown and pr["mergeable"] != "CONFLICTING":  # GitHub starts no check for a PR with a conflict
+        if passed(top, pr):
+            if (error := held.get("failed")) and error[0] == head:
+                why.append(f"GitHub did not mark it ready: {error[1]}. Mark the PR ready on GitHub")
+        elif late and not rows:
+            why.append(NO_CHECKS)
+        elif late and all(map(_ended, rows)) and (job := ci_job(top)) and not tests_passed(rows, job):
+            why.append(f"the checks ended, but the CI test job `{job}` did not run. Open the PR on GitHub, and start that job")
+    return " · ".join(why)
 
 
 def promote_all(top, common, prs, note=print):

@@ -24,6 +24,12 @@ def card_of(chat, cards):
             or next((c for c in same if chat["item"] and chat["item"] == c["item"]), None))
 
 
+def conflict_why(card):
+    """The words for a conflict that no agent corrects now. "": no conflict."""
+    conflict = (card.get("conflict") or {}).get("kind") in ("failed", "off") or (card["pr"] or {}).get("conflict")
+    return "the app does not correct its conflict with main" if conflict else ""
+
+
 def not_ready(card):
     """(part, why) of a PR that no agent works on, and that the owner cannot merge now. None: the owner can merge it. card["works"] says that the app corrects it."""
     kind, fix, pr = (card.get("conflict") or {}).get("kind"), (card.get("checkfix") or {}).get("kind"), card["pr"] or {}
@@ -35,8 +41,7 @@ def not_ready(card):
         return "Working", "the app corrects its failed check after a usage limit"
     if fix == "wait":
         return "Working", "GitHub does not say yet why its check failed"
-    conflict = "the app does not correct its conflict with main" if kind in ("failed", "off") or pr.get("conflict") else ""
-    if why := " · ".join(x for x in (conflict, "a check failed" if pr.get("checks") == "failed" else "") if x):
+    if why := " · ".join(x for x in (conflict_why(card), "a check failed" if pr.get("checks") == "failed" else "") if x):
         return "Tasks", why
     if pr.get("checks") == "running":
         return "Working", "checks run"
@@ -64,7 +69,9 @@ def place(card, cards, chats, runs):
         return "Tasks", None, ""
     comes = (card.get("conflict") or {}).get("kind") == "later" or (card.get("checkfix") or {}).get("kind") in ("later", "wait")
     if pr and pr["draft"] and not comes:  # a draft that the app will correct is under Working, with that reason
-        return "Drafts", None, ""
+        stuck = pr.get("stuck")  # None: not a draft of shipit, or the owner set it back
+        why = "" if stuck is None else " · ".join(x for x in (conflict_why(card), stuck) if x)
+        return ("Tasks", None, why) if why else ("Drafts", None, "")
     part, why = not_ready(card) or ("PRs", "")
     return part, None, why
 

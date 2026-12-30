@@ -18,6 +18,7 @@ from checks import rollup_state
 from plan_md import find_wave, parse_plan
 from run_lock import lock_path
 from run_record import read_json
+from shell import Stop
 from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
@@ -174,7 +175,7 @@ class Repo:
         return git(self.folder, "show", "origin/main:plan.md") or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
 
     def only_look(self):
-        """True for a repo with no plan.md that is not in repos.txt: the app shows its PRs, and does not fetch it or start an agent in it."""
+        """True for a repo with no plan.md that is not in repos.txt: the app shows its PRs, and does not fetch main or start an agent in it. drafts.same_work can fetch for a managed draft."""
         if self.listed:
             return False
         with suppress(OSError, subprocess.TimeoutExpired):  # the app cannot read the repo: only look
@@ -195,13 +196,22 @@ class Repo:
             with suppress(OSError, subprocess.TimeoutExpired):  # OSError: the folder is gone
                 git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
-            if not only_look:
-                drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
-                self.wait_for_gates(prs)
+            drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass, in each repo
+            self.wait_for_gates(prs)
             # Keep the last known value for display only. Automatic actions use the current GitHub state.
             self.mergeable = {(p["number"], p["headRefOid"]): self.mergeable.get((p["number"], p["headRefOid"]), "UNKNOWN")
                               if p["mergeable"] == "UNKNOWN" else p["mergeable"] for p in prs}
+            self.explain_drafts(prs)
             self.prs, self.read = prs, at
+
+    def explain_drafts(self, prs):
+        """Give each draft of shipit the reason why it does not become ready by itself (drafts.stuck)."""
+        for p in prs:
+            if p["isDraft"]:
+                try:
+                    p["stuck"] = drafts.stuck(self.folder, self.common, {**p, "mergeable": self.mergeable[(p["number"], p["headRefOid"])]})
+                except (Stop, OSError, ValueError, subprocess.TimeoutExpired) as e:
+                    print(f"PR {p['number']}: no reason for its draft: {e}")
 
     def wait_for_gates(self, prs):
         """A PR of shipit that became ready keeps its failed draft gate until GitHub runs the check again. For GATE_SHOWS seconds, that check counts as running."""
@@ -337,4 +347,5 @@ def agents_correct(p):
 
 def facts(p):
     return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
-            "checks": checks(p), "conflict": None if p["mergeable"] == "UNKNOWN" else p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}
+            "checks": checks(p), "conflict": None if p["mergeable"] == "UNKNOWN" else p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000],
+            **({"stuck": p["stuck"]} if p.get("stuck") is not None else {})}
