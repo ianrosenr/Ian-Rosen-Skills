@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
+PAUSE = 10  # seconds with no new terminal dialog after a "No"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
@@ -52,6 +53,7 @@ from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
+from terminals import Terminals  # noqa: E402
 from work import place  # noqa: E402
 from usage import Usage  # noqa: E402
 
@@ -73,11 +75,13 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.refused = -PAUSE  # when the owner said no to a terminal
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
+        self.terminals = Terminals(lambda all_: self.windows.tell({"type": "terminals", "terminals": all_}))
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         act = HERE / "act.py"
@@ -220,19 +224,33 @@ class Home:
         self.windows.tell({"type": "state", **self.about()})
 
     def allow(self):
-        """Ask the owner, in a dialog of the Mac, if a new browser can get in. One dialog at a time."""
+        """Ask the owner if a new browser can get in."""
+        return self.dialog("A browser wants to open shipit home. It can then talk to your agents, merge PRs, and ask to run commands on this Mac. Did you press the button on the page now?")
+
+    def allow_terminal(self, code):
+        """Ask the owner if this browser can use terminals. code: the page that asks shows it too. After a "No", it waits before it asks again."""
+        if time.monotonic() < self.refused + PAUSE:
+            return False
+        allowed = self.dialog(f'A browser wants a terminal in shipit home. This browser can then run any command on this Mac. Did you press \\"Terminal\\" now? Its page shows the code {code}.')
+        if not allowed:
+            self.refused = time.monotonic()
+        return allowed
+
+    def dialog(self, question):
+        """A dialog of the Mac with "No" and "Allow". True for "Allow". One dialog at a time."""
         if not self.asking.acquire(blocking=False):
             return False
         try:
-            text = 'display dialog "A browser wants to open shipit home. It can then talk to your agents and merge PRs. Did you press the button on the page now?" with title "shipit home" buttons {"No", "Allow"} default button "No" cancel button "No" giving up after 60'
+            text = f'display dialog "{question}" with title "shipit home" buttons {{"No", "Allow"}} default button "No" cancel button "No" giving up after 60'
             r = subprocess.run(["osascript", "-e", text], capture_output=True, text=True)
             return r.returncode == 0 and "button returned:Allow" in r.stdout
         finally:
             self.asking.release()
 
     def quiet(self):
-        """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        """True when nothing breaks if the app starts again. An idle terminal does not count: the app closes it."""
+        return (not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+                and not self.terminals.busy())
 
     # ------------------------------------------------------------ the logins
 
@@ -315,7 +333,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS, "terminals": self.terminals.list()}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -343,6 +361,20 @@ class Home:
         if not work:
             raise ValueError(f"not known: {path}")
         return work(data)
+
+    def do_terminal_open(self, data):
+        repo = self.repos[data["repo"]] if data.get("repo") else None  # none: the projects folder
+        folder, name = (repo.folder, repo.name) if repo else (self.root, self.root.name)
+        return {"id": self.terminals.open(folder, name, data["cols"], data["rows"])}  # no command from the page: it gets only the login shell
+
+    def do_terminal_input(self, data):
+        self.terminals.get(data["id"]).write(data["data"].encode(errors="replace"))
+
+    def do_terminal_resize(self, data):
+        self.terminals.get(data["id"]).resize(data["cols"], data["rows"])
+
+    def do_terminal_close(self, data):
+        self.terminals.close(data["id"])
 
     def do_send(self, data):
         text, images = data["text"].strip(), pictures.read(data.get("images", []))
@@ -742,6 +774,7 @@ def serve(root):
     except KeyboardInterrupt:
         print("shipit home stops.", flush=True)
     finally:
+        home.terminals.stop()
         home.chats.stop()
         home.logins.stop()
         running.unlink(missing_ok=True)

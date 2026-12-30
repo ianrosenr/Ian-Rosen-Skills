@@ -8,7 +8,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="layout.css">
+<link rel="stylesheet" href="panes.css">
 <link rel="stylesheet" href="usage.css">
+<link rel="stylesheet" href="xterm.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -16,6 +18,11 @@
   <nav id="rail" aria-label="Work"></nav>
   <main id="lead" aria-label="Lead agent"></main>
   <section id="pane" aria-label="Item" hidden></section>
+  <div id="right" class="place" hidden></div>
+  <div id="bottom" class="place" hidden>
+    <section id="dock" aria-label="Terminal" hidden></section>
+    <section id="commands" aria-label="Agent commands" hidden></section>
+  </div>
   <div id="tabs" role="group" aria-label="Views"></div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>

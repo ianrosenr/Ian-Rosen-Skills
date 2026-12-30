@@ -72,6 +72,7 @@ def world(folder):
     w.draft = draft
     w.set_prs([later, {**home_world.PR, "baseRefName": "main"}, draft])  # #8 needs #7, so the list shows the order words. #9 is a draft
     (folder / "me").mkdir()
+    (folder / "me" / ".zshrc").write_text("PROMPT='me@mac %1~ %% '\nHISTFILE=\n")  # a terminal of the window: no real user or host name on a picture
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
         subprocess.run(["git", *args], cwd=w.app, check=True)

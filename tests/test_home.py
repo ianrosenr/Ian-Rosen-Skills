@@ -779,7 +779,7 @@ def test_a_slow_reading_of_the_usage_blocks_no_request_and_not_the_start_of_the_
     until(lambda: not h.chosen.busy.locked())
 
 
-# ---------------------------------------------------------------- the commands of the terminal panel
+# ---------------------------------------------------------------- the commands for "Agent commands"
 
 
 def shell(h, chat, *ran):
