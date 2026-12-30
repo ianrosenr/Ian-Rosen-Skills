@@ -281,7 +281,7 @@ The app looks for a merged version every 4 minutes, also when no agent session s
 
 Builds, runs of shipit, corrections of conflicts and failed checks, and a question in the text of an agent do not delay the restart.
 
-**What you see:** below the list on the left, the window shows the version that runs. A new version waits -> it shows what it waits for. A message in the queue has the word "Queued" below it.
+**What you see:** at the top of the list on the left, the window shows since when this version is live, for example "Live since Dec 30, 4:16 PM". This is the time of its first start. A restart on the same version keeps it. Below the list, the window shows the version that runs. A new version waits -> it shows what it waits for. A message in the queue has the word "Queued" below it.
 
 **The restart:**
 - The open page connects again, and loads again when its files changed. Text that you typed and did not send stays. An image that you did not send does not stay.

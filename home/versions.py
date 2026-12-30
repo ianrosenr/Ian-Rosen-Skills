@@ -31,13 +31,23 @@ def problem(copy):
 
 
 class Versions:
-    """running: the id of the version of this app. changed: called when pending or failed changes."""
+    """running: the id of the version of this app. changed: called when pending or failed changes. since: when it went live, after live()."""
 
     def __init__(self, folder, running, changed=lambda: None):
         self.folder, self.running, self.changed, self.pending = Path(folder), running, changed, ""
+        self.since = 0.0
         state = boot.read(self.folder)
         # the newest version that does not start. A version that is not the good one is newer than it
         self.failed = state["failed"] if state["failed"] in state["bad"] and self.running == state["good"] else ""
+
+    def live(self):
+        """This version runs now. Its first start gives the time that the window shows, and a restart keeps it."""
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        state = boot.read(self.folder)
+        if state["live"][0] != self.running:
+            state["live"] = [self.running, time.time()]
+            boot.write(self.folder, state)
+        self.since = state["live"][1]
 
     def follow(self):
         """Runs in a thread, until the app ends."""

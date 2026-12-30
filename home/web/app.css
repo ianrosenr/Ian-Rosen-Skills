@@ -159,3 +159,4 @@ textarea { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resi
 .msg.queued::after { content: "Queued. It goes out after the app starts again."; display: block; margin-top: var(--s2); color: var(--soft); font-size: 12.5px; }
 .version { color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
 .version ul { margin: 0; padding-left: 18px; }
+.live { margin: 0; padding: 0 var(--s2); }
