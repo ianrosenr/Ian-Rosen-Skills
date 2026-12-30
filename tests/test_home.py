@@ -23,6 +23,7 @@ import auto_start  # noqa: E402
 import claude_client  # noqa: E402
 import commands  # noqa: E402
 import contracts  # noqa: E402
+import drafts  # noqa: E402
 import home as app  # noqa: E402
 import plan_merge  # noqa: E402
 import plan_tick  # noqa: E402
@@ -98,6 +99,9 @@ def cards(h):
 
 
 # ---------------------------------------------------------------- what waits for the owner
+
+
+needs_node_for_drafts = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 
 
 def test_each_item_that_waits_is_a_card(h):
@@ -177,7 +181,7 @@ def test_two_prs_with_no_item_have_their_own_chat_done_and_merge(h, w, monkeypat
     h.post("send", {"chat": two, "text": "hi"})
     until(lambda: said(h, two))
     h.post("done", {"card": "app:pr-20"})
-    assert "app:pr-20" not in cards(h) and "app:pr-21" in cards(h) and one not in h.chats.all and two in h.chats.all
+    assert "app:pr-20" in lists(h)["PRs"] and one not in h.chats.all and two in h.chats.all  # a ready PR stays
     h.post("merge", {"card": "app:pr-21", "sha": "sha21"})
     assert [c[2] for c in w.calls("gh") if "merge" in c] == ["21"] and not h.ticks
 
@@ -197,16 +201,35 @@ def test_an_item_with_a_card_gets_no_second_card(h, w):
     assert found["app:T-2"]["url"].endswith("/8") and found["app:T-2"]["pr"]["number"] == 8 and "app:pr-8" not in found
 
 
+def test_the_app_marks_a_draft_of_a_work_chat_ready_when_its_checks_pass(h, w):
+    drafts.register(h.repos["app"].common, 20, "work-a-1", "sha20")
+    failed = [{"status": "COMPLETED", "conclusion": "FAILURE"}]
+    assert show(h, w, other_pr(20, "work-a-1", isDraft=True, statusCheckRollup=failed))["app:pr-20"]["pr"]["draft"]
+    assert not show(h, w, other_pr(20, "work-a-1", isDraft=True), other_pr(21, isDraft=True))["app:pr-20"]["pr"]["draft"]  # no action of the owner
+    assert [c[2] for c in w.calls("gh") if "ready" in c] == ["20"] and cards(h)["app:pr-21"]["pr"]["draft"]  # 21 is not a PR of shipit
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_done_on_a_ready_pr_does_not_hide_it_when_it_is_a_draft_later(h, w, before):
+    if before:  # the owner took it off as a draft, then it became ready
+        show(h, w, other_pr(20, isDraft=True))
+        h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20))
+    h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20, isDraft=True))
+    assert "app:pr-20" in lists(h)["Drafts"]
+
+
 def test_a_pr_from_a_fork_names_no_item(h, w):
     found = show(h, w, PR, other_pr(8, "t-2-x", isCrossRepository=True))
     assert found["app:T-2"]["url"] == "" and found["app:pr-8"]["state"] == "PR open"
 
 
-def test_an_item_that_works_now_gets_no_card_for_its_pr(h, w, monkeypatch):
+def test_an_item_that_works_now_keeps_the_card_of_its_pr(h, w, monkeypatch):
     monkeypatch.setattr(repos, "running", lambda repo: {"pid": 1, "started": "2026-12-27 02:00 +0000"})
     (w.app / ".git" / "shipit" / "wave.log").write_text("2026-12-27 02:01:00 +0000 T-4: runs: impl-2\n")
     found = show(h, w, other_pr(8, "t-4-search"), other_pr(20))
-    assert "app:pr-20" in found and not [c for c in found.values() if c["item"] == "T-4"] and [r["item"] for r in h.state[0]["rows"] if r["group"] == "works"] == ["T-4"]
+    assert "app:pr-20" in found and found["app:pr-8"]["works"] and [r["item"] for r in h.state[0]["rows"] if r["group"] == "works"] == ["T-4"]
 
 
 def test_a_pr_that_shipit_names_only_by_its_number_has_one_card(h, w):
@@ -216,13 +239,15 @@ def test_a_pr_that_shipit_names_only_by_its_number_has_one_card(h, w):
     assert not [c for c in show(h, w).values() if c["url"]]
 
 
-def test_the_small_pr_of_the_app_shows_only_when_the_app_does_not_merge_it(h, w, monkeypatch):
+@needs_node_for_drafts
+@pytest.mark.parametrize("draft, part", [(True, "Drafts"), (False, "PRs")])
+def test_the_small_pr_of_the_app_shows_by_the_draft_rule(h, w, monkeypatch, draft, part):
     go = threading.Event()
     monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: go.wait(10) and "auto-merge is off")
     h.post("done", {"card": "app:T-3"})
-    assert "app:pr-20" not in show(h, w, other_pr(20, "done-t-3"))
+    show(h, w, other_pr(20, "done-t-3", isDraft=draft))
+    assert "app:pr-20" in lists(h)[part]
     go.set()
-    until(lambda: "app:pr-20" in cards(h))
 
 
 def test_a_repo_with_another_file_plan_is_not_a_shipit_repo(w):
@@ -995,10 +1020,10 @@ def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path
 
 
 def test_the_owner_puts_an_item_back(h):
-    h.post("done", {"card": "app:T-1"})
-    assert "app:T-1" not in cards(h) and not h.ticks  # a PR changes no plan
-    h.post("not_done", {"card": "app:T-1"})
-    assert "app:T-1" in cards(h)
+    h.post("done", {"card": "app:T-2"})
+    assert "app:T-2" not in cards(h) and not h.ticks  # an item that is not a task of the owner changes no plan
+    h.post("not_done", {"card": "app:T-2"})
+    assert "app:T-2" in cards(h)
 
 
 def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
@@ -1113,6 +1138,8 @@ def test_a_finished_task_is_checked_in_plan_md_with_a_pr_that_changes_only_that(
     merging_gh(monkeypatch, hub)
     (w.app / "plan.md").write_text("the owner works here")
     assert plan_tick.tick(w.app, "T-3") == ""
+    said = [c[1] for c in w.calls("gh") if c[0] == "pr" and c[1] in ("create", "ready", "merge")]
+    assert said == ["create", "ready", "merge"] and "--draft" in next(c for c in w.calls("gh") if "create" in c)  # a draft until just before the merge
     diff = [x for x in git(hub, "diff", "-U0", old, "main").splitlines() if x[0] in "+-"]
     assert diff == ["--- a/plan.md", "+++ b/plan.md", "-- [ ] T-3: Make an account (owner task) | done: it is there (after: none)", "+- [x] T-3: Make an account (owner task) | done: it is there (after: none)"]
     merge = next(c for c in w.calls("gh") if "merge" in c)
@@ -1783,11 +1810,13 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
 def lists(h, chats=None, with_working=False):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
     given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active()])
-    code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
-            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
+    code = (f"import {{ drafts, waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
+            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats), drafts(cards, chats, runs)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
-    parts, now = json.loads(r.stdout)
+    parts, now, others = json.loads(r.stdout)
     found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
+    if others:
+        found["Drafts"] = [i["card"]["id"] for i in others]
     if with_working:
         found["Working"] = [i["card"]["id"] for i in now["rows"]] + [c["id"] for c in now["others"]]
     return found
@@ -1869,14 +1898,14 @@ def test_waiting_on_you_has_prs_questions_and_tasks(h, w):
 
 @needs_node
 @pytest.mark.parametrize("word", ["ASK", "PROPOSE", "RUN"])
-def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
+def test_a_chat_that_asks_shows_under_questions_and_a_ready_pr_stays_under_prs(h, word):
     alone, of_item = h.post("new", {"repo": "app"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
     before = {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
     assert lists(h) == before
     for chat in (alone, of_item):
         h.post("send", {"chat": chat, "text": word})
         until(lambda: h.chats.about(chat)["asks"] or h.chats.about(chat)["question"])
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
     h.post("remove", {"chat": alone})
     if word == "PROPOSE":
         h.post("send", {"chat": of_item, "text": "yes"})
@@ -1893,7 +1922,7 @@ def test_each_chat_of_an_item_that_asks_has_a_row(h):
     for chat in (first, second):
         h.post("send", {"chat": chat, "text": "PROPOSE"})
         rests(h, chat)
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
     state = h.agent("state", []).splitlines()
     assert [x for x in state if "app:T-1 " in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} asks a question"]
     assert [x for x in state if x.startswith("waits for the owner: the chat")] == [f"waits for the owner: the chat {second} (Login page) asks a question"]
@@ -1904,8 +1933,8 @@ def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
     first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
     for chat in (first, second):
         works_on(h, chat)
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
-    assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  works: app:T-1 Login page [PR] {URL} the chat {first} works on it"]
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
+    assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} works on it"]
 
 
 @needs_node
@@ -1913,7 +1942,7 @@ def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
 @pytest.mark.parametrize("chat, card, asked, worked", [
     ("app:T-3", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}),
     ("app:T-3:codex", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3:codex"]}),
-    ("app:pr-9", "app:pr-9", {"Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}, {"Tasks": ["app:T-3"], "Working": ["app:pr-9"]}),
+    ("app:pr-9", "app:pr-9", {"PRs": ["app:pr-9"], "Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:pr-9"]}),
 ])
 def test_a_chat_goes_with_one_card_when_two_cards_have_its_item(h, chat, card, asked, worked, busy):
     two = [{"id": i, "repo": "app", "item": "T-3", "state": state, "name": "n", "url": "", "pr": None} for i, state in (("app:T-3", "owner task"), ("app:pr-9", "PR open"))]
@@ -1932,7 +1961,7 @@ def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
     h.state = [{"cards": cards}]
     chats = [{"id": chat, "repo": "app", "item": item, "asks": [], "question": True, "busy": False}]
     assert waiting.card_of(chats[0], cards) is cards[1]
-    assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
+    assert lists(h, chats) == {"PRs": ["app:pr-8", "app:pr-7"], "Questions": ["app:pr-7"]}
 
 
 def test_a_pr_from_a_fork_has_no_chat_of_its_branch(h, w):
@@ -1959,7 +1988,7 @@ def test_the_window_opens_no_chat_of_the_branch_for_a_pr_from_a_fork(fork, chat)
 @needs_node
 def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
     h.state = [{"cards": [{"id": f"app:pr-{n}", "repo": "app", "item": f"pr-{n}", "state": "PR, conflict", "conflict": {"kind": kind}} for n, kind in ((1, "question"), (2, "failed"))]}]
-    assert lists(h, []) == {"PRs": ["app:pr-2"], "Questions": ["app:pr-1"]}
+    assert lists(h, []) == {"PRs": ["app:pr-1", "app:pr-2"], "Questions": ["app:pr-1"]}
 
 
 @needs_node
@@ -1969,6 +1998,25 @@ def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
 def test_each_state_of_a_card_has_one_part(h, state, questions, part):
     h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
     assert lists(h) == {part: ["app:T-1"]}
+
+
+@needs_node
+@pytest.mark.parametrize("what", ["nothing", "busy chat", "asking chat", "comment run", "row of a run", "conflict question"])
+@pytest.mark.parametrize("draft", [False, True])
+def test_only_the_draft_flag_takes_a_pr_out_of_prs(h, what, draft):
+    card = {"id": "app:T-1", "repo": "app", "item": "T-1", "state": "PR open", "name": "Login page", "url": URL, "pr": repos.facts({**PR, "isDraft": draft})}
+    card |= {"works": True} if what == "row of a run" else {"conflict": {"kind": "question", "text": "Which?"}} if what == "conflict question" else {}
+    h.state = [{"cards": [card]}]
+    chats = [{"id": "app:T-1", "repo": "app", "item": "T-1", "asks": [], "question": what == "asking chat", "busy": what == "busy chat"}] if "chat" in what else []
+    if what == "comment run":
+        h.runs.now[("app", "7")] = time.time()
+    found = lists(h, chats, with_working=True)
+    also = {"busy chat": "Working", "asking chat": "Questions", "conflict question": "Questions"}.get(what)
+    want = {"PRs": ["app:T-1"]} if not draft else {"Drafts": ["app:T-1"]} if what == "nothing" else {}
+    assert found == {**want, **({also: ["app:T-1"]} if also else {}), "Working": ["app:T-1"] if also == "Working" else []}
+    line = waiting.card_line(card, [card], chats, h.runs.active())
+    assert line.startswith("  draft PR, not ready yet:") is (draft and what == "nothing")
+    assert line.startswith("  waits for the owner:") is (not draft or also == "Questions")
 
 
 def works_on(h, chat):
@@ -1997,8 +2045,8 @@ def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
         assert [x for x in state if "app:T-1 " in x or chat in x and "T-1" not in x] == [line]
 
     waits = ({"PRs": ["app:T-1"], "Working": []}, f"  waits for the owner: {head} checks passed")
-    busy = ({"Working": ["app:T-1"]}, f"  works: {head} the chat {chat} works on it")
-    asks = ({"Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
+    busy = ({"PRs": ["app:T-1"], "Working": ["app:T-1"]}, f"  waits for the owner: {head} checks passed the chat {chat} works on it")
+    asks = ({"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
     check(*waits)
     works_on(h, chat)
     check(*busy)
@@ -2023,10 +2071,10 @@ def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
 
 
 @needs_node
-def test_a_pr_that_a_run_of_comments_corrects_does_not_wait(h):
+def test_a_pr_that_a_run_of_comments_corrects_stays_under_prs(h):
     h.runs.now[("app", "7")] = time.time()
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
-    assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
+    assert f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the agents correct it" in h.agent("state", []).splitlines()
 
 
 @needs_node

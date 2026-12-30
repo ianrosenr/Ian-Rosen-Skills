@@ -25,11 +25,17 @@ def card_line(card, cards, chats, runs):
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
-    if is_pr and (busy := next((c for c in mine if c["busy"]), None)):
-        return f"  works: {head} the chat {busy['id']} works on it"
-    if is_pr and pr and any(r["repo"] == card["repo"] and str(r["pr"]) == str(pr["number"]) for r in runs):
-        return f"  works: {head} the agents correct it"
-    return wait
+    draft = bool(is_pr and pr and pr["draft"])
+    busy = next((c for c in mine if c["busy"]), None) if is_pr else None
+    if busy:
+        doing = f"the chat {busy['id']} works on it"
+    elif is_pr and pr and any(r["repo"] == card["repo"] and str(r["pr"]) == str(pr["number"]) for r in runs):
+        doing = "the agents correct it"
+    else:
+        doing = "the agents work on it" if card.get("works") else ""
+    if draft and card.get("conflict", {}).get("kind") != "question":  # a draft never waits for a merge
+        return f"  works: {head} {doing}" if doing else f"  draft PR, not ready yet: {head} checks {pr['checks']}"
+    return f"{wait} {doing}".rstrip()
 
 
 def chats_alone(cards, chats):
