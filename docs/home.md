@@ -395,6 +395,8 @@ A draft of shipit that no agent will correct, and that cannot become ready by it
 | The checks ended with no failure, but the required CI test job did not run (also only after the 10 minutes) | Open the PR on GitHub, and start that job |
 | GitHub did not mark it ready, with the error | Mark the PR ready on GitHub |
 | A check failed, or it has a conflict, and no agent will correct it | Correct it in the chat of the PR, or on your Mac |
+| A check failed, and GitHub does not say why (after the 10 minutes, and no agent will correct it) | Open the PR on GitHub, and read the check |
+| shipit did not finish a push to the PR, for example because the run was killed (after 10 minutes) | Start that work again, or mark the PR ready on GitHub |
 
 - The reason goes away by itself. For example, checks that start late put the PR under "Drafts" again, and when they pass it becomes ready.
 - A new commit starts the 10 minutes again. The time is in `.git/shipit/drafts/`, so it stays after a restart.

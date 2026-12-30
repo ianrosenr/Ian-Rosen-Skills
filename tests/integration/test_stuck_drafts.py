@@ -11,6 +11,7 @@ from test_home import bare, cards, h, in_bare, lists, needs_node, other_pr, show
 
 import drafts  # noqa: E402
 import waiting  # noqa: E402
+from test_layout import chrome  # noqa: E402,F401 (fixture)
 
 PASS = [{"name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}]
 FAIL = [{"name": "tests", "status": "COMPLETED", "conclusion": "FAILURE"}]
@@ -147,3 +148,76 @@ def test_a_repo_the_app_only_looks_at_has_the_same_rules_and_no_agent(h, w, bare
     assert part(h, "bare:pr-20") == ("Tasks", "a check failed")
     assert h.free == {} and h.red == []
     assert not show(h, w, in_bare(draft(head, PASS)), repo="bare")["bare:pr-20"]["pr"]["draft"] and readies(w) == ["20"]
+
+
+def own_commit(folder):
+    """A commit of the owner with new code. origin/main stays, so it is not the reviewed work."""
+    (folder / "own.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "own.py"], cwd=folder, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "own"], cwd=folder, check=True)
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@needs_node
+@pytest.mark.parametrize("record", ["marked ready now", "from before this change"])
+def test_a_draft_set_back_with_a_new_commit_of_the_owner_stays_under_drafts(h, w, record):
+    head = commit(w.app)
+    managed(h, head)
+    if record == "from before this change":
+        drafts.save(h.repos["app"].common, 20, due=False)
+    else:
+        show(h, w, draft(head, PASS))  # the app marks it ready, and does not see it as a draft again before the push
+    show(h, w, draft(own_commit(w.app), PASS))
+    assert part(h) == ("Drafts", "") and "stuck" not in cards(h)["app:pr-20"]["pr"]
+
+
+@needs_node
+def test_a_push_that_never_ended_gets_a_reason_after_10_minutes(h, w):
+    head = commit(w.app)
+    managed(h, head)
+    show(h, w, draft(head, PASS))
+    w.set_prs([other_pr(20, "work-a-1", headRefOid=head)])
+    push = drafts.pushing(w.app, h.repos["app"].common, "work-a-1", "a" * 40)
+    push.__enter__()  # the run is killed here: nothing after this line runs
+    show(h, w, draft(head, PASS))
+    assert part(h) == ("Drafts", "")
+    later(h)
+    show(h, w, draft(head, PASS))
+    assert part(h) == ("Tasks", drafts.NO_PUSH) and readies(w) == ["20", "20"]  # ready, then the --undo of the push
+
+
+@needs_node
+@pytest.mark.parametrize("repo", ["app", "bare"])
+def test_a_failed_check_with_no_steps_gets_a_reason_when_no_agent_comes(h, w, bare, repo):
+    head = commit(w.app if repo == "app" else bare)
+    managed(h, head, repo)
+    (w.app / ".git" / "shipit" / "wave-stop").touch()
+    rows = [{**FAIL[0], "detailsUrl": f"https://github.com/me/{repo}/actions/runs/1/job/2"}]
+    pr = draft(head, rows, author={"login": "me"})
+    pr = pr if repo == "app" else in_bare(pr)
+    card = f"{repo}:pr-20"
+    show(h, w, pr, repo=repo)
+    later(h, repo)
+    show(h, w, pr, repo=repo)
+    assert part(h, card) == ("Tasks", drafts.UNKNOWN_CHECK)
+
+
+def test_the_card_of_a_stuck_draft_gives_the_reason_and_a_link_to_the_pr(h, w, chrome):
+    from playwright.sync_api import expect  # here: the other tests of this file run without playwright
+
+    head = commit(w.app)
+    managed(h, head)
+    show(h, w, draft(head))
+    later(h)
+    show(h, w, draft(head))
+    context = chrome.new_context(viewport={"width": 1400, "height": 900})
+    try:
+        page = context.new_page()
+        page.goto(h.enter())
+        page.get_by_text(cards(h)["app:pr-20"]["name"]).first.click()
+        expect(page.get_by_text("Stuck draft:")).to_be_visible()
+        expect(page.locator("p", has_text="Stuck draft:")).to_contain_text(drafts.NO_CHECKS)
+        expect(page.get_by_role("link", name="Open the PR", exact=True)).to_have_attribute("href", cards(h)["app:pr-20"]["url"])
+        expect(page.get_by_text("No checks", exact=True)).to_be_visible()
+    finally:
+        context.close()

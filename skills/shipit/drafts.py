@@ -6,6 +6,7 @@ A PR is managed when it has a record `<common git dir>/shipit/drafts/<number>.js
 - due: true until shipit saw the PR ready for that commit. It is one time, so a PR that the owner sets back to draft stays a draft.
 - next: the commit that shipit pushes, when it gets the approval. It stays until GitHub has that commit, also when the run stopped.
 - hold: the owner set the PR back to draft, and the push of `next` only merges main. That push gives no new permission to mark it ready.
+- ready: true when shipit saw the PR ready, false after a push of shipit. A draft with true, due false and no `next`: the owner set it back. A record from before this key counts as true.
 - back: shipit saw that the owner set the PR back to draft. It gives no reason for this draft. New work of shipit ends it.
 - seen: [head, time] when shipit home first saw the draft with this head. After NO_CHECKS_AFTER, no check is a problem.
 - failed: [head, error] when `gh pr ready` failed for this head.
@@ -28,6 +29,8 @@ from shell import Stop, run
 
 NO_CHECKS_AFTER = 600  # seconds that GitHub can take to start the checks of a new head
 NO_CHECKS = "GitHub did not start the checks. Open the PR on GitHub, check that GitHub Actions is on for the repo, then close the PR and open it again"
+NO_PUSH = "shipit did not finish a push to this PR. Start that work again, or mark the PR ready on GitHub"
+UNKNOWN_CHECK = "a check failed, and GitHub does not say why. Open the PR on GitHub, and read the check"
 REFUSED = re.compile(r"(?i)draft pull requests are not supported")  # what GitHub says when the plan of the repo has no drafts
 
 
@@ -165,14 +168,15 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
             approved = merged_into is None or same_work(top, held, merged_into)
             # A draft with no permission and no push on the way: the owner set it back. A merge of main is no new work.
             hold = merged_into is not None and found["isDraft"] and not held["due"] and bool(held.get("hold") or not held["next"])
-            back = bool(held.get("back")) and merged_into is not None and found["isDraft"]  # a merge of main or a correction is not new work
-            save(common, number, due=False, next=commit if approved else "", hold=hold, back=back)
+            # A merge of main or a correction is not new work
+            back = merged_into is not None and found["isDraft"] and bool(held.get("back") or not held["due"] and not held["next"] and held.get("ready", True))
+            save(common, number, due=False, next=commit if approved else "", hold=hold, back=back, ready=False, seen=None)
             if not found["isDraft"]:
                 try:
                     run("gh", "pr", "ready", str(number), "--undo", cwd=top)
                 except Stop as e:
                     if not REFUSED.search(str(e)):
-                        save(common, number, **held)
+                        save(common, number, **{"ready": True, **held})
                         raise
                     note(f"GitHub refuses a draft PR in this repo, so PR {number} stays ready during the push")
     try:
@@ -235,7 +239,7 @@ def promote(top, common, number):
             except Stop as e:
                 save(common, number, failed=[pr["headRefOid"], str(e).strip().splitlines()[-1][:200]])
                 raise
-        save(common, number, approved=pr["headRefOid"], due=False, next="", failed=None)  # no push is on the way now
+        save(common, number, approved=pr["headRefOid"], due=False, next="", failed=None, ready=True)  # no push is on the way now
         return pr["isDraft"]
 
 
@@ -251,20 +255,25 @@ def stuck(top, common, pr):
         if held.get("back"):
             return None
         reviewed = same_work(top, held, head)
-        if reviewed and not held["due"]:
-            if held["next"]:  # a push of shipit is on the way
-                return None if held.get("hold") else ""
-            save(common, number, back=True)  # shipit marked this work ready before
+        pushing_now = not held["due"] and bool(held["next"])  # a push of shipit is on the way, or it never ended
+        if pushing_now and held.get("hold"):
+            return None
+        if not pushing_now and not held["due"] and (reviewed or held.get("ready", True)):
+            save(common, number, back=True)  # shipit marked it ready before
             return None
         if (held.get("seen") or [None])[0] != head:
             held["seen"] = [head, time.time()]
             save(common, number, seen=held["seen"])
     late = time.time() - held["seen"][1] >= NO_CHECKS_AFTER
+    if pushing_now:
+        return NO_PUSH if late else ""
     rows = latest(pr["statusCheckRollup"] or [])
     red, _, unknown = failures(top, rows)
     why = [] if reviewed else ["its newest commit has no review of shipit. Review it, then mark the PR ready on GitHub"]
     if red:
         why.append("a check failed")
+    elif unknown and late:  # an agent that will correct it keeps the PR under Working
+        why.append(UNKNOWN_CHECK)
     elif reviewed and not unknown and pr["mergeable"] != "CONFLICTING":  # GitHub starts no check for a PR with a conflict
         if passed(top, pr):
             if (error := held.get("failed")) and error[0] == head:
