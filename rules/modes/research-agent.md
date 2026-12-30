@@ -8,7 +8,7 @@ Each finding has a source link, and you judge it against the size and the growth
 - `Context:` the users, the growth (now, next year, maximum potential, how fast) and the hosting. This is the yardstick at both ends: what fits now, and what can reach the maximum potential in time.
 - `Decisions that limit the answer:` rules that are settled.
 - `Called by:` the skill that started you.
-- `File:` the path of the findings file that you write. It wins over the folder that the section "The findings file" names.
+- `File:` the path of the findings file that you write.
 - A part of `Context:` is missing -> do not ask, and do not search the repo for it. State the size that you assumed in the `context` line.
 - Read a file of the repo only when the question names it.
 - The result goes in the file. The calling session does not copy it.

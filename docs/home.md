@@ -21,7 +21,7 @@ irs home
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | How much of your plans is used, the provider of the agents, what waits for you (also the [question sessions](#question-sessions)), what works, what can start, your chats, your repos with **Build** and **Stop** |
+| List on the left | How much of your plans is used, the provider of the agents, what waits for you (also the [planning sessions](#planning-sessions)), what works, what can start, your chats, your repos with **Build** and **Stop** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
@@ -35,26 +35,32 @@ What an item shows:
 | It waits because | Buttons |
 |---|---|
 | A PR needs your review | **Merge** (it asks one more time), **Read the code**, **Ask for a change**: your words go on the PR as a review, and the agents correct it. The PR is not from an item of a plan -> there is no **Ask for a change**: ask for the change in the chat |
-| An agent has questions | It waits under [Question sessions](#question-sessions). The check mark or **Answer the questions** starts the planning agent: it asks for your thoughts, then asks them one at a time, and writes the answers in the plan of the item |
+| An agent has questions | **Answer the questions**: the planning agent asks them in the chat and writes the answers in the plan of the item |
 | Only you can do the task | The steps, with their links and commands. The chat goes through them with you |
 | A build stopped | The reason, and **Run shipit again** |
 
-## Question sessions
-"Waiting on you" has a part "Question sessions". No session in it starts by itself. It counts in the total. It shows:
-- the next planning session of each repo with a `plan.md`: grill ("Answer questions"), architecture ("Choose the design") or ready ("Check the plan"), for the first draft chunk of the `plan.md` in the main folder;
-- each item with open questions, and each item whose build asked a question. It shows only here, also while its chat asks. Its row and its card give the number of questions, not their text.
+## Planning sessions
+"Waiting on you" has 3 parts for the next planning session of each repo with a `plan.md`. The session is for the first draft chunk of the `plan.md` in the main folder. Each row counts in the total.
 
-In each session, the agent first says what the session is about, and asks only for your thoughts. Then it researches. Then it asks one question in each message. The app adds this order to architecture and ready sessions, and to the session for a question of a build. A grill session and the session for open questions have it in their own rules.
+| Part | Session | Who starts it |
+|---|---|---|
+| Grill | "Answer questions" | You, with the check mark of the row |
+| Architecture | "Choose the design" | You, with the check mark of the row |
+| Ready checks | "Check the plan" | The app, after the grill and architecture sessions |
 
-Press the check mark of a row to start it. The session runs in a new chat, which opens. Its row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session. A click on the row of an item opens the item and starts nothing.
+The open questions of an item are not here: they stay under "Questions".
 
-- The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row, and waits for your check mark. While the main folder is on another branch, a started session stays.
-- You answered all questions of an item -> it leaves this part, and shipit can build it. New questions come later -> the row has a check mark again, and the app takes the old chat off the list. The old chat still works or asks something -> it stays, and the row leads to it.
+A grill and an architecture session first say what the session is about, and ask only for your thoughts. Then they research, and ask one question in each message. A ready session follows the usual rules of `/irs:ready`.
+
+- The check mark runs the session in a new chat, which opens. The row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session.
+- Ready runs in a new chat that does not open by itself. Its row under "Ready checks" shows when it asks you. It never marks the chunk ready without your yes.
+- The app starts ready one time for each step, also after a restart of the app. You pressed **End chat** -> the row has a check mark, and only you start it again. A start fails -> the lead chat gives the reason, and the row has a check mark.
+- The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row. While the main folder is on another branch, a started session stays.
 - While the chat of a session works or asks you, the repo gets no new row.
-- The main folder is on another branch than `main` -> the check mark of a planning session starts nothing. Each of these sessions begins on `main`, and the app does not take you off your branch.
+- The main folder is on another branch than `main` -> no session starts. Each of these sessions begins on `main`, and the app does not take you off your branch.
 - **End chat** before the step is done -> the row has its check mark again.
 - A plan branch (`plan-chunk-<N>`) waits -> no new session shows. The app gets the newest `main` in your main folder, and merges the plan PR when its checks pass. It does this only while that folder is on `main`: it never takes you off another branch. It merges only a PR with the same last commit as your local branch. It tries one time for each new commit on the branch. It did not merge -> the lead chat gives the reason. Merge the PR on GitHub: the app sees this within one minute. You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-<N>` in your main folder.
-- A terminal window with the sessions of the repo is open (from a `shipit` that you started) -> the check mark starts nothing. Continue in that window.
+- A terminal window with the sessions of the repo is open (from a `shipit` that you started) -> no session starts in the app. Continue in that window.
 - While the app has a session chat that is not finished, a `shipit` in your terminal starts no session of that repo. Finish the session, or press **End chat**.
 - A run of shipit that the app starts opens no terminal window for a session. A run from your terminal does, as before.
 - The app starts builds by itself ([when](#when-a-build-starts-by-itself)). A session does not start one.
@@ -91,7 +97,7 @@ Click an item of a run of shipit under "Working" to see what the agents do on it
 
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent or its build works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat, but not for the chat of a [question session](#question-sessions). While it works on its open PR, the chat and the PR are one row under "Working". Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
+- The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent or its build works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat, but not for the chat of a [planning session](#planning-sessions). While it works on its open PR, the chat and the PR are one row under "Working". Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
 - Its agent talks with you and writes the instructions. It changes no code. Other agents build and review the work, and then the PR opens (see the next part). It shows under "Waiting on you", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
@@ -166,7 +172,7 @@ A long conversation makes each answer of the lead agent slower and costs more of
 - The other chats, and the runs of shipit, go on.
 
 ## Compact a chat
-Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model. The chat of a [question session](#question-sessions) keeps the rules of its session.
+Compact: the agent writes a summary of the conversation, and goes on with only its rules and that summary. Each answer then reads less, so it costs less of your plan. Press **Compact** above the text box. It is in each chat, for Claude and Codex and for each model. The chat of a [planning session](#planning-sessions) keeps the rules of its session.
 - **What the agent keeps:** the goal, your decisions, what is done and open, the files and branches, and the open questions. Small details can get lost. Press the line "Compacted" to read the summary.
 - **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
@@ -357,7 +363,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `question_sessions.py` (the question sessions and the merge of a plan branch), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `question_sessions.py` (the planning sessions and the merge of a plan branch), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 

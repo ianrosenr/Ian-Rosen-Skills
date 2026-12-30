@@ -44,6 +44,15 @@ DRAFT = """### Chunk 2: Search | status: draft
 """
 
 
+def planning(w, name, chunk):
+    """One more repo. It waits for its architecture session, or for its ready check."""
+    folder = w.root / name
+    folder.mkdir()
+    (folder / "plan.md").write_text(chunk)
+    for args in (["init", "-qb", "main"], ["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+        subprocess.run(["git", *args], cwd=folder, check=True)
+
+
 def world(folder):
     """The made-up repo with a main, and the false programs."""
     folder.mkdir()
@@ -59,6 +68,8 @@ def world(folder):
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
         subprocess.run(["git", *args], cwd=w.app, check=True)
+    planning(w, "notes", "### Chunk 3: Sync | status: draft\n- [x] Grill session\n- [ ] Architecture session\n")
+    planning(w, "shop", "### Chunk 4: Checkout page | status: draft\n- [x] Grill session\n- [x] Architecture session\n")
     # The item with open questions gets a real folder, so its check mark starts a session.
     item = w.root / "app-worktrees" / "T-2"
     subprocess.run(["git", "worktree", "add", "-q", "-b", "t-2-delete", str(item)], cwd=w.app, check=True)

@@ -68,10 +68,8 @@ class AutoStart:
 
         def free(tid):
             card = cards.get(tid)
-            if card and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists()):
+            if card and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
-            if f"{repo.name}:{tid}:questions" in busy:
-                return False  # its agent still writes the plan
             return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid))
 
         found = find_wave(chunks)[0]

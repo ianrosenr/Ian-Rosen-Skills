@@ -12,7 +12,6 @@ import owner_guides
 import stored_check
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
-from implementme_md import question_count
 from plan_md import find_wave, parse_plan
 from run_lock import lock_path
 from run_record import read_json
@@ -21,7 +20,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
-ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|, then\b|\.(?=\s|$)|\)|$)", re.M)
+ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 
@@ -135,8 +134,7 @@ class Repo:
             elif s["state"] in WAITS:
                 rows.append({"item": tid, "name": name, "group": "waits", "word": word, "detail": s["detail"]})
             elif sign in (YOURS[0], BAD[0]):
-                if card := self.card(tid, name, s):  # else its questions are answered: it can start
-                    cards.append(card)
+                cards.append(self.card(tid, name, s))
             elif record:
                 rows.append({"item": tid, "name": name, "group": "works", "word": word, "detail": s["detail"], "since": s.get("at", 0)})
         have = {c["item"] for c in cards}
@@ -149,31 +147,15 @@ class Repo:
                 "cards": [c for c in cards if c["item"] not in busy]}
 
     def card(self, tid, name, s):
-        """None: the item waited for answers, and its plan has them now."""
         pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
         guide = s.get("guide") or (owner_guides.saved(self.common, tid)[0] if s["state"] == "owner task" else None)
         number = re.match(r"#(\d+): ", s["detail"]) if s["state"] in ("plan PR", "docs PR") else None  # shipit names these by number, with the reason why it did not merge
         url = pull[0] if pull else f"https://github.com/{self.github}/pull/{number[1]}" if number else ""
         asked = ASKED.search(s["detail"]) if s["state"] in ("needs you", "andon", "failing") else None
-        count = asked_count(asked[3]) if asked else None  # None: the file does not tell it
-        if asked and s["state"] == "needs you" and count == 0:
-            return None
-        if s["state"] == "failing" and not count:  # a failed build asks nothing. The card shows its reason
-            asked = None
-        if s["state"] == "andon" and count == 0:  # the agent asked during the build: the question is in its report
-            count = 1
         return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": name, "state": s["state"], "step": next_step(s["state"]) or "",
                 "detail": "" if url or s["state"] == "owner task" else s["detail"].replace(" | ", "\n\n"), "url": url,
                 "check": to_check(s["why"], s.get("gaps", ())) if s.get("why") else s["detail"] if number else "", "test": s.get("test", ""), "guide": guide,
-                "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3], "count": count or 0} if asked else None, "pr": None}
-
-
-def asked_count(folder):
-    """The number of open questions in the IMPLEMENTME.md of an item. None: the file does not tell it."""
-    try:
-        return question_count((Path(folder) / "IMPLEMENTME.md").read_text())
-    except (OSError, UnicodeDecodeError):
-        return None
+                "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
 
 
 def join_prs(looks, repos, ticks=()):

@@ -1,4 +1,4 @@
-"""Asks the research agent one question, in its own session. A talk with the owner (grill, architecture, ready, the open questions of an item) runs it, so the talk needs no web tools and no research rules.
+"""Asks the research agent one question, in its own session. A talk (grill, architecture) runs it, so the talk needs no web tools and no research rules.
 
     python3 ask.py --by grill --file docs/research/2026-12-24-queues.md <<'Q'
     Question: ...
@@ -21,16 +21,12 @@ from shell import common_dir, run
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--by", required=True, choices=["grill", "architecture", "ready", "implementme"])
+    p.add_argument("--by", required=True, choices=["grill", "architecture"])
     p.add_argument("--file", required=True, type=Path)
     a = p.parse_args()
     top = Path(run("git", "rev-parse", "--show-toplevel"))
     file = (top / a.file).resolve()
-    if a.by == "implementme":  # the session of the open questions of an item: the file stays out of the repo folder
-        items = (common_dir(top) / "shipit").resolve()
-        if file.parent.parent != items or not file.parent.name.startswith("T-") or file.suffix != ".md":
-            sys.exit("--file must be research-<slug>.md in the folder of the notes file")
-    elif file.parent != (top / "docs" / "research").resolve() or file.suffix != ".md":
+    if file.parent != (top / "docs" / "research").resolve() or file.suffix != ".md":
         sys.exit("--file must be docs/research/<date>-<slug>.md")
     if file.exists():
         sys.exit(f"{a.file} exists. Read it, or take another name")

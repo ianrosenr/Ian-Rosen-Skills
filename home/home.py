@@ -72,7 +72,6 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
-        self.opening = threading.Lock()  # one new chat with questions at a time
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -86,7 +85,7 @@ class Home:
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                            {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
         self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
-        self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set)
+        self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set, folder / "ready-started.json")
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
                 self.chats.update(chat, given=self.work_given(chat, self.repos[c["repo"]], Path(c["cwd"])))
@@ -102,7 +101,6 @@ class Home:
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         looks = [self.checked.split(x) for x in looks]
-        self.sessions.items(looks)
         for look in looks:
             look["session"] = self.sessions.show(self.repos[look["name"]])
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
@@ -144,6 +142,11 @@ class Home:
         for repo in self.repos.values():
             self.sessions.follow(repo, fresh)
 
+    def start_ready(self):
+        """Start each ready check that shipit selects. No window opens its chat."""
+        if any([self.sessions.start_ready(repo) for repo in self.repos.values()]):  # a list: each repo gets its turn
+            self.look()
+
     def start_corrections(self):
         """Correct the conflict of each PR that no other agent and not the owner works on."""
         for name, number in self.conflicts.due(self.free):
@@ -170,6 +173,7 @@ class Home:
                 self.look()
                 self.follow_provider()
                 self.follow_plans(fresh)
+                self.start_ready()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -189,8 +193,8 @@ class Home:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
             if x := r.get("session"):
-                where = f"in the chat {x['chat']}" if x["chat"] else "Only the owner starts it"
-                lines.append(f"  waits for the owner: a question session in {r['name']}: /irs:{x['next']} chunk {x['n']} ({x['name']}). {where}")
+                where = f"in the chat {x['chat']}" if x["chat"] else "It has no chat yet" if x["next"] == "ready" else "Only the owner starts it"
+                lines.append(f"  waits for the owner: a planning session in {r['name']}: /irs:{x['next']} chunk {x['n']} ({x['name']}). {where}")
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats, [r["session"] for r in self.state if r.get("session")])]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
@@ -452,22 +456,17 @@ class Home:
         if not q:
             raise ValueError("This item has no open question")
         chat = f"{c['id']}:questions"
-        with self.opening:  # prepare() takes time: a second click must find the chat
-            if chat not in self.chats.all:
-                try:
-                    mode, given, added, prompt = plan_hand.prepare(Path(q["folder"]), [q["item"], *([f"plan={q['plan']}"] if q["plan"] else [])])
-                except Stop as e:
-                    raise ValueError(str(e)) from e
-                self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
-                try:
-                    self.chats.send(chat, prompt)
-                except ValueError:
-                    self.chats.remove(chat)  # the row gets its check mark again
-                    raise
+        if chat not in self.chats.all:
+            try:
+                mode, given, added, prompt = plan_hand.prepare(Path(q["folder"]), [q["item"], *([f"plan={q['plan']}"] if q["plan"] else [])])
+            except Stop as e:
+                raise ValueError(str(e)) from e
+            self.chats.add(chat, f"Questions: {c['name']}", q["folder"], mode, given, repo=c["repo"], item=c["item"], added=added)
+            self.chats.send(chat, prompt)
         return {"chat": chat}
 
     def do_session(self, data):
-        """The owner starts the question session of a repo."""
+        """The owner starts the planning session of a repo."""
         chat = self.sessions.start(self.repos[data["repo"]], data["n"], data["next"])
         self.look()
         return {"chat": chat}

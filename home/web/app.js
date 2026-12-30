@@ -3,7 +3,7 @@ import { cardBorder } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, inSession, questionLine, waiting, working } from "./waiting.js";
+import { asks, inSession, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -69,25 +69,20 @@ function drawRail() {
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
   const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, busy, to = chat) => {
+  const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: to?.id }));
+    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
-  // A row of "Question sessions". No chat yet -> it has the check mark, and only that starts the session.
-  const startable = (el, item, what) => h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(item)) }, "✓"));
+  // A row of "Grill", "Architecture" or "Ready checks". No chat yet -> it has the check mark.
   const sessionRow = (i) => {
-    if (i.card) {
-      const c = i.card, own = s.chats.get(`${c.id}:questions`), to = i.chat || own;
-      const el = row("you", `Open questions: ${c.name}`, `${i.chat ? "asks you · " : ""}${questionLine(c)} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: to?.id }));
-      return own ? el : startable(el, i, `open questions of ${c.name} in ${c.repo}`);
-    }
     const { repo, n, title, chat } = i.session, state = !chat ? "not started" : i.chat && asks(i.chat) ? "asks you" : i.chat?.busy ? "works" : "open";
     const el = row(i.chat?.busy && !asks(i.chat) ? "works" : "you", title, `${state} · chunk ${n} · ${repo}`, chat && s.open?.chat === chat, chat ? () => openPane({ chat }) : null);
-    return chat ? el : startable(el, i, `${title} in ${repo}`);
+    const what = `${title} in ${repo}`;
+    return chat ? el : h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(i.session)) }, "✓"));
   };
-  const now = working(cards(), chats, sessions()), hidden = inSession(cards(), sessions());
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => g.title === "Question sessions" ? sessionRow(i) : i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
+  const now = working(cards(), chats, sessions()), hidden = inSession(sessions());
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const scroll = $("rail").scrollTop, focus = document.activeElement?.dataset?.key;
   $("rail").replaceChildren(
     usagePanel, // the same element each time
@@ -463,17 +458,17 @@ function taskCard(c) {
       h("p", {}, `Last step: press Done at the top. The app checks ${c.item} in plan.md for you.`)))];
 }
 
-// The check mark of "Question sessions". For a card it does what "Answer the questions" does.
-async function startSession({ card: c, session }) {
-  const { chat } = c ? await ask("questions", { card: c.id }) : await ask("session", { repo: session.repo, n: session.n, next: session.next });
-  await openPane(c ? { card: c.id, chat } : { chat });
+// The check mark of a planning session.
+async function startSession(session) {
+  const { chat } = await ask("session", { repo: session.repo, n: session.n, next: session.next });
+  await openPane({ chat });
 }
 
 function otherCard(c) {
   const repo = s.repos.find((r) => r.name === c.repo);
-  return [c.questions ? h("p", {}, `${questionLine(c)} about “${c.name}”.`) : [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null],
+  return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
     h("div", { className: "actions" },
-      c.questions ? h("button", { type: "button", className: "btn main", onclick: act(() => startSession({ card: c })) }, "Answer the questions") : null,
+      c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
       repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
 }
 

@@ -17,22 +17,12 @@ A script ran before you. It gives this block at the end of these instructions.
 
 ## Steps
 1. Read `IMPLEMENTME.md`, with your tool that reads a file. Do not read `plan.md` or `docs/decisions.md` now.
-2. First message: say in plain words what this session is about: what the item adds, and how many questions wait. Then ask only: "Tell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'." Show no question, option, command or path. Stop and wait.
-3. Research what the thoughts and the questions need. Read the code. A fact from the web (what is current or standard, a limit, a price, a login) -> ask the research agent, with a Bash timeout of 600000:
-   ```
-   python3 <skills>/research/ask.py --by implementme --file <folder of the notes file>/research-<slug>.md <<'Q'
-   Question: <one exact question>
-   Context: <users; growth; hosting. Write "not known" for a part that the file does not give>
-   Decisions that limit the answer: <D-n and its rule, or none>
-   Q
-   ```
-   It fails -> say so, and write "not checked" at that fact.
-4. Read `<skills>/implementme/asking.md`. Then ask each entry of Questions that the thoughts did not answer. Ask one question in each message, in the form of that file. Stop and wait after each one. An entry that the thoughts answered -> do not ask it. Its answer is the words of the owner.
-5. Write each answer under Approach, as one line: `- answers: <question, short> -> <the owner's answer>`. Use the owner's words.
-6. Change the parts of the file that the answer changes: Done when, Files, Tests, Out of scope. Read the code that the changed part names before you write a path, a function name or a test name. Change nothing else.
-7. An answer needs a fact of the plan that the file does not have -> then read `plan.md` and `docs/decisions.md`, whole.
-8. Set Questions to exactly `- none`.
-9. Run the command `check` of the input in this folder. Correct each problem that it prints, and run it again, until it prints `ok`. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on.
+2. Ask each entry of Questions with your question tool (you have none -> in text): the problem, its 2 to 4 options, and the recommendation. Use the words of the file. Ask all entries that do not depend on each other in one call.
+3. Write each answer under Approach, as one line: `- answers: <question, short> -> <the owner's answer>`. Use the owner's words.
+4. Change the parts of the file that the answer changes: Done when, Files, Tests, Out of scope. Read the code that the changed part names before you write a path, a function name or a test name. Change nothing else.
+5. An answer needs a fact of the plan that the file does not have -> then read `plan.md` and `docs/decisions.md`, whole.
+6. Set Questions to exactly `- none`.
+7. Run the command `check` of the input in this folder. Correct each problem that it prints, and run it again, until it prints `ok`. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on.
 
 ## When an answer is more than an answer
 - The answer is a new decision, or it changes one -> do not write it into the file. Tell the owner to run `/irs:architecture T-<n>` in the main folder of the repo. Leave the entry under Questions. Stop.
@@ -41,7 +31,7 @@ A script ran before you. It gives this block at the end of these instructions.
 - The owner changes a pick -> edit it under Approach, `picks`, and remove its mark `(edge pick)`, `(flow pick)` or `(UI pick)`. Correct its line in Done when.
 
 ## Limits
-- Change only `IMPLEMENTME.md` and the `notes file`. The research agent writes its file next to the notes file, never in the repo folder.
+- Change only `IMPLEMENTME.md` and the `notes file`.
 - Never edit `plan.md` in this folder: this folder is not on main, and the PRs of other items change `plan.md` at the same time.
 - Never commit, push, make a branch, or open, merge or comment on a PR or an issue.
 - Decisions that apply: write only `- D-n: <why it applies to this change>`. Never copy or change the text of a row: a script pastes it.

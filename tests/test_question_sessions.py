@@ -1,8 +1,7 @@
-"""The question sessions of shipit home (home/question_sessions.py). Run: uv run --with pytest pytest tests/test_question_sessions.py"""
+"""The planning sessions of shipit home (home/question_sessions.py). Run: uv run --with pytest pytest tests/test_question_sessions.py"""
 import json
 import subprocess
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -12,14 +11,11 @@ from test_home import git, h, lists, needs_node, on_github, said, until, w  # no
 
 import actions  # noqa: E402
 import ahead  # noqa: E402
-import home  # noqa: E402
 import providers  # noqa: E402
-import repos  # noqa: E402
-import run_report  # noqa: E402
+import question_sessions  # noqa: E402
 import session_rules  # noqa: E402
 import ship  # noqa: E402
 import waiting  # noqa: E402
-import wave  # noqa: E402
 
 PLAN = home_world.PLAN + """### Chunk 2: Search | status: draft
 - [ ] Grill session
@@ -49,7 +45,7 @@ def rests(h, chat):
 def test_a_session_waits_for_the_click_and_a_second_click_starts_no_second_one(h, w):
     row = plan(w, h, PLAN)
     assert (row["n"], row["next"], row["title"], row["chat"]) == (2, "grill", "Answer questions: Search", "")
-    assert not w.calls("claude") and "a question session in app: /irs:grill chunk 2" in h.agent("state", [])
+    assert not w.calls("claude") and "a planning session in app: /irs:grill chunk 2" in h.agent("state", [])
     chat = click(h, row)
     rests(h, chat)
     call = w.calls("claude")[0]
@@ -186,7 +182,7 @@ def rules_of(call):
     return Path(args[args.index("--append-system-prompt-file") + 1]).read_text() if "--append-system-prompt-file" in args else ""
 
 
-@pytest.mark.parametrize("text, skill", [(PLAN, "grill"), (ASKED, "architecture")])
+@pytest.mark.parametrize("text, skill", [(PLAN, "grill"), (ASKED, "architecture"), (DONE, "ready")])
 def test_after_compact_a_session_chat_still_has_its_rules(h, w, text, skill):
     chat = click(h, plan(w, h, text))
     rests(h, chat)
@@ -199,14 +195,14 @@ def test_after_compact_a_session_chat_still_has_its_rules(h, w, text, skill):
     until(lambda: not h.chats.about(chat)["busy"])
     rules = rules_of(w.calls("claude")[-1])
     assert (home_world.ROOT / "skills" / skill / "SKILL.md").read_text().split("\n---\n", 1)[1].strip() in rules
-    assert ("# A question session in shipit home" in rules) == (skill != "grill")
+    assert ("# A question session in shipit home" in rules) == (skill == "architecture")
 
 
 @pytest.mark.parametrize("text, role", [(PLAN, "grill"), (ASKED, "architecture"), (DONE, "ready")])
-def test_only_architecture_and_ready_sessions_get_the_order_of_the_app(h, w, text, role):
+def test_only_an_architecture_session_gets_the_order_of_the_app(h, w, text, role):
     rests(h, click(h, plan(w, h, text)))
     rules = rules_of(w.calls("claude")[0])
-    if role == "grill":
+    if role != "architecture":
         assert not rules
         return
     assert rules.index("Tell me everything") < rules.index(f"ask.py --by {role}") < rules.index("one question") and "{skills}" not in rules
@@ -230,35 +226,6 @@ def test_no_session_starts_while_the_owner_is_on_another_branch(h, w, tmp_path):
     with pytest.raises(ValueError, match="not on the branch main"):
         click(h, row)
     assert not w.calls("claude")
-
-
-@needs_node
-def test_before_the_click_an_item_with_questions_shows_no_question_text(h, w, tmp_path):
-    tmp_path = tmp_path / ".dot.folder"  # a dot in the path does not end it
-    tmp_path.mkdir()
-    (tmp_path / "IMPLEMENTME.md").write_text("# T-2: x\n\n## Questions\n- Which files?\n  - all\n- When?\n\n## Learn\n- z\n")
-    w.set_result(json.loads(json.dumps(home_world.RESULT).replace("/w/app-worktrees/T-2", str(tmp_path))))
-    plan(w, h, PLAN)
-    card = next(c for r in h.state for c in r["cards"] if c["item"] == "T-2")
-    app, waits = ((home_world.ROOT / "home" / "web" / f).read_text() for f in ("app.js", "waiting.js"))
-    cut = lambda source, start: source[source.index(start):].split("\n}\n")[0] + "\n}"
-    code = (f"const h = (tag, props, ...kids) => kids; const inline = (x) => x, markdown = (x) => x, act = () => 0, s = {{repos: [{{name: 'app'}}]}};"
-            f"{cut(waits, 'export function questionLine').removeprefix('export ')};{cut(app, 'function otherCard(')};"
-            f"console.log(JSON.stringify(otherCard({json.dumps(card)}).flat(9).filter(Boolean)))")
-    shown = json.loads(subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True).stdout)
-    assert shown == ["2 open questions wait for you about “Delete old files”.", "Answer the questions", "Run shipit again"]
-
-
-def test_two_clicks_at_once_send_the_questions_one_time(h, w, monkeypatch):
-    card = {"id": "app:T-2", "repo": "app", "item": "T-2", "name": "Search", "questions": {"item": "T-2", "plan": "", "folder": str(w.app)}}
-    monkeypatch.setattr(h, "find_card", lambda _: card)
-    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: (time.sleep(0.3), ("home-chat", "", (), "Ask me."))[1])
-    clicks = [threading.Thread(target=h.post, args=("questions", {"card": "app:T-2"})) for _ in range(2)]
-    for t in clicks:
-        t.start()
-    for t in clicks:
-        t.join()
-    assert said(h, "app:T-2:questions", "owner") == ["Ask me."]
 
 
 @pytest.mark.parametrize("app", [True, False])
@@ -294,32 +261,117 @@ def test_the_app_marks_its_runs(h, w, tmp_path, monkeypatch):
 
 
 @needs_node
-def test_a_card_with_questions_and_a_session_chat_show_only_in_question_sessions(h, w):
-    session = plan(w, h, PLAN)
+@pytest.mark.parametrize("text, part", [(PLAN, "Grill"), (ASKED, "Architecture"), (DONE, "Ready checks")])
+def test_each_session_has_its_subsection_and_item_questions_stay_under_questions(h, w, text, part):
+    session = plan(w, h, text)
+    cards = [c for r in h.state for c in r["cards"]]
+    assert lists(h, [], sessions=[session])[part] == [""]  # the row of a session with no chat
     chat = click(h, session)
     rests(h, chat)
-    session = plan(w, h, PLAN)
-    cards = [c for r in h.state for c in r["cards"]]
-    ids = lambda busy, question: [{**h.chats.about(chat), "busy": busy, "question": question},
-                                  {**h.chats.about(chat), "id": "app:T-2:questions", "repo": "app", "item": "T-2", "busy": busy, "question": question}]
+    session = plan(w, h, text)
+    of_item = {**h.chats.about(chat), "id": "app:T-2:questions", "repo": "app", "item": "T-2", "busy": False, "question": True}
     for busy, question in ((True, False), (False, True)):
-        chats = ids(busy, question)
+        chats = [{**h.chats.about(chat), "busy": busy, "question": question}, of_item]
         found = lists(h, chats, with_working=True, sessions=[session])
-        assert found["Question sessions"] == ["app:T-2", chat] and not found.get("Questions") and not found["Working"]
+        assert found[part] == [chat] and found["Questions"] == ["app:T-2"] and not found["Working"]
         assert not waiting.chats_alone(cards, chats, [session])
 
 
 @needs_node
-@pytest.mark.parametrize("item, calls", [
-    ({"card": {"id": "app:T-2"}}, [["questions", {"card": "app:T-2"}], {"card": "app:T-2", "chat": "new"}]),
-    ({"session": {"repo": "app", "n": 2, "next": "grill"}}, [["session", {"repo": "app", "n": 2, "next": "grill"}], {"chat": "new"}])])
-def test_the_check_mark_starts_the_session_and_opens_its_chat(item, calls):
+def test_the_check_mark_starts_the_session_and_opens_its_chat():
     source = (home_world.ROOT / "home" / "web" / "app.js").read_text()
     function = source[source.index("async function startSession("):].split("\n}\n")[0] + "\n}"
     code = (f"const calls = []; const ask = async (...a) => {{ calls.push(a); return {{chat: 'new'}}; }}; const openPane = async (x) => calls.push(x);"
-            f"{function}; await startSession({json.dumps(item)}); console.log(JSON.stringify(calls))")
+            f"{function}; await startSession({{repo: 'app', n: 2, next: 'grill'}}); console.log(JSON.stringify(calls))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
-    assert json.loads(r.stdout) == calls
+    assert json.loads(r.stdout) == [["session", {"repo": "app", "n": 2, "next": "grill"}], {"chat": "new"}]
+
+
+def ready_chats(h):
+    return [c for c, chat in h.chats.all.items() if chat.get("mode") and said(h, c, "owner")[:1] == ["/irs:ready chunk 2"]]
+
+
+def reload(h):
+    """The sessions as a new start of the app has them: only what is on disk stays."""
+    h.sessions = question_sessions.Sessions(h.chats, h.windows.tell, h.wake.set, h.sessions.file)
+
+
+def test_ready_starts_by_itself_only_after_grill_and_architecture(h, w):
+    for text in (PLAN, ASKED):
+        plan(w, h, text)
+        h.start_ready()
+    assert not w.calls("claude")
+    plan(w, h, DONE)
+    events = []
+    h.windows.tell = events.append
+    h.start_ready()
+    [chat] = ready_chats(h)
+    rests(h, chat)
+    assert plan(w, h, DONE)["chat"] == chat and w.calls("claude")[0]["role"] == "ready"
+    assert not any("open" in e for e in events)  # the window keeps the chat of the owner
+    assert h.chats.about(chat)["question"]  # the plan approval stays with the owner
+
+
+def test_ready_starts_one_time_for_a_step(h, w):
+    plan(w, h, DONE)
+    both = [threading.Thread(target=h.start_ready) for _ in range(2)]
+    for x in both:
+        x.start()
+    for x in both:
+        x.join()
+    [chat] = ready_chats(h)
+    rests(h, chat)
+    reload(h)
+    h.start_ready()
+    assert ready_chats(h) == [chat] and click(h, plan(w, h, DONE)) == chat
+    h.post("remove", {"chat": chat})  # End chat: the row has its check mark, and the app does not start it again
+    reload(h)
+    h.look()
+    h.start_ready()
+    assert not ready_chats(h) and plan(w, h, DONE)["chat"] == ""
+
+
+def test_ready_starts_again_when_the_step_comes_back(h, w):
+    plan(w, h, DONE)
+    h.start_ready()
+    [first] = ready_chats(h)
+    rests(h, first)
+    h.post("send", {"chat": first, "text": "not now"})  # its question has an answer
+    until(lambda: not h.chats.about(first)["busy"] and not h.chats.about(first)["question"])
+    plan(w, h, ASKED)
+    plan(w, h, DONE)
+    h.start_ready()
+    assert len(ready_chats(h)) == 2
+
+
+@pytest.mark.parametrize("stops", ["branch", "terminal"])
+def test_ready_waits_for_main_and_for_the_terminal(h, w, tmp_path, stops):
+    on_github(w, tmp_path)
+    plan(w, h, DONE)
+    if stops == "branch":
+        git(w.app, "checkout", "-qb", "my-fix")
+    else:
+        held = ahead.lock(w.app)
+    h.start_ready()
+    assert not w.calls("claude")
+    if stops == "branch":
+        git(w.app, "checkout", "-q", "main")
+    else:
+        held.close()
+    h.start_ready()
+    rests(h, ready_chats(h)[0])
+
+
+def test_a_ready_that_cannot_start_tells_the_owner_one_time(h, w, monkeypatch):
+    def fail(*_):
+        raise ValueError("no program")
+
+    plan(w, h, DONE)
+    monkeypatch.setattr(h.chats, "send", fail)
+    h.start_ready()
+    h.start_ready()
+    notes = [e["text"] for e in h.chats.entries("lead") if "no program" in e["text"]]
+    assert len(notes) == 1 and "Ready checks" in notes[0] and plan(w, h, DONE)["chat"] == ""
 
 
 def test_a_branch_change_during_the_checks_stops_the_merge(h, w, tmp_path, monkeypatch):
@@ -347,79 +399,6 @@ def test_an_older_branch_does_not_end_the_step_of_a_session_chat(h, w):
     h.look()
     git(w.app, "checkout", "-q", "main")
     assert plan(w, h, ASKED)["chat"] == chat and ahead.lock(w.app) is None
-
-
-def with_item(w, h, folder, state, detail):
-    w.set_result({"repo": "me/app", "titles": {"T-2": "Delete old files"}, "items": [{"item": "T-2", "state": state, "detail": detail.format(folder)}]})
-    plan(w, h, PLAN)
-    return next((c for r in h.state for c in r["cards"] if c["item"] == "T-2"), None)
-
-
-ASK = "answer the questions: run /irs:implementme T-2 in {}; then /irs:shipit in /w/app."
-
-
-def test_new_questions_of_an_item_get_a_new_chat(h, w, tmp_path, monkeypatch):
-    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("home-chat", "", (), "Ask me."))
-    file, chat = tmp_path / "IMPLEMENTME.md", "app:T-2:questions"
-    file.write_text("## Questions\n- Which files?\n")
-    with_item(w, h, tmp_path, "needs you", ASK)
-    h.post("questions", {"card": "app:T-2"})
-    rests(h, chat)
-    h.look()
-    assert chat in h.chats.all  # the question is still open
-    file.write_text("## Questions\n- none\n")
-    h.look()
-    assert not any(c["item"] == "T-2" for r in h.state for c in r["cards"]) and chat in h.chats.all
-    file.write_text("## Questions\n- A new question?\n")
-    h.look()
-    assert chat not in h.chats.all
-    h.post("questions", {"card": "app:T-2"})
-    rests(h, chat)
-    assert said(h, chat, "owner") == ["Ask me."]
-
-
-@pytest.mark.parametrize("waits", ["busy", "asks", "question"])
-def test_a_chat_that_goes_on_with_new_questions_stays(h, w, tmp_path, monkeypatch, waits):
-    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("home-chat", "", (), "Ask me."))
-    file, chat = tmp_path / "IMPLEMENTME.md", "app:T-2:questions"
-    file.write_text("## Questions\n- Which files?\n")
-    with_item(w, h, tmp_path, "needs you", ASK)
-    h.post("questions", {"card": "app:T-2"})
-    rests(h, chat)
-    file.write_text("## Questions\n- none\n")
-    h.look()
-    listed = h.chats.list
-    monkeypatch.setattr(h.chats, "list", lambda: [{**c, waits: True} if c["id"] == chat else c for c in listed()])
-    file.write_text("## Questions\n- How old?\n")
-    h.look()
-    monkeypatch.setattr(h.chats, "list", listed)
-    h.look()  # the turn ended with no question mark
-    assert chat in h.chats.all
-
-
-@pytest.mark.parametrize("detail", [
-    ASK,
-    run_report.next_step({"state": "andon", "mode": "build", "folder": "{}", "item": "T-2", "pr": None}),
-    wave.build_line("T-2", {"state": "failing", "reason": "a test fails", "next": run_report.next_step({"state": "failing", "mode": "build", "folder": "{}", "item": "T-2", "pr": None})})["detail"]])
-def test_each_text_of_shipit_gives_the_folder_of_the_item(detail):
-    assert repos.ASKED.search(detail.format("/w/app-worktrees/T-2"))[3] == "/w/app-worktrees/T-2"
-
-
-@pytest.mark.parametrize("state, questions, count", [("failing", "- none", None), ("failing", "- Which?", 1), ("andon", "- none", 1), ("needs you", "- Which?", 1)])
-def test_a_card_has_questions_only_when_one_waits(h, w, tmp_path, state, questions, count):
-    (tmp_path / "IMPLEMENTME.md").write_text(f"## Questions\n{questions}\n")
-    card = with_item(w, h, tmp_path, state, "the reason. /irs:implementme T-2 in {}, then `/irs:shipit` there")
-    assert (card["questions"] and card["questions"]["count"]) == count and card["detail"].startswith("the reason")
-
-
-def test_the_session_for_a_question_of_a_build_has_the_order_of_the_app(h, w, monkeypatch):
-    card = {"id": "app:T-2", "repo": "app", "item": "T-2", "name": "Search", "questions": {"item": "T-2", "plan": "", "folder": str(w.app)}}
-    monkeypatch.setattr(h, "find_card", lambda _: card)
-    monkeypatch.setattr(home.plan_hand, "prepare", lambda *_: ("planner-hand", "input", (), "Plan T-2."))
-    h.post("questions", {"card": "app:T-2"})
-    rests(h, "app:T-2:questions")
-    rules = rules_of(w.calls("claude")[0])
-    assert rules.index("Tell me everything") < rules.index("ask.py --by implementme") < rules.index("one question in each message") and "{skills}" not in rules
 
 
 @pytest.mark.parametrize("provider", list(providers.PROVIDERS))

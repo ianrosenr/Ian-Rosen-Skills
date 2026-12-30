@@ -1,4 +1,5 @@
-"""The question sessions of shipit home: the next grill, architecture or ready session of each repo, in a chat that the owner starts. The rules are the ones of ahead.py.
+"""The planning sessions of shipit home: the next grill, architecture or ready session of each repo, in its own chat. The rules are the ones of ahead.py.
+The owner starts grill and architecture. Ready starts by itself, one time for each step.
 
 A step is (chunk, next session). The chat of a step has it in `step` until plan.md moves to another step, and then it is a normal chat.
 """
@@ -10,17 +11,18 @@ from pathlib import Path
 import ahead
 from chats import LEAD
 from contracts import MODES
-from implementme_md import questions_none
 from plan_md import parse_plan
 from repos import git, has_plan
+from run_record import read_json, write_json
 from session_rules import first_message
 
 
 class Sessions:
-    """tell: sends an event to the window. wake: makes the app look again now."""
+    """tell: sends an event to the window. wake: makes the app look again now. file: keeps what ready started, also after the app starts again."""
 
-    def __init__(self, chats, tell, wake):
-        self.chats, self.tell, self.wake = chats, tell, wake
+    def __init__(self, chats, tell, wake, file):
+        self.chats, self.tell, self.wake, self.file = chats, tell, wake, file
+        self.ready = read_json(file) or {}  # repo -> the chunk whose ready session had its start
         self.lock, self.tried, self.running = threading.RLock(), {}, set()  # tried: repo -> the branch head of the last merge. running: repos that update main now
         self.stuck = {}  # repo -> the problem with its main that the owner got
         self.locks = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
@@ -67,6 +69,10 @@ class Sessions:
             # A step stays while its chat works. It also stays while the folder is not on main: that plan.md is of another branch
             active = next((c for c in chats if c["id"] in busy), None) or (chats[0] if chats and not ahead.on_main(repo.folder) else None)
             step = first and {k: first[k] for k in ("n", "name", "next")}
+            n = self.ready.get(repo.name)
+            # The plan of main moved to another step -> the same ready step can start by itself when it comes back
+            if n is not None and not active and waits is None and not stale and (not step or (step["n"], step["next"]) != (n, "ready")) and ahead.on_main(repo.folder):
+                self.started(repo, None)
             for c in [] if active else chats:
                 if not step or (c["step"]["n"], c["step"]["next"]) != (step["n"], step["next"]):
                     self.chats.update(c["id"], step=None)
@@ -76,23 +82,6 @@ class Sessions:
             if not step or waits is not None or stale:
                 return None
             return row(repo, step, next((c["id"] for c in self.of(repo)), ""))
-
-    def items(self, looks):
-        """The chat of the questions of an item is finished when its item has no question any more. New questions then get a new chat."""
-        open_cards = {c["id"] for look in looks for c in look["cards"] if c["questions"]}
-        busy = self.busy()
-        for c in self.chats.list():
-            if not c["id"].endswith(":questions"):
-                continue
-            chat = self.chats.all[c["id"]]
-            if c["id"].removesuffix(":questions") not in open_cards:
-                if answered(Path(chat["cwd"])):
-                    self.chats.update(c["id"], done=True)
-            elif chat.get("done"):
-                if c["id"] in busy:  # the owner went on in this chat, and the new questions are its own
-                    self.chats.update(c["id"], done=False)
-                else:
-                    self.chats.remove(c["id"], wipe=True)
 
     def start(self, repo, n, then):
         """Start the session of the row in a new chat, or give the chat that it has. Return the chat."""
@@ -116,7 +105,32 @@ class Sessions:
                 self.chats.remove(chat)  # the row gets its check mark again
                 self.keep_lock(repo)
                 raise
+            if then == "ready":
+                self.started(repo, n)
             return chat
+
+    def started(self, repo, n):
+        """Keep the chunk whose ready session had its start. None: forget it."""
+        if n is None:
+            self.ready.pop(repo.name, None)
+        else:
+            self.ready[repo.name] = n
+        write_json(self.file, self.ready)
+
+    def start_ready(self, repo):
+        """Start the ready session of the row with no click. Return the new chat, or None. Grill and architecture wait for the owner."""
+        with self.lock:
+            found = self.show(repo)
+            if not found or found["next"] != "ready" or found["chat"] or self.ready.get(repo.name) == found["n"]:
+                return None
+            if not ahead.on_main(repo.folder) or not self.hold(repo):  # it starts when the folder and the terminal are free
+                return None
+            try:
+                return self.start(repo, found["n"], "ready")
+            except ValueError as e:
+                self.started(repo, found["n"])  # no new try at each look
+                self.chats.entry(LEAD, "note", f"Cannot start the ready check of chunk {found['n']} of {repo.name}: {e}. Press its check mark under Ready checks.")
+                return None
 
     def follow(self, repo, fresh):
         """While a plan branch waits: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
@@ -163,16 +177,6 @@ class Sessions:
             self.running.discard(repo.name)
             self.keep_lock(repo)
             self.wake()
-
-
-def answered(folder):
-    """True when the plan of the item has no open question, or there is no plan."""
-    try:
-        return questions_none((folder / "IMPLEMENTME.md").read_text())
-    except FileNotFoundError:
-        return True
-    except (OSError, UnicodeDecodeError):
-        return False
 
 
 def row(repo, step, chat):
