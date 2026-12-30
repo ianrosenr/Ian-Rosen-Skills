@@ -54,6 +54,7 @@ def w(tmp_path, monkeypatch, request):
     if not getattr(request, "param", False):
         monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
     monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
+    monkeypatch.setattr(usage_limits, "FILE", tmp_path / "me" / ".config" / "shipit" / "usage.json")  # also for a test file outside this folder, which gets no conftest.py: use() deletes this file
     monkeypatch.delenv("IRS_PROVIDER", raising=False)
     monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
     world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers

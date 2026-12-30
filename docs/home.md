@@ -441,7 +441,7 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 
 - **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
 - **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
-- **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider.
+- **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider. Newer usage numbers can end the mark early ([providers.md](providers.md)).
 
 #### A chat that a usage limit stopped
 No provider can run the chat at once -> the chat waits for the limit, and then goes on by itself. This is so with **Automatic** and with a provider that you selected. The note in the chat gives the time.

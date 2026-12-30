@@ -58,7 +58,7 @@ shipit keeps the usage in `~/.config/shipit/usage.json` for 5 minutes. A lock on
 ### A session that stops at a usage limit
 
 1. The adapter of the provider finds the stop in the answer of the program. It is not the cost limit of the contract, and it is not a login failure.
-2. shipit marks the provider as full until its limit starts again. `auto` does not choose it before that time. The time comes from the session or from the usage read. If no time is known, the mark holds for 1 hour.
+2. shipit marks the provider as full until its limit starts again. `auto` does not choose it before that time. The time comes from the session or from the usage read. If no time is known, the mark holds for 1 hour. A usage read after 5 minutes or more can end the mark earlier: when each limit is below 99 %, the provider has usage again.
 3. shipit runs the step again from its start, as a fresh session on the next provider. A session id works only in the program that made it, so the old session cannot continue there.
 4. Half-done work of the stopped session goes to a branch `old/<branch>-<label>-<sha>-<time>`, as for each agent that stops in the middle. The new session starts from the same commit.
 5. Each provider runs a step one time at most. No other provider can run: the run stops, and the message gives the time when the limit starts again.
