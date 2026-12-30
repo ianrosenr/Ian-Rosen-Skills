@@ -71,7 +71,7 @@ function drawRail() {
   const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
@@ -87,10 +87,10 @@ function drawRail() {
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
       group("Repos", [...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
-        !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
+        r.only_look ? null : !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
-        r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
-        s.repos.length ? null : h("p", { className: "empty" }, `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+        r.only_look || r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
+        s.repos.length ? null : h("p", { className: "empty" }, `No git repo is in ${s.root}, and repos.txt names no other one.`),
         h("div", { className: "repo" }, h("button", { type: "button", className: "btn small", onclick: act(addRepo) }, "Add repo"))]),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
@@ -380,7 +380,7 @@ function drawChat(where) {
   while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy;
+  v.stop.hidden = !about?.busy && !about?.waits;
   v.model?.draw();
   v.compact.disabled = Boolean(about?.busy || about?.asks.length);
   v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
@@ -447,6 +447,10 @@ function conflictPart(c) {
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
 }
 
+function orderPart(c) {
+  return h("p", {}, h("strong", {}, "Merge ", c.first.map((x, i) => [i ? " and " : "", h("a", { href: x.url, target: "_blank", rel: "noreferrer" }, x.label)]), " first."));
+}
+
 function taskCard(c) {
   const g = c.guide;
   if (!g) return [h("p", {}, "Only you can do this. shipit has not written its steps yet. Ask in the chat below: the agent goes through it with you.")];
@@ -461,7 +465,7 @@ function otherCard(c) {
   return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
     h("div", { className: "actions" },
       c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
-      repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
+      repo.running || repo.only_look ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
 }
 
 async function done(c) {
@@ -560,7 +564,7 @@ function drawPane(force = true) {
       chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
       c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
       h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")),
-    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+    ...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");

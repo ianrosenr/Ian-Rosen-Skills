@@ -216,7 +216,7 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page templates `page/templates/` |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `rules/complete/planner-*.md`; before the session `skills/shipit/plan_hand.py`, `plan_input.py`; check of the plan `plan_check.py`; learn mode, question tiers, form of a question: `learn.md`, `tiers.md`, `asking.md` in `skills/implementme/` |
-| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`, the local file of the full check `stored_check.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
+| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`, the local file of the full check `stored_check.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; conflicts `conflict_pr.py`, the clear ones with no agent `simple_conflicts.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
 | retro | `rules/complete/retro.md` |
 | quick | `rules/complete/quick-*.md`, spec template `skills/quick/spec-template.md`, runner `skills/quick/quick.py` |
 
@@ -225,7 +225,7 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 
 `rules/modes/` has the text of each kind of session. A rule that more than one uses is one file in `rules/parts/`. `python3 rules/join.py` writes the complete texts to `rules/complete/`: never change those by hand. See [rules/README.md](rules/README.md).
 
-Each file carries its own version. An agent has its version in `rules/contracts.json`. CHANGELOG.md records every bump.
+Each file carries its own version. An agent has its version in `rules/contracts.json`.
 
 ## Tests
 Skill tests are paused (owner). `tests/run.py` exits at start, and CI `skill-tests` runs no cases and passes. Writing new cases is still fine; nothing runs them. To run tests again, remove the `sys.exit` line in `tests/run.py` and the early `exit 0` in the workflow.

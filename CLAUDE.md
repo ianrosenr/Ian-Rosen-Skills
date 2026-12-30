@@ -2,7 +2,7 @@
 
 - Skills in `skills/`. Flow + usage: README.md.
 - `.claude-plugin/plugin.json` has no `version`, so installs track the latest commit on main (repos set `"autoUpdate": true` on the `irskills` marketplace). Never add a plugin `version`: installs would stop updating until it changes.
-- Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
+- Changing a skill file -> bump that file's own version.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
 - Never write something that only works with Claude, or with one other provider, unless the owner asks for it in plain words. shipit runs on each provider of `rules/providers.json` (docs/providers.md).
@@ -21,6 +21,11 @@
 - Frontmatter must parse as YAML (quote any description containing `: `). Check (free): `uv run --with pyyaml tests/check_frontmatter.py`.
 - Keep test cost low: a new research-style case uses `offline = true` and a `files/search-results.md`, not live web.
 - Test fixtures are hand-built inputs. Never commit recorded model output, sessions, or baselines.
+
+## Checks
+shipit runs these before each review. Keep them short: the full suite runs on GitHub.
+- `uv run -q --with pyyaml tests/check_frontmatter.py`
+- `uv run -q --with pytest --with pytest-xdist pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py`
 
 ## Writing: ASD-STE100
 Write all output in ASD-STE100 Simplified Technical English. This includes chat replies, skill and subagent reports, and every file you write: plan.md, ADRs, IMPLEMENTME.md, docs, READMEs, PR and issue bodies, commit messages and code comments.

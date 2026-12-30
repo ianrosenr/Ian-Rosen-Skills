@@ -46,7 +46,7 @@ class Conflicts:
 
     def mine(self, repo):
         """The open PRs that this app can correct."""
-        if not self.me or repo.github.split("/")[0].lower() != self.me:
+        if repo.only_look() or not self.me or repo.github.split("/")[0].lower() != self.me:
             return []
         return [p for p in repo.prs or [] if not p.get("isCrossRepository", True) and p.get("baseRefName") == "main" and ((p.get("author") or {}).get("login") or "").lower() == self.me]
 
@@ -124,6 +124,8 @@ class Conflicts:
             for p in repo.prs or []:  # a run of shipit saw a conflict that is not there any more
                 if (c := cards.get(p["url"].lower())) and c["state"] == "PR, conflict" and p["mergeable"] != "CONFLICTING":
                     c.update(state="PR open", step="")
+                elif c and c["state"] == "PR open" and p["mergeable"] == "CONFLICTING" and repo.only_look():  # mine() leaves it to the owner
+                    c.update(state="PR, conflict", step="")
             for p in self.mine(repo):
                 card = cards.get(p["url"].lower())
                 if p["mergeable"] != "CONFLICTING":

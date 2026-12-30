@@ -25,8 +25,10 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import merge_order  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import providers  # noqa: E402
@@ -38,17 +40,16 @@ import waiting  # noqa: E402
 import work_folder  # noqa: E402
 import work_report  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
+from builds import ENDS, Builds, limit_wait  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
-from builds import Builds  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
-from held import WHY, Held  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
-from run_record import read_json, write_json  # noqa: E402
+from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
@@ -64,6 +65,7 @@ TOLD = {"rests": "The chat had no work. Its agent starts now with your message."
         "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
         "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
+STOP_WAIT = 80  # seconds for the end of a stop. act.py waits 100
 
 
 class Home:
@@ -74,14 +76,14 @@ class Home:
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
         self.broken = set()  # the repos that the last look could not read
-        self.held = Held(folder / "held.json")
-        self.mark_held(self.repos.values())
+        self.mark_listed(self.repos.values())
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
+        self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
@@ -99,28 +101,32 @@ class Home:
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(self.folder), given=f"act.py: python3 {HERE / 'act.py'}\nThe repos of the owner:\n{names or '- none'}")
 
-    def mark_held(self, some):
-        listed = repos.listed(self.file)
+    def mark_listed(self, some):
+        """Tell each repo if repos.txt names it. True when one is new on the list."""
+        listed, new = repos.listed(self.file), False
         for repo in some:
-            self.held.mark(repo, listed)
+            was, repo.listed = repo.listed, repos.same_as(repo.folder, listed)
+            new |= repo.listed and not was
+        return new
 
     def add_repos(self):
         """Add each repo that is new on the list or in the folder, and return them. A repo that the app has stays the same object."""
         with self.adding:
-            new, listed = [], repos.listed(self.file)
+            new = []
             for f in repos.find_repos(self.root, self.file):
                 if f.name not in self.repos:
                     try:
-                        repo = repos.Repo(f)
-                        if f.resolve() not in listed:
-                            self.held.add(f)
-                        self.held.mark(repo, listed)
-                        new.append(repo)
+                        new.append(repos.Repo(f))
                     except (OSError, subprocess.SubprocessError) as e:  # the next look tries again
                         print(f"new repo {f}: {type(e).__name__}: {e}", file=sys.stderr)
+            self.mark_listed(new)
+            named = {r.name for r in self.repos.values() if not r.github and r.find_github()}
+            if self.mark_listed(self.repos.values()) or named:
+                self.wake.set()  # ask git and GitHub at once
             if new:  # a new dict: another thread can read the old one now
                 self.repos = {r.name: r for r in sorted([*self.repos.values(), *new], key=lambda r: r.folder)}
-                self.give_repos({r.name for r in new})
+            if new or named:
+                self.give_repos({r.name for r in new} | named)
             return new
 
     # ------------------------------------------------------------ the state
@@ -129,7 +135,6 @@ class Home:
         """Read each repo, and tell the windows when something changed. A repo that the app cannot read keeps its last look."""
         known, chats = self.repos, self.busy_chats()
         all_repos, looks, broken = [], [], set()
-        self.mark_held(known.values())  # the owner can write a line in repos.txt at any time
         for repo in known.values():
             try:
                 look = {**repo.look(), "stopped": (repo.common / "shipit" / "wave-stop").exists()}
@@ -142,11 +147,14 @@ class Home:
                 looks.append(look)
         self.broken = broken
         looks = repos.join_prs(looks, all_repos, set(self.ticks))
+        order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        self.merges.show(looks, all_repos, set(self.ticks))
+        merge_order.apply(looks, order)
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             repo = self.repos[look["name"]]
-            look["hold"] = (WHY if repo.held else self.auto.hold(repo, look)) if look["plan"] and not look["running"] else ""
+            look["hold"] = self.auto.hold(repo, look) if look["plan"] and not look["running"] else ""
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
             if before and not look["running"] and not any(a["repo"] == look["name"] for a in self.runs.active()):  # a run from a terminal. follow() tells the others
@@ -208,6 +216,7 @@ class Home:
                     asked = time.monotonic()
                 self.look()
                 self.follow_provider()
+                self.chats.waits.look()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -275,7 +284,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -441,7 +450,7 @@ class Home:
     def tick(self, c):
         """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
         if self.item_id(c) in self.ticks:
-            raise ValueError("The app already checks this task in plan.md")
+            raise ValueError("The app already checks this item in plan.md")
         self.ticks.add(self.item_id(c))
         threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
 
@@ -519,16 +528,58 @@ class Home:
 
     def tell(self, chat, text):
         """The lead agent writes in a separate chat for the owner."""
-        if chat == LEAD:
-            raise ValueError("This is your own chat. `tell` is for a separate chat")
-        if chat not in self.chats.all:
-            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
-        if not text.strip():
-            raise ValueError("The message has no text")
+        self.check_message(chat, text)
         context = self.builds.context(chat)
         before = self.chats.send(chat, text.strip(), "lead", f"{FROM_LEAD}\n\n{context}" if context else FROM_LEAD)
         self.builds.given(chat, context)
         return TOLD[before]
+
+    def check_message(self, chat, text=None):
+        """What `tell` and `stop-chat` need: a separate chat that is there, and a text that is not empty (None: no text)."""
+        if chat == LEAD:
+            raise ValueError("This is your own chat. `tell` and `stop-chat` are for a separate chat")
+        if chat not in self.chats.all:
+            raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
+        if text is not None and not text.strip():
+            raise ValueError("The message has no text")
+
+    def stop_chat(self, chat, text=None):
+        """Stop, for the lead agent. It waits until the build is gone and the agent rests. The text goes only then: a turn that stops can lose it."""
+        self.check_message(chat, text)
+        end = time.monotonic() + STOP_WAIT  # from here: the lock of the builds can be busy for a long time
+        late = f"The stop is not finished after {STOP_WAIT} seconds{', so the text is not sent' if text else ''}. Run the command again later"
+        if not self.builds.lock.acquire(timeout=STOP_WAIT):
+            raise ValueError(late)
+        try:
+            build, busy = self.builds.of(chat), self.chats.live.get(chat, {}).get("busy")
+            self.chats.interrupt(chat)
+            self.builds.stop(chat, hold=True)  # a result that starts the agent again would start a turn that nobody stops
+        finally:
+            self.builds.lock.release()
+        while True:
+            done = False
+            if self.builds.lock.acquire(timeout=max(0, end - time.monotonic())):
+                try:
+                    self.builds.look_chat(chat)  # only this chat: the build of another one can take long
+                    done = not self.builds.of(chat) and not self.chats.live.get(chat, {}).get("busy")
+                finally:
+                    self.builds.lock.release()
+            if done and (text is None or time.monotonic() <= end):
+                break
+            if time.monotonic() > end:
+                raise ValueError(late)
+            time.sleep(0.1)
+        result = (read_json(Path(build["place"]) / "result.json") or {}) if build else {}
+        itself = bool(build) and result.get("pid") == build["pid"] and result["state"] != PAUSED and not limit_wait(result)  # it ended before the stop could reach it. A wait for a usage limit is not an end
+        ran = [name for name, runs in (("the build", build and not itself), ("the agent", busy)) if runs]
+        said = f"Stopped: {' and '.join(ran)}." if ran else "" if itself else "Nothing ran in this chat."
+        if itself:
+            where = result.get("url") or result.get("reason")
+            said = f"The build ended by itself, so the stop did not end it. Its result: {ENDS.get(result['state'], result['state'])}{f' ({where})' if where else ''}. {said}".strip()
+        if text is None:
+            return said
+        told = self.tell(chat, text)
+        return f"{said} {'Its agent starts now with your message.' if told == TOLD['rests'] else told}"
 
     def provider(self, data):
         """The provider that the window names. None: the one that runs a new chat now."""
@@ -548,13 +599,9 @@ class Home:
 
     def do_run(self, data):
         repo = self.repos[data["repo"]]
-        if repo.held:  # this is the yes of the owner
-            self.held.release(repo.folder)
-            repo.held = False
-            self.wake.set()  # ask GitHub at once
         if not repo.plan():
             stop = repo.common / "shipit" / "wave-stop"
-            if not stop.exists():
+            if not stop.exists() or repo.only_look():
                 raise ValueError(f"{repo.name} has no plan.md, so shipit has nothing to build")
             stop.unlink()  # the owner turns the correction of conflicts on again
             self.wake.set()
@@ -628,11 +675,12 @@ class Home:
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
         if do == "done":
-            c = self.find_card(words[0])
-            if c["state"] != "owner task":
-                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            c = next((c for r in self.state for c in r["cards"] if c["id"] == words[0]), None)
+            if not c or c["state"] != "owner task":
+                repo, _, item = words[0].partition(":")
+                c = self.repos[self.known(repo)].merged_item(c["item"] if c else item)
             self.tick(c)
-            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+            return "The app checks the item in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do == "note":
@@ -652,6 +700,10 @@ class Home:
             if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")
             return self.tell(*words)
+        if do == "stop-chat":
+            if caller != LEAD:
+                raise ValueError("Only the lead agent can stop another chat")
+            return self.stop_chat(*words)
         if do == "open":
             self.windows.tell({"type": "open", "card": self.find_card(words[0])["id"]})
             return "The window shows the item."

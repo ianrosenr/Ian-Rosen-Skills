@@ -98,6 +98,8 @@ The contract of a mode (`rules/contracts.json`) gives the limits. The adapter of
 |---|---|---|---|
 | No push, no PR, no merge (headless agents) | Hook `hooks/agent_guard.py` blocks the command. git gets a push address that does not exist (`NO_PUSH_ENV`). | The same hook, as a `PreToolUse` hook of Codex. The same push address. | Yes. In both, the hook reads the text of the command, so a script that pushes is not found. The push address still stops that push. |
 | No `--no-verify` (the git hook of the owner looks for secrets) | The same hook. | The same hook. | Yes. |
+| No `sleep` of more than 4 minutes in one command | The same hook. | The same hook. | Yes. |
+| A command of more than 4 minutes does not block the agent | `BASH_MAX_TIMEOUT_MS`: the command goes on in the background. | No setting of shipit. | No. Only the limit of `sleep` counts for Codex. |
 | The agent writes only where its work is | No limit of the operating system. The agent can write each file of the Mac. | Sandbox: it can write its folder, its temporary folder, the git folder of the repo, and the folders of `writable` in `rules/providers.json`. | Codex is stricter. A test tool that writes another folder fails: add the folder to `writable`. |
 | A reviewer must not change the repo (`never_edits`: the reviewers, the security reviewer, the checks of quick, the lead chat and the work chat of shipit home) | The session has no edit tool. The reviewer has the shell: shipit compares the repo before and after each review, and stops the run when it changed. | The hook blocks the edit tool of Codex (`apply_patch`) when `IRS_NO_EDIT` is set. The same check after each review. The sandbox does not make the repo read-only: a reviewer runs tests, and tests write files. | Yes. Effect: none. In both, a shell command can still change a file, and the check after the review finds it. |
 | `tools` with no `Bash` (security reviewer): text in the change cannot make it act | The session has only the tools Read, Grep and Glob. | Codex has no list of tools. The session gets a read-only sandbox with no network, and the hook blocks its edit tool: it can run a command that reads, and no command that writes or sends. | No. Nearest limit. Effect: on Codex the security reviewer can run a program that only reads (for example `git log`). It cannot change a file or send data. The agent can read each file that you can read, in both programs. |
@@ -156,7 +158,7 @@ Measured on 2026-12-28 with codex-cli 0.166.0 and the models of `rules/providers
 | `irs implementme T-4` | 1 or 2 | One question with its question tool. IMPLEMENTME.md passes `plan_check.py`. |
 | `irs quick` | 3 | A spec in the form of the template and the question "Build it?". Then `quick.py` ran 5 headless sessions (build, check, fix, check, page), pushed the branch and opened the PR. Result: "PR waits for you". |
 | `irs ui index.html` | 1 | Screenshots at the 3 sizes with the installed Chrome. It found and corrected the 2 planted faults (a fixed width that scrolls sideways, a `<div>` as a button), and 4 more. |
-| `irs retro T-1` | 3 | One gap at a time. A diff before the change. A worktree of the skills repo, a version, a changelog line, a test case, a push, a PR. No merge. |
+| `irs retro T-1` | 3 | One gap at a time. A diff before the change. A worktree of the skills repo, a version, a test case, a push, a PR. No merge. |
 
 What was different from the text, and what changed:
 - Each talk ended with a command of the plugin (`/irs:architecture`). Corrected in `roles.py` (above).

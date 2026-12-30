@@ -1,4 +1,5 @@
-# Runs the full test suite of this repo on each PR, in parallel. It is the same command as in CLAUDE.md.
+# Runs the full test suite of this repo on each PR, in parallel. It is the command of CLAUDE.md, split across 3 machines.
+# pytest-split gives each machine its part. Each test is in exactly one part.
 # The live skill cases (tests/run.py, the workflow skill-tests) are not part of it. tests/cases/ holds fixtures.
 # The runner image has git, Node.js and Google Chrome. tests/test_layout.py skips without Chrome.
 name: tests
@@ -15,6 +16,10 @@ permissions:
 
 jobs:
   tests:
+    strategy:
+      fail-fast: false # a failure in one part never stops the other parts
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,4 +35,4 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq zsh
           git config --global user.name tests
           git config --global user.email tests@users.noreply.github.com
-      - run: uv run --with pytest --with pytest-xdist --with pyte --with playwright pytest -q -n 4 -rs tests --ignore=tests/cases
+      - run: uv run --with pytest --with pytest-xdist --with pyte --with playwright --with pytest-split pytest -q -n 4 -rs tests --ignore=tests/cases --splits 3 --group ${{ matrix.part }} --splitting-algorithm least_duration

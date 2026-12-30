@@ -125,9 +125,8 @@ def w(tmp_path, monkeypatch):
 @pytest.fixture
 def h(w):
     (w.tmp / "home").mkdir()
-    (w.app / "plan.md").touch()  # an empty plan: only find_repos reads it
-    home = app.Home(w.tmp / "home", w.app.parent)
-    (w.app / "plan.md").unlink()
+    (w.tmp / "repos.txt").write_text(f"{w.app}\n")  # no plan.md: the list lets the app correct conflicts
+    home = app.Home(w.tmp / "home", w.app.parent, file=w.tmp / "repos.txt")
 
     def turn():
         """GitHub is asked, the app looks, and a correction that starts comes to its end. Return the cards."""
@@ -356,6 +355,49 @@ def test_two_checks_in_plan_md_need_no_agent(h, w):
     w.conflict("plan.md", plan.replace("[ ] T-2", "[x] T-2"), plan.replace("[ ] T-1", "[x] T-1"))
     h.turn()
     assert w.agents() == 0 and w.show("plan.md").count("[x]") == 2 and w.pr["mergeable"] == "MERGEABLE"
+
+
+def test_a_changelog_that_main_deleted_needs_no_agent(h, w):
+    w.commit({"CHANGELOG.md": "old\n"})
+    w.conflict("CHANGELOG.md", "new\nold\n", None)
+    h.turn()
+    assert w.agents() == 0 and "CHANGELOG.md" not in git(w.hub, "ls-tree", "--name-only", "work-x") and w.pr["mergeable"] == "MERGEABLE"
+    assert "main deleted it" in w.comments()[0][-1]
+
+
+def test_two_raised_versions_need_no_agent(h, w):
+    text = '{\n "name": "a",\n "version": "%s",\n "x": 1\n}\n'
+    w.commit({"contracts.json": text % "1.4.0"})
+    w.conflict("contracts.json", text % "1.5.0", text % "1.6.2")
+    h.turn()
+    assert w.agents() == 0 and w.show("contracts.json") == (text % "1.7.0").strip() and w.pr["mergeable"] == "MERGEABLE"
+
+
+@pytest.mark.parametrize("name, ours, theirs", [
+    ("SKILL.md", "version: 1.5.0\nname: b\n", "version: 1.6.0\nname: c\n"),
+    ("SKILL.md", "version: 1.5.0\n", None),
+    ("tool.yaml", "version: 1.5.0\n", "version: 1.6.0\n"),
+])
+def test_a_conflict_that_is_not_only_our_own_version_goes_to_the_agent(h, w, name, ours, theirs):
+    w.commit({name: "version: 1.4.0\nname: a\n"})
+    w.conflict(name, ours, theirs)
+    w.set("AGENT", f"echo both > {name}; {DONE % name}")
+    h.turn()
+    assert w.agents() == 1 and w.show(name) == "both"
+
+
+def test_the_agent_gets_only_the_files_that_the_script_did_not_correct(h, w):
+    w.commit({"SKILL.md": "version: 1.4.0\n"})
+    git(w.tmp / "other", "branch", "work-x", "main")
+    w.commit({"SKILL.md": "version: 1.5.0\n"}, "work-x")
+    w.commit({"README.md": "top\nour line\n"}, "work-x")
+    w.commit({"README.md": "top\ntheir line\n", "SKILL.md": "version: 1.6.0\n"})
+    w.pr = {"number": 7, "title": "A line", "url": "https://github.com/me/app/pull/7", "headRefName": "work-x", "body": "b", "state": "OPEN", "baseRefName": "main", "isCrossRepository": False,
+            "author": {"login": "me"}, "mergeable": "CONFLICTING", "additions": 1, "deletions": 0, "changedFiles": 2, "statusCheckRollup": [], "isDraft": False}
+    w.set("AGENT", f"both README.md; {DONE % 'README.md'}")
+    h.turn()
+    asked = (w.tmp / "log.prompt").read_text().split("<files with a conflict>")[1].split("</files")[0]
+    assert asked.strip() == "README.md" and w.show("SKILL.md") == "version: 1.7.0" and "their line" in w.show("README.md")
 
 
 def test_a_conflict_that_a_run_saw_and_that_is_gone_is_a_normal_pr(h, w):

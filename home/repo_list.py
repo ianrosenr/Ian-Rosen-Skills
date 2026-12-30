@@ -26,16 +26,15 @@ def add(text, file, root, have):
     except OSError as e:
         raise ValueError(f"The app cannot read {text}: {e.strerror}") from e
     for other in [*have, *repos.find_repos(root, file)]:
-        if other.name == folder.name:
-            if other.exists() and other.samefile(folder):
-                break
-            raise ValueError(f"Another repo has the folder name {folder.name}: {other}. Two repos with one folder name cannot both show")
-        if other.exists() and other.samefile(folder):  # the same folder, typed with other capital letters
+        if other.exists() and other.samefile(folder):  # the same folder, also typed with other capital letters
+            if repos.same_as(other, repos.listed(file)) or repos.has_plan(other):
+                raise ValueError(f"{folder.name} is already there")
+            folder = other.resolve()  # the app only looks there. The line makes it work
             break
-    else:
-        old = file.read_bytes() if file.exists() else b""
-        file.parent.mkdir(parents=True, exist_ok=True)
-        with file.open("ab") as out:  # it only adds: the lines and the comments of the owner stay
-            out.write((b"\n" if old and not old.endswith(b"\n") else b"") + f"{folder}\n".encode())
-        return folder
-    raise ValueError(f"{folder.name} is already there")
+        if other.name == folder.name:
+            raise ValueError(f"Another repo has the folder name {folder.name}: {other}. Two repos with one folder name cannot both show")
+    old = file.read_bytes() if file.exists() else b""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("ab") as out:  # it only adds: the lines and the comments of the owner stay
+        out.write((b"\n" if old and not old.endswith(b"\n") else b"") + f"{folder}\n".encode())
+    return folder
