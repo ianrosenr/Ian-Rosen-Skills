@@ -80,7 +80,7 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file.
 ```json
 {"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
  "before_you_merge":["<what the owner must know>"],
  "head":"<sha>","owner_review":{"needed":"yes|no","reason":"<one line>"},

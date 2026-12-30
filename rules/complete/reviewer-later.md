@@ -50,6 +50,12 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 
 ## Findings
 - Defects only: things wrong against the spec, the tests, or a named rule. No style preferences, no "consider", no praise.
+- Not a bug: unused code, extra code, a naming or structure point, and a slow or doubled test setup. They are not defects.
+  - Put each in `notes`: `not a bug: <file:line> <the problem>`. It starts no fix.
+  - This wins over a "-> finding" in the checklist, for these problems only.
+  - A real bug is never only a note, also a rare one or one that you found only by reading. A test setup that can make a test wrong or flaky (shared state, the same fixed port, file or database) is a bug.
+  - Security, data loss, the login rule, an unmet Done-when item and a changed behavior with no test stay findings.
+- No findings is a valid result.
 - Every finding has evidence: a failing test or command that you ran, or `file:line` + the rule it breaks (a Done-when item, D-n, an out-of-scope line, or a named rule like CWE-89).
 - You tried a case or saw one, and the code does the wrong or unsafe thing -> never drop it in silence. It is a finding, also when the spec does not name the case: the rule is then the purpose of the change, or a named rule. You decide that it is not a defect -> put it in `notes`: `not a defect: <the case and what happened> | <why>`.
 - A finding that says something does not exist (a test, a caller, a file), or suggests such text -> search the repo first, and put the search in `evidence`.
@@ -174,7 +180,7 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file.
 ```json
 {"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
  "resolved":[{"id":"F-1","miss_reason":"..."}],
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],

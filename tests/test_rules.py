@@ -63,3 +63,13 @@ def test_a_work_chat_proposes_no_build_that_only_adds_proof():
 def test_a_work_reviewer_knows_that_a_skill_text_is_not_documentation():
     """pr_proof.py asks for proof of such a change."""
     assert "is not documentation. Never give it the kind `docs`" in join.complete()["reviewer-work.md"]
+
+
+@pytest.mark.parametrize("mode", ["reviewer-round1", "reviewer-round1-docs", "reviewer-later", "reviewer-comments"])
+def test_a_reviewer_puts_a_problem_that_is_not_a_bug_in_notes(mode):
+    text = join.complete()[f"{mode}.md"]
+    assert "unused code, extra code, a naming or structure point, and a slow or doubled test setup" in text
+    assert "`not a bug: <file:line> <the problem>`. It starts no fix." in text
+    assert 'This wins over a "-> finding" in the checklist, for these problems only.' in text
+    assert "No findings is a valid result." in text
+    assert "|naming|" not in text
