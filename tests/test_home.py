@@ -24,6 +24,7 @@ import claude_client  # noqa: E402
 import commands  # noqa: E402
 import contracts  # noqa: E402
 import home as app  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_tick  # noqa: E402
 import pictures  # noqa: E402
 import providers  # noqa: E402
@@ -1006,8 +1007,76 @@ def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
     assert "small PR" in h.agent("done", ["app:T-3"])
     until(lambda: done == ["T-3"] and not h.ticks)
     for card in ("app:T-1", "app:T-2"):
-        with pytest.raises(ValueError, match="not a task of the owner"):
+        with pytest.raises(ValueError, match="no merged PR"):
             h.agent("done", [card])
+
+
+MERGED = {"title": "T-4: Search", "headRefName": "t-4-search", "baseRefName": "main", "body": "", "isCrossRepository": False}
+
+
+@pytest.fixture
+def ticked(monkeypatch):
+    done = []
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: done.append(tid) or "")
+    return done
+
+
+def test_done_checks_an_item_with_a_merged_pr_and_no_card(h, w, ticked):
+    w.set_merged([MERGED])
+    assert "app:T-4" not in cards(h) and "small PR" in h.agent("done", ["app:T-4"])
+    until(lambda: ticked == ["T-4"] and not h.ticks)
+    call = next(c for c in w.calls("gh") if "merged" in c)
+    assert call[:2] == ["pr", "list"] and "T-4 in:title" in call and call[call.index("--repo") + 1] == "me/app"
+
+
+@pytest.mark.parametrize("card, item, state", [("app:T-1", "T-1", "PR open"), ("app:T-1", "T-1", "not checked"), ("app:pr-9", "T-4", "PR open")])
+def test_done_takes_the_id_of_a_card(h, w, ticked, card, item, state):
+    h.state[0]["cards"] = [{"id": card, "repo": "app", "item": item, "name": "x", "state": state}]
+    w.set_merged([{**MERGED, "title": f"{item}: x", "headRefName": f"t-{item[2:]}-x"}])
+    h.agent("done", [card])
+    until(lambda: ticked == [item] and not h.ticks)
+
+
+@pytest.mark.parametrize("prs", [
+    [],  # no PR, or only a closed one: GitHub is asked for merged PRs only
+    [{**MERGED, "title": "T-40: Search"}],
+    [{**MERGED, "title": "Search, see T-4: it"}],
+    [{**MERGED, "headRefName": "t-40-search"}],
+    [{**MERGED, "headRefName": "done-t-4"}],
+    [{**MERGED, "baseRefName": "dev"}],
+    [{**MERGED, "isCrossRepository": True}],
+    [{**MERGED, "body": "Closes #1\n\nplan.md is in me/plans. The next /irs:shipit wave there checks T-4."}],
+])
+def test_done_refuses_without_a_merged_pr_of_the_item(h, w, ticked, prs):
+    w.set_merged(prs)
+    with pytest.raises(ValueError, match="no merged PR of T-4"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+def test_done_refuses_when_github_does_not_answer(h, ticked, monkeypatch):
+    monkeypatch.setenv("GH_AWAY", "1")
+    with pytest.raises(ValueError, match="GitHub did not answer"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+@pytest.mark.parametrize("card", ["app:T-99", "app:pr-7", "app", "other:T-4"])
+def test_done_refuses_an_id_that_is_not_an_item_of_the_plan(h, w, ticked, card):
+    h.state[0]["cards"] = []
+    w.set_merged([MERGED])
+    with pytest.raises(ValueError, match="not an item of plan.md|No repo"):
+        h.agent("done", [card])
+    assert not ticked
+
+
+def test_a_merged_pr_never_checks_an_owner_task(h, w, ticked):
+    w.set_merged([{**MERGED, "title": "T-3: Account", "headRefName": "t-3-account"}])
+    for cards_now in ([], [{"id": "app:T-3", "repo": "app", "item": "T-3", "name": "x", "state": "PR open"}]):
+        h.state[0]["cards"] = cards_now
+        with pytest.raises(ValueError, match="task of the owner"):
+            h.agent("done", ["app:T-3"])
+    assert not ticked
 
 
 def test_the_merge_button_makes_sure_that_the_item_is_checked(h, monkeypatch):
@@ -1083,6 +1152,230 @@ def test_auto_merge_is_off_or_the_task_is_checked_already(w, tmp_path):
     (w.app / ".git" / "irs-owner-merges").touch()
     assert "auto-merge is off" in plan_tick.tick(w.app, "T-3") and not [c for c in w.calls("gh") if "merge" in c]
     assert plan_tick.tick(w.app, "T-99") == ""
+
+
+CI = "on: [pull_request]\njobs: {}\n"
+PASSED = [{"status": "COMPLETED", "conclusion": "SUCCESS"}]
+
+
+def box_pr(w, change=lambda text: text.replace("[ ] T-4", "[x] T-4"), files=(), **facts):
+    """A branch on the GitHub of on_github() that changes plan.md (and files), and its open PR."""
+    git(w.app, "checkout", "-qB", "box", "origin/main")
+    plan = w.app / "plan.md"
+    plan.write_bytes(change(plan.read_bytes().decode()).encode())
+    for name in files:
+        (w.app / name).write_text("x")
+        git(w.app, "add", name)
+    git(w.app, "commit", "-qam", "box")
+    git(w.app, "push", "-qf", "origin", "HEAD:refs/pull/8/head")
+    sha = git(w.app, "rev-parse", "HEAD")
+    git(w.app, "checkout", "-q", "main")
+    pr = {**PR, "number": 8, "url": "https://github.com/me/app/pull/8", "title": "Plan: a box", "headRefName": "box", "headRefOid": sha, "baseRefName": "main",
+          "changedFiles": 1 + len(files), "statusCheckRollup": PASSED, **facts}
+    w.set_prs([pr])
+    return pr
+
+
+def see(h):
+    """One round of the app: GitHub, the window, and the end of each merge."""
+    h.repos["app"].refresh()
+    h.look()
+    until(lambda: not h.merges.active())
+
+
+def merges(w):
+    return [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+
+
+def with_ci(w):
+    file = w.app / ".github" / "workflows" / "tests.yml"
+    file.parent.mkdir(parents=True)
+    file.write_text(CI)
+    git(w.app, "add", ".github")
+    git(w.app, "commit", "-qm", "ci")
+    git(w.app, "push", "-q", "origin", "main")
+
+
+@pytest.mark.parametrize("ci, rollup", [(True, PASSED), (False, [])])
+def test_the_app_merges_a_pr_that_only_checks_a_box(h, w, tmp_path, ci, rollup):
+    on_github(w, tmp_path)
+    if ci:
+        with_ci(w)
+    pr = box_pr(w, statusCheckRollup=rollup, headRefName="app/a-work-chat")
+    (w.app / "plan.md").write_text("the owner works here")
+    (h.repos["app"].common / "shipit" / "wave-stop").touch()  # `act.py stop` does not turn it off
+    see(h)
+    (call,) = merges(w)
+    assert call[2] == "8" and call[call.index("--match-head-commit") + 1] == pr["headRefOid"] and "--admin" not in call
+    assert "app:pr-8" not in cards(h) and not said(h, LEAD, "note") and (w.app / "plan.md").read_text() == "the owner works here"
+
+
+@pytest.mark.parametrize("make_pr", [
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("Delete old files", "Delete all files")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("\n", "\r\n")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4") + "\n"),
+    dict(change=lambda t: t.replace("Delete old files", "Delete all files")),
+    dict(files=("a.py",)),
+    dict(files=("a.py",), changedFiles=1),  # GitHub counts wrong: the app reads the files itself
+    dict(isCrossRepository=True),
+    dict(isDraft=True),
+    dict(baseRefName="dev"),
+])
+def test_the_app_leaves_each_other_pr_to_the_owner(h, w, tmp_path, make_pr):
+    on_github(w, tmp_path)
+    box_pr(w, **make_pr)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and not said(h, LEAD, "note")
+
+
+def test_a_pr_of_a_box_waits_for_its_checks_and_does_not_show(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    with_ci(w)
+    for rollup in ([], [{"status": "IN_PROGRESS"}]):  # new: GitHub shows no check yet
+        box_pr(w, statusCheckRollup=rollup)
+        see(h)
+        assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert "app:pr-8" not in cards(h)  # a check that runs has no time limit
+    box_pr(w, statusCheckRollup=[])
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "no check passed" in said(h, LEAD, "note")[0]
+
+
+def test_a_pr_of_a_box_that_cannot_merge_shows_again_and_the_lead_chat_says_why_one_time(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}])
+    see(h)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+    (note,) = said(h, LEAD, "note")
+    assert "PR #8 of app" in note and "checks failed" in note
+    again = plan_merge.PlanMerges(h.merges.file, pytest.fail, lambda: None)  # also after a new start of the app
+    again.show([{"cards": []}], [h.repos["app"]], set())
+    monkeypatch.setenv("MERGE_NO", "1")
+    box_pr(w, change=lambda t: t.replace("[ ] T-2", "[x] T-2"))  # a new commit
+    see(h)
+    see(h)
+    see(h)
+    assert len(merges(w)) == 1 and "app:pr-8" in cards(h)
+    assert "a review is required" in said(h, LEAD, "note")[1] and len(said(h, LEAD, "note")) == 2
+
+
+def test_the_off_file_and_a_task_that_is_checked_now(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w, headRefName="done-t-4")
+    h.ticks.add("app:T-4")  # plan_tick.py merges its own PR
+    see(h)
+    assert not merges(w) and not said(h, LEAD, "note")
+    h.ticks.clear()
+    (w.app / ".git" / "irs-owner-merges").touch()
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "Auto-merge is off" in said(h, LEAD, "note")[0]
+
+
+def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    with plan_tick.ONE:
+        h.look()  # it does not wait
+        assert h.merges.active() and not h.quiet() and not merges(w)
+    until(lambda: not h.merges.active())
+    assert len(merges(w)) == 1
+
+
+def test_a_pr_of_a_box_that_changes_the_mark_of_a_checked_item_stays_with_the_owner(h, w, tmp_path):
+    (w.app / "plan.md").write_text((w.app / "plan.md").read_text().replace("[ ] T-2", "[x] T-2"))
+    on_github(w, tmp_path)
+    box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("gone (after: none)", "gone (after: none) (pr: evil/x#1)"))
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+def test_the_app_fetches_main_before_it_merges(h, w, tmp_path):
+    on_github(w, tmp_path)
+    old = git(w.app, "rev-parse", "main")
+    file = w.app / "plan.md"
+    file.write_text(file.read_text().replace("done: gone", "done: gone, but never the backups"))
+    git(w.app, "commit", "-qam", "more")
+    git(w.app, "push", "-q", "origin", "main")
+    pr = box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace(", but never the backups", ""))
+    git(w.app, "update-ref", "refs/remotes/origin/main", old)  # as after a failed fetch
+    h.repos["app"].prs = [pr]
+    h.look()
+    until(lambda: not h.merges.active())
+    h.look()
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+@pytest.mark.parametrize("cause", ["off", "failed"])
+def test_the_time_limit_starts_again_when_a_cause_ends(h, w, tmp_path, monkeypatch, cause):
+    on_github(w, tmp_path)
+    off = w.app / ".git" / "irs-owner-merges"
+    if cause == "off":
+        off.touch()
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}] if cause == "failed" else PASSED)
+    see(h)
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)  # a long time later
+    off.unlink(missing_ok=True)
+    box_pr(w)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_slow_fetch_of_a_pr_does_not_stop_the_look(h, w, tmp_path, monkeypatch):
+    hub = on_github(w, tmp_path)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(hub), str(other))
+    file = other / "plan.md"
+    file.write_text(file.read_text().replace("[ ] T-4", "[x] T-4"))
+    git(other, "-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qam", "box")
+    pr = {**box_pr(w), "headRefOid": git(other, "rev-parse", "HEAD")}
+    git(other, "push", "-qf", "origin", "HEAD:refs/pull/8/head")  # a commit that the clone of the app does not have
+    w.set_prs([pr])
+    real, go = plan_merge.fetch, threading.Event()
+    monkeypatch.setattr(plan_merge, "fetch", lambda *a: go.wait(10) and real(*a))
+    h.repos["app"].refresh()
+    h.look()  # it returns while the fetch waits
+    assert not go.is_set() and "app:pr-8" in cards(h) and not merges(w)
+    h.wake.clear()
+    go.set()
+    assert h.wake.wait(10)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_merge_try_that_changes_nothing_waits_and_in_the_end_the_pr_shows_again(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    monkeypatch.setenv("GH_AWAY", "1")
+    w.log.write_text("")
+    h.wake.clear()
+    for _ in range(3):
+        h.look()
+        until(lambda: not h.merges.active())
+    assert len([c for c in w.calls("gh") if c[:2] == ["pr", "list"]]) == 2 and not h.wake.is_set() and "app:pr-8" not in cards(h)  # the try and its refresh
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    h.look()
+    assert "app:pr-8" in cards(h) and "GitHub did not answer" in said(h, LEAD, "note")[0]
+    monkeypatch.delenv("GH_AWAY")
+    monkeypatch.setattr(plan_merge, "PAUSE", 0)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_the_limit_of_the_tries_does_not_count_while_the_checks_run(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    pr = box_pr(w)
+    w.set_prs([{**pr, "statusCheckRollup": [{"status": "IN_PROGRESS"}]}])  # a second workflow started
+    h.repos["app"].prs = [pr]  # the app does not see it yet, so it tries
+    h.look()
+    until(lambda: not h.merges.active())
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
 
 
 def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):

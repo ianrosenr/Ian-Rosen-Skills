@@ -9,7 +9,8 @@
     act.py build <chat id> <text>     only for a work chat: start the agents that build and review what the instructions say
     act.py continue <chat id>         only for a work chat: go on with its build at the step where it stopped
     act.py note <chat id> <text>      only for a work chat: add lines to the report of its build, for the daily review
-    act.py done <repo>:<item>         the owner did this owner task: check it in plan.md with a small PR, and merge that PR
+    act.py done <repo>:<item>         check a finished item in plan.md with a small PR, and merge that PR: an owner task that the owner did, or an item whose PR is merged
+                                     The app also merges, with no command, an open PR that only checks boxes in plan.md, when its checks pass
     act.py chats                      the separate chats
     act.py chat <chat id>             the last messages of one chat
     act.py tell <chat id> <text>      send a text to a separate chat, also while its agent works. Only the lead agent can do this
