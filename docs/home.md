@@ -192,7 +192,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 |---|---|---|
 | documentation | Each changed file is documentation. A `.html` or `.svg` document holds no script and loads nothing from outside. Any size | The PR says that only documentation changed |
 | frontend | Browser files below `web/` (with `index.html` at the root: also below `src/`), and nothing else but documentation and tests. Any size | The implementer does a real run in a real browser, with a screenshot |
-| small | Fewer than 50 changed lines, without documentation. The repo has `.github/shipit-critical.txt` | The implementer does a real run |
+| small | Fewer than 50 changed lines, without documentation and tests. The repo has `.github/shipit-critical.txt` | The implementer does a real run |
 | full review | Each other change, and each doubt or failed command | The reviewer makes the proof |
 
 A change gets one of the first three paths only when all of this is true:

@@ -55,8 +55,8 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("frontend with no list", WEB, "frontend", "", {".github/shipit-critical.txt": None}),
     ("frontend below src with index.html", {"src/a.tsx": lines(80), "index.html": "<p></p>\n", **TEST}, "frontend", "", {"index.html": "<p>\n"}),
     ("src with no index.html", {"src/a.tsx": lines(80), **TEST}, "full", "changed lines", {}),
-    ("49 lines", {"src/a.py": lines(47), "tests/test_a.py": "a\n"}, "small", "49", {}),  # 47 added and 1 removed in src/a.py, and 1 line of the test
-    ("50 lines", {"src/a.py": lines(47), "tests/test_a.py": "a\nb\n"}, "full", "50", {}),
+    ("49 lines, tests do not count", {"src/a.py": lines(48), "tests/test_a.py": lines(200)}, "small", "49 changed lines without documentation and tests", {}),  # 48 added and 1 removed
+    ("50 lines, tests do not count", {"src/a.py": lines(49), "tests/test_a.py": lines(200)}, "full", "50 changed lines without documentation and tests", {}),
     ("documentation lines do not count", {"src/a.py": "b\n", "docs/x.md": lines(500), **TEST}, "small", "small", {}),
     ("small with no list", {"src/a.py": "b\n", **TEST}, "full", "no .github/shipit-critical.txt", {".github/shipit-critical.txt": None}),
     ("a critical file", {"app/pay/a.py": "b\n", **TEST}, "full", "critical", {}),
@@ -90,6 +90,12 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("an event handler after a quote", {"docs/a.html": '<img alt="a"onerror=x()>\n'}, "full", "script", {}),
     ("a script with a namespace", {"docs/a.svg": "<s:script>x()</s:script>\n"}, "full", "script", {}),
     ("an event handler in a page", {"web/a.html": "<svg/onload=x()></svg>\n", **TEST}, "full", "reviewer must read", {}),
+    ("a React handler on the line of its tag", {"web/a.jsx": "<button onClick={save}>\n", **TEST}, "frontend", "", {}),
+    ("a React handler on its own line", {"web/a.tsx": "<button\n  onClick={save}\n  onChange = {(e) => set(e)}\n>\n", **TEST}, "frontend", "", {}),
+    ("a React handler in a .js and a .ts file", {"web/a.js": "<input onChange = {set} />\n", "web/b.ts": "<input onBlur={set} />\n", **TEST}, "frontend", "", {}),
+    ("an event handler as text in a script", {"web/a.jsx": "const s = '<svg/onload=x()>'\n", **TEST}, "full", "reviewer must read", {}),
+    ("a text handler after a React handler", {"web/a.js": "const s = '<a onClick={a} onload=x()>'\n", **TEST}, "full", "reviewer must read", {}),
+    ("a brace value in a page is a script", {"web/a.html": "<body onload={x()}>\n", **TEST}, "full", "reviewer must read", {}),
     ("a name that git quotes", {"web/caf\u00e9.js": "el.innerHTML = name\n", **TEST}, "full", "file name", {}),
     ("a name that git quotes, in a test", {"web/a.js": "b\n", "tests/test_\u00e9.py": "urlopen(x)\n"}, "full", "file name", {}),
     ("a name with the text of a diff line", {"web/x b/y.js": "el.innerHTML = name\n", **TEST}, "full", "reviewer must read", {}),

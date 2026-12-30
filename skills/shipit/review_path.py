@@ -18,10 +18,12 @@ from run_record import read_json
 from shell import run
 
 DOCUMENTATION, FRONTEND, SMALL, FULL = "documentation", "frontend", "small", "full"
-# A change with this many changed lines or more, without the lines of documentation, is not small. In the saved first reviews of work chat builds,
+# A change with this many changed lines or more, without the lines of documentation and tests, is not small. In the saved first reviews of work chat builds,
 # a finding was in 1 of 8 builds below 50 changed lines, in 6 of 9 builds from 50 to 199 lines, and in 44 of 48 builds from 200 lines.
+# These numbers counted the lines of tests.
 LIMIT_LINES = 50
 NO_LIST = "no critical list"  # the key of automerge.critical(). Only a small change needs the list
+SCRIPTS = (".js", ".jsx", ".ts", ".tsx")  # in these files, `onClick={save}` gives a function to the page. It is not a text that runs
 BROWSER = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".css", ".html", ".htm", ".svg")
 SETTING = re.compile(r"\.(config|conf)\.|^\.\w+rc\.|^(gulpfile|gruntfile|webpack|rollup|vite|vitest|karma|jest|babel|postcss|tailwind|esbuild|playwright|cypress|eslint|prettier|tsup)\b[.-]", re.IGNORECASE)
 SERVER_NAME = re.compile(r"(^|[.+_-])(server|middleware)[.+_-]|^\+?route\.")
@@ -38,7 +40,9 @@ SECRETS = re.compile(r"(?i)log[-_ ]?(in(?!(fo(?-i:(?![a-z]))|put|dex))|on|out(?!
 # Changed lines that no reviewer must miss, by the kind of the file. A hit gives the full review.
 PAGE_RISK = re.compile(r"""(?i:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|dangerouslySetInnerHTML|v-html|\{@html|document\.write|\beval\(|new\s+Function|postMessage|onmessage|addEventListener\(\s*["']message|"""
                        r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=))"""
-                       r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
+                       r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
+HANDLER = re.compile(r"""<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=""")  # an event handler on the line of its tag
+SCRIPT_HANDLER = re.compile(HANDLER.pattern + r"(?!\s*\{)")
 SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
                          r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)""")
 TEST_RISK = re.compile(r"""urlopen\(|\brequests\.\w+\(|\bhttpx\.|\bsocket\.|\bfetch\(|XMLHttpRequest|new\s+WebSocket""")
@@ -101,16 +105,16 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
         return FULL, f"the change touches a login, a key, a token or another secret ({where})"
     tests = [f for f in others if automerge.TEST.search(f)]
     index = bool(git(wt, "ls-tree", "--name-only", main, "--", "index.html"))
-    front = [f for f in others if f not in tests]
-    lines = sum(files[f] for f in others)
-    if front and all(frontend(wt, base, head, f, index) for f in front):
+    product = [f for f in others if f not in tests]
+    lines = sum(files[f] for f in product)
+    if product and all(frontend(wt, base, head, f, index) for f in product):
         path, why = FRONTEND, "only frontend files, documentation and tests changed"
     elif lines >= LIMIT_LINES:
-        return FULL, f"the change is not only frontend, and it has {lines} changed lines (a small change has fewer than {LIMIT_LINES})"
+        return FULL, f"the change is not only frontend, and it has {lines} changed lines without documentation and tests (a small change has fewer than {LIMIT_LINES})"
     elif NO_LIST in hits:
         return FULL, f"the change is not only frontend, and main has no {automerge.LIST}"
     else:
-        path, why = SMALL, f"the change is small: {lines} changed lines without documentation (the limit is {LIMIT_LINES})"
+        path, why = SMALL, f"the change is small: {lines} changed lines without documentation and tests (the limit is {LIMIT_LINES})"
     if where := risk(patch, files, others):
         return FULL, f"the change has a line that a reviewer must read ({where})"
     code = any(not automerge.TEXT.search(f) for f in files)
@@ -167,8 +171,10 @@ def risk(patch, files, others):
             continue
         if automerge.TEST.search(path):
             patterns = [TEST_RISK, *(re.compile(automerge.LINES[rule]) for rule in TEST_RULES)]
+        elif path.lower().endswith(BROWSER):
+            patterns = [PAGE_RISK, SCRIPT_HANDLER if path.lower().endswith(SCRIPTS) else HANDLER]
         else:
-            patterns = [PAGE_RISK if path.lower().endswith(BROWSER) else SERVER_RISK]
+            patterns = [SERVER_RISK]
         if any(p.search(line[1:]) for p in patterns):
             return path
     return ""
