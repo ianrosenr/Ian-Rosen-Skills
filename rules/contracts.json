@@ -374,7 +374,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.7.0",
+   "version": "2.8.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
