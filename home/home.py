@@ -21,10 +21,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
+PAUSE = 10  # seconds with no new terminal dialog after a "No"
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import held  # noqa: E402
+import holds  # noqa: E402
 import merge_order  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
@@ -52,6 +55,7 @@ from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
+from terminals import Terminals  # noqa: E402
 from work import place  # noqa: E402
 from usage import Usage  # noqa: E402
 
@@ -73,11 +77,13 @@ class Home:
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
+        self.refused = -PAUSE  # when the owner said no to a terminal
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
+        self.terminals = Terminals(lambda all_: self.windows.tell({"type": "terminals", "terminals": all_}))
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         act = HERE / "act.py"
@@ -104,7 +110,7 @@ class Home:
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         self.merges.show(looks, all_repos, set(self.ticks))
         merge_order.apply(looks, order)
-        looks = [self.checked.split(x) for x in looks]
+        looks = [self.checked.split(x) for x in held.mark(looks, self.repos, self.chats.all)]  # after apply: a held PR has no place in the merge order
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
             look["hold"] = self.auto.hold(self.repos[look["name"]], look) if look["plan"] and not look["running"] else ""
@@ -184,6 +190,7 @@ class Home:
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in r["cards"]]
+            lines += held.lines(self.repos, self.repos[r["name"]])
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
@@ -204,7 +211,9 @@ class Home:
     def refresh(self):
         """Ask GitHub about all repos at the same time. The looks wait for it."""
         with ThreadPoolExecutor(max(1, len(self.repos))) as pool:
-            list(pool.map(lambda r: r.refresh(), self.repos.values()))
+            list(pool.map(lambda r: (r.refresh(), held.tidy(r, self.repos)), self.repos.values()))
+        for r in held.all_unlisted(self.repos):  # after the fetch of each plan
+            held.tidy(r, self.repos)
 
     def tell_lead(self, text):
         self.refresh()
@@ -221,19 +230,33 @@ class Home:
         self.windows.tell({"type": "state", **self.about()})
 
     def allow(self):
-        """Ask the owner, in a dialog of the Mac, if a new browser can get in. One dialog at a time."""
+        """Ask the owner if a new browser can get in."""
+        return self.dialog("A browser wants to open shipit home. It can then talk to your agents, merge PRs, and ask to run commands on this Mac. Did you press the button on the page now?")
+
+    def allow_terminal(self, code):
+        """Ask the owner if this browser can use terminals. code: the page that asks shows it too. After a "No", it waits before it asks again."""
+        if time.monotonic() < self.refused + PAUSE:
+            return False
+        allowed = self.dialog(f'A browser wants a terminal in shipit home. This browser can then run any command on this Mac. Did you press \\"Terminal\\" now? Its page shows the code {code}.')
+        if not allowed:
+            self.refused = time.monotonic()
+        return allowed
+
+    def dialog(self, question):
+        """A dialog of the Mac with "No" and "Allow". True for "Allow". One dialog at a time."""
         if not self.asking.acquire(blocking=False):
             return False
         try:
-            text = 'display dialog "A browser wants to open shipit home. It can then talk to your agents and merge PRs. Did you press the button on the page now?" with title "shipit home" buttons {"No", "Allow"} default button "No" cancel button "No" giving up after 60'
+            text = f'display dialog "{question}" with title "shipit home" buttons {{"No", "Allow"}} default button "No" cancel button "No" giving up after 60'
             r = subprocess.run(["osascript", "-e", text], capture_output=True, text=True)
             return r.returncode == 0 and "button returned:Allow" in r.stdout
         finally:
             self.asking.release()
 
     def quiet(self):
-        """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        """True when nothing breaks if the app starts again. An idle terminal does not count: the app closes it."""
+        return (not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+                and not self.terminals.busy())
 
     # ------------------------------------------------------------ the logins
 
@@ -316,7 +339,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS}
+            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS, "terminals": self.terminals.list()}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -344,6 +367,20 @@ class Home:
         if not work:
             raise ValueError(f"not known: {path}")
         return work(data)
+
+    def do_terminal_open(self, data):
+        repo = self.repos[data["repo"]] if data.get("repo") else None  # none: the projects folder
+        folder, name = (repo.folder, repo.name) if repo else (self.root, self.root.name)
+        return {"id": self.terminals.open(folder, name, data["cols"], data["rows"])}  # no command from the page: it gets only the login shell
+
+    def do_terminal_input(self, data):
+        self.terminals.get(data["id"]).write(data["data"].encode(errors="replace"))
+
+    def do_terminal_resize(self, data):
+        self.terminals.get(data["id"]).resize(data["cols"], data["rows"])
+
+    def do_terminal_close(self, data):
+        self.terminals.close(data["id"])
 
     def do_send(self, data):
         text, images = data["text"].strip(), pictures.read(data.get("images", []))
@@ -558,15 +595,22 @@ class Home:
 
     def do_merge(self, data):
         c = self.find_card(data["card"])
+        if hold := held.on_card(c, self.repos):  # the file, not the last look. A PR of a repo that is not listed has no facts
+            raise ValueError(f"This PR is {holds.said(hold)}. End the hold first")
         if not c["pr"]:
             raise ValueError("GitHub did not give the facts of this PR yet. Wait one minute")
         if c["pr"]["sha"] != data["sha"]:
             raise ValueError("The PR has new code since you opened it. Read it again")
-        actions.merge(c["url"], data["sha"])
         repo = self.repos[c["repo"]]
+        actions.merge(c["url"], data["sha"])
         if c["item"].startswith("T-") and self.item_id(c) not in self.ticks and repos.PULL.search(c["url"])[1].lower() == repo.github.lower():
             self.tick(c)  # the PR checks its item. A PR that lost this check would make shipit build the item again
         self.wake.set()
+
+    def do_release(self, data):
+        """The owner ends the hold on a card."""
+        held.release(self.repos, self.chats.all, self.state, self.find_card(data["card"])["id"])
+        self.look()
 
     def do_conflict(self, data):
         """The owner answers the question of an agent about a conflict, or starts it one more time (no answer)."""
@@ -643,6 +687,12 @@ class Home:
             if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")
             return self.tell(*words)
+        if do in ("hold", "release"):
+            if caller != LEAD:
+                raise ValueError("Only the lead agent can hold a PR or end a hold")
+            said = (held.put if do == "hold" else held.release)(self.repos, self.chats.all, self.state, *words)
+            self.look()
+            return said
         if do == "stop-chat":
             if caller != LEAD:
                 raise ValueError("Only the lead agent can stop another chat")
@@ -746,6 +796,7 @@ def serve(root):
     except KeyboardInterrupt:
         print("shipit home stops.", flush=True)
     finally:
+        home.terminals.stop()
         home.chats.stop()
         home.logins.stop()
         running.unlink(missing_ok=True)

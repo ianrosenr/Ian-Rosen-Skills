@@ -16,6 +16,9 @@
     act.py tell <chat id> <text>      send a text to a separate chat, also while its agent works. Only the lead agent can do this
     act.py stop-chat <chat id> [text] the same as Stop in a separate chat: its build and its agent. Then the agent gets the text. Only the lead agent can do this
     act.py open <repo>:<item>         show the owner an item in the window
+    act.py hold <PR url or repo:item> <reason> [PR url that must merge first]
+                                      the PR, or the item that still builds, is not ready and no automatic merge of shipit merges it. Only the lead agent can do this
+    act.py release <PR url or repo:item>  end the hold. Only the lead agent can do this
 There is no other merge: only the owner merges code, with the button on the card.
 """
 
@@ -25,7 +28,7 @@ import sys
 import urllib.error
 import urllib.request
 
-COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "note": 2, "done": 1, "chats": 0, "chat": 1, "tell": 2, "stop-chat": (1, 2), "open": 1}
+COMMANDS = {"state": 0, "card": 1, "start": 1, "stop": 1, "change": 2, "new": 3, "build": 2, "continue": 1, "note": 2, "done": 1, "chats": 0, "chat": 1, "tell": 2, "stop-chat": (1, 2), "open": 1, "hold": (2, 3), "release": 1}
 
 
 def main():

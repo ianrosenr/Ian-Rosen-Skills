@@ -72,6 +72,7 @@ def world(folder):
     w.draft = draft
     w.set_prs([later, {**home_world.PR, "baseRefName": "main"}, draft])  # #8 needs #7, so the list shows the order words. #9 is a draft
     (folder / "me").mkdir()
+    (folder / "me" / ".zshrc").write_text("PROMPT='me@mac %1~ %% '\nHISTFILE=\n")  # a terminal of the window: no real user or host name on a picture
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
         subprocess.run(["git", *args], cwd=w.app, check=True)
@@ -113,10 +114,12 @@ def main(folder):
     for chat in (login, export):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
-    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft])
+    held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held])
     for r in home.repos.values():
         r.refresh()
     home.look()
+    home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")

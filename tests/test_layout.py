@@ -10,7 +10,7 @@ from home_world import PR, ROOT
 from test_home import call, h, models, until, w, wave  # noqa: F401 (fixtures)
 
 BORDERS = {"rail": "Width of the list", "pane": "Width of the open item", "card": "Height of the facts of the item",
-           "term-lead": "Height of the commands of the lead agent", "term-item": "Height of the commands of the item"}
+           "bottom": "Height of the bottom panes", "right": "Width of the right column"}
 PARTS = ["#rail", "#lead", "#pane", "#pane .card", "#pane .log"]
 
 
@@ -55,7 +55,7 @@ class Window:
 
     def grab(self, name, press=True):
         at = self.border(name).bounding_box()
-        upright = name in ("rail", "pane")
+        upright = name in ("rail", "pane", "right")
         x, y = (at["x"] + at["width"] / 2, at["y"] + 200) if upright else (at["x"] + 100, at["y"] + at["height"] / 2)
         if press:
             self.page.mouse.move(x, y)
@@ -64,7 +64,7 @@ class Window:
 
     def drag(self, name, by):
         x, y = self.grab(name)
-        upright = name in ("rail", "pane")
+        upright = name in ("rail", "pane", "right")
         self.page.mouse.move(x + (by if upright else 0), y + (0 if upright else by), steps=5)
         self.page.mouse.up()
 
@@ -110,6 +110,35 @@ def test_the_owner_can_stop_a_chat_that_waits_for_a_usage_limit(window, h):
     stop.click()
     stop.wait_for(state="hidden")
     assert "wait" not in h.chats.all[chat]
+
+
+def test_a_message_that_comes_while_a_chat_loads_stays(window, h):
+    p, held = window.page, []
+    p.route("**/api/chat?id=lead", lambda route: held.append((route, route.fetch())))  # the answer from before the message
+    p.reload()
+    until(lambda: p.wait_for_timeout(20) or held)  # the wait lets Playwright call the route
+    h.chats.entry("lead", "agent", "This comes during the load.")
+    h.windows.tell({"type": "said", "text": "sent"})  # the page gets it after the message
+    p.locator("#toast.show", has_text="sent").wait_for()
+    route, answer = held[0]
+    route.fulfill(response=answer)
+    p.locator("#lead .log", has_text="This comes during the load.").wait_for(timeout=5000)
+
+
+def test_a_load_from_before_a_break_does_not_hide_the_messages_of_the_break(window, h):
+    p, held = window.page, []
+    p.route("**/api/chat?id=lead", lambda route: held.append((route, route.fetch())) if len(held) < 2 else route.continue_())
+    p.reload()
+    until(lambda: p.wait_for_timeout(20) or held)
+    with h.windows.lock:  # the event stream ends, as Windows.tell ends it for a full queue
+        for q in h.windows.queues:
+            q.put_nowait(None)
+        h.windows.queues.clear()
+    h.chats.entry("lead", "agent", "This comes during the break.")
+    until(lambda: p.wait_for_timeout(20) or len(held) == 2)  # the page connected again and asks again
+    for route, answer in held:
+        route.fulfill(response=answer)
+    p.locator("#lead .log", has_text="This comes during the break.").wait_for(timeout=5000)
 
 
 def test_each_border_drags_its_panel(window):
@@ -336,8 +365,8 @@ def terminal_of_the_item(h, window):
     for i in range(30):
         run(h, chat, i)
     window.open()
-    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
-    term = window.page.locator("#pane .term")
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
+    term = window.page.locator("#commands .term")
     until(lambda: term.locator("article").count() >= 30)
     return chat, term
 
@@ -352,7 +381,7 @@ def test_large_facts_leave_room_for_the_terminal(h, window):
     window.open()
     window.drag("card", 3000)
     terminal_of_the_item(h, window)
-    assert window.box("#pane .term-place")["height"] > 119  # the browser divides the space in parts of a pixel
+    assert window.box("#commands .holds")["height"] > 119  # the browser divides the space in parts of a pixel
     assert_all_inside(window, 1400)
 
 
@@ -397,16 +426,14 @@ def test_an_open_line_and_a_selected_text_stay_while_the_agent_writes(window, h)
     assert selected == "An older message." and steps.count() == 1 and steps.evaluate("(x) => x.open") and steps.locator("p").all_inner_texts() == ["Read a.py", "Read b.py", "Read c.py"]
 
 
-def open_both_terminals(h, window):
+def open_commands(h, window):
     chat = item_chat(h)
+    for i in range(30):
+        run(h, chat, i)
     long_chat(h, "lead")
-    for of in (chat, "lead"):
-        for i in range(30):
-            run(h, of, i)
     window.open()
-    for part in ("#lead", "#pane"):
-        window.page.locator(part).get_by_role("button", name="Terminal").click()
-        until(lambda: window.page.locator(f"{part} .term article").count() >= 30)
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
+    until(lambda: window.page.locator("#commands .term article").count() >= 30)
     return chat
 
 
@@ -414,59 +441,48 @@ def height(window, selector):
     return window.box(selector)["height"]
 
 
-def test_the_commands_panel_has_a_border_in_the_lead_chat_and_in_the_item(h, window):
+def test_the_commands_pane_has_a_border_at_the_bottom_and_at_the_right(h, window):
     window.open()
-    assert window.page.get_by_role("separator", name=BORDERS["term-lead"]).count() == 0  # closed panel: no border
-    open_both_terminals(h, window)
-    lead, item = height(window, "#lead .term-place"), height(window, "#pane .term-place")
-    window.drag("term-lead", -100)
-    assert close(height(window, "#lead .term-place"), lead + 100) and close(height(window, "#pane .term-place"), item)
-    window.drag("term-item", 40)
-    assert close(height(window, "#pane .term-place"), item - 40) and close(height(window, "#lead .term-place"), lead + 100)
-    window.border("term-item").press("ArrowUp")
-    assert close(height(window, "#pane .term-place"), item - 24)
-    mine = height(window, "#lead .term-place"), height(window, "#pane .term-place")
+    assert window.page.get_by_role("separator", name=BORDERS["bottom"]).count() == 0  # closed pane: no border
+    open_commands(h, window)  # an item is open -> the pane is at the bottom
+    start = height(window, "#bottom")
+    window.drag("bottom", -60)
+    assert close(height(window, "#bottom"), start + 60)
+    window.border("bottom").press("ArrowUp")
+    assert close(height(window, "#bottom"), start + 76)
     window.page.reload()
     window.open()
-    for part in ("#lead", "#pane"):
-        window.page.locator(part).get_by_role("button", name="Terminal").click()
-        window.page.locator(f"{part} .term article").first.wait_for()
-    assert close(height(window, "#lead .term-place"), mine[0]) and close(height(window, "#pane .term-place"), mine[1])
-    for name in ("term-lead", "term-item"):
-        window.page.mouse.dblclick(*window.grab(name, press=False))
-    assert close(height(window, "#lead .term-place"), lead) and close(height(window, "#pane .term-place"), item)
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
+    window.page.locator("#commands .term article").first.wait_for()
+    assert close(height(window, "#bottom"), start + 76)
+    window.page.mouse.dblclick(*window.grab("bottom", press=False))
+    assert close(height(window, "#bottom"), start)
+    window.page.locator("#commands").get_by_role("button", name="Move to the right").click()
+    wide = window.box("#right")["width"]
+    window.drag("right", 30)
+    assert close(window.box("#right")["width"], wide - 30)
 
 
 def test_the_commands_border_keeps_the_reading_position(h, window):
-    open_both_terminals(h, window)
-    log, term = window.page.locator("#lead .log"), window.page.locator("#pane .term")
+    open_commands(h, window)
+    log, term = window.page.locator("#lead .log"), window.page.locator("#commands .term")
     log.evaluate("log => { log.scrollTop = 900; }")
     term.evaluate("term => { term.scrollTop = 300; }")
     before = log.evaluate(TOP)
-    window.drag("term-lead", -120)
-    window.drag("term-item", -80)
+    window.drag("bottom", -80)
     after = log.evaluate(TOP)
     assert after[0] == before[0] and abs(after[1] - before[1]) < 0.15 and abs(term.evaluate("t => t.scrollTop") - 300) < 3
     term.evaluate("term => { term.scrollTop = term.scrollHeight; }")
-    window.drag("term-item", 60)
+    window.drag("bottom", 60)
     assert term.evaluate("t => t.scrollHeight - t.scrollTop - t.clientHeight") < 2
 
 
-def test_a_very_far_drag_of_the_commands_borders_leaves_each_border(h, window):
-    open_both_terminals(h, window)
-    for by, sizes in ((3000, 48), (-3000, None)):
-        for name, part in (("term-lead", "#lead"), ("term-item", "#pane")):
-            window.drag(name, by)
-            if sizes:
-                assert close(height(window, f"{part} .term-place"), sizes)
-            else:
-                assert height(window, f"{part} .log") >= 60 and height(window, f"{part} .term-place") > 200
-            assert window.border(name).evaluate("x => x.checkVisibility()") and window.box(f"{part} .write")["y"] + height(window, f"{part} .write") <= 801
-    assert height(window, "#pane .card") >= 40
-    for name, part in (("term-lead", "#lead"), ("term-item", "#pane")):  # and back
-        start = height(window, f"{part} .term-place")
-        window.drag(name, 100)
-        assert close(height(window, f"{part} .term-place"), start - 100)
+def test_a_very_far_drag_of_the_commands_border_leaves_each_part(h, window):
+    open_commands(h, window)
+    for by in (3000, -3000):
+        window.drag("bottom", by)
+        assert window.border("bottom").evaluate("x => x.checkVisibility()")
+        assert height(window, "#bottom") >= 139 and height(window, "#lead") >= 359 and height(window, "#lead .log") >= 60
 
 
 GROUPS = {"usage": "Height of the usage of your plans", "Waiting on you": "Height of Waiting on you", "Repos": "Height of Repos", "Chats": "Height of Chats"}
@@ -482,10 +498,15 @@ def list_with_groups(h, w, window):
     window.page.reload()
     window.page.locator("#rail .usage h2").first.wait_for()
     window.page.locator('#rail [data-group="Chats"]').wait_for()
+    window.page.locator("#lead .head select").wait_for()  # the last part of the first draw: the list can draw before it
 
 
 def group(window, name):
     return window.page.locator(f'#rail [data-group="{name}"]')
+
+
+def box(part):
+    return until(part.bounding_box)  # no box when the list draws again during the measure
 
 
 def drag_group(window, name, by):
@@ -536,19 +557,19 @@ def test_a_group_taller_than_the_window_scrolls_inside_and_its_border_does_not_j
     list_with_groups(h, w, window)
     window.page.set_viewport_size({"width": 1400, "height": 300})
     chats = group(window, "Chats")
-    assert chats.evaluate("g => g.scrollHeight > g.clientHeight")
-    tall = chats.bounding_box()["height"]
+    until(lambda: chats.evaluate("g => g.scrollHeight > g.clientHeight"))  # the page draws the new size a moment later
+    tall = box(chats)["height"]
     assert close(tall, 260)
     window.page.locator("#rail").evaluate("x => { x.scrollTop = x.scrollHeight; }")
     border = window.page.get_by_role("separator", name=GROUPS["Chats"])
-    start = border.bounding_box()["y"]
+    start = box(border)["y"]
     by = 5 if how == "drag" else 16
     if how == "drag":
         drag_group(window, "Chats", -by)
     else:
         border.press("ArrowUp")
-    assert close(chats.bounding_box()["height"], tall - by)
-    assert close(border.bounding_box()["y"], start - by)
+    assert close(box(chats)["height"], tall - by)
+    assert close(box(border)["y"], start - by)
 
 
 @pytest.mark.parametrize("width, high", [(1000, 600), (900, 500), (1400, 500)])
@@ -558,9 +579,9 @@ def test_an_open_commands_panel_with_no_set_size_keeps_its_smallest_height(h, wi
         run(h, chat, i)
     window.page.set_viewport_size({"width": width, "height": high})
     window.open()
-    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
-    window.page.locator("#pane .term article").first.wait_for()
-    assert height(window, "#pane .term-place") >= 47.9
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
+    window.page.locator("#commands .term article").first.wait_for()
+    assert height(window, "#commands .holds") >= 47.9
 
 
 @pytest.mark.parametrize("width", [800, 1400])
@@ -589,7 +610,7 @@ def test_a_redraw_of_the_list_keeps_the_sizes_the_scroll_and_the_focus(h, w, win
     border.press("ArrowDown")
     assert close(chats.bounding_box()["height"], 115)
     window.page.reload()
-    until(lambda: close(chats.bounding_box()["height"], 115))
+    until(lambda: (box := chats.bounding_box()) and close(box["height"], 115))  # no box before the list is drawn
     window.page.set_viewport_size({"width": 600, "height": 800})
     window.page.locator("#tabs button").first.click()
     assert chats.bounding_box()["height"] > 200 and window.page.get_by_role("separator").count() == 0
@@ -603,34 +624,36 @@ def test_a_middle_window_has_each_border_between_two_visible_parts(h, w, window,
     window.page.set_viewport_size({"width": width, "height": 800})
     window.open()
     assert window.page.get_by_role("separator", name=BORDERS["pane"]).count() == 0
-    window.page.locator("#pane").get_by_role("button", name="Terminal").click()
-    window.page.locator("#pane .term article").wait_for()
-    for name, selector, by, side, want in (("rail", "#rail", -60, "width", -60), ("card", "#pane .card", -50, "height", -50), ("term-item", "#pane .term-place", -40, "height", 40)):
+    window.page.locator("#pane").get_by_role("button", name="Agent commands").click()
+    window.page.locator("#commands .term article").wait_for()
+    for name, selector, by, side, want in (("rail", "#rail", -60, "width", -60), ("card", "#pane .card", -50, "height", -50), ("bottom", "#bottom", -40, "height", 40)):
         start = window.box(selector)[side]
         window.drag(name, by)
         assert close(window.box(selector)[side], start + want), name
     start = group(window, "Chats").bounding_box()["height"]
     drag_group(window, "Chats", -50)
     assert close(group(window, "Chats").bounding_box()["height"], start - 50)
-    for name, by in (("rail", 3000), ("card", 3000), ("term-item", -3000)):
+    for name, by in (("rail", 3000), ("card", 3000), ("bottom", -3000)):
         window.drag(name, by)
     assert window.box("#pane")["width"] >= 260 and height(window, "#pane .log") >= 60 and height(window, "#pane .card") >= 40
     assert window.box("#pane .write")["y"] + height(window, "#pane .write") <= 801
     window.page.keyboard.press("Escape")
-    window.page.locator("#lead .head").get_by_role("button", name="Terminal").click()
-    assert window.box("#lead")["width"] >= 240 and window.border("term-lead").evaluate("x => x.checkVisibility()")
+    window.page.locator("#lead .head").get_by_role("button", name="Agent commands").click()
+    assert window.box("#lead")["width"] >= 240 and window.border("bottom").evaluate("x => x.checkVisibility()")
 
 
 # ---------------------------------------------------------------- the top bar of a chat
 
-# What is in the bar, the button Terminal first. Each entry: its box, and if something covers it.
+# What is in the bar, the button Agent commands first. Each entry: its box, and if something covers it.
 BAR = """(part) => {
   const head = document.querySelector(part + " .head"), all = [...head.querySelectorAll("button, select, .with, .why:not(:empty)")];
-  const terminal = all.find((x) => x.textContent === "Terminal"), select = head.querySelector("select"), compact = all.find((x) => x.textContent === "Compact");
+  const terminal = all.find((x) => x.textContent === "Agent commands"), select = head.querySelector("select"), compact = all.find((x) => x.textContent === "Compact");
   const row = (x) => { const a = x.getBoundingClientRect(), b = terminal.getBoundingClientRect(); return Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 4; };
   const boxes = all.filter((x) => !x.matches(".with")).map((x) => x.getBoundingClientRect()), outer = document.querySelector(part).getBoundingClientRect();
+  const pad = getComputedStyle(head), room = head.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
   return {
     row: [select, compact].map(row),
+    fits: compact.getBoundingClientRect().width + 6 + terminal.getBoundingClientRect().width <= room, // room for both on one row
     together: new Set([...head.querySelectorAll("button")].map((x) => Math.round(x.getBoundingClientRect().top))).size === 1,
     inside: boxes.every((r) => r.width > 0 && r.left >= outer.left - 0.5 && r.right <= outer.right + 0.5),
     apart: boxes.every((a, i) => boxes.slice(i + 1).every((b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)),
@@ -642,16 +665,17 @@ BAR = """(part) => {
 
 def open_chat(h, window, kind):
     if kind == "lead":
-        return "lead", "#lead"
-    if kind == "item":
+        chat = "lead"
+    elif kind == "item":
         chat = item_chat(h)
         window.open()
     else:
         chat = h.post("new", {"repo": "app", "provider": "claude"})["chat"]
         window.page.reload()
         window.page.locator("#rail button.row", has_text=h.chats.about(chat)["title"]).first.click()
-    window.page.locator("#pane .head select").wait_for()
-    return chat, "#pane"
+    part = "#lead" if kind == "lead" else "#pane"
+    window.page.locator(f"{part} .head select").wait_for()
+    return chat, part
 
 
 @pytest.mark.parametrize("kind", ["lead", "item", "work"])
@@ -683,7 +707,8 @@ def test_a_narrow_top_bar_cuts_no_button_and_puts_none_on_another(h, window, wid
                 window.page.locator("#tabs button", has_text=re.compile("lead", re.I)).click()
         window.page.locator(f"{part} .head select").wait_for()
         got = window.page.evaluate(BAR, part)
-        assert got["inside"] and got["apart"] and got["whole"] and got["row"][1], (part, got)  # Compact stays beside Terminal
+        assert got["inside"] and got["apart"] and got["whole"], (part, got)
+        assert got["row"][1] or not got["fits"], (part, got)  # Compact stays beside Agent commands. No room -> the buttons wrap
 
 
 def test_the_model_list_and_the_focus_stay_when_the_window_draws_again(h, w, window):
@@ -754,5 +779,12 @@ def test_a_status_message_does_not_put_compact_and_terminal_on_two_rows(h, windo
     window.open()
     window.page.locator("#pane .head").get_by_role("button", name="Compact").click()
     window.page.locator("#pane .head").get_by_text("Compact is queued").wait_for()
+    # The fonts of each system have their own widths. So find the first width with room for one row without the message.
+    hidden = window.page.add_style_tag(content="#pane .why { display: none }")
+    for width in range(1400, 1800, 20):
+        window.page.set_viewport_size({"width": width, "height": 900})
+        if window.page.evaluate(BAR, "#pane")["row"] == [True, True]:
+            break
+    hidden.evaluate("x => x.remove()")
     got = window.page.evaluate(BAR, "#pane")
-    assert got["row"][1] and got["together"], got
+    assert got["row"] == [True, True] and got["together"], got

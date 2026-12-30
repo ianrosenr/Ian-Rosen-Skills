@@ -335,7 +335,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return data["id"]
 
     def ran(self, chat):
-        """The commands of the agent, for the terminal panel."""
+        """The commands of the agent, for "Agent commands"."""
         with self.lock:
             return self.commands.list(self.path(chat).stem)
 
