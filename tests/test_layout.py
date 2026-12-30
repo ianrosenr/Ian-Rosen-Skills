@@ -760,3 +760,13 @@ def test_side_chat_width_and_control_rows(h, window, kind):
         }""", width >= 1400)
         got = window.page.evaluate(BAR, part)
         assert got["inside"] and got["apart"] and got["whole"], got
+
+
+def test_a_long_model_status_stays_on_the_row_of_the_model_list(h, window):
+    open_chat(h, window, "item")
+    assert window.page.locator("#pane .head").evaluate("""head => {
+      const select = head.querySelector("select"), status = head.querySelector(".with [role=status]");
+      status.textContent = "gpt-5.6-codex-max is in use, the new model starts after this turn";
+      const a = select.getBoundingClientRect(), b = status.getBoundingClientRect();
+      return b.left >= a.right && b.top < a.bottom && a.top < b.bottom && head.scrollWidth <= head.clientWidth;
+    }""")

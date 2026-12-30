@@ -217,7 +217,7 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 | architecture | `skills/architecture/SKILL.md`, ADR template `adr-template.md`, page templates `page/templates/` |
 | ready | `skills/ready/SKILL.md` |
 | implementme | `rules/complete/planner-*.md`; before the session `skills/shipit/plan_hand.py`, `plan_input.py`; check of the plan `plan_check.py`; learn mode, question tiers, form of a question: `learn.md`, `tiers.md`, `asking.md` in `skills/implementme/` |
-| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`, the local file of the full check `stored_check.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; holds on a PR `holds.py`; conflicts `conflict_pr.py`, the clear ones with no agent `simple_conflicts.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
+| shipit | launcher `skills/shipit/ship.py`; wave `wave.py`; build and PR comments `build.py` with `rounds.py`; the build of a work chat of shipit home `work.py`, `work_md.py`, `work_body.py`; PR text `pr_body.py`, the local file of the full check `stored_check.py`; reports `run_report.py`, `chunk_report.py`; merges `automerge.py`, `plan_pr.py`; holds on a PR `holds.py`; conflicts `conflict_pr.py`, the clear ones with no agent `simple_conflicts.py`; failed checks of a PR `checks_pr.py`; what both corrections share `correction.py`; facts for the agents `repo_checks.py`, `review_input.py`; start of an agent `agents.py`, `sessions.py`, `contracts.py`; launcher of the talks `roles.py`; hooks (set in `hooks/hooks.json`): `role_session.py` blocks a typed skill in a session that the launcher did not start for it, `agent_guard.py` holds the limits of the agents |
 | retro | `rules/complete/retro.md` |
 | quick | `rules/complete/quick-*.md`, spec template `skills/quick/spec-template.md`, runner `skills/quick/quick.py` |
 
@@ -236,7 +236,7 @@ python3 tests/run.py            # all cases
 python3 tests/run.py shipit     # one skill folder
 python3 tests/run.py --case reviewer-missing-name-check --runs 3
 ```
-Free check that every skill's frontmatter parses: `uv run --with pyyaml tests/check_frontmatter.py`.
+Free check that every skill's frontmatter parses: `uv run --with-requirements tests/requirements.txt tests/check_frontmatter.py`.
 
 Each run builds a fresh temp workspace from the case's fixture, runs the skill in a fresh `claude -p` session (never resumed, never saved), and a judge model grades the output against `expected.md`. No cached inputs, no baselines. Costs tokens. Results go to `tests/results/<time>/` (gitignored).
 

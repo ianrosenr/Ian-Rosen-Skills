@@ -72,6 +72,7 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 #pane .head:has(.tools) > div { flex-basis: 100%; overflow-wrap: anywhere; }
 #pane .head .tools { flex-basis: 100%; justify-content: flex-start; }
 #pane .tools .with { flex-basis: 100%; max-width: 100%; overflow-wrap: anywhere; }
+#pane .tools .with [role="status"] { flex: 1 1 10em; min-width: 0; } /* a long status wraps its words beside the model list, not below it */
 #pane .tools .why { overflow-wrap: anywhere; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s4); overscroll-behavior: contain; }

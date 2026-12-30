@@ -105,6 +105,7 @@ To talk to Claude about an item, open `http://127.0.0.1:4747` (set it up one tim
 | `merged` | The PR of the item was merged during the run, by shipit or by you. The line says `merged by shipit` when you did not. | Nothing. |
 | `planned` | The PR that it needs is still open. The line says if the item is only planned, or also built and reviewed. | Review and merge that PR. Then `/irs:shipit` opens the PR of this item, or builds it. |
 | `PR, conflict` | The PR and `main` changed the same lines. | Nothing. The app shipit home corrects it by itself, and asks you only about a real decision ([home.md](home.md#when-a-pr-gets-a-conflict)). The app does not run -> `irs home`. |
+| `PR, CI failed` | A check of the PR failed. | Nothing. The app shipit home corrects it by itself, and asks you only when it cannot ([home.md](home.md#when-a-check-of-a-pr-fails)). The app does not run -> `irs home`. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
 | `no plan PR` | A local `plan-chunk-<N>` branch has no PR. | Run the command in the line, then merge the PR. |
@@ -162,11 +163,13 @@ Merge an open plan PR before you start a session for the next chunk. The session
 ## Draft and ready PRs
 A PR of a build or of a work chat opens as a draft. A draft is not finished, so you do not have to look at it.
 - shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A repo with no CI: after the clean review.
-- The checks fail, or are not finished -> the PR stays a draft. They pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing.
-- Before shipit pushes a new commit, the PR becomes a draft again: comment mode, a later change of a work chat, a merge of `main`, and a conflict correction. It becomes ready by the same rule. A conflict correction has no review, so only the checks count.
+- A repo names the GitHub job that runs all its tests, in the list `## Checks` of AGENTS.md: ``- CI test job: `tests` ``. Then a PR gets ready only when that job ran and is green. Another green check is not enough. shipit reads the line from `main`, so a branch cannot change it. Do not name a job that does not run on a draft PR: the PR would stay a draft.
+- The same list can name the test command that agents use: ``- Test command: `uv run pytest` ``.
+- The checks fail, or are not finished -> the PR stays a draft. [shipit home](home.md#when-a-check-of-a-pr-fails) starts an agent that corrects a failed check. A check that only says that a draft runs no tests (step `Draft PR - tests not run`) does not count. The checks pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing. In a repo that shipit home [only looks at](home.md#a-repo-that-the-app-only-looks-at), the app does not mark the PR ready. Press **Add repo** in the app, or mark the PR ready on GitHub.
+- Before shipit pushes a new commit, the PR becomes a draft again: comment mode, a later change of a work chat, a merge of `main`, a conflict correction, and a correction of a failed check. It becomes ready by the same rule. A correction has no review, so only the checks count.
 - A merge of `main` with no other change keeps the review, also when you do it on GitHub. The checks must pass again.
-- A merge of `main` or a conflict correction on other code that shipit did not push stays a draft.
-- You set a ready PR back to draft -> it stays a draft until shipit does new work on it. A merge of `main` or a conflict correction is not new work.
+- A merge of `main` or a correction on other code that shipit did not push stays a draft.
+- You set a ready PR back to draft -> it stays a draft until shipit does new work on it. A merge of `main` or a correction is not new work.
 - Of the runs of one check, a newer run replaces a run that was cancelled or that ended before it. A skipped check counts as passed.
 - shipit changes only the PRs that it opened in a build or a work chat, and records each one in `.git/shipit/drafts/`. PRs from before this rule, and from `pr.py`, `/irs:quick`, `/irs:ready` and retro, do not change.
 - GitHub refuses a draft PR in your repo (a limit of your plan) -> shipit opens a normal PR and notes it.
@@ -370,7 +373,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 - **An item on an open PR:** shipit builds and reviews at most one item on each PR that waits for you, and nothing on that second item. The second item gets its own PR only after you merge the first one, so you cannot merge them in the wrong order. You change the first PR before its merge -> the second item gets a new review. The change is in the same lines -> shipit plans and builds the second item again, and its old work stays in a branch `old/...`. It takes one of the 4 places.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. They cannot `sleep` longer than 4 minutes in one command: after 5 minutes the context of an agent is not in the cache, and the next call pays for all of it again. The hook reads the text of a command, so it stops mistakes, not every possible command.
+- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. A merge command in a quoted text is also blocked, so a search for those words does not run. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. They cannot `sleep` longer than 4 minutes in one command: after 5 minutes the context of an agent is not in the cache, and the next call pays for all of it again. The hook reads the text of a command, so it stops mistakes, not every possible command.
 - shipit compares the repo before and after each review. A review that changed a tracked file, added a commit or changed the branch gives `not clean`: no push and no PR. A new file that is not in git is named in the report.
 - The PR has the summary, one short real run, `## Before you merge` and `Closes #<issue>`. The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 
@@ -400,3 +403,12 @@ The model of each step, the cache settings and the measurements behind them are 
 | "A wave already runs for <owner/repo>" | Another run of this GitHub repo, or a session of it, still goes. It can be in a second clone. | Wait until it ends. The message gives the folder, the start time, and the progress and stop commands. |
 | `wave: paused` in `wave.log` | The script could not read GitHub or `main`, or it found an error. After 10 errors of its own in sequence it stops. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
 | "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |
+
+## The record of the checks
+
+Before each review, shipit runs the checks of the repo. It can record each run: time, CPU time, memory of the largest process, workers, result, and a content key. Two runs with one key had the same files, command, tools and variables. The record only measures: each check still runs.
+
+- Turn it on in a repo: `echo measure > .git/irs-test-mode`. Turn it off: delete that file. It is off when there is no file.
+- See the numbers of the last 7 days: `python3 skills/shipit/testing/report.py 7`.
+- The record is `~/.config/shipit/tests/runs.db`, one file for all repos of this Mac. It keeps no output and no variable.
+- The record fails -> the check still runs, and its result stays the same.
