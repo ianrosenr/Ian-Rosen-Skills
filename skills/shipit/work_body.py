@@ -45,7 +45,7 @@ def clean(text):
 
 def paragraph(text):
     """The text of an agent as one line that starts no heading and no code block. So it cannot hide the lines of `## Reviews`."""
-    return re.sub(r"^[#`\s]+", "", " ".join(str(text).split()))
+    return re.sub(r"^(?:\s|#+(?=\s|$)|`{3,}|~{3,})+", "", " ".join(str(text).split()))
 
 
 def short(text):

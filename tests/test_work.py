@@ -357,6 +357,16 @@ def test_a_later_change_updates_a_pr_in_the_old_form():
     assert "Only documentation" not in docs and "- old line\n- one\n" in docs
 
 
+@pytest.mark.parametrize("text, kept", [
+    ("`README.md` names `PORT`.", "`README.md` names `PORT`."), ("``a ` b`` is code.", "``a ` b`` is code."), ("#156 is merged.", "#156 is merged."),
+    ("## Done\nnow.", "Done now."), ("```py\nx = 1", "py x = 1"), ("~~~~\nx", "x"), ("  # ``` ## Done", "Done"),
+])
+def test_the_text_of_an_agent_keeps_its_code_names_and_starts_no_block(text, kept):
+    spec = TASK.replace("The owner asked for x.", "`x` is slow.")
+    body = work_body.new(spec, text, ["- a"], "## Proof")
+    assert body.startswith(f"## Summary\n{kept}\n\n## Why\n`x` is slow.\n\n## Reviews\n")
+
+
 def test_a_work_pr_keeps_why_short():
     spec = TASK.replace("The owner asked for x.", "One. Two.\nThree. Four.")
     assert "## Why\nOne. Two. Three.\n" in work_body.new(spec, "s", ["- a"], "## Proof")
