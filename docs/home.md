@@ -511,7 +511,7 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 
 ## What can happen without your yes
 - **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review. A hook and a false push address stop a push by the agent of the chat.
-- **Merge of code:** never. No chat merges. Only your button merges code, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a chat, for Claude and for Codex (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
+- **Merge of code:** never. No chat merges. Only your button merges code, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a chat, for Claude and for Codex (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. The same hook stops a chat that opens GitHub in your Chrome. It does not see a link on another site that leads to GitHub. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
 - **Merge of check marks:** the app merges by itself a PR that only checks boxes in `plan.md`. The agents never merge it. To turn that off in a repo: `touch .git/irs-owner-merges`.
 - **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.
 - **Failed checks:** an agent corrects the failed check of your PR and pushes to its branch ([how](#when-a-check-of-a-pr-fails)). **Stop** turns that off for a repo.

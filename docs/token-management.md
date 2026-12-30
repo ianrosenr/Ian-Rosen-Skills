@@ -168,6 +168,20 @@ Tokens at session start, in the content-studio repo (`/context`; for a subagent,
 - Where the rules went: implementme copies the project rules that apply into IMPLEMENTME.md. The reviewer reads the project files itself, so it can find a rule that implementme missed.
 - Quick sessions still load the CLAUDE.md files, and they also get the role files.
 
+## The owner's Chrome in the chats of shipit home (2026-12-30)
+
+`home-lead`, `home-chat` and `home-work` have `"chrome": true` in their contract. `provider_claude.py` gives them `--chrome` and `ToolSearch`. Each other mode keeps `--no-chrome`.
+
+Measured context of a first turn with Claude Code 2.1.358:
+
+| Start command | Tokens |
+|---|---|
+| `--no-chrome` | 6,600 |
+| `--chrome` | 18,500 |
+| `--chrome` and `ToolSearch` | 9,600 |
+
+So `ToolSearch` is necessary: the browser tools then load only when a chat needs them.
+
 ## Ideas not built
 
 ### Share the first file reads between the sessions of a wave

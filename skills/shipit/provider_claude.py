@@ -46,7 +46,8 @@ def env(mode):
 def args(mode, rules_file=None, model=""):
     """The claude options of a mode. model: the owner chose another one than the contract has. Without the Skill tool, Claude Code also leaves out the skill list."""
     c = MODES[mode]
-    args = ["--no-chrome", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(c["tools"])]
+    chrome = c.get("chrome")  # a tab in the owner's Chrome. ToolSearch loads its browser tools only when needed (docs/token-management.md)
+    args = ["--chrome" if chrome else "--no-chrome", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", ",".join(c["tools"] + (["ToolSearch"] if chrome else []))]
     if model := model or ("level" in c and providers.model(c["level"], NAME)):
         args += ["--model", model]
     if rules_file:

@@ -402,7 +402,7 @@ def test_the_lead_agent_gets_the_state_one_time_and_answers(h, w):
     assert until(lambda: said(h, LEAD)[1:]) == ["You said: again"]
     start = w.calls("claude")[0]
     assert start["role"] == "home" and start["key"] is None and len(w.calls("claude")) == 1  # the login of the owner, never a key. One program for the conversation
-    assert "Read,Bash,AskUserQuestion" in start["claude"] and "--session-id" in start["claude"]
+    assert "Read,Bash,AskUserQuestion,ToolSearch" in start["claude"] and "--session-id" in start["claude"]
 
 
 def test_a_command_without_a_description_shows_as_a_chat_step(h):
@@ -2060,7 +2060,7 @@ def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, 
     assert folder.startswith(f"{skills}-worktrees/work-fix-the-login-") and git(folder, "branch", "--show-current") == folder.rsplit("/", 1)[1]
     assert git(folder, "show", "HEAD:a.md") == "two" and (skills / "a.md").read_text() == "the owner works here" and git(skills, "branch", "--show-current") == "main"
     start = next(c for c in w.calls("claude") if c["cwd"] == str(home_world.Path(folder).resolve()))
-    assert start["role"] == "home" and "Read,Bash,AskUserQuestion" in start["claude"] and "sonnet" in start["claude"]  # hooks/agent_guard.py: this role never merges
+    assert start["role"] == "home" and "Read,Bash,AskUserQuestion,ToolSearch" in start["claude"] and "sonnet" in start["claude"]  # hooks/agent_guard.py: this role never merges
     assert "# home-work" in (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text() and folder in h.chats.all[chat]["given"]
     assert proof_script(h, chat).is_file()
 

@@ -14,7 +14,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|mcp__claude-in-chrome__.*",
         "hooks": [
           {
             "type": "command",

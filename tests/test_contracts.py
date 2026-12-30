@@ -14,6 +14,7 @@ from contracts import MODES, claude_args, rules_text, session_env  # noqa: E402
 
 HEADLESS = [m for m, c in MODES.items() if c["start"] == "headless"]
 TYPED = [m for m, c in MODES.items() if c["start"] == "typed"]
+CHROME = ["home-lead", "home-chat", "home-work"]
 
 
 def option(args, name):
@@ -23,8 +24,10 @@ def option(args, name):
 @pytest.mark.parametrize("mode", MODES)
 def test_a_session_gets_the_tools_and_the_model_of_its_contract_and_no_server(mode):
     args = claude_args(mode)
-    assert option(args, "--tools").split(",") == MODES[mode]["tools"] and option(args, "--model") == ("level" in MODES[mode] and providers.model(MODES[mode]["level"], "claude") or None)
-    assert "--strict-mcp-config" in args and option(args, "--mcp-config") == '{"mcpServers":{}}' and "--no-chrome" in args
+    chrome = mode in CHROME  # these chats work in a tab of the owner's Chrome, and ToolSearch loads its tools only when needed
+    assert option(args, "--tools").split(",") == MODES[mode]["tools"] + ["ToolSearch"] * chrome and option(args, "--model") == ("level" in MODES[mode] and providers.model(MODES[mode]["level"], "claude") or None)
+    assert "--strict-mcp-config" in args and option(args, "--mcp-config") == '{"mcpServers":{}}'
+    assert ("--chrome" in args, "--no-chrome" in args) == (chrome, not chrome)
 
 
 def test_the_owner_can_choose_another_model_for_a_session():
