@@ -1,6 +1,7 @@
 """Free unit tests for hooks/. Run: uv run --with pytest pytest tests/test_hooks.py"""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -131,6 +132,22 @@ def test_the_agent_of_a_work_chat_publishes_only_with_a_build(command, code, tmp
 @pytest.mark.parametrize("command, code", [("gh pr merge 7", 2), ("git push origin HEAD:main", 2), ("git commit -n -m a", 2), ("git push -u origin plan-chunk-2 && gh pr create --title a", 0), ("sleep 600", 0)])
 def test_the_chat_of_a_planning_session_never_merges_and_still_opens_its_plan_pr(command, code, tmp_path):
     r = hook("agent_guard", "ready", {"IRS_HOME_CHAT": "1"}, hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
+    assert r.returncode == code, r.stderr
+
+
+@pytest.mark.parametrize("role, env, tool, given, code", [
+    ("home", {}, "navigate", {"url": "https://github.com/me/app/pull/7"}, 2),
+    ("home", {"IRS_NO_EDIT": "1"}, "navigate", {"url": "GitHub.com/me/app"}, 2),
+    ("ready", {"IRS_HOME_CHAT": "1"}, "browser_batch", {"actions": [{"name": "navigate", "input": {"url": "https://github.dev/me/app"}}]}, 2),
+    ("home", {}, "javascript_tool", {"text": "a()\nlocation = 'https://github.com'"}, 2),
+    ("home", {"IRS_NO_EDIT": "1"}, "navigate", {"url": "https://example.com"}, 0),
+    ("home", {}, "computer", {"action": "left_click", "coordinate": [1, 2]}, 0),
+    (None, {}, "navigate", {"url": "https://github.com"}, 0),  # a session of the owner with no app
+])
+def test_a_chat_of_the_app_never_uses_github_in_a_browser(role, env, tool, given, code):
+    name = f"mcp__claude-in-chrome__{tool}"
+    assert re.fullmatch(json.loads((HOOKS / "hooks.json").read_text())["hooks"]["PreToolUse"][0]["matcher"], name)  # Claude Code sends the call to the hook
+    r = hook("agent_guard", role, env, hook_event_name="PreToolUse", tool_name=name, tool_input=given)
     assert r.returncode == code, r.stderr
 
 
