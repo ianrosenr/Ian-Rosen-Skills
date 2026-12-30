@@ -1,7 +1,7 @@
 """PreToolUse hook (Bash): the limits of the shipit agents. Exit code 2 blocks the tool call.
 
 - An agent never pushes and never opens or merges a PR.
-- An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
+- An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it. IRS_HOME_CHAT marks each chat of the app, also one with the role of a skill.
 - The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
 - An agent that must not change a file (IRS_NO_EDIT: `never_edits` in rules/contracts.json) does not use an edit tool. The program sends each call of such a tool here. Each tool that is not the shell counts.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
@@ -64,10 +64,11 @@ def main() -> int:
             return 2
         return 0
     command = data.get("tool_input", {}).get("command", "")
-    if agent == HOME and merges(command):
+    chat = agent == HOME or bool(os.environ.get("IRS_HOME_CHAT"))  # a chat of the app: the chat of a planning session has the role of its skill
+    if chat and merges(command):
         print("Only the owner merges. Tell the owner to press Merge on the card of the PR.", file=sys.stderr)
         return 2
-    if agent not in AGENTS and agent != HOME:
+    if agent not in AGENTS and not chat:
         return 0
     if skips_hooks(command):
         print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
@@ -75,10 +76,12 @@ def main() -> int:
     if agent == HOME and os.environ.get("IRS_NO_PUSH") and publishes(command):
         print("A work chat never pushes and never opens a PR. Start the build with `act.py build`: it does both after a clean review.", file=sys.stderr)
         return 2
-    if agent != HOME and sleeps_long(command):
+    if agent not in AGENTS:  # a chat: the owner reads it, and a planning session pushes its plan branch
+        return 0
+    if sleeps_long(command):
         print(f"{agent} never sleeps longer than {LONGEST} seconds in one command. Do other work of your task first. Nothing else to do -> wait again, at most {LONGEST} seconds each time.", file=sys.stderr)
         return 2
-    if agent != HOME and publishes(command):
+    if publishes(command):
         print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)
         return 2
     return 0

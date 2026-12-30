@@ -11,6 +11,7 @@ from contracts import ROOT
 from programs import clean_env
 from repos import running
 from run_record import read_json, write_json
+from session_row import RunRow
 from wave_report import PULL
 
 ROLES = ROOT / "skills" / "shipit" / "roles.py"  # it runs the newest installed version, from a folder that no update changes
@@ -65,7 +66,7 @@ class Runs:
             if key in self.now or (not pr and running(repo.github)):
                 raise ValueError(f"shipit already runs in {repo.name}")
             log = self.log(key)
-            env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
+            env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")} | {"IRS_HOME_RUN": "1"}  # ship.py then opens no window for a session
             with log.open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key], self.pids[key] = int(time.time()), p.pid
@@ -86,7 +87,7 @@ class Runs:
                 self.save()  # after the message: the record goes when the app told the end
                 self.finishing -= 1
 
-    def active(self):
+    def active(self) -> list[RunRow]:
         with self.lock:
             return [{"repo": name, "pr": pr, "since": since} for (name, pr), since in self.now.items()]
 

@@ -17,7 +17,7 @@
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix": {
-   "version": "1.8.0",
+   "version": "1.9.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -47,7 +47,7 @@
    "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix-comments": {
-   "version": "1.6.0",
+   "version": "1.7.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
