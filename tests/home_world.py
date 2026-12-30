@@ -94,6 +94,8 @@ for line in sys.stdin:
             end(is_error=True, result="You've hit your session limit · resets 3pm|" + str(int(time.time()) + 7200))
         elif compact(t, text, end, size, tool, lambda: None):
             pass
+        elif "COMMAND" in t:
+            tool(); text("The command ran."); end()
         elif "BACKGROUND" in t:
             say({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1"}]}); text("It works."); end()
         elif "ASK" in t:

@@ -17,7 +17,7 @@ import pytest
 
 from home_world import ROOT
 from test_home import call, h, make, until, w  # noqa: F401 (fixtures)
-from test_layout import Window, chrome  # noqa: F401 (fixture)
+from test_layout import Window, chrome, terminal_dialog  # noqa: F401 (fixture)
 
 import pty_modes  # noqa: E402
 import pty_processes  # noqa: E402
@@ -389,13 +389,12 @@ def test_nginx_and_the_app_give_the_same_content_security_policy():
 
 
 @pytest.fixture
-def window(chrome, h, home):
+def window(chrome, h, home, terminal_dialog):
     context = chrome.new_context(viewport={"width": 1400, "height": 900})
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     page = context.new_page()
     x = Window(page)
-    x.h, x.asked = h, []
-    h.allow_terminal = lambda code: x.asked.append(1) or True  # no real dialog in a test
+    x.h, x.asked = h, terminal_dialog.asked
     page.goto(h.enter())
     with page.expect_response("**/api/terminal_resize"):  # the page sends it after it drew the first output
         page.get_by_role("button", name="Terminal", exact=True).click()
@@ -761,9 +760,9 @@ def test_a_cut_does_not_split_a_mode_and_a_reset_ends_all():
     assert modes == {1: True}
 
 
-def test_no_in_the_dialog_asks_one_time(window):
+def test_no_in_the_dialog_asks_one_time(window, terminal_dialog):
     x, p = window, window.page
-    x.h.allow_terminal = lambda code: x.asked.append(code) and False
+    terminal_dialog.allowed = False
     p.evaluate("localStorage.removeItem('terminals-key')")
     p.locator("#lead .head").get_by_role("button", name="Terminal").click()
     until(lambda: "You did not allow it." in p.locator("#toast").inner_text())

@@ -1,6 +1,8 @@
 """The borders that the owner drags in shipit home (home/web/layout.js), in a real browser. Run: uv run --with pytest --with playwright pytest tests/test_layout.py"""
 import re
+import subprocess
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -360,10 +362,25 @@ def test_the_item_that_agents_work_on_has_the_border_too(h, wave, window):
 
 
 @pytest.fixture
-def shells(h, tmp_path, monkeypatch):
+def terminal_dialog(monkeypatch):
+    dialog = SimpleNamespace(asked=[], allowed=True)
+    run = subprocess.run
+
+    def answer(args, *a, **kw):
+        if args[0] == "osascript":
+            dialog.asked.append(1)
+            return subprocess.CompletedProcess(args, 0 if dialog.allowed else 1,
+                                               "button returned:Allow" if dialog.allowed else "")
+        return run(args, *a, **kw)
+
+    monkeypatch.setattr(subprocess, "run", answer)
+    return dialog
+
+
+@pytest.fixture
+def shells(h, tmp_path, monkeypatch, terminal_dialog):
     """The pane of these tests is a real terminal, with an empty home folder."""
     monkeypatch.setenv("HOME", str(make(tmp_path / "me")))
-    h.allow_terminal = lambda code: True  # no real dialog in a test
     yield
     h.terminals.stop()
 

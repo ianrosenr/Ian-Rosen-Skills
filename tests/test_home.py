@@ -379,6 +379,12 @@ def test_the_lead_agent_gets_the_state_one_time_and_answers(h, w):
     assert "Read,Bash,AskUserQuestion" in start["claude"] and "--session-id" in start["claude"]
 
 
+def test_a_command_without_a_description_shows_as_a_chat_step(h):
+    h.post("send", {"chat": LEAD, "text": "COMMAND"})
+    until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
+    assert said(h, LEAD, "tool") == ["Bash: ls"]
+
+
 def test_a_chat_continues_after_a_restart_of_the_app(h, w, tmp_path):
     h.post("send", {"chat": LEAD, "text": "hello"})
     until(lambda: said(h, LEAD) and not h.chats.about(LEAD)["busy"])
