@@ -59,7 +59,7 @@ Press **Terminal** at the top of a chat to see each shell command of its agent, 
 The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
 - Orange: 80 % or more. Red, on its back: the limit is full. A bird that stands: the number is old.
 - The app starts the installed program to get the numbers: `/usage` of Claude Code, and `account/rateLimits/read` of Codex. This starts no model and uses nothing of your plan. The names are the ones of the programs.
-- It reads them every 5 minutes, and one time more when a limit starts again. The servers limit how often a program can ask, so after a failure it waits 10 minutes, then 20, 40 and 60. No window is open -> it reads nothing.
+- It reads them every 5 minutes, and one time more when a limit starts again. The servers limit how often a program can ask, so after a failure it waits 10 minutes, then 20, 40 and 60. After a sleep of the Mac, the waits start again when the Mac is awake for 30 seconds. No window is open -> it reads nothing.
 - "Old numbers, from ..." -> the last read failed, or none came for 11 minutes. "Not known" -> there is no number, or its limit started again after the last read.
 - Your plan does not have a limit -> it does not show. Costs, credits and spend limits do not show.
 - An older Claude Code that gives no structured answer shows "Not known". Update it.
@@ -90,7 +90,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
 6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
 
-A chat starts only its own build. Each chat has its own key, and `act.py build` and `continue` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
+A chat starts only its own build. Each chat has its own key, and `act.py build`, `continue` and `note` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
 
 - The chat shows each step, for example "Review 1: started".
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
@@ -100,6 +100,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build` 
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
+- Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ## Proof in the PR of a work chat
@@ -336,7 +337,7 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
 | Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `repo_list.py` (the button **Add repo**), `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
-| The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR) |
+| The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.

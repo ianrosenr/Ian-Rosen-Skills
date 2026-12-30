@@ -54,8 +54,8 @@ WORDS = {"files": {"README.md": "new\n"}, "answer": {"status": "done", "summary"
 class Chat(World):
     """A repo with no plan.md. Its GitHub is a folder, and the branch is the one of a work chat."""
 
-    def __init__(self, tmp, cfg, github=True):
-        super().__init__(tmp, cfg, branch="work-x-1")
+    def __init__(self, tmp, cfg, github=True, **more):
+        super().__init__(tmp, cfg, branch="work-x-1", **more)
         (self.app / "IMPLEMENTME.md").unlink()
         self.git("rm", "-q", "plan.md")
         shutil.rmtree(self.app / ".github")
