@@ -111,6 +111,8 @@ def facts(build, end):
     }
     data["heading"] = f"# Work report: {data['repo'].split('/')[-1]} {data['item']} {data['title']}"
     data["next"] = next_step(data)
+    if path := build.state.get("path"):
+        data["review_path"] = f"{path['path']}: {path['reason']}"
     return data
 
 

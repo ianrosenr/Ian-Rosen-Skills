@@ -374,10 +374,10 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.8.0",
+   "version": "2.9.0",
    "role": "home",
    "start": "typed",
-   "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
+   "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build it, and review it when the change is not safe, and opens the PR",
    "level": "standard",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the code, git and gh to read, and act.py. AskUserQuestion: the decisions. No Edit and no Write: an implementer changes the code.",

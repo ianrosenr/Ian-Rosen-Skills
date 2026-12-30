@@ -80,7 +80,7 @@ def report(r):
 {r['goal']}
 
 ## Outcome
-- Review rounds: {len(r['reviews'])}.
+- Review rounds: {len(r['reviews'])}.{f"{chr(10)}- Review path: {r['review_path']}." if r.get('review_path') else ''}
 - Andons (the implementer or reviewer stopped to ask): {andon}{bullets([r['reason']] if andon else [])}
 - Owner steps (the owner had to act during the run): 0
 - Found outside this task (`notes` of the planner, the implementer and the reviewer): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}

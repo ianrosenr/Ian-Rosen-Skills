@@ -132,6 +132,7 @@ def test_a_fix_of_only_text_gets_a_review_too(chat):
 
 def test_a_change_of_documents_gets_no_security_review(chat):
     c = chat({"impl-1": WORDS, "review-1": {"answer": {"verdict": "clean"}}})
+    (c.place / "work.json").write_text("{}")  # an earlier build of the chat: the change gets the full review
     assert c.work()["state"] == "pr" and not c.security_calls()
     assert "security-1: not needed" in (c.place / "steps.log").read_text()
     assert "Security review: not needed" in c.pr()["body"] and "Only documentation changed" in c.pr()["body"]

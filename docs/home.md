@@ -158,31 +158,50 @@ Click an item of a run of shipit under "Working" to see what the agents do on it
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
 - The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent or its build works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat, but not for the chat of a [planning session](#planning-sessions). While it works on its open PR, the chat and the PR are one row under "Working". The PR goes to "PRs" when it is [ready](#which-prs-you-can-merge-now). Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- Its agent talks with you and writes the instructions. It changes no code. Other agents build and review the work, and then the PR opens (see the next part). It opens as a draft. When it is [ready](shipit.md#draft-and-ready-prs) and you can [merge it now](#which-prs-you-can-merge-now), it shows under "PRs", with **Merge**.
+- Its agent talks with you and writes the instructions. It changes no code. Other agents build the work, and review it when it is not safe to skip that, and then the PR opens (see the next part). It opens as a draft. When it is [ready](shipit.md#draft-and-ready-prs) and you can [merge it now](#which-prs-you-can-merge-now), it shows under "PRs", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
 
 ### How the work is built and reviewed
 The app starts the script `skills/shipit/work.py`, which uses the steps, the agents and the limits of shipit. Each agent is a new session. It gets the instructions, and not the conversation of the chat.
 1. The agent of the chat writes the instructions: goal, why, results, your decisions, limits and files to read first.
 2. An implementer builds the change, with tests, and commits it.
-3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
-4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
-5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
-6. The build ends when the PR is open. It does not wait for the checks on GitHub. The checks end later -> the app sends the result to the chat, one time for each commit, and the agent tells you. This also works after a restart of the app.
+3. A script decides if the change needs the reviewers (see [which changes get no review](#which-changes-get-no-review)). The next two steps are for the full review.
+4. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
+5. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
+6. The last review is clean, or the change needs no review -> the script pushes the branch and opens the PR. The PR says which reviews ran or that none ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
+7. The build ends when the PR is open. It does not wait for the checks on GitHub. The checks end later -> the app sends the result to the chat, one time for each commit, and the agent tells you. This also works after a restart of the app.
 
 A chat starts only its own build. Each chat has its own key, and `act.py build`, `continue` and `note` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
 
 - The chat does not show each step as a message. You see the step in one line ([how](#how-you-see-that-a-build-moves)).
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
 - An agent has a question that only you can decide -> the agent of the chat asks you.
-- You want a change after the PR is open -> write it in the same chat. It gets the same review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
+- You want a change after the PR is open -> write it in the same chat. It gets the full review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
 - A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again. The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
 - A build uses the files of the version that started it until it ends, also when it starts again after a [new version](#a-new-version-of-the-app).
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
-- Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
+- Models: Sonnet writes the instructions, builds and corrects. Opus does the reviews. `rules/contracts.json` says so.
 - Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
+
+### Which changes get no review
+`skills/shipit/review_path.py` decides, not an agent. After the implementer ends, it gives one path:
+
+| Path | When | Proof in the PR |
+|---|---|---|
+| documentation | Each changed file is documentation. Any size | The PR says that only documentation changed |
+| frontend | Browser files below `web/` (with `index.html` at the root: also below `src/`), and nothing else but documentation and tests. Any size | The implementer does a real run in a real browser, with a screenshot |
+| small | Fewer than 50 changed lines, without documentation. The repo has `.github/shipit-critical.txt` | The implementer does a real run |
+| full review | Each other change, and each doubt or failed command | The reviewer makes the proof |
+
+A change gets one of the first three paths only when all of this is true:
+- It is the first build of the chat, the branch is not on GitHub, and the instructions do not correct a PR or merge main.
+- No critical part changed (the list of main on GitHub), no binary file, and no login, password, key, token, cookie or other secret.
+- The checks of the repo pass. On the frontend and small paths with a change of code, a test changed too, and the repo has a test command.
+- The implementer gives a valid proof and no security note.
+
+The PR and the chat say that no reviewer read the change, and why. Nothing merges by itself. The next build of the chat gets the full review of all changes from main. `path.json` in the run folder has the path, the reason and the commit.
 
 ### How you see that a build moves
 The row of the chat in the list has one line that changes in place, for example `Tests run, 4 min`. The row of its PR shows the same line, and so does the end of the chat. The minutes count the time in this step.
@@ -197,7 +216,7 @@ The row of the chat in the list has one line that changes in place, for example 
 A chat that asks you something keeps "asks you".
 
 During a build, the chat gets one short message for each major step. No agent runs for them. Each one comes one time for each build:
-- The code is written and the first review starts.
+- The code is written and the first review starts. A build with no review has none of these messages.
 - The checks of the repo passed or failed, before a review.
 - The result of each review and of the security review. A question, and a last review with problems, come only in the end message.
 
@@ -212,14 +231,14 @@ A PR of a work chat has the same form as a PR of shipit:
 | Part | What it says |
 |---|---|
 | `## Summary` | What changes, in plain words |
-| `## Why` and `## Reviews` | Why the change is there, and which reviews ran. Both are short |
+| `## Why` and `## Reviews` | Why the change is there, and which reviews ran or that none ran. Both are short |
 | `## Proof: a real run` | One short real use of the feature, from start to end |
 | `## Proof: no real run` | Why no real use was possible, and what was checked instead |
 | `## Before you merge` | Migrations, deletions, known limits, and what the real run did not cover. Each result that nobody proved has a line "Not proven: ..." |
 
 - The full check of each result, with its commands and output, is not in the PR. It is in `proof-check.md` in the run folder, `.git/shipit/work/<name of the folder of the chat>/`. Its pictures are there too.
 - A later change adds its proof and its lines. No earlier line of `## Before you merge` is lost.
-- The reviewer makes the proof, and `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
+- The reviewer makes the proof, or the implementer when no reviewer reads the change. `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
 - In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
 - A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.
 - The check reads only the text. It cannot find a false proof, a result that nobody named, or a proof that is older than the newest commit. So read the proof yourself.
@@ -536,7 +555,7 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 - The models of the builds and the reviews of shipit do not change.
 
 ## What can happen without your yes
-- **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review. A hook and a false push address stop a push by the agent of the chat.
+- **A PR:** the build of a work chat pushes its branch and opens a PR, but only after a clean review, or when the script finds that the change needs no review. A hook and a false push address stop a push by the agent of the chat.
 - **Merge of code:** never. No chat merges. Only your button merges code, and only the code that you saw: new code on the branch stops the merge. A hook blocks a merge by a chat, for Claude and for Codex (`hooks/agent_guard.py`). It reads the text of the command, so a script that merges is not found. The same hook stops a chat that opens GitHub in your Chrome. It does not see a link on another site that leads to GitHub. shipit still merges small, proven PRs by itself when `auto-merge` is on ([shipit.md](shipit.md#automatic-merges)).
 - **Merge of check marks:** the app merges by itself a PR that only checks boxes in `plan.md`. The agents never merge it. To turn that off in a repo: `touch .git/irs-owner-merges`.
 - **Conflicts:** an agent corrects the conflict of your PR and pushes to its branch ([how](#when-a-pr-gets-a-conflict)). **Stop** turns that off for a repo.

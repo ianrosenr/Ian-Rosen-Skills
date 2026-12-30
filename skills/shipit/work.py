@@ -5,7 +5,8 @@
 
 Run it in the worktree of the chat. The app starts it (home/builds.py), and it goes on when the app stops.
 What is different from an item: the task file is short (work_md.py), there is no issue, the report goes only to the daily review (work_report.py), the branch can have an open PR already,
-each fix gets a review, and a security review that did not run stops it. It never merges and never pushes to main.
+each fix gets a review, and a security review that did not run stops it.
+A change that is safe gets no reviewer at all: after the builder ends, review_path.py decides, and the PR says it. It never merges and never pushes to main.
 The run dir is `<common git dir>/shipit/work/<name of the worktree>/`. In it, instructions.md is the text of the chat, steps.log has one line
 for each step, and result.json says how the run ended. SIGTERM stops it, and each session that it started.
 """
@@ -16,23 +17,27 @@ import re
 import sys
 from pathlib import Path
 
+import builder_proof
 import ctrl_c
 import pr_body
 import pr_proof
+import review_path
 import stored_check
 import work_body
 import work_md
 import work_report
 from build import NOW, Build, how_it_ends
+from repo_state import new_files, repo_state
 from rounds import Rounds, changed_files
 from run_lock import one_build
 from run_record import FAILED, NOT_CLEAN, PAUSED, PR, STOPPED, End, archive, read_json, result, write_json
 from security_review import LABEL as SECURITY
-from shell import common_dir, run
+from shell import Stop, common_dir, run
 from worktrees import save_partial
 
 LIMIT = 15  # USD for one run. No new agent starts above it
 FIELDS = "title,body,state,headRefName,isCrossRepository"
+PATH_FILE = "path.json"  # in the run dir: the path of the last build, why, and the commit. For the app
 
 
 def place(wt):
@@ -66,6 +71,7 @@ class WorkBuild(Build):
             if (read_json(self.place / "state.json") or {}).get("base"):
                 return self.open(self.place, False, "work")
         archive(self.place)  # first of all: a build that fails from here on must not go on with the state of an earlier one
+        (self.place / PATH_FILE).unlink(missing_ok=True)
         text, branch = (self.place / "instructions.md").read_text(), self.git("branch", "--show-current")
         if wrong := work_md.problem(text):
             raise End(STOPPED, f"the instructions do not have the right form: {wrong}")
@@ -105,7 +111,8 @@ class WorkBuild(Build):
                 self.git("reset", "-q", "--hard", there)
             elif not self.has("HEAD", there):
                 raise End(STOPPED, f"the branch {push} on GitHub and this folder have different commits. Merge `origin/{push}` here first")
-        base = there or known.get("reviewed") or self.git("merge-base", main, "HEAD")
+        seen = None if known.get("unreviewed") else there or known.get("reviewed")  # no reviewer read the earlier commits: this review reads all changes from main
+        base = seen or self.git("merge-base", main, "HEAD")
         if work_md.merges_main(text):
             base = self.git("rev-parse", main)
             if self.has("HEAD", base):
@@ -134,18 +141,73 @@ class WorkBuild(Build):
         work_report.opened(self.place)
         spec = self.spec_file.read_text()
         if not self.state.get("result"):
-            text, k = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.spec_file, work_md.results(spec), work=True).run()
-            if work_md.merges_main(spec) and not self.has("HEAD", self.state["base"]):
-                raise End(NOT_CLEAN, "main is not merged in the branch")
-            self.state.save(result=text, proof_of=k, built=self.state["agents"][f"review-{k}"]["after"])
+            rounds = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.spec_file, work_md.results(spec), work=True)
+            path = self.choose(rounds, spec)
+            if path["path"] != review_path.FULL:
+                self.state.save(result=f"no review: {path['path']}", built=path["commit"])
+            else:
+                text, k = rounds.run()
+                if work_md.merges_main(spec) and not self.has("HEAD", self.state["base"]):
+                    raise End(NOT_CLEAN, "main is not merged in the branch")
+                self.state.save(result=text, proof_of=k, built=self.state["agents"][f"review-{k}"]["after"])
         if self.head() != self.state["built"]:
-            raise End(NOT_CLEAN, "the branch changed after the last review")
+            raise End(NOT_CLEAN, "the branch changed after the last review" if self.read() else "the branch changed after the script chose no review")
         self.publish(spec)
         raise End(PR, "" if self.repo else f"the repo has no GitHub, so there is no PR. The work is on the branch {self.state['push']}")
 
+    def choose(self, rounds, spec):
+        """After the builder ends: {"path", "reason", "commit", "label"}. state.json keeps it, so a build that goes on does not decide again."""
+        if path := self.state.get("path"):
+            return path
+        label = ""
+        if any(x.startswith("review-") for x in self.state["agents"]):
+            path, why = review_path.FULL, "a review of this build started already"
+        else:
+            label, _ = rounds.implement("impl-1")
+            path, why = review_path.decide(self.wt, self.place, spec, self.state["base"], self.state["main"], self.state["push"], self.repo, self.find_pr)
+            if path != review_path.FULL and any(builder_proof.security_note(d) for _, d in self.implementations()):
+                path, why = review_path.FULL, "the builder gave a security note"
+            if path in (review_path.FRONTEND, review_path.SMALL) and (wrong := self.ask_proof(label, spec, path, why)):
+                path, why = review_path.FULL, wrong
+        chosen = {"path": path, "reason": why, "commit": self.head(), "label": label}
+        if path != review_path.FULL or not self.agents.stopping():  # a build that stops here decides again when it goes on
+            self.state.save(path=chosen)
+            self.record(chosen["commit"])
+            self.log(f"review path: {path}: {why}")
+        return chosen
+
+    def ask_proof(self, label, spec, path, why):
+        """Get the proof from the finished session of the builder. Return why it does not count, or ""."""
+        try:
+            before = repo_state(self.wt), new_files(self.wt)
+            data = self.agents.ask(label, builder_proof.question(self.run_dir / f"{label}.json", path))
+            if (repo_state(self.wt), new_files(self.wt)) != before:
+                return "the commit or the folder changed after the question to the builder"
+            if not data:
+                return "the builder gave no proof"
+            if builder_proof.security_note(data):
+                return "the builder gave a security note"
+            files = changed_files(self.wt, self.state["base"])
+            return builder_proof.problem(data, spec, files, path, self.wt, self.summary("## Goal"), work_body.unread(why))
+        except Stop:
+            return "a command failed while the builder gave its proof"
+
+    def read(self):
+        """False when no reviewer reads this build."""
+        return (self.state.get("path") or {}).get("path", review_path.FULL) == review_path.FULL
+
+    def record(self, commit):
+        path = self.state["path"]
+        write_json(self.place / PATH_FILE, {"path": path["path"], "reason": path["reason"], "commit": commit})
+
     def publish(self, spec):
-        """Only the commit that had the clean review goes to GitHub. Each step here first looks if it is already done."""
-        push, reviewed = self.state["push"], {"reviewed": self.state["built"], "push": self.state["push"]}
+        """Only the commit that had the clean review, or that the script let through, goes to GitHub. Each step here first looks if it is already done."""
+        push = self.state["push"]
+        reviewed = {"reviewed": self.state["built"], "push": push} if self.read() else {"unreviewed": True, "push": push}
+        if self.state.get("path"):
+            self.record(self.state["built"])
+        if not self.read():
+            write_json(self.place / "work.json", reviewed)  # before the push: the next build must get the full review also when a later step fails
         stored_check.write(self.run_dir, *self.checked())
         if not self.repo:
             return write_json(self.place / "work.json", reviewed)
@@ -155,7 +217,10 @@ class WorkBuild(Build):
         write_json(self.place / "work.json", {**reviewed, "pr": self.state["pr"]})  # no wait for the checks: the app reads them, and tells the chat
 
     def checked(self):
-        """(the review whose proof counts, True when the change needs proof)."""
+        """(the answer whose proof counts, True when the change needs proof). With no review it is the answer of the builder."""
+        if not self.read():
+            path = self.state["path"]
+            return read_json(self.run_dir / f"{path['label']}.json") or {}, path["path"] != review_path.DOCUMENTATION
         review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
         return review, bool(pr_proof.needs_proof(changed_files(self.wt, self.state["base"], self.state["built"])))
 
@@ -176,6 +241,8 @@ class WorkBuild(Build):
     # ------------------------------------------------------------ the end
 
     def review_lines(self):
+        if not self.read():
+            return work_body.unread(self.state["path"]["reason"])
         return work_body.reviews(self.reviews(), read_json(self.run_dir / f"{SECURITY}.json") or {})
 
     def finish(self, end):
@@ -185,7 +252,7 @@ class WorkBuild(Build):
             end = End(NOT_CLEAN, f"the build reached its limit of {LIMIT} USD, so no other agent starts")
         out = {"pid": os.getpid(), "state": end.state, "reason": str(end.reason or ""), "findings": end.more.get("findings", []), "url": state.get("url", ""), "branch": state.get("push", ""),
                "summary": self.summary("## Goal") if end.state == PR else "", "checks": state.get("checks", ""), "reviews": self.review_lines() if end.state == PR else [],
-               "proof": [{"item": p.get("item"), "kind": p.get("kind")} for p in (self.reviews()[-1].get("proof") or [] if end.state == PR else []) if isinstance(p, dict)],
+               "proof": [{"item": p.get("item"), "kind": p.get("kind")} for p in ((self.reviews()[-1] if self.read() else self.checked()[0]).get("proof") or [] if end.state == PR else []) if isinstance(p, dict)],
                "notes": [f"(security, only for this chat) {n.get('text')}" if isinstance(n, dict) and n.get("security") else str(n.get("text") if isinstance(n, dict) else n) for d in answers for n in d.get("notes") or []],
                "full_check": str(self.run_dir / stored_check.NAME) if end.state == PR else "", "events": state.get("events", []), "old_branches": state.get("old_branches", []), "usd": round(self.spent(), 2), "files": str(self.place)}
         write_json(self.place / "result.json", out)
