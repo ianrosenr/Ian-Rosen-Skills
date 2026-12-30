@@ -57,8 +57,11 @@ def text(t):
     for part in (t[:3], t[3:]):
         say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})
     say({"type": "assistant", "message": {"model": model, "content": [{"type": "text", "text": t}]}})
+late = []  # an idle state that comes late: just before the next message
 def end(**more):
-    say({"type": "result", "subtype": "success", "is_error": False, **more}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
+    say({"type": "result", "subtype": "success", "is_error": False, **more})
+    idle = {"type": "system", "subtype": "session_state_changed", "state": "idle"}
+    late.append(idle) if json.load(open(os.environ["USAGE"])).get("late_idle") else say(idle)
 for line in sys.stdin:
     m = json.loads(line)
     if m["type"] == "control_request" and m["request"]["subtype"] == "initialize":
@@ -72,6 +75,8 @@ for line in sys.stdin:
         model = real(m["request"]["model"])
         say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"model": model}}})
     elif m["type"] == "user":
+        while late:
+            say(late.pop())
         t = m["message"]["content"]
         if isinstance(t, list):  # images
             t = " ".join(p["text"] if p["type"] == "text" else f"<{p['source']['media_type']} {p['source']['data']}>" for p in t)
@@ -290,6 +295,10 @@ class World:
     def set_full(self, *names):
         """The providers whose plan has no usage left: each turn of their program ends with that error."""
         self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "full": names}))
+
+    def set_late_idle(self):
+        """The false claude says that a turn ended only when the next message is there already."""
+        self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "late_idle": True}))
 
     def set_usage(self, claude, codex):
         """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""

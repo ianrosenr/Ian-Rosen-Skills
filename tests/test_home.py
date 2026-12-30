@@ -2466,6 +2466,7 @@ def test_no_second_start_after_the_owner_or_the_lead_agent_acted(end, h, w, monk
 
 
 def test_an_event_of_shipit_keeps_the_wait_and_the_waiting_message(h, w, monkeypatch):
+    w.set_late_idle()  # the end of a turn must not drop the message that came just before it
     chat = stopped(h, w, "claude")
     h.chats.send(chat, "[shipit] a PR is ready", "event")
     until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
