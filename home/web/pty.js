@@ -1,4 +1,4 @@
-// The terminals of the window: real shells, drawn by xterm.js. Not the agent commands (agent_commands.js).
+// The terminals of the window: real shells, drawn by xterm.js.
 // All terminals share one stream for their output. Input goes in order, one request at a time for each terminal.
 import { h } from "./markdown.js";
 import { arrange, movable } from "./panes.js";

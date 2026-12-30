@@ -17,7 +17,7 @@ import pytest
 
 from home_world import ROOT
 from test_home import call, h, make, until, w  # noqa: F401 (fixtures)
-from test_layout import Window, chrome  # noqa: F401 (fixture)
+from test_layout import Window, chrome, terminal_dialog  # noqa: F401 (fixture)
 
 import pty_modes  # noqa: E402
 import pty_processes  # noqa: E402
@@ -390,13 +390,12 @@ def test_nginx_and_the_app_give_the_same_content_security_policy():
 
 
 @pytest.fixture
-def window(chrome, h, home):
+def window(chrome, h, home, terminal_dialog):
     context = chrome.new_context(viewport={"width": 1400, "height": 900})
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     page = context.new_page()
     x = Window(page)
-    x.h, x.asked = h, []
-    h.allow_terminal = lambda code: x.asked.append(1) or True  # no real dialog in a test
+    x.h, x.asked = h, terminal_dialog.asked
     page.goto(h.enter())
     with page.expect_response("**/api/terminal_resize"):  # the page sends it after it drew the first output
         page.get_by_role("button", name="Terminal", exact=True).click()
@@ -602,23 +601,44 @@ def test_the_place_follows_what_is_open_until_the_owner_moves_the_pane(window):
     assert place(p, "#dock") == "bottom" and not x.errors, x.errors
 
 
-def test_agent_commands_is_a_pane_beside_the_terminal(window):
+def test_terminal_is_the_last_button_of_the_lead_bar_and_clear_context_looks_like_compact(window):
     x, p = window, window.page
-    button = p.locator("#lead").get_by_role("button", name="Agent commands")
-    button.click()
-    assert button.get_attribute("aria-pressed") == "true"
-    assert place(p, "#dock") == place(p, "#commands") == "right"
-    top = p.locator("#dock").bounding_box()["height"]
-    at = p.get_by_role("separator", name="Height of the upper pane").bounding_box()
-    drag(p, (at["x"] + 50, at["y"]), (at["x"] + 50, at["y"] - 100))
-    assert p.locator("#dock").bounding_box()["height"] < top - 80
-    drag(p, middle(p.locator("#commands .head h2")), (700, 880))
-    assert place(p, "#commands") == "bottom" and place(p, "#dock") == "right"
-    p.locator("#commands").get_by_role("button", name="Move to the right").click()
-    assert place(p, "#commands") == "right" and not p.locator("#bottom").is_visible()
-    p.locator("#commands").get_by_role("button", name="Close").click()
-    assert not p.locator("#commands").is_visible() and button.get_attribute("aria-pressed") == "false"
-    assert not x.errors, x.errors
+    bar = p.locator("#lead .head")
+    button = lambda name: bar.get_by_role("button", name=name, exact=True)
+    names = ["Compact", "Clear context", "Terminal"]
+    assert bar.locator("button").all_inner_texts() == names
+    p.mouse.move(700, 500)  # no button has the look of the pointer on it
+    looks = [button(n).evaluate("e => [e.className, getComputedStyle(e).backgroundColor, getComputedStyle(e).borderColor]") for n in names]
+    assert looks[0][0] == "btn small" and looks[1:] == looks[:1] * 2, looks
+    rail = p.locator("#rail")
+    assert rail.get_by_role("button", name="Terminal", exact=True).count() == 0 and rail.locator(".new-term").count() == 0  # no empty space
+    p.locator("#dock").get_by_role("button", name="Hide").click()
+    rail.get_by_role("button", name="Show terminals (1)").click()
+    until(lambda: p.locator("#dock").is_visible() and rail.locator(".new-term").count() == 0)
+    rail.get_by_role("button", name="Login page").first.click()  # an item
+    p.locator("#pane .card").wait_for()
+    assert p.get_by_role("button", name="Agent commands").count() == 0
+    rail.get_by_role("button", name="Chat", exact=True).first.click()  # a chat of a repo
+    p.locator("#pane .head").get_by_role("button", name="End chat").wait_for()
+    assert p.get_by_role("button", name="Agent commands").count() == 0
+    x.h.post("send", {"chat": LEAD, "text": "forget me"})
+    until(lambda: "You said:" in p.locator("#lead .log").inner_text() and not x.h.chats.list()[0]["busy"])
+    button("Clear context").click()
+    button("Yes, clear it").click()
+    p.locator("#lead .log .hello").wait_for()
+    assert not x.h.chats.entries(LEAD) and not x.errors, x.errors
+
+
+@pytest.mark.parametrize("width,height", [(760, 700), (360, 640)])
+def test_a_narrow_lead_bar_wraps_and_terminal_can_be_pressed(window, width, height):
+    x, p = window, window.page
+    p.set_viewport_size({"width": width, "height": height})
+    until(lambda: place(p, "#dock") == "bottom")
+    bar = p.locator("#lead .head")
+    assert bar.evaluate("head => [...head.querySelectorAll('button, select')].every(e => e.getBoundingClientRect().right <= head.getBoundingClientRect().right + 0.5) && head.scrollWidth <= head.clientWidth")
+    bar.get_by_role("button", name="Terminal", exact=True).click()
+    until(lambda: len(x.h.terminals.list()) == 2)
+    assert p.evaluate("document.documentElement.scrollWidth") <= width and not x.errors, x.errors
 
 
 @pytest.mark.parametrize("width,height", [(900, 700), (360, 640)])
@@ -626,7 +646,7 @@ def test_a_small_window_has_the_pane_at_the_bottom_with_no_drag(window, width, h
     x, p = window, window.page
     p.set_viewport_size({"width": width, "height": height})
     until(lambda: place(p, "#dock") == "bottom")
-    assert p.get_by_role("button", name="Terminal", exact=True).is_visible()
+    assert p.locator("#tabs" if width <= 720 else "#lead .head").get_by_role("button", name="Terminal", exact=True).is_visible()
     assert not p.locator("#dock .turn").is_visible()
     drag(p, middle(p.locator("#dock .head h2")), (width - 5, 100), drop=False)
     assert not p.locator("#drop").is_visible()
@@ -709,7 +729,7 @@ def test_more_than_one_terminal_and_close(window, tmp_path):
     until(lambda: [t["title"] for t in x.h.terminals.list()] == [f"{x.h.root.name} 2"])
     p.get_by_role("button", name="Hide").click()
     assert not p.locator("#dock").is_visible() and len(x.h.terminals.list()) == 1
-    assert p.locator("#lead").get_by_role("button", name="Agent commands").is_visible()
+    assert p.locator("#lead").get_by_role("button", name="Terminal", exact=True).is_visible()
     p.get_by_role("button", name="Show terminals (1)").click()
     assert p.locator("#dock").is_visible()
     assert not x.errors, x.errors
@@ -741,11 +761,11 @@ def test_a_cut_does_not_split_a_mode_and_a_reset_ends_all():
     assert modes == {1: True}
 
 
-def test_no_in_the_dialog_asks_one_time(window):
+def test_no_in_the_dialog_asks_one_time(window, terminal_dialog):
     x, p = window, window.page
-    x.h.allow_terminal = lambda code: x.asked.append(code) and False
+    terminal_dialog.allowed = False
     p.evaluate("localStorage.removeItem('terminals-key')")
-    p.locator("#rail").get_by_role("button", name="Terminal", exact=True).click()
+    p.locator("#lead .head").get_by_role("button", name="Terminal").click()
     until(lambda: "You did not allow it." in p.locator("#toast").inner_text())
     time.sleep(0.3)
     assert len(x.asked) == 2 and len(x.h.terminals.list()) == 1
@@ -819,7 +839,7 @@ def test_a_new_shell_starts_with_the_size_of_its_pane(window):
     x, p = window, window.page
     real, asked = x.h.terminals.open, []
     x.h.terminals.open = lambda folder, repo, cols, rows: asked.append((cols, rows)) or real(folder, repo, cols, rows)
-    p.locator("#rail").get_by_role("button", name="Terminal", exact=True).click()
+    p.locator("#lead .head").get_by_role("button", name="Terminal").click()
     until(lambda: len(x.h.terminals.list()) == 2)
     x.key = x.h.terminals.list()[1]["id"]
     ready(x.h.terminals, x.key)

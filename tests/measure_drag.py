@@ -43,6 +43,8 @@ TEXT = "This sentence is long, so the text wraps in a different way at each widt
 def made_up(folder):
     world = home_world.World(folder)
     os.environ.update(world.env)
+    (folder / "me").mkdir()
+    os.environ["HOME"] = str(folder / "me")  # the shell of the terminal reads no file of the owner
     run_lock.lock_path = lambda repo: folder / "no.lock"
     repos.lock_path = lambda repo: folder / "wave.lock"
     (folder / "home").mkdir()
@@ -50,6 +52,7 @@ def made_up(folder):
     for r in home.repos.values():
         r.refresh()
     home.look()
+    home.allow_terminal = lambda code: True  # no real dialog
     newest = home.chats.entries
     home.chats.entries = lambda chat, limit=2 * MESSAGES: newest(chat, limit)  # the window gets only the newest 400 by itself
     threading.Thread(target=home.server.serve_forever, daemon=True).start()
@@ -57,10 +60,6 @@ def made_up(folder):
     for chat in ("lead", item):
         for i in range(MESSAGES):
             home.chats.entry(chat, "agent", f"**Part {i}.** {TEXT}\n\n- one `thing`\n- another thing")
-        name = home.chats.path(chat).stem
-        for i in range(30):
-            home.chats.command(chat, home.chats.commands.start(name, f"c{i}", f"echo {i}"))
-            home.chats.command(chat, home.chats.commands.end(name, f"c{i}", "ok", f"{i}\n" * 5, 0))
     return home
 
 
@@ -104,8 +103,8 @@ def main():
         page.locator("#rail button.row", has_text="Login page").first.click()
         for part in ("#lead", "#pane"):
             page.wait_for_function(f"() => document.querySelectorAll('{part} .msg').length >= {MESSAGES}", timeout=60000)
-        page.locator("#pane .head button", has_text="Agent commands").click()
-        page.locator("#commands .term article").first.wait_for()
+        page.get_by_role("button", name="Terminal", exact=True).first.click()  # the bottom pane, for its border
+        page.locator("#dock .xterm-rows").wait_for()
         for log in page.locator(".log").all():  # the owner reads in the middle of the chat
             log.evaluate("log => { log.scrollTop = log.scrollHeight / 2; }")
         print(f"Chrome {browser.version}, 1400x800, {MESSAGES} messages in each of 2 chats. Code: {CODE.name}")
@@ -119,6 +118,7 @@ def main():
             times = [press, *times, release]
             print(f"{name:44}{len(times):>7}{statistics.median(times):>11.1f}{max(times):>9.1f}{sum(t > 16 for t in times):>12}{press:>10.1f}{release:>12.1f}")
         browser.close()
+        home.terminals.stop()
         home.chats.stop()
         home.server.shutdown()
         home.server.server_close()
