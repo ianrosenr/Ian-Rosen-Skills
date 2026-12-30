@@ -16,7 +16,7 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
-  version: { running: "", page: "", pending: "", failed: "", waits: [], queues: false }, // home/restart.py, facts()
+  version: { running: "", since: 0, page: "", pending: "", failed: "", waits: [], queues: false }, // home/restart.py, facts()
   view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
@@ -95,6 +95,7 @@ function drawRail() {
   const focus = document.activeElement?.dataset?.key;
   providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
+    liveSince(),
     shells.count() && shells.hidden() ? h("div", { className: "new-term" }, h("button", { type: "button", className: "btn small", onclick: act(shells.reveal) }, `Show terminals (${shells.count()})`)) : null,
     usagePanel, // the same element each time
     providerPart.el,
@@ -161,6 +162,12 @@ function foot() {
     "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
     versionLines(),
     s.connected ? null : h("p", { className: "bad" }, inline("The app does not answer. It starts again by itself. Not after one minute? Run `irs home` in a terminal.")));
+}
+
+// The owner compares this time with the merge time of a PR.
+function liveSince() {
+  const at = s.version.since;
+  return at ? h("p", { className: "version live" }, `Live since ${new Date(at * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`) : null;
 }
 
 function versionLines() {
@@ -481,10 +488,12 @@ function twoSteps(key, text, sure, work, props = {}) {
 
 function prCard(c) {
   const pr = c.pr, repo = c.url.split("/")[4];
-  const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
+  const [checks, style] = !pr ? ["Asks GitHub…", ""] : pr.checks === "none" && pr.stuck !== undefined ? ["No checks", "warn"] : CHECKS[pr.checks]; // a draft of shipit in a repo with CI
+  const stuck = !c.works && c.conflict?.kind !== "later" && !["later", "wait"].includes(c.checkfix?.kind) && pr?.draft && pr.stuck; // no agent comes for it
   const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
   return [
     holdPart(c),
+    stuck ? h("p", {}, h("strong", { className: "warn" }, "Stuck draft: "), inline(`${stuck}. `), h("a", { href: c.url, target: "_blank", rel: "noreferrer" }, "Open the PR")) : null,
     c.conflict ? conflictPart(c) : null,
     c.checkfix ? checkPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),

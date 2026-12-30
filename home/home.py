@@ -109,11 +109,13 @@ class Home:
         self.fixes, self.red = CheckFixes(folder / "checks", self.conflict_ended, self.conflicts), []  # red: the PRs whose failed check the app can correct now
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         self.server = make_server(self, port)
+        self.versions.live()  # after the port: a second app that finds it in use must not set the time
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats: Chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                             {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen, self.compaction_starts)
         self.chats.gate = lambda: restart.queues(self)
+        self.chats.working_changed = self.tell_runs
         self.builds = Builds(self.chats, self.wake.set, self.versions.folder / "versions")  # a build ended -> ask GitHub at once: its PR is new
         self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set, folder / "ready-started.json")
         # a chat of an earlier version has paths of its copy, and the app deletes that copy
@@ -193,7 +195,7 @@ class Home:
             repo = self.repos[base["name"]]
             session, stopped = own[repo.name]
             look = Look(**base, session=session, stopped=stopped, hold="")
-            look["hold"] = self.auto.hold(repo, look) if look["plan"] and not look["running"] else ""
+            look["hold"] = self.auto.hold(repo, look, self.busy_ids()) if look["plan"] and not look["running"] else ""
             state.append(look)
             before = self.running.get(look["name"])
             self.running[look["name"]] = look["running"]
@@ -209,9 +211,12 @@ class Home:
     def busy_chats(self):
         return [{**self.chats.all[c["id"]]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
 
+    def busy_ids(self):
+        return {c["id"] for c in self.chats.list() if c["busy"]}
+
     def working_chats(self):
         """The chats whose agent or build works now. An idle chat does not use its branch."""
-        busy = {c["id"] for c in self.chats.list() if c["busy"]}
+        busy = self.busy_ids()
         return [{**c} for chat, c in list(self.chats.all.items()) if chat in busy or c.get("build")]
 
     def pr_runs(self):
@@ -226,16 +231,24 @@ class Home:
             self.said_version = now
             self.windows.tell({"type": "version", "version": now})
 
+    def tell_runs(self):
+        """Give the runs that go the chats that work now."""
+        with self.chats.lock:  # always before the lock of the runs, so an old list never replaces a new one
+            if self.runs.active():
+                self.runs.tell_chats(self.busy_ids())
+
     def start_builds(self):
         """Start shipit in each repo where an item can build without the owner."""
-        busy = {c["id"] for c in self.chats.list() if c["busy"]}
+        self.tell_runs()  # also for a chat that is gone while it worked
+        busy = self.busy_ids()
         for look in self.state:
             name, repo = look["name"], self.repos[look["name"]]
             if name in self.broken or not look["plan"] or any(a["repo"] == name and not a["pr"] for a in self.runs.active()) or any(t.startswith(f"{name}:") for t in self.ticks):
                 continue  # ticks: a merged item that is not checked in plan.md yet would build again
             if items := self.auto.due(repo, look, busy):
                 with suppress(ValueError):  # a run from a terminal was first
-                    self.runs.start(repo)
+                    self.runs.start(repo, busy=busy)
+                    self.tell_runs()  # a chat can start to work during the start
                     self.auto.started(repo)
                     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit starts by itself in {name}: {', '.join(items)}", flush=True)
                     self.windows.tell({"type": "said", "text": f"shipit starts by itself in {name}: {', '.join(items)}."})
@@ -768,7 +781,8 @@ class Home:
             stop.unlink()  # the owner turns the correction of conflicts on again
             self.wake.set()
             return
-        self.runs.start(repo)
+        self.runs.start(repo, busy=self.busy_ids())
+        self.tell_runs()
         self.windows.tell({"type": "state", **self.about()})
 
     def do_stop_run(self, data):

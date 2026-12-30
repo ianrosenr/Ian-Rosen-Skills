@@ -1,6 +1,5 @@
 """A safe change of a work chat opens its PR with no review agent. A script decides it: skills/shipit/review_path.py."""
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path

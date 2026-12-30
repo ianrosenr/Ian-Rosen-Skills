@@ -61,6 +61,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.waits = LimitWait(self)
+        self.working_changed = lambda: None  # a turn started or ended. It is called with the lock, before the message goes to the agent
         self.gate, self.closing, self.flushing = lambda: False, False, threading.Lock()  # gate: True -> a new message waits in the queue (restart.py). closing: the app starts again now
         self.outbox = Outbox(self.folder / "queue.json")
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf, sent, did}. sent: the messages of the turn that runs. did: that turn gave a text or used a tool. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
@@ -554,6 +555,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 live["model"], live["late"] = "", False
             if not value:
                 live["sent"], live["did"] = [], False
+            self.working_changed()
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def event(self, chat, live, kind, data):
@@ -610,17 +612,18 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return bool(providers.adapter(self.all[chat]["provider"]).USAGE_LIMIT.search(text))
 
     def answer(self, chat, ask, reply):
-        live = self.live.get(chat)
-        if not live or ask not in live["asks"]:
-            raise ValueError("This question is not open any more")
-        live["client"].answer(ask, reply)
-        asked = live["asks"].pop(ask)
-        if "answers" in reply:
-            names = {q["id"]: q["question"] for q in asked["questions"]}
-            said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
-        else:
-            said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
-        self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
+        with self.lock:  # the next words of the program must come after the answer of the owner in the record
+            live = self.live.get(chat)
+            if not live or ask not in live["asks"]:
+                raise ValueError("This question is not open any more")
+            live["client"].answer(ask, reply)
+            asked = live["asks"].pop(ask)
+            if "answers" in reply:
+                names = {q["id"]: q["question"] for q in asked["questions"]}
+                said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
+            else:
+                said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
+            self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):

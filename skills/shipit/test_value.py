@@ -4,7 +4,6 @@ It counts the test failures that the implementers explained (`test_failures`), a
 The path of a test gives its kind: `integration`, `e2e`, or none of them for a unit test (rules/parts/test-mix.md).
 """
 
-import re
 from pathlib import Path
 
 from run_record import read_json
