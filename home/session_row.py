@@ -14,3 +14,26 @@ class SessionRow(Step):
     repo: str
     title: str
     chat: str  # "" until the owner starts it
+
+
+class RepoLook(TypedDict):
+    name: str
+    folder: str
+    plan: bool
+    running: bool
+    started: str
+    rows: list[dict[str, object]]
+    cards: list[dict[str, object]]
+    checked: list[dict[str, str]]
+
+
+class Look(RepoLook):
+    session: SessionRow | None
+    stopped: bool
+    hold: str
+
+
+class SessionRequest(TypedDict):
+    repo: str
+    n: int
+    next: Next
