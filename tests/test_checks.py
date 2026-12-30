@@ -84,9 +84,11 @@ def fake_gh(tmp_path, monkeypatch, looks):
     """A `gh` with one (checks, mergeable) for each look. The last one repeats. Return the list of the sleeps."""
     import checks
     workflow(tmp_path, "on: pull_request\n")
-    seen, sleeps = [], []
+    seen, sleeps, real = [], [], subprocess.run
 
-    def gh(command, **_):
+    def gh(command, **k):
+        if command[0] != "gh":
+            return real(command, **k)
         if command[:3] == ["gh", "pr", "checks"]:
             seen.append(1)
         now = looks[min(len(seen), len(looks)) - 1]
