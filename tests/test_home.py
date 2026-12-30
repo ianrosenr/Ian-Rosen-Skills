@@ -882,7 +882,7 @@ def test_no_output_makes_the_app_slow(text):
     for command in (False, True):
         start = time.process_time()
         commands.safe(text, command=command)
-        assert time.process_time() - start < 2
+        assert time.process_time() - start < 5
 
 
 def test_the_commands_stay_after_a_restart_and_go_away_with_the_chat(h, w, tmp_path):

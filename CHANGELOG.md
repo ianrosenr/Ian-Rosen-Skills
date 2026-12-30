@@ -2,6 +2,9 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-28: tests run in parallel
+- architecture 2.32.0, quick-talk 1.2.0: the default stack for new apps names pytest-xdist with `-n 4`.
+- GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
 ## 2026-12-29: report review 0129-0149
 Why: the daily report review found two problems in the reports 0129 to 0149.
 - shipit 2.16.2, `provider_codex.py`: a session with no token count and a model that has a price gives no `no_price`. Before, the report said that `rules/providers.json` had no price and that the cost limit did not count. Both lines were false. The cost of that session stays `not known`. New case in `tests/test_each_provider.py`.
@@ -12,8 +15,13 @@ Why: the daily report review found two problems in the reports 0129 to 0149.
 - The chat gets one short message for each major step only, and one after 15 minutes with no progress.
 - The page of an item shows only the major steps. The single actions are behind **Details**.
 - shipit keeps in `state.json` when each agent started, if the checks of the repo passed, and when the PR opened.
-- home-work 2.1.2: it no longer says that the chat shows each step.
+- home-work 2.2.1: it no longer says that the chat shows each step.
+- shipit 2.18.0: `steps.log` also says if the checks of the repo passed or failed, before each review.
 - The line, the major steps, **Details** and the message with no progress work the same for agents of each provider. New cases in `tests/test_each_provider.py`.
+
+## 2026-12-28: the lead agent can stop a chat
+Why: owner, 2026-12-28: "you should be able to stop the chats yourself".
+- home-lead 1.5.0: `act.py stop-chat <chat id> ["<text>"]` does the same as **Stop** in a separate chat. With a text, the agent gets it after the stop. Only when the owner asks for it.
 
 ## 2026-12-28: each typed skill in a full talk on real Codex
 Why: owner, 2026-12-28: "i need codex and claude to both be able to review implement grill architect run security skill etc." Result: docs/providers.md, "Typed skills on each provider".

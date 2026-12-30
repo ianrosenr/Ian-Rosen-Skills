@@ -272,6 +272,26 @@ def test_each_provider_has_the_same_adapter_functions():
         assert session_env("reviewer-round1", name)["IRS_NO_EDIT"] == "1" and "IRS_NO_EDIT" not in session_env("implementer-build", name)
 
 
+def test_a_work_chat_build_saves_a_report_with_no_security_text(tmp_path, name):
+    from test_security_review import FIX as SECURITY_FIX, SECURITY
+    from test_work_report import Reports
+
+    fix = {**SECURITY_FIX, "answer": {**SECURITY_FIX["answer"], "notes": ["src/a.py: SECRETPICK (security pick)"]}}
+    c = Reports(tmp_path, {"impl-1": CODE, "review-1": CLEAN, "security-1": SECURITY, "impl-2": fix, "review-2": CLEAN}, provider=name)
+    assert c.work()["state"] == "pr", c.out
+    text = c.report()
+    assert f"sessions of {providers.name(name)}, each" in text and "security finding (text not in the report)" in text
+    assert "SECRETPICK" not in text and SECURITY["answer"]["findings"][0]["title"] not in text
+
+
+def test_a_failed_work_chat_build_saves_a_report(tmp_path, name):
+    from test_work_report import Reports
+
+    c = Reports(tmp_path, {"impl-1": {"fail": True}}, provider=name)
+    assert c.work()["state"] == "failed", c.out
+    assert "| result | failed (impl-1 gave no result: " in c.report() and len(c.saves()) == 1
+
+
 @pytest.mark.parametrize("case", [
     "test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge",
     "test_the_same_lines_as_the_first_pr_are_no_conflict",

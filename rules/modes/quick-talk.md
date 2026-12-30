@@ -29,7 +29,7 @@ Run one Bash call: `git rev-parse --show-toplevel; gh repo view --json nameWithO
 ## Talk
 1. Brain dump. Ask only: "Tell me what the tool should do: what goes in, what comes out, who uses it, where it runs. Any order, any length." Stop and wait. Skip this step when the args already say it.
 2. Questions. Ask only architecture and logistics. Ask one question at a time, with 2-4 options and your recommendation first. Skip what the dump answered. Usually 3-6 questions. Cover:
-   - Language and runtime. Default: Python 3.12+, uv, pytest.
+   - Language and runtime. Default: Python 3.12+, uv, pytest, pytest-xdist with `-n 4`.
    - How it starts: a command, a schedule, a web page, a bot.
    - Where it runs: laptop, homelab, GitHub Actions, other.
    - Input and output: files, an API, a web form, the terminal.
