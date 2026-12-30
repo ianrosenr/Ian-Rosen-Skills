@@ -1,7 +1,7 @@
 """The items that the owner checked off in the window. It only keeps them off the list: plan_tick.py checks a task in plan.md.
 
 An owner task stays off. Another item comes back when a newer run of shipit still needs the owner, or when its state changed.
-An open PR that is not a draft stays on the list: only the draft flag of GitHub takes it off "PRs". It gets no mark.
+An open PR that is not a draft stays on the list also after done. It gets no mark.
 """
 
 import json

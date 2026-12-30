@@ -22,6 +22,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
+GATE_SHOWS = 600  # seconds that GitHub can take to run a draft gate again
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
 ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:, then `/irs:shipit`|;|\.|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
@@ -163,6 +164,8 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.mergeable = {}
+        self.gated = {}  # (PR, commit) -> when the app first saw it ready with only a failed draft gate
         self.read = 0.0  # when the last read of the PRs that GitHub answered started
         self.listed = False  # True: repos.txt names this folder
 
@@ -194,7 +197,27 @@ class Repo:
         if self.github and (prs := open_prs(self.github)) is not None:
             if not only_look:
                 drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
+                self.wait_for_gates(prs)
+            # Keep the last known value for display only. Automatic actions use the current GitHub state.
+            self.mergeable = {(p["number"], p["headRefOid"]): self.mergeable.get((p["number"], p["headRefOid"]), "UNKNOWN")
+                              if p["mergeable"] == "UNKNOWN" else p["mergeable"] for p in prs}
             self.prs, self.read = prs, at
+
+    def wait_for_gates(self, prs):
+        """A PR of shipit that became ready keeps its failed draft gate until GitHub runs the check again. For GATE_SHOWS seconds, that check counts as running."""
+        seen = {}
+        for p in prs:
+            if p["isDraft"] or not drafts.record(self.common, p["number"]):
+                continue
+            failed, gates, unknown = drafts.failures(self.folder, p["statusCheckRollup"])
+            if not gates or failed or unknown:
+                continue
+            key = p["number"], p["headRefOid"]
+            seen[key] = self.gated.get(key) or time.monotonic()
+            if time.monotonic() - seen[key] < GATE_SHOWS:
+                for row in gates:
+                    row.update(conclusion="", completedAt=None)
+        self.gated = seen
 
     def unread(self):
         """The look of a repo that the app cannot read, when it has no older one."""
@@ -264,9 +287,10 @@ class Repo:
 
 def join_prs(looks, repos):
     """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
-    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item."""
+    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item, and `away` when the repo of its PR is not in the window."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
+    listed = {r.github.lower() for r in repos}
     used = set()
     for look in looks:
         kept = []
@@ -281,6 +305,8 @@ def join_prs(looks, repos):
                     c["name"] = prs[url]["title"]
             elif url and PULL.search(url)[1] in known:  # it was merged or closed after the run
                 continue
+            elif url and PULL.search(url)[1] not in listed:
+                c["away"] = True  # no look gets the facts of this PR
             kept.append(c)
         look["cards"] = kept
     for look, repo in zip(looks, repos):
@@ -301,7 +327,7 @@ def join_prs(looks, repos):
 def pr_facts(p, repo):
     """The facts of a PR, with the files that hold its full check. The text of the PR has only the short proof."""
     checked = stored_check.paths(repo.common, p["number"])
-    return {**facts(p), **({"full_check": checked} if checked else {})}
+    return {**facts({**p, "mergeable": repo.mergeable.get((p["number"], p["headRefOid"]), p["mergeable"])}), "repo": repo.name, **({"full_check": checked} if checked else {})}
 
 
 def agents_correct(p):

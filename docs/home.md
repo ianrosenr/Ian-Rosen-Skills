@@ -156,9 +156,9 @@ Click an item of a run of shipit under "Working" to see what the agents do on it
 
 ## Work chats
 Ask the lead agent for work that is not in a plan, for example "correct the text of the login page in app". It opens a work chat, which starts at once.
-- The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent or its build works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat, but not for the chat of a [planning session](#planning-sessions). While it works on its open PR, the chat and the PR are one row under "Working". A PR that is not a draft also stays under "PRs". Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
+- The chat shows in the list on the left. It does not open by itself: click it to open it on the right. It is under "Working" while its agent or its build works, under "Waiting on you" when the agent asks you something, and else under "Chats". This is so for each separate chat, but not for the chat of a [planning session](#planning-sessions). While it works on its open PR, the chat and the PR are one row under "Working". The PR goes to "PRs" when it is [ready](#which-prs-you-can-merge-now). Write in it at any time. **Stop** stops what it does now, also its build. **End chat** does the same, closes the chat and takes it off the list.
 - It has its own folder and branch: `<repo>-worktrees/work-<title>-<number>`, made from the newest main of GitHub. It is a git worktree, a second folder of the same repo. Your main folder and your uncommitted changes stay as they are.
-- Its agent talks with you and writes the instructions. It changes no code. Other agents build and review the work, and then the PR opens (see the next part). It opens as a draft. When it is [ready](shipit.md#draft-and-ready-prs), it shows under "Waiting on you", with **Merge**.
+- Its agent talks with you and writes the instructions. It changes no code. Other agents build and review the work, and then the PR opens (see the next part). It opens as a draft. When it is [ready](shipit.md#draft-and-ready-prs) and you can [merge it now](#which-prs-you-can-merge-now), it shows under "PRs", with **Merge**.
 - The folder stays after **End chat**, so no work is lost. To remove it after the merge, run this in the main folder: `git worktree remove ../<repo>-worktrees/<name>`.
 
 ### How the work is built and reviewed
@@ -304,25 +304,44 @@ The app reads the list again every 3 seconds, and asks GitHub once a minute. It 
 The list has these three parts, and the parts of the [planning sessions](#planning-sessions). Each part shows its count, and a part with nothing in it does not show:
 | Part | What is in it |
 |---|---|
-| PRs | Each open PR that is not a draft, except a PR that the app will merge itself. This includes PRs with failed checks, but not a PR whose failed check the app could not correct |
+| PRs | Each open PR that you can [merge now](#which-prs-you-can-merge-now) |
 | Questions | Each separate chat that asks you something, each item whose agent has questions for you, each PR whose conflict needs your decision, and each PR whose failed check the app could not correct |
-| Tasks | Your own tasks, and all else, for example a build that stopped or a plan that you must approve |
+| Tasks | Your own tasks, and all else, for example a build that stopped, a plan that you must approve, or a PR that nothing corrects |
 
 A chat asks you something when it shows a question with choices, wants a yes for a command, or ends its last message with a question.
 - The app finds the last one in the text: the last paragraph has a sentence that ends with `?`. Code, tables and quoted text do not count. A bold question with text after it on the same line does not count. The rules of the agents say to put a question there. A question in another place does not show.
 - Your answer takes the chat off the list, and **End chat** does too. A question in the text stays after a restart of the app. A question with choices, and a yes for a command, do not: write in the chat to go on.
-- A PR stays under "PRs" until it closes, becomes a draft, the app will merge it itself, or the app cannot correct its failed check. Each row there shows its checks and its conflict as two facts, for example "checks passed" and "no conflict".
-- An item with no ready PR shows one time. A ready PR keeps its row under "PRs", unless the app will merge it itself. It can have a second row under "Questions" or "Working".
-- Its chat asks something -> the item is also under "Questions" and says "asks you". After your answer that row goes away.
+- Each open PR is in one place of the window. Its row says why it is not ready.
 - A second chat of the same item that asks has its own row. A second chat that works on the same PR also has its own row.
-- An agent starts to work on a PR -> a row under "Working" says "an agent works on the PR" or shows the current build step. Click it to see the PR and the chat. The agent stops -> that row goes away.
+- An agent starts to work on a PR -> the PR is under "Working". Its row says "an agent works on the PR" or shows the current step. The agent stops -> the PR goes to its next place by itself.
 - This is true for the chat of the item, and for the work chat that has the branch of the PR. An item that is not a PR gets no such row.
 - A chat goes with one card only. First the app looks for the card where the chat started, then the PR of its branch, then a card of its item.
 - A PR from a fork does not get the chat of its branch or its item.
 - The agents that correct a PR after your comments have a row under "Working": "Your comments on PR ...".
 - A draft PR that no other row shows is under "Drafts". It does not count as waiting for you.
-- Limit: a chat that works on a PR from another folder or branch is not known. Its PR gets no row under "Working".
+- Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not go to "Working" for that chat.
 - The lead chat is always on the screen, so its questions are not on the list.
+
+### Which PRs you can merge now
+"PRs" shows a PR only when all of these are true:
+- It is not a draft, and it has no [hold](#a-pr-on-hold).
+- It has no conflict with main.
+- Its checks passed, or it has no checks.
+- No agent works on it: no chat, build, review, comment run, or correction of a conflict or a failed check.
+- Its chat and its corrections ask you nothing.
+
+A PR that is not ready is in one other place. The first line that fits counts:
+| The PR | Where it is |
+|---|---|
+| Its chat or its conflict asks you something, or the app could not correct its failed check | "Questions" |
+| An agent works on it, or the app will correct its conflict or its failed check | "Working" |
+| It has a hold | "Working" |
+| It is a draft | "Drafts" |
+| Its repo is not in the window, so the app cannot get its state | "Tasks" |
+| It has a conflict or a failed check that nothing will correct | "Tasks" |
+| Its checks run, or GitHub did not say yet if it has a conflict | "Working" |
+
+GitHub can say for a short time that it does not know the conflict state. The app then keeps the last state that it knows for the same commit, so the row does not move.
 
 ### The order of the PRs
 Merge from top to bottom. A PR that needs another PR first comes below it, and says for example "Merge #146 first". The open card has the link to that PR. A PR needs another PR first in these cases:
@@ -339,7 +358,7 @@ The words name the nearest open PRs that must come first. They also show when th
 
 Each open PR of your repos is on the list, except a PR that the app will merge itself. This includes repos with no `plan.md`:
 - An item and its PR have one card together.
-- An item that agents of shipit work on now is under "Working". Its ready PR also stays under "PRs".
+- An item that agents of shipit work on now is under "Working", also when it has an open PR.
 - A draft PR shows too, under "Drafts", "Working" or "Questions". Its card says "Draft", and **Merge** is off.
 - The app asks GitHub once a minute. It then marks each draft PR of shipit [ready](shipit.md#draft-and-ready-prs) when its checks passed. It does not do this in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at).
 - The PR of a work chat shows as soon as it is open. It is under "Working" while the chat works. New code after you opened the card stops the merge.
@@ -387,11 +406,11 @@ It does not start a build when:
 A conflict: your PR and main changed the same lines, so GitHub cannot merge the PR. The app corrects it by itself, also when no run goes. It does not do this in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at).
 1. About one minute after GitHub shows the conflict, shipit merges main into the branch of the PR. A script corrects each conflict that has only one right answer: a version in `SKILL.md` or `contracts.json` that both sides raised, or a `CHANGELOG.md` that main deleted. An agent corrects the other files, and does not start when none is left. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
 2. It keeps the work of both sides and runs the checks of the repo. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
-3. In that time a row under "Working" shows the correction. A ready PR stays under "PRs" until the push. The push makes a PR of shipit a draft until its checks pass.
+3. In that time the PR is under "Working", and its row shows the correction. The push makes a PR of shipit a draft until its checks pass.
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
 - **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
-- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit.
+- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the PR is under "Tasks", or under "Drafts" if it is a draft. Its card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit. Until then the PR is under "Working", also when it is a draft.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. The PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
 - **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo of `repos.txt` with no `plan.md`. A correction that runs comes to its end.
@@ -401,8 +420,10 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 The app corrects it by itself, except in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at). It does not matter who opened the PR: a build, shipit or you.
 1. The first read of the PRs that shows a failed check starts an agent. It gets the end of the failed log of GitHub Actions, or the name and the link of another check. It works in its own folder, `<repo>-worktrees/checks-<PR>`.
 2. It corrects the cause and runs the related tests. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
-3. In that time a row under "Working" shows the correction.
+3. In that time the PR is under "Working", and its row shows the correction.
 
+- **Where the PR is:** the app will correct it later, after a usage limit -> "Working", also for a draft. The same is true while GitHub does not say why the check failed. The app could not correct it -> "Questions". Nothing will correct it, for example after **Stop** or for a PR of another person -> "Tasks", or "Drafts" for a draft.
+- **After the push:** GitHub can show the old commit for a short time, so the PR stays under "Working" for up to 10 minutes. The branch still has the old commit after that, for example because you removed the correction -> the PR is under "Tasks", or "Drafts" for a draft.
 - **A separate agent corrects,** also when a work chat opened the PR: the agent of a work chat writes no code. That chat gets the result of the checks.
 - **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them. So the draft state and the automatic merges are as after a conflict correction.
 - **Never a weaker test:** the rules of the agent forbid to remove, skip or weaken a test or a check. The script also refuses a correction that deletes a test file (a moved file counts), empties one or adds a skip to one. It refuses a change of the test settings, of a file of CI or a deploy (all of `.github/`, `*.sh`, Makefiles), of the rules and permissions of the agents (for example `AGENTS.md`, `.claude/`, `hooks/`, `skills/`), and of `pyproject.toml`, `package.json` or a test runner configuration. Then nothing is pushed, and the card gives the reason. shipit never merges a plan-text PR with such a correction by itself.
@@ -410,7 +431,7 @@ The app corrects it by itself, except in a repo that it [only looks at](#a-repo-
 - **No file to change:** for example, the cause is the text of the PR. You get the reason at once.
 - **Somebody works on the branch:** the app waits, as for a conflict. A chat of the PR that does nothing now does not block the start.
 - **The same limits as for a conflict:** only your own PRs to main from your own repo, one correction agent in a repo, **Stop** turns it off, and at most $4 for each try. A usage limit is no try: the app tries again after the limit. A PR with a conflict gets the conflict correction first.
-- **Draft gate:** some repos run no tests for a draft, and a check fails only to say so. Its failed step has the name `Draft PR - tests not run`. When all other checks passed, the app marks the PR of shipit ready, and starts no agent. The PR counts as passed only after the new run of that check passes.
+- **Draft gate:** some repos run no tests for a draft, and a check fails only to say so. Its failed step has the name `Draft PR - tests not run`. When all other checks passed, the app marks the PR of shipit ready, and starts no agent. The PR counts as passed only after the new run of that check passes. Until GitHub starts that run, the check shows as running for up to 10 minutes.
 
 A run of shipit, comment mode, `/irs:quick` and the small PR of a checked task still wait for the checks: each needs the result to merge or to set the state of an item. If GitHub reports a conflict twice in a row and no checks have started, the wait ends early. The result is not a pass.
 
@@ -423,7 +444,7 @@ A run of shipit, comment mode, `/irs:quick` and the small PR of a checked task s
 - **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary. The app does not merge a [PR on hold](#a-pr-on-hold).
   - "Only checks boxes": the only file is `plan.md`, and the only change is new check marks. A chunk with each box checked can also get `status: done`.
   - The app does not merge a draft, a PR from a fork, or a PR with a base other than `main`. In a repo with CI, it waits until the checks show and pass.
-  - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, no check for 10 minutes, or no answer of GitHub for 10 minutes.
+  - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows in the window again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, no check for 10 minutes, or no answer of GitHub for 10 minutes.
   - To turn it off in a repo: `touch .git/irs-owner-merges`. **Stop** does not turn it off.
 - **Done:** one change at a time, from the newest main, in its own folder. The PR changes only that box. At the end the app reads main again, and says "checked" only when main shows it.
 - **Chats:** a PR that the chat of an item opens also checks the box of that item, so you merge one time.
