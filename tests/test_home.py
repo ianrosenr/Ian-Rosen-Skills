@@ -2191,6 +2191,7 @@ def test_tell_says_that_the_question_in_the_text_is_no_longer_open(h):
 
 def test_tell_says_that_the_message_waits_for_the_compaction(h, monkeypatch):
     monkeypatch.setenv("COMPACT", "wait")
+    monkeypatch.setattr("chats.SETTLE", 0)  # the press starts the compaction at once
     chat = h.post("talk", {"card": "app:T-1"})["chat"]
     for text in ("one", "two"):
         h.post("send", {"chat": chat, "text": text})

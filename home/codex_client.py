@@ -198,7 +198,7 @@ class CodexClient:
         elif method == "turn/started" and thread != self.thread:
             self.background[thread] = thread
         elif method == "turn/completed" and thread != self.thread:  # the turn of the main agent goes on
-            self.background.pop(thread, None)
+            self.ended(thread)
             if params["turn"].get("status") == "interrupted":
                 self.background = {k: v for k, v in self.background.items() if v != thread}
                 self.stopped(thread)
@@ -226,7 +226,7 @@ class CodexClient:
                 self.on_event("size", size)
         elif method == "item/completed" and params["item"]["type"] == "commandExecution":
             item = params["item"]
-            self.background.pop(item["id"], None)
+            self.ended(item["id"])
             self.commands.pop(item["id"], None)
             self.on_event("command_end", {"key": item["id"], "state": ENDS.get(item.get("status"), "stopped"), "output": item.get("aggregatedOutput"), "code": item.get("exitCode")})
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
@@ -241,6 +241,11 @@ class CodexClient:
             ask = f"codex-{params.get('requestId')}"
             self.asks.pop(ask, None)
             self.on_event("ask_gone", ask)
+
+    def ended(self, key):
+        """A command or a helper agent ended. It can end after the turn that started it."""
+        if self.background.pop(key, None):
+            self.on_event("background_end", "")
 
     def stopped(self, thread):
         """End each command of this thread that works now."""

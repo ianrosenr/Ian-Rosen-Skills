@@ -164,7 +164,7 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 - **What you see:** all old messages stay. The line gives the time, and the context before and after. The context is the text that the model reads for each answer, counted in tokens (parts of words). It also has the rules and tools, so it never goes to zero.
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
 - **It fails, or you stop it:** the agent goes on with the old conversation. The chat gives the reason.
-- **The agent is not free:** the compaction waits while the agent works, asks you something in a form, or has a command in the background. The top bar says "Compact is queued". It then starts by itself, some seconds after the agent pauses. A second press adds nothing.
+- **The agent is not free:** the compaction waits while the agent works, asks you something in a form, or has a command in the background. It also waits when a turn or a background command ended less than three seconds ago, because the agent can start another turn. The top bar says "Compact is queued". It then starts by itself, some seconds after the agent pauses. A second press adds nothing.
 - **A usage limit:** a chat that waits for a limit keeps the queued compaction until that wait ends.
 - **A question in the text** of the agent does not delay the compaction. The chat still waits for you after it.
 - **A build** of a work chat does not delay the compaction. The build goes on, and the agent gets its result.

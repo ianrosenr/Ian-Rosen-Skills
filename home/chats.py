@@ -25,7 +25,7 @@ PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_p
 NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
 SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
-SETTLE = 3  # seconds that a pause must hold before a queued compaction starts. A program needs less to start the turn of a message or of an ended command
+SETTLE = 3  # seconds that a pause must hold before a compaction starts. A program needs less to start the turn of a message or of an ended command
 SHOWN = 400  # the newest messages that the window gets
 CARRY = 12000  # characters of the last messages that go to the agent of another provider
 CLIENTS = {"claude": ClaudeClient, "codex": CodexClient}
@@ -42,7 +42,7 @@ class Chats:
 
     def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None, compacts=lambda chat: None):
         self.compacts, self.queued = compacts, set()  # queued: the chats whose compaction waits for a safe pause. A restart of the app drops them
-        self.calm = {}  # queued chat -> since when it pauses
+        self.calm = {}  # chat -> when a turn or a background command of it last ended, or a queued compaction last saw it with no safe pause
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
         self.chosen = chosen or Chosen()
         self.lead_env, self.key = lead_env or {}, key
@@ -124,6 +124,7 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.queued.discard(chat)
+            self.calm.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
             pictures.delete(self.images(chat))
@@ -146,6 +147,7 @@ class Chats:
             live = self.live.pop(chat, None)
             self.waits.cancel(chat)
             self.queued.discard(chat)
+            self.calm.pop(chat, None)
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.commands.remove(self.path(chat).stem)
@@ -204,7 +206,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     def compact(self, chat):
         """Replace the conversation by a summary of it. The answer comes later, as a line in the chat.
-        With no safe pause now, the compaction waits for one: look_queued() starts it then."""
+        With no safe pause that held for SETTLE seconds, the compaction waits for one: look_queued() starts it then."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
@@ -213,7 +215,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if chat in self.queued:  # look_queued() starts it: a start from here would skip the wait of SETTLE
                 return
             old = None
-            if self.pauses(chat):
+            if self.settled(chat):
                 old = self.start_compaction(chat)
             else:
                 self.queued.add(chat)
@@ -227,16 +229,17 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         live = self.live.get(chat)
         return "wait" not in self.all[chat] and not (live and (live["busy"] or live["asks"] or live.get("sending") or live["client"].background))
 
+    def settled(self, chat):
+        """True when the safe pause held for SETTLE seconds. A turn can end before the program took the last message, and a command can end before the turn about its result."""
+        return self.pauses(chat) and time.monotonic() - self.calm.get(chat, -SETTLE) >= SETTLE
+
     def look_queued(self):
-        """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it.
-        A turn can end before the program took the last message, and a command can end before the turn about its result. So one look at the chat is not enough."""
+        """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it."""
         with self.lock:
             for chat in list(self.queued):
-                if not self.pauses(chat):
-                    self.calm.pop(chat, None)
-                    continue
-                since = self.calm.setdefault(chat, time.monotonic())
-                if time.monotonic() - since < SETTLE:
+                if not self.settled(chat):
+                    if not self.pauses(chat):
+                        self.calm[chat] = time.monotonic()  # a usage limit or a question holds it: the pause counts from its end
                     continue
                 self.queued.remove(chat)
                 try:
@@ -444,7 +447,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if not live or live["busy"] == value:
                 return
             live["busy"], live["used"] = value, time.time()
-            self.calm.pop(chat, None)  # a turn started or ended: the pause counts from zero
+            self.calm[chat] = time.monotonic()  # a turn started or ended: the pause counts from zero
             if not value and live["late"]:  # the turn had no step after the change, so the new model did not answer yet
                 live["model"], live["late"] = "", False
             if not value:
@@ -479,6 +482,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             self.command(chat, self.commands.end(self.path(chat).stem, **data))
         elif kind == "busy":
             self.busy(chat, data)
+        elif kind == "background_end":
+            self.calm[chat] = time.monotonic()
         elif kind == "error" and self.limit(chat, data):
             sent, live["sent"] = live["sent"], []
             self.waits.add(chat, sent, live["did"], data)

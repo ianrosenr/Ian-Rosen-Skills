@@ -701,6 +701,7 @@ def test_the_model_list_and_the_focus_stay_when_the_window_draws_again(h, w, win
 
 def test_compact_in_the_top_bar_runs_or_says_that_it_waits(h, w, window, monkeypatch):
     monkeypatch.setenv("COMPACT", "wait")
+    monkeypatch.setattr("chats.SETTLE", 0)  # a press at a pause starts it at once
     item_chat(h)
     window.open()
     h.post("send", {"chat": "lead", "text": "hello"})

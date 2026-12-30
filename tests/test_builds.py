@@ -87,7 +87,7 @@ def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # n
 
 
 @pytest.mark.parametrize("provider", list(providers.PROVIDERS))
-def test_a_chat_with_a_build_compacts_at_once_and_gets_the_result_that_comes_meanwhile(h, w, chat, monkeypatch, provider):  # noqa: F811
+def test_a_queued_compaction_lets_a_build_go_on_and_the_chat_gets_its_result(h, w, chat, monkeypatch, provider):  # noqa: F811
     x = chat(gate=True)
     h.chats.move(x, provider)
     for text in ("one", "two"):
@@ -97,7 +97,11 @@ def test_a_chat_with_a_build_compacts_at_once_and_gets_the_result_that_comes_mea
     h.builds.start(x, TASK)
     old, held, finish = h.chats.all[x]["session"], [], h.chats.compacted
     monkeypatch.setattr(h.chats, "compacted", lambda *a: held.append(a))  # the compaction does not end before the build
-    h.post("compact", {"chat": x})
+    h.post("compact", {"chat": x})  # just after a turn: it waits for the pause
+    about = h.chats.about(x)
+    assert about["queued"] and about["builds"] and not about["compacts"]
+    h.chats.calm[x] -= 3  # the pause holds
+    h.chats.look_queued()
     about = h.chats.about(x)
     assert about["compacts"] and about["builds"] and not about["queued"]
     until(lambda: held)

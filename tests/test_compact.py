@@ -215,7 +215,7 @@ def test_a_queued_compaction_that_cannot_start_says_so_in_one_line(h, provider):
 
 @BOTH
 @pytest.mark.parametrize("kind", ["lead", "work", "item"])
-def test_an_idle_chat_of_each_type_is_compacted_at_once(h, w, provider, kind):  # noqa: F811
+def test_an_idle_chat_of_each_type_is_compacted_at_once(h, w, monkeypatch, provider, kind):  # noqa: F811
     if kind == "item":
         chat = talk(h, provider, 0)
     elif kind == "work":
@@ -225,7 +225,12 @@ def test_an_idle_chat_of_each_type_is_compacted_at_once(h, w, provider, kind):  
         h.chats.move(chat, provider)
     write(h, chat, "one")
     write(h, chat, "two")
-    assert compacted(h, chat)["text"].startswith("Compacted.") and not h.chats.about(chat)["queued"]
+    monkeypatch.setattr(chats, "SETTLE", 3)
+    h.chats.calm[chat] -= 3  # idle for three seconds
+    h.post("compact", {"chat": chat})
+    assert not h.chats.about(chat)["queued"]  # no wait
+    until(lambda: not h.chats.about(chat)["compacts"])
+    assert h.chats.entries(chat)[-1]["text"].startswith("Compacted.")
 
 
 @BOTH
@@ -260,6 +265,51 @@ def turn_ends(client, provider):
     client.take({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}} if provider == "codex" else {"type": "result", "subtype": "success"})
 
 
+def turn_starts(client, provider):
+    client.take({"method": "turn/started", "params": {"turn": {"id": "tu-1"}}} if provider == "codex" else {"type": "system", "subtype": "session_state_changed", "state": "running"})
+
+
+def answers(client, provider, text):
+    client.take({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": text}}} if provider == "codex" else {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+
+
+def command_ends(client, provider):
+    """The command of BACKGROUND ends."""
+    client.take({"method": "item/completed", "params": {"item": {"type": "commandExecution", "id": "c1", "status": "completed"}}} if provider == "codex" else {"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+
+
+@BOTH
+@pytest.mark.parametrize("loose", ["message", "command"])
+def test_the_first_press_just_after_an_end_keeps_the_turn_that_follows(h, monkeypatch, provider, loose):  # noqa: F811
+    chat = talk(h, provider)
+    monkeypatch.setattr(chats, "SETTLE", 60)
+    h.post("send", {"chat": chat, "text": "WAIT" if loose == "message" else "BACKGROUND"})
+    if loose == "message":
+        reached(h, chat, provider)
+        client = h.chats.live[chat]["client"]
+        h.post("send", {"chat": chat, "text": "HOLD please also fix the footer"})
+        turn_ends(client, provider)  # the turn before the message ends
+    else:
+        until(lambda: h.chats.live[chat]["client"].background and not h.chats.about(chat)["busy"])
+        client = h.chats.live[chat]["client"]
+        h.chats.calm[chat] -= 60  # the turn ended long ago. Only the end of the command is new
+        command_ends(client, provider)
+    assert not client.background and not h.chats.about(chat)["busy"]  # the chat seems idle
+    assert queued(h, chat) and h.chats.live[chat]["client"] is client
+    turn_starts(client, provider)
+    h.chats.calm[chat] -= 60
+    h.chats.look_queued()
+    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    answers(client, provider, "The footer is fixed.")
+    turn_ends(client, provider)
+    h.chats.look_queued()
+    assert h.chats.about(chat)["queued"]
+    h.chats.calm[chat] -= 60  # the pause holds
+    runs_at_the_pause(h, chat)
+    assert [e["text"] for e in h.chats.entries(chat) if e["role"] == "agent"][-1] == "The footer is fixed."
+    assert loose == "command" or said(h, chat, "owner")[-1] == "HOLD please also fix the footer"
+
+
 @BOTH
 @pytest.mark.parametrize("loose", ["message", "command"])
 def test_a_queued_compaction_waits_for_the_turn_that_has_not_started_yet(h, monkeypatch, provider, loose):  # noqa: F811
@@ -282,7 +332,7 @@ def test_a_queued_compaction_waits_for_the_turn_that_has_not_started_yet(h, monk
     assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
     h.chats.busy(chat, True)  # the turn of the message, or of the result of the command
     h.chats.look_queued()
-    assert chat not in h.chats.calm
+    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
     turn_ends(client, provider)
     h.chats.look_queued()
     assert h.chats.about(chat)["queued"]
