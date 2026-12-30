@@ -23,7 +23,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
-ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
+ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:, then `/irs:shipit`|;|\.|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 

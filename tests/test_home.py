@@ -445,6 +445,31 @@ def test_the_open_questions_of_an_item_go_to_the_planning_agent(h, w, monkeypatc
         h.post("questions", {"card": "app:T-1"})
 
 
+@pytest.mark.parametrize("suffix, plan_arg", [
+    (", then `/irs:shipit` there: it builds the item again.", False),
+    (", then `/irs:shipit` there: it builds the item again.", True),
+    ("; then /irs:shipit there.", False),
+    (". Then `/irs:shipit` there.", False),
+    (")", False),
+    ("", False),
+])
+def test_questions_action_uses_the_reported_folder(h, w, suffix, plan_arg):
+    folder = w.root / "example-worktrees" / "T-2, example"
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q")
+    (folder / "IMPLEMENTME.md").write_text("# T-2: Example\n\n## Questions\nWhich files?\n")
+    arg = f" plan={w.app / 'plan.md'}" if plan_arg else ""
+    result = json.loads(json.dumps(RESULT))
+    result["items"][1].update(state="failing", detail=f"Read the reason. The plan is wrong -> correct it with `/irs:implementme T-2{arg}` in {folder}{suffix}")
+    w.set_result(result)
+    h.look()
+    chat = h.post("questions", {"card": "app:T-2"})["chat"]
+    assert "Ask me the questions of T-2." in until(lambda: said(h, chat))[0]
+    assert w.calls("claude")[0]["cwd"] == str(folder.resolve())
+    if plan_arg:
+        assert f"--plan {w.app / 'plan.md'}" in h.chats.all[chat]["given"]
+
+
 @pytest.mark.parametrize("allow, word", [(True, "allow"), (False, "deny")])
 def test_a_command_runs_only_with_the_yes_of_the_owner(h, allow, word):
     h.post("send", {"chat": LEAD, "text": "RUN"})
