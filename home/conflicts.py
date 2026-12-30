@@ -119,14 +119,14 @@ class Conflicts:
     def show(self, looks, repos, chats, runs):
         """Put each PR with a conflict where it belongs: under Working, or on a card with the reason. Return {(repo, PR): its commits} of the PRs that can start."""
         free, self.taken = {}, {repo.name for repo in repos if self.running(repo)}
+        cards = {c["url"].lower(): c for look in looks for c in look["cards"] if c["url"]}
         for look, repo in zip(looks, repos):
-            cards = {c["url"].lower(): c for c in look["cards"] if c["url"]}
             for p in repo.prs or []:  # a run of shipit saw a conflict that is not there any more
                 if (c := cards.get(p["url"].lower())) and c["state"] == "PR, conflict" and p["mergeable"] != "CONFLICTING":
                     c.update(state="PR open", step="")
             for p in self.mine(repo):
                 card = cards.get(p["url"].lower())
-                if p["mergeable"] != "CONFLICTING":
+                if p["mergeable"] != "CONFLICTING" and not (p["mergeable"] == "UNKNOWN" and card and card["pr"] and card["pr"]["conflict"]):
                     if card and (files := (state := read_json(state_file(repo.common, p["number"])) or {}).get("files")):
                         card["corrected"] = {"files": files, "code": state.get("code", [])}
                     continue
@@ -139,7 +139,7 @@ class Conflicts:
                     if card:
                         card["works"] = True
                     look["rows"].append({"item": f"pr-{p['number']}", "name": p["title"], "group": "works", "word": WORDS[kind]})
-                    if kind == SOON:
+                    if kind == SOON and p["mergeable"] == "CONFLICTING":
                         free[(repo.name, p["number"])] = [p["headRefOid"], git(repo.folder, "rev-parse", "-q", "--verify", "origin/main")]
                     continue
                 if not card:

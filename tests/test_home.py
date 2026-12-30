@@ -2079,10 +2079,44 @@ def test_a_pr_has_no_second_row_of_its_repo_or_of_a_run(h):
 
 
 @needs_node
+def test_a_conflict_in_another_repo_has_one_place(h, w, bare):
+    url = in_bare(PR)["url"]
+    w.set_result({**RESULT, "items": [{**RESULT["items"][0], "detail": RESULT["items"][0]["detail"].replace(URL, url)}, RESULT["items"][1]]})
+    w.set_prs([])
+    h.repos["app"].refresh()
+    w.set_prs([{**in_bare(PR), **CONFLICT, "author": {"login": "me"}, "baseRefName": "main"}])
+    h.repos["bare"].refresh()
+    h.conflicts.me = "me"
+    h.look()
+    card = cards(h)["app:T-1"]
+    assert card["pr"]["repo"] == "bare"
+    assert waiting.place(card, list(cards(h).values()), [], [])[0] == "Row"
+    assert any(r["item"] == "pr-7" for look in h.state if look["name"] == "bare" for r in look["rows"])
+    assert lists(h, with_working=True).get("Tasks") == ["app:T-3"]
+    assert ("bare", 7) in h.free
+    w.set_prs([{**in_bare(PR), "mergeable": "UNKNOWN", "author": {"login": "me"}, "baseRefName": "main"}])
+    h.repos["bare"].refresh()
+    h.look()
+    assert ("bare", 7) not in h.free
+    assert waiting.place(cards(h)["app:T-1"], list(cards(h).values()), [], [])[0] == "Row"
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    assert lists(h, with_working=True)["Questions"] == ["app:T-1", "app:T-2"]
+    code = (f"import {{ repoRows }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
+            f"const shows = repoRows(...{json.dumps([list(cards(h).values()), h.chats.list(), []])});"
+            "console.log(JSON.stringify(shows.item('bare', 'pr-7')))")
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) is False
+    assert len([x for x in h.agent("state", []).splitlines() if url in x or "works: pr-7" in x]) == 1
+
+
+@needs_node
 def test_an_unknown_conflict_state_of_github_moves_no_row(h, w):
     def look(mergeable, sha=PR["headRefOid"]):
         w.set_prs([{**PR, "mergeable": mergeable, "headRefOid": sha}])
         h.repos["app"].refresh()
+        assert h.repos["app"].prs[0]["mergeable"] == mergeable
         h.look()
         return [part for part, ids in lists(h, with_working=True).items() if "app:T-1" in ids], cards(h)["app:T-1"]["pr"]["conflict"]
 
@@ -2147,7 +2181,13 @@ def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
 def test_a_pr_that_a_run_of_comments_corrects_leaves_prs(h):
     h.runs.now[("app", "7")] = time.time()
     assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
-    assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
+    state = h.agent("state", []).splitlines()
+    assert [x for x in state if URL in x or "correct PR 7" in x] == [f"  works: app:T-1 Login page [PR] {URL} the agents correct it"]
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    state = h.agent("state", []).splitlines()
+    assert [x for x in state if URL in x or "correct PR 7" in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {chat} asks a question"]
 
 
 @needs_node

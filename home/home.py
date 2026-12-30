@@ -213,10 +213,10 @@ class Home:
             lines += held.lines(self.repos, self.repos[r["name"]])
             if x := r["session"]:
                 lines.append(waits_line(x))
-            lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
+            lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done" and not waiting.represented(cards, r["name"], row["item"])]
         sessions = [session for r in self.state if (session := r["session"]) is not None]
         lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats, sessions)]
-        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
+        return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"] and not waiting.represented(cards, a["repo"], f"pr-{a['pr']}"))]) or "No repo is on the list."
 
     def context(self):
         """The state, when the lead agent does not have it yet."""
@@ -651,8 +651,9 @@ class Home:
         c = self.find_card(data["card"])
         if c.get("conflict", {}).get("kind") not in (("question",) if data["answer"].strip() else ("failed",)):
             raise ValueError("This conflict has no open question any more")
-        look = next(look for look in self.state if look["name"] == c["repo"])
-        self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
+        name = c["pr"].get("repo", c["repo"])
+        look = next(look for look in self.state if look["name"] == name)
+        self.conflicts.answer(self.repos[name], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
         self.look()
 
     def do_change(self, data):

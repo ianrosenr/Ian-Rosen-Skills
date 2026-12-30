@@ -110,6 +110,7 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.mergeable = {}
 
     def plan(self):
         """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
@@ -121,10 +122,9 @@ class Repo:
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
-            known = {(p["number"], p["headRefOid"]): p["mergeable"] for p in self.prs or []}
-            for p in prs:  # UNKNOWN: GitHub computes it again. The same commit keeps its last value, so its row does not move
-                if p["mergeable"] == "UNKNOWN":
-                    p["mergeable"] = known.get((p["number"], p["headRefOid"]), "UNKNOWN")
+            # Keep the last known value for display only. Automatic actions use the current GitHub state.
+            self.mergeable = {(p["number"], p["headRefOid"]): self.mergeable.get((p["number"], p["headRefOid"]), "UNKNOWN")
+                              if p["mergeable"] == "UNKNOWN" else p["mergeable"] for p in prs}
             self.prs = prs
 
     def merged_item(self, tid):
@@ -228,7 +228,7 @@ def join_prs(looks, repos):
 def pr_facts(p, repo):
     """The facts of a PR, with the files that hold its full check. The text of the PR has only the short proof."""
     checked = stored_check.paths(repo.common, p["number"])
-    return {**facts(p), **({"full_check": checked} if checked else {})}
+    return {**facts({**p, "mergeable": repo.mergeable.get((p["number"], p["headRefOid"]), p["mergeable"])}), "repo": repo.name, **({"full_check": checked} if checked else {})}
 
 
 def agents_correct(p):

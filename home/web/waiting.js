@@ -37,7 +37,7 @@ function place(card, cards, chats, runs) {
   if (busy) return { part: "Working", chat: busy };
   if (card.works) return { part: "Row" };
   if (card.held) return { part: "Working" }; // it does not wait for the owner
-  if (runs.some((r) => r.repo === card.repo && String(r.pr) === String(card.pr?.number))) return { part: "Row" };
+  if (runs.some((r) => r.repo === (card.pr?.repo || card.repo) && String(r.pr) === String(card.pr?.number))) return { part: "Row" };
   if (!isPr(card)) return { part: "Tasks" };
   if (card.pr?.draft) return { part: "Drafts" };
   return notReady(card) || { part: "PRs" };
@@ -50,10 +50,10 @@ export function repoRows(cards, chats, runs) {
   const prs = places(cards, chats, runs).filter((i) => isPr(i.card) || i.card.pr);
   return {
     item: (repo, item) => {
-      const same = prs.filter((i) => i.card.repo === repo && (i.card.item === item || `pr-${i.card.pr?.number}` === item));
+      const same = prs.filter((i) => (i.card.repo === repo && i.card.item === item) || ((i.card.pr?.repo || i.card.repo) === repo && `pr-${i.card.pr?.number}` === item));
       return !same.length || same.some((i) => i.part === "Row");
     },
-    run: (run) => !prs.some((i) => i.card.repo === run.repo && String(i.card.pr?.number) === String(run.pr) && (i.part !== "Row" || i.card.works)),
+    run: (run) => !prs.some((i) => (i.card.pr?.repo || i.card.repo) === run.repo && String(i.card.pr?.number) === String(run.pr) && (i.part !== "Row" || i.card.works)),
   };
 }
 

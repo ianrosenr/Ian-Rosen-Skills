@@ -49,7 +49,7 @@ def place(card, cards, chats, runs):
         return "Row", None, ""
     if card.get("held"):
         return "Working", None, ""
-    if pr and any(r["repo"] == card["repo"] and str(r["pr"]) == str(pr["number"]) for r in runs):
+    if pr and any(r["repo"] == pr.get("repo", card["repo"]) and str(r["pr"]) == str(pr["number"]) for r in runs):
         return "Row", None, ""
     if not is_pr:
         return "Tasks", None, ""
@@ -83,6 +83,13 @@ def card_line(card, cards, chats, runs):
             return f"  on hold, does not wait for the owner: {head}{hold}"
         return f"  works: {head} {why}"
     return f"{wait} {why}".rstrip() + hold
+
+
+def represented(cards, repo, item):
+    return any((IS_PR.match(c["state"]) or c["pr"]) and (
+        (c["repo"] == repo and c["item"] == item)
+        or (c["pr"] and c["pr"].get("repo", c["repo"]) == repo and f"pr-{c['pr']['number']}" == item)
+    ) for c in cards)
 
 
 def chats_alone(cards, chats, sessions: Iterable[SessionRow] = ()):
