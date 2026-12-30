@@ -1,4 +1,4 @@
-"""Writes the report of an item build, and what the owner sees in the terminal. Pure text: build.py gives the facts.
+"""Writes the report of an item build and of a work chat (work_report.py), and what the owner sees in the terminal. Pure text: build.py gives the facts.
 
 report-template.md has the format of the report. check_report.py in the private repo shipit-reports checks it.
 """
@@ -50,11 +50,13 @@ def report(r):
     steps = [f"{label}: {data.get('status') or data.get('verdict')}. Commit {r['steps'][label].get('after', '')[:7]}, file `{label}.json`." for label, data in r["answers"]]
     steps += [f"Result: {r['state']}{': ' + r['reason'] if r['reason'] else ''}."]
     sizes = "\n".join(f"| {part} | {files} | {added} | {removed} |" for part, (files, added, removed) in r["sizes"].items())
-    versions = ", ".join(f"{mode} {MODES[mode]['version']}" for mode in dict.fromkeys(s.get("mode") for s in r["steps"].values()) if mode in MODES)
+    versions = ", ".join(f"{mode} {MODES[mode]['version']}" for mode in dict.fromkeys([*r.get("chat_modes", []), *(s.get("mode") for s in r["steps"].values())]) if mode in MODES)
     no_price = sorted({s["no_price"] for s in r["sessions"] if s.get("no_price")})
     chosen = [f"{s['label']} ran on {s['provider']}: {s['why']}." for s in r["sessions"] if s.get("why")] + [f"{s['label']} stopped on {s['provider']}: it reached its usage limit." for s in r["sessions"] if "full" in s]
     sessions = "\n".join(f"| {s['label']} | {s.get('usd', 'not known')} | {s.get('calls', 'not known')} | {s.get('minutes', 'not known')} |" for s in r["sessions"])
-    return f"""# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}
+    heading = r.get("heading") or f"# Shipit report: {r['repo'].split('/')[-1]} {r['item']} {r['title']}"
+    plan = f", plan {r['implementme']}" if "implementme" in r else ""  # a work chat has no plan
+    return f"""{heading}
 
 ## Facts
 | fact | value |
@@ -68,7 +70,7 @@ def report(r):
 | PR | {f"#{r['pr']}" if r['pr'] and r['state'] == PR else 'no PR'} |
 | CI checks | {r['checks'].removeprefix('checks: ') if r['state'] == PR else 'no PR'} |
 | plugin commit | {r['plugin'] or 'none'} |
-| skill versions | {versions or 'not known'}, plan {r['implementme']} |
+| skill versions | {versions or 'not known'}{plan} |
 | agent types | headless sessions of {' and '.join(r['providers']) or 'no provider'}, each with the contract of its mode in rules/contracts.json |
 | learn mode | {'on' if r['learn'] else 'off'} |
 
@@ -96,7 +98,7 @@ def report(r):
 ## Deviations from the skill
 {chr(10).join(f'- {e}' for e in r['events']) or 'none'}
 
-## Cost
+{r.get('extra', '')}## Cost
 | agent | usd | calls | minutes |
 |---|---|---|---|
 {sessions or '| none | 0 | 0 | 0 |'}
@@ -112,7 +114,7 @@ Fluff judgement: not judged by the run. The daily report review reads the "Fluff
 {'none: a script wrote this report. The daily report review looks for the cause of each finding and of each line under Deviations.' if rows or r['events'] else 'none'}
 
 ## Next
-{next_step(r)}
+{r.get('next') or next_step(r)}
 """
 
 

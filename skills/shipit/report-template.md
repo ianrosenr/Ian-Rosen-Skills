@@ -1,6 +1,6 @@
 # Shipit report: <repo> T-<n> <title>
 
-<!-- run_report.py writes this report. -->
+<!-- run_report.py writes this report. work_report.py uses the same headings for a work chat, with the title `# Work report: <repo> work-<n> <title>` and one more heading, `## Notes of the chat`, before `## Cost`. -->
 
 <!-- Fixed headings, in this order, in every report. A section with nothing to say gets "none". Agents compare many reports by heading. -->
 

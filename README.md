@@ -12,7 +12,7 @@ Every repo made by `/new-repo` already declares it in `.claude/settings.json`, s
 
 Working on the skills themselves: `claude --plugin-dir ~/Projects/Skills` loads your local copy (edits apply on the next session) instead of the installed one.
 
-Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest).
+Needs: `gh` (logged in), `git`. Apps default to Python (uv, pytest, pytest-xdist with `-n 4`).
 
 shipit chooses the provider of each session by itself (Claude Code or Codex), from the usage of each plan. Each agent and each typed skill works on each provider. `shipit provider codex` names one provider. The rule of the choice, the limits of each provider, and how to add one: [docs/providers.md](docs/providers.md).
 

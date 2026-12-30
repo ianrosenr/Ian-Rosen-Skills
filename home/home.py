@@ -35,6 +35,7 @@ import repos  # noqa: E402
 import service  # noqa: E402
 import waiting  # noqa: E402
 import work_folder  # noqa: E402
+import work_report  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
 from builds import Builds  # noqa: E402
@@ -49,6 +50,7 @@ from run_record import read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
+from work import place  # noqa: E402
 from usage import Usage  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
@@ -570,6 +572,10 @@ class Home:
             return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
+        if do == "note":
+            if words[0] != caller:
+                raise ValueError("A chat adds notes only to its own report.")
+            return self.note(*words)
         if do in ("build", "continue"):
             if words[0] != caller:
                 raise ValueError("A chat starts only its own build. To ask a work chat for a build, the lead agent uses `act.py tell`.")
@@ -590,6 +596,16 @@ class Home:
             open_window(self.enter())
             return "opened"
         raise ValueError(f"not known: {do}")
+
+    def note(self, chat, text):
+        c = self.chats.all.get(chat)
+        if not c or c["mode"] != WORK:
+            raise ValueError(f"No work chat {chat}. The input of the chat has its id")
+        folder = place(Path(c["cwd"]))
+        work_report.note(folder, text)
+        if not self.builds.of(chat):  # a slow save must not hold the command
+            threading.Thread(target=work_report.again, args=(folder,), daemon=True).start()
+        return "The lines are in the next report of this chat, or in its last one when no build runs."
 
     def enter(self):
         return f"{self.page}/enter?code={self.doors.code()}"

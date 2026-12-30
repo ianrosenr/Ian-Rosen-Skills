@@ -278,7 +278,7 @@ The branch, the folder and the report stay. shipit does not build the item again
 
 An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there. That build starts from zero. The commits of the earlier build stay on a branch `old/...`.
 
-The run saves its report in the private repo `shipit-reports`. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
+The run saves its report in the private repo `shipit-reports`. A build of a work chat of [shipit home](home.md) saves a work report there too. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
 
 ## Settings
 
