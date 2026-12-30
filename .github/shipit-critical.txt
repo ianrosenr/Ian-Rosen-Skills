@@ -1,0 +1,35 @@
+# Critical parts of this repo. A change here gets the full review. Each line: a path pattern, two spaces, why.
+home/server.py  it checks each request, and it holds the keys
+home/actions.py  it merges and changes PRs
+home/pty_*  it runs the terminals of the owner
+home/plan_merge.py  it merges a PR with no owner
+home/plan_tick.py  it merges a PR with no owner
+home/question_sessions.py  it merges plan PRs with no owner, and starts agents
+home/terminals.py  it opens the terminals of the owner
+home/accounts.py  it signs in to the providers
+home/act.py  it sends the commands of the agents to the app
+home/home.py  it starts agents, and each action of the window goes through it
+home/builds.py  it starts the builds
+home/conflicts.py  it starts a correction that pushes
+home/corrections.py  it starts a correction that pushes
+home/failed_checks.py  it starts a correction that pushes
+home/chats.py  it starts the agent of each chat, and gives it its key
+home/repos.py  it marks draft PRs ready
+home/held.py  it holds back a merge
+home/claude_client.py  it starts an agent program
+home/codex_client.py  it starts an agent program, and answers its requests
+home/programs.py  it chooses the programs that start
+home/boot.py  it starts the app
+home/service.py  it starts the app at each login
+home/versions.py  it gets new code and starts it
+home/restart.py  it starts the app again
+home/work_folder.py  it runs git on text of a request
+home/repo_list.py  it takes a path that a person typed
+home/pictures.py  it writes files that a request sends
+home/page.py  it starts the container that serves the page
+home/container/  it serves the page
+rules/  the rules of each agent
+skills/shipit/  it starts agents, checks, pushes and merges
+home/web/pty.js  it holds the terminal key
+home/web/app.js  its requests carry the terminal key
+home/web/markdown.js  it puts text of agents on the page

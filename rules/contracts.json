@@ -62,7 +62,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "reviewer-round1": {
-   "version": "1.9.2",
+   "version": "1.9.3",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -78,7 +78,7 @@
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-round1-docs": {
-   "version": "1.5.1",
+   "version": "1.5.2",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
@@ -94,7 +94,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.10.2",
+   "version": "1.10.3",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -110,7 +110,7 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-comments": {
-   "version": "1.8.2",
+   "version": "1.8.3",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
@@ -374,10 +374,10 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.9.0",
+   "version": "2.10.0",
    "role": "home",
    "start": "typed",
-   "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
+   "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build it, and review it when the change is not safe, and opens the PR",
    "level": "standard",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the code, git and gh to read, and act.py. AskUserQuestion: the decisions. No Edit and no Write: an implementer changes the code.",

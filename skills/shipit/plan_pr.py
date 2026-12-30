@@ -21,6 +21,7 @@ from pathlib import Path
 
 import drafts
 import holds
+import work_body
 from correction import state_file
 from run_record import read_json
 from checks import line, wait_checks
@@ -97,6 +98,13 @@ def merge_chunk(n, cwd=None, timeout=570, head=None):
     return merge(pr, cwd, timeout, stay_on_main=head is not None) if pr else (False, why)
 
 
+def marked_unread(pr, top):
+    """True when a work chat of this Mac keeps that no reviewer read this PR. The text of the PR holds text of an agent, so it is not the only proof."""
+    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=top, capture_output=True, text=True).stdout.strip()
+    records = (read_json(p) or {} for p in (Path(top) / common).glob("shipit/work/*/work.json"))
+    return any(r.get("unreviewed") and (str(r.get("pr")) == str(pr.get("number")) or r.get("push") == pr["headRefName"]) for r in records)
+
+
 def merge_open(open_prs, main_plan, top):
     """Merge each open PR of only plan text that can merge. Return (a summary line for each one, True while shipit can still move one)."""
     waits = False
@@ -130,6 +138,8 @@ def merge_open(open_prs, main_plan, top):
         branch = pr["headRefName"]
         if branch.startswith(BRANCH) or re.match(r"t-\d+-", branch) or pr.get("isDraft") or not pr.get("files"):
             continue  # an item PR goes through automerge.py
+        if work_body.unread_left(pr.get("body") or "") or marked_unread(pr, top):
+            continue  # a PR of a work chat that no reviewer read: the owner merges it
         if not all(plan_file(f["path"]) for f in pr["files"]):
             continue
         ok, why = merge(pr, top, timeout=0)

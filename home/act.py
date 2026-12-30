@@ -6,7 +6,7 @@
     act.py stop <repo>                no new agent starts, and the agents that run come to their end
     act.py change <PR url> <text>     put the words of the owner on the PR, and start the agents that correct it
     act.py new <repo> <title> <text>  open a chat that starts to work on the text at once, in its own worktree
-    act.py build <chat id> <text>     only for a work chat: start the agents that build and review what the instructions say
+    act.py build <chat id> <text>     only for a work chat: start the agents that build what the instructions say, and review it when needed
     act.py continue <chat id>         only for a work chat: go on with its build at the step where it stopped
     act.py note <chat id> <text>      only for a work chat: add lines to the report of its build, for the daily review
     act.py done <repo>:<item>         check a finished item in plan.md with a small PR, and merge that PR: an owner task that the owner did, or an item whose PR is merged

@@ -1,4 +1,4 @@
-"""Writes the text of the PR of a work chat: what changes, why, which reviews ran, the real run, and what to know before the merge. Pure text: no git and no network.
+"""Writes the text of the PR of a work chat: what changes, why, which reviews ran or that none ran, the real run, and what to know before the merge. Pure text: no git and no network.
 
 A security finding never goes in this text: other people can read a PR.
 """
@@ -11,6 +11,8 @@ import pr_proof
 import work_md
 
 SUMMARY, OLD_SUMMARY, WHY, REVIEWS = "Summary", "What changes", "Why", "Reviews"  # OLD_SUMMARY: the name in older PRs
+UNREAD = "- No reviewer read this change, and no security review ran"
+READ_ALL = "- This review read all changes of the PR, also the changes that no reviewer read before"
 
 
 def reviews(answers, security):
@@ -24,27 +26,48 @@ def reviews(answers, security):
     return [*out, f"- Security review: done, and no finding is open{'. The change was too large to give all of it to the agent at once' if security.get('partly') else ''}"]
 
 
+def unread(why):
+    """The lines when no review ran. why: the reason of review_path, in plain words."""
+    return [f"{UNREAD}. Why: {why}."]
+
+
+def unread_left(text):
+    """True when the PR has a change that no reviewer read, and no later review read all."""
+    old = pr_body.part(text.replace("\r\n", "\n"), REVIEWS)
+    said = old[2] if old else ""
+    return said.rfind(UNREAD) > said.rfind(READ_ALL)
+
+
 def clean(text):
     """The text with no token and no private path of this Mac."""
     return pr_body.clean(text).replace(str(Path.home()), "~")
 
 
+def paragraph(text):
+    """The text of an agent as one line that starts no heading and no code block. So it cannot hide the lines of `## Reviews`."""
+    return re.sub(r"^(?:\s|#+(?=\s|$)|`{3,}|~{3,})+", "", " ".join(str(text).split()))
+
+
 def short(text):
     """The first 3 sentences, as one paragraph."""
-    return " ".join(re.split(r"(?<=[.!?])\s+", " ".join(text.split()))[:3])
+    return " ".join(re.split(r"(?<=[.!?])\s+", paragraph(text))[:3])
 
 
 def new(spec, summary, lines, proof):
     """The text of a new PR. proof: what pr_body.proof gives."""
-    return clean("\n\n".join([f"## {SUMMARY}\n{summary}", f"## {WHY}\n{short(work_md.section(spec, 'Why'))}", f"## {REVIEWS}\nSeparate agents read this change before the push.\n" + "\n".join(lines), proof])) + "\n"
+    who = "A script decided that this change needs no review." if lines[0].startswith(UNREAD) else "Separate agents read this change before the push."
+    return clean("\n\n".join([f"## {SUMMARY}\n{paragraph(summary)}", f"## {WHY}\n{short(work_md.section(spec, 'Why'))}", f"## {REVIEWS}\n{who}\n" + "\n".join(lines), proof])) + "\n"
 
 
 def add(text, spec, summary, lines, proof):
     """The text of an open PR with one more change in it. What was there stays."""
     name = work_md.title(spec)
     text = text.replace("\r\n", "\n")
+    old = pr_body.part(text, REVIEWS)
+    if old and unread_left(text) and not lines[0].startswith(UNREAD):  # work.py starts such a review at main
+        lines = [*lines, READ_ALL]
     head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
-    text = add_to(text, head, clean(f"**Also in this PR: {name}.** {summary}"))
+    text = add_to(text, head, clean(f"**Also in this PR: {name}.** {paragraph(summary)}"))
     text = add_to(text, REVIEWS, clean(f"Also in this PR: {name}\n" + "\n".join(lines)))
     return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
 

@@ -18,7 +18,7 @@ Each mode has a level in `rules/contracts.json`, and `rules/providers.json` has 
 | Learn writer | Sonnet | It writes the `## Learn` section of a PR, only in learn mode. |
 | Implementer | Sonnet | It follows an exact IMPLEMENTME.md. |
 | Reviewer | Opus | It is the safety net. |
-| Work chat of shipit home (home-work) | Sonnet | It writes short instructions. The two Opus reviews check the work. Owner, 2026-12-28. |
+| Work chat of shipit home (home-work) | Sonnet | It writes short instructions. The Opus reviews check the work. A safe change gets no review. Owner, 2026-12-28. |
 | Conflict agent of shipit home (conflict) | Sonnet | It corrects what is clear, and asks the owner about a real decision. Owner, 2026-12-28. |
 | Security agent | Opus | It looks for holes that the reviewer missed. |
 

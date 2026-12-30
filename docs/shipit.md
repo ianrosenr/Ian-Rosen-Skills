@@ -162,7 +162,7 @@ Merge an open plan PR before you start a session for the next chunk. The session
 
 ## Draft and ready PRs
 A PR of a build or of a work chat opens as a draft. A draft is not finished, so you do not have to look at it.
-- shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A repo with no CI: after the clean review.
+- shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A safe change of a work chat has [no review](home.md#which-changes-get-no-review), so only the checks count. A repo with no CI: after the clean review.
 - A repo names the GitHub job that runs all its tests, in the list `## Checks` of AGENTS.md: ``- CI test job: `tests` ``. Then a PR gets ready only when that job ran and is green. Another green check is not enough. shipit reads the line from `main`, so a branch cannot change it. Do not name a job that does not run on a draft PR: the PR would stay a draft.
 - The same list can name the test command that agents use: ``- Test command: `uv run pytest` ``.
 - The checks fail, or are not finished -> the PR stays a draft. [shipit home](home.md#when-a-check-of-a-pr-fails) starts an agent that corrects a failed check. A check that only says that a draft runs no tests (step `Draft PR - tests not run`) does not count. The checks pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing. shipit home does this also in a repo that it [only looks at](home.md#a-repo-that-the-app-only-looks-at), and starts no agent there. No check is never a pass in a repo with CI for PRs.

@@ -8,6 +8,9 @@ The spec is the instructions of a work chat of the app shipit home. It is not an
 - The owner merges each PR of a work chat. So skip the section "Does the owner need to review?", and leave out `owner_review` and `fails_without`. A test that proves nothing is still a finding.
 - Other people can read `real_run`, `before_you_merge`, and the `item` and `why` of a `none` entry in the PR. Use made-up data there and in the rest of `proof`. Write `~` for the home folder. Never name a security finding (`S-<n>`) there, and never describe the hole.
 
+### The spec has a section `## Earlier changes with no review`
+No reviewer read those commits. They are part of this change and in scope, also when no Done-when item names their files. Review their code too.
+
 ### The spec has a section `## Merge of main`
 The change merges main in the branch of a PR, so the diff shows all of that PR.
 - Compare the merge with both sides: `git show --remerge-diff HEAD`, or the merge commit when HEAD is a later one. Lost work of one side -> finding.

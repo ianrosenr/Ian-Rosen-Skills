@@ -86,7 +86,6 @@ class AutoStart:
 
         def free(tid):
             card = cards.get(tid)
-            key = f"{repo.name}:{tid}"
             if plans.get(tid) and self.chat_works(repo, tid, busy):
                 return False  # a chat of the item can still change the plan
             if card and not plans.get(tid) and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
