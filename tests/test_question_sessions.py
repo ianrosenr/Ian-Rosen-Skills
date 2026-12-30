@@ -391,6 +391,28 @@ def test_no_session_starts_while_the_app_merges_the_plan(h, w, tmp_path, monkeyp
         until(lambda: not h.sessions.running)
 
 
+def test_no_ready_starts_after_a_merge_that_did_not_get_main(h, w, tmp_path, monkeypatch):
+    hub = with_plan_branch(w, tmp_path, h)
+
+    def merge(n, cwd, head):  # the PR merges and the branch goes, then the fetch fails
+        git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")
+        git(w.app, "branch", "-qD", "plan-chunk-2")
+        git(w.app, "remote", "set-url", "origin", str(tmp_path / "gone"))
+        return True, "#9"
+
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", merge)
+    follow(h)
+    h.look()
+    h.start_ready()
+    assert not ready_chats(h) and h.sessions.stuck
+    git(w.app, "remote", "set-url", "origin", str(hub))
+    follow(h)  # no refresh: it waits
+    assert h.sessions.stuck
+    follow(h, fresh=True)
+    h.start_ready()
+    assert not h.sessions.stuck and not ready_chats(h) and plan(w, h, (w.app / "plan.md").read_text())["n"] == 3
+
+
 def test_ready_starts_again_when_the_step_comes_back(h, w):
     plan(w, h, DONE)
     h.start_ready()

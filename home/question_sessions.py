@@ -122,7 +122,8 @@ class Sessions:
     def start_ready(self, repo):
         """Start the ready session of the row with no click. Return the new chat, or None. Grill and architecture wait for the owner."""
         with self.lock:
-            if repo.name in self.running or (repo.common / "shipit" / "wave-stop").exists():  # a merge of a plan PR, or the Stop of the owner
+            # A merge of a plan PR, or main is old after a problem (its plan.md can show a merged chunk as a draft), or the Stop of the owner
+            if repo.name in self.running or repo.name in self.stuck or (repo.common / "shipit" / "wave-stop").exists():
                 return None
             found = self.show(repo)
             if not found or found["next"] != "ready" or found["chat"] or self.ready.get(repo.name) == found["n"]:
@@ -137,13 +138,13 @@ class Sessions:
                 return None
 
     def follow(self, repo, fresh):
-        """While a plan branch waits: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
+        """While a plan branch waits, or after a problem with main: update main, and merge the plan PR one time for each head of the branch. It works in a thread, because the merge waits for checks.
         fresh: GitHub was asked just now, so main can have a merge of the owner.
         It does nothing while the main folder is on another branch, or while a terminal window has the sessions."""
         if not has_plan(repo.folder) or repo.name in self.running or any(c["id"] in self.busy() for c in self.of(repo)):
             return
         first, waits, stale = self.plan(repo)
-        if waits is None and not stale or not ahead.on_main(repo.folder):
+        if waits is None and not stale and repo.name not in self.stuck or not ahead.on_main(repo.folder):
             return
         head = git(repo.folder, "rev-parse", f"plan-chunk-{waits}") if waits is not None else ""
         merge = bool(head) and self.tried.get(repo.name) != head
@@ -155,7 +156,7 @@ class Sessions:
             self.running.add(repo.name)
         if merge:
             self.tried[repo.name] = head
-        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first["n"], merge, head), daemon=True).start()
+        threading.Thread(target=self.update, args=(repo, waits if waits is not None else first and first["n"], merge, head), daemon=True).start()
 
     def update(self, repo, n, merge, head):
         try:
