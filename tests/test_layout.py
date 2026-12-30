@@ -779,12 +779,17 @@ def test_a_status_message_does_not_put_compact_and_terminal_on_two_rows(h, windo
     window.open()
     window.page.locator("#pane .head").get_by_role("button", name="Compact").click()
     window.page.locator("#pane .head").get_by_text("Compact is queued").wait_for()
-    # The fonts of each system have their own widths. So find the first width with room for one row without the message.
+    # The buttons now move as a group. Find the minimum width for all controls on one row.
+    window.page.set_viewport_size({"width": 2200, "height": 900})
     hidden = window.page.add_style_tag(content="#pane .why { display: none }")
-    for width in range(1400, 1800, 20):
-        window.page.set_viewport_size({"width": width, "height": 900})
-        if window.page.evaluate(BAR, "#pane")["row"] == [True, True]:
-            break
+    got = window.page.evaluate(BAR, "#pane")
+    assert got["row"] == [True, True] and got["together"], got
+    wide = window.box("#pane")["width"]
+    # The title can move to its own row. Measure the space for the controls.
+    room = window.box("#pane .tools")["width"]
+    window.drag("pane", wide - room - 36)
+    got = window.page.evaluate(BAR, "#pane")
+    assert got["row"] == [True, True] and got["together"], got
     hidden.evaluate("x => x.remove()")
     got = window.page.evaluate(BAR, "#pane")
     assert got["row"] == [True, True] and got["together"], got
