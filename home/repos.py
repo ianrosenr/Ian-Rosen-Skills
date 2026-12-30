@@ -191,9 +191,10 @@ class Repo:
 
 def join_prs(looks, repos):
     """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
-    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item."""
+    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item, and `away` when the repo of its PR is not in the window."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
+    listed = {r.github.lower() for r in repos}
     used = set()
     for look in looks:
         kept = []
@@ -208,6 +209,8 @@ def join_prs(looks, repos):
                     c["name"] = prs[url]["title"]
             elif url and PULL.search(url)[1] in known:  # it was merged or closed after the run
                 continue
+            elif url and PULL.search(url)[1] not in listed:
+                c["away"] = True  # no look gets the facts of this PR
             kept.append(c)
         look["cards"] = kept
     for look, repo in zip(looks, repos):

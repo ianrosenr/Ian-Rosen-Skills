@@ -2054,6 +2054,8 @@ NOT_CORRECTED = "the app does not correct its conflict with main"
     ({**CONFLICT, "statusCheckRollup": RED}, {}, None, False, "Tasks", f"{NOT_CORRECTED} · a check failed"),
     ({"mergeable": "UNKNOWN"}, {}, None, False, "Working", "conflict not known yet"),
     ({}, {"pr": None}, None, False, "Working", "conflict not known yet"),
+    ({}, {"pr": None, "away": True}, None, False, "Tasks", "its repo is not in the window"),
+    (CONFLICT, {"conflict": {"kind": "later", "text": "limit"}}, None, False, "Working", "the app corrects its conflict after a usage limit"),
     ({"isDraft": True}, {}, None, False, "Drafts", ""),
     ({}, {"held": {"reason": "old"}}, None, False, "Working", ""),
     ({}, {}, "question", False, "Questions", ""),

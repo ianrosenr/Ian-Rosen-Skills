@@ -27,6 +27,10 @@ def card_of(chat, cards):
 def not_ready(card):
     """(part, why) of a PR that no agent works on, and that the owner cannot merge now. None: the owner can merge it. card["works"] says that the app corrects it."""
     kind, pr = (card.get("conflict") or {}).get("kind"), card["pr"] or {}
+    if kind == "later":
+        return "Working", "the app corrects its conflict after a usage limit"
+    if card.get("away"):
+        return "Tasks", "its repo is not in the window"
     conflict = "the app does not correct its conflict with main" if kind in ("failed", "off") or pr.get("conflict") else ""
     if why := " · ".join(x for x in (conflict, "a check failed" if pr.get("checks") == "failed" else "") if x):
         return "Tasks", why

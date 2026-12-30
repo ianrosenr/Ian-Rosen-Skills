@@ -653,7 +653,7 @@ class Home:
             raise ValueError("This conflict has no open question any more")
         name = c["pr"].get("repo", c["repo"])
         look = next(look for look in self.state if look["name"] == name)
-        self.conflicts.answer(self.repos[name], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
+        self.conflicts.answer(self.repos[name], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), [c for other in self.state for c in other["cards"]])
         self.look()
 
     def do_change(self, data):

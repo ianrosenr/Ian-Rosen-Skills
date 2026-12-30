@@ -22,6 +22,8 @@ export const inSession = (sessions) => new Set(sessions.map((x) => x.chat));
 function notReady(card) {
   // {part, why} of a PR that no agent works on, and that the owner cannot merge now. null: the owner can merge it. card.works says that the app corrects it.
   const kind = card.conflict?.kind, pr = card.pr, failed = pr?.checks === "failed";
+  if (kind === "later") return { part: "Working", why: "the app corrects its conflict after a usage limit" };
+  if (card.away) return { part: "Tasks", why: "its repo is not in the window" };
   const why = [kind === "failed" || kind === "off" || pr?.conflict ? "the app does not correct its conflict with main" : "", failed ? "a check failed" : ""].filter(Boolean).join(" · ");
   if (why) return { part: "Tasks", why };
   if (pr?.checks === "running") return { part: "Working", why: "checks run" };

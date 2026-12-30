@@ -200,8 +200,8 @@ def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
     assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
 
 
-def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
-    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+def plan_card(h, w):
+    """A second repo, "plan", whose card plan:T-1 shows the PR of "app"."""
     plan = w.app.parent / "plan"
     plan.mkdir()
     git(plan, "init", "-q", "-b", "main")
@@ -213,6 +213,12 @@ def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
     result = repo.common / "shipit" / "wave-result.json"
     result.parent.mkdir()
     result.write_text(json.dumps({"items": [{"item": "T-1", "state": "PR", "detail": w.pr["url"] + " | you review it"}]}))
+    return repo
+
+
+def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    repo = plan_card(h, w)
     w.set("AGENT", QUESTION)
     h.turn()
     card = next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")
@@ -227,6 +233,43 @@ def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
     assert not (repo.common / "shipit" / "conflicts").exists()
     assert h.agent("state", []).count(w.pr["url"]) == 1
     assert next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")["pr"]["conflict"] is False
+
+
+@pytest.mark.parametrize("asking", [False, True])
+def test_the_chat_of_a_plan_card_stops_a_correction_in_another_repo(h, w, monkeypatch, asking):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    repo = plan_card(h, w)
+    h.chats.add("plan:T-1", "A line", repo.folder, repo="plan", item="T-1")
+
+    def chat(on):
+        if asking:
+            monkeypatch.setitem(h.chats.questions, "plan:T-1", on)
+        elif on:
+            monkeypatch.setitem(h.chats.live, "plan:T-1", {"busy": True, "asks": {}})
+        else:
+            h.chats.live.pop("plan:T-1", None)
+
+    w.set("AGENT", QUESTION)
+    chat(True)
+    h.turn()
+    assert w.agents() == 0
+    chat(False)
+    h.turn()
+    assert w.agents() == 1
+    chat(True)
+    with pytest.raises(ValueError, match="Send your answer again"):
+        h.post("conflict", {"card": "plan:T-1", "answer": "9"})
+    chat(False)
+
+
+def test_a_plan_card_whose_pr_is_in_no_listed_repo_waits_for_the_owner(h, w):
+    w.conflict()
+    plan_card(h, w)
+    del h.repos["app"]
+    h.look()
+    assert "its repo is not in the window" in h.agent("state", [])
+    if shutil.which("node"):
+        assert lists(h, with_working=True) == {"Tasks": ["plan:T-1"], "Working": []}
 
 
 @pytest.mark.parametrize("agent, why", [
@@ -602,7 +645,14 @@ def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w
     w.conflict()
     w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
     card = h.turn()["app:pr-7"]["conflict"]
-    assert card["kind"] == "off" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    assert card["kind"] == "later" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    assert "does not correct" not in h.agent("state", [])
+    if shutil.which("node"):
+        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
+    h.agent("stop", ["app"])
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "off"  # Stop: nothing starts it again
+    h.agent("start", ["app"])
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "later"
     h.turn()
     assert w.agents() == 1
     file = w.app / ".git" / "shipit" / "conflicts" / "7.json"
