@@ -244,8 +244,9 @@ class CodexClient:
 
     def ended(self, key):
         """A command or a helper agent ended. It can end after the turn that started it."""
-        if self.background.pop(key, None):
-            self.on_event("background_end", "")
+        if self.background.get(key):
+            self.on_event("background_end", "")  # before the command goes: no moment with no command and no new pause
+            self.background.pop(key, None)
 
     def stopped(self, thread):
         """End each command of this thread that works now."""

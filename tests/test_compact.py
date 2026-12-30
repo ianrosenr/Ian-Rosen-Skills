@@ -1,6 +1,8 @@
 """Free tests of the button Compact (home/compact.py), with a false claude and codex. Run: uv run --with pytest pytest tests/test_compact.py"""
 import json
+import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +13,7 @@ from chats import LEAD  # noqa: E402
 from codex_client import WORKS, CodexClient  # noqa: E402
 
 import compact  # noqa: E402
+import home  # noqa: E402
 
 BOTH = pytest.mark.parametrize("provider", list(providers.PROVIDERS))
 
@@ -340,16 +343,53 @@ def test_a_queued_compaction_waits_for_the_turn_that_has_not_started_yet(h, monk
     runs_at_the_pause(h, chat)
 
 
-def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch):  # noqa: F811
-    class Reached(BaseException):  # watch() takes each Exception and goes on
-        pass
+@BOTH
+@pytest.mark.parametrize("who", ["press", "queued"])
+def test_no_compaction_starts_between_the_end_of_a_command_and_its_pause(h, monkeypatch, provider, who):  # noqa: F811
+    chat = talk(h, provider)
+    monkeypatch.setattr(chats, "SETTLE", 60)
+    h.post("send", {"chat": chat, "text": "BACKGROUND"})
+    until(lambda: h.chats.live[chat]["client"].background and not h.chats.about(chat)["busy"])
+    client = h.chats.live[chat]["client"]
+    if who == "queued":
+        assert queued(h, chat)
+    h.chats.calm[chat] -= 60  # the turn ended long ago
+    end = threading.Thread(target=command_ends, args=(client, provider))
+    with h.chats.lock:  # another thread has the lock at the moment of the end
+        end.start()
+        end.join(0.2)  # the end waits for the lock. This is its time to get there
+        h.chats.compact(chat) if who == "press" else h.chats.look_queued()
+        assert chat in h.chats.queued and h.chats.live[chat]["client"] is client
+    end.join(10)
+    assert not client.background
+    h.chats.look_queued()
+    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    h.chats.calm[chat] -= 60  # the pause holds
+    runs_at_the_pause(h, chat)
 
-    def reached():
-        raise Reached
 
-    monkeypatch.setattr(h.chats, "look_queued", reached)
-    with pytest.raises(Reached):
-        h.watch()
+@BOTH
+def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch, provider):  # noqa: F811
+    chat = talk(h, provider)
+    monkeypatch.setattr(chats, "SETTLE", 0.5)
+    monkeypatch.setattr(home, "LOOK", 0.05)
+    h.chats.calm[chat] = time.monotonic()  # a turn just ended
+    loop = threading.Thread(target=h.watch, daemon=True)
+    loop.start()
+    try:
+        h.post("compact", {"chat": chat})
+        assert h.chats.about(chat)["queued"]
+        line = until(lambda: [e for e in h.chats.entries(chat) if e["role"] == "compact"])[0]
+        assert line["text"].startswith("Compacted.") and not h.chats.about(chat)["queued"]
+    finally:
+        def end(seconds):
+            raise SystemExit  # it ends the thread of the loop
+
+        wake, h.wake = h.wake, SimpleNamespace(wait=end, clear=lambda: None, set=lambda: None)
+        wake.set()
+        loop.join(10)
+        h.wake = wake
+    assert not loop.is_alive()
 
 
 @BOTH

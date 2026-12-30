@@ -190,9 +190,10 @@ class ClaudeClient:
         elif kind == "system" and m.get("subtype") == "session_state_changed":
             self.on_event("busy", m.get("state") != "idle")
         elif kind == "system" and m.get("subtype") == "background_tasks_changed":
-            before, self.background = self.background, m.get("tasks") or []
-            if {t.get("task_id") for t in before} - {t.get("task_id") for t in self.background}:
-                self.on_event("background_end", "")
+            tasks = m.get("tasks") or []
+            if {t.get("task_id") for t in self.background} - {t.get("task_id") for t in tasks}:
+                self.on_event("background_end", "")  # before the command goes: no moment with no command and no new pause
+            self.background = tasks
         elif kind == "result":
             if m.get("api_error_status") == 401:
                 self.on_event("sign_in", "")
