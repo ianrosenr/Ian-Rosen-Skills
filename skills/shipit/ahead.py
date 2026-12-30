@@ -282,14 +282,15 @@ class Builds:
         self.common = (folder / command_output(folder, "git", "rev-parse", "--git-common-dir")).resolve()
         self.name, self.tried, self.opened = folder.name, None, None  # (main, items) of the last start, and its time
 
-    def needs_owner(self, tid, other):
-        """True when a wave left this item for the owner: a build that is not clean, a plan with questions, or no clone of its repo (other)."""
+    def needs_owner(self, tid, other, limited=False):
+        """True when a wave left this item for the owner: a build that is not clean, a plan with questions, or no clone of its repo (other).
+        limited: only a usage limit stopped the item, so its worktree and report are not work for the owner. wave.py continues that build."""
         root = self.folder.parent / other if other else self.folder
         if not (root / ".git").exists():
             return True
         wt = root.parent / f"{root.name}-worktrees" / (f"{self.name}-{tid}" if other else tid)
         plan, common = wt / "IMPLEMENTME.md", root / ".git" if other else self.common
-        return (wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
+        return (not limited and wt.exists() and (common / "shipit" / tid / "report.md").exists()) or (plan.exists() and not questions_none(plan.read_text()))
 
     def prs_elsewhere(self, tid, other, repo):
         """The states of the PRs of an item that builds in another repo. The PR body names this plan (build.py, `marker`)."""

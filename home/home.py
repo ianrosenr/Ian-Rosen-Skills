@@ -25,8 +25,10 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import merge_order  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import providers  # noqa: E402
@@ -77,6 +79,7 @@ class Home:
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
+        self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
@@ -97,7 +100,10 @@ class Home:
         """Read each repo, and tell the windows when something changed."""
         all_repos, chats = list(self.repos.values()), self.busy_chats()
         looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
+        order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        self.merges.show(looks, all_repos, set(self.ticks))
+        merge_order.apply(looks, order)
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
             look["stopped"] = (self.repos[look["name"]].common / "shipit" / "wave-stop").exists()
@@ -158,6 +164,7 @@ class Home:
                     asked = time.monotonic()
                 self.look()
                 self.follow_provider()
+                self.chats.waits.look()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -225,7 +232,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -391,7 +398,7 @@ class Home:
     def tick(self, c):
         """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
         if self.item_id(c) in self.ticks:
-            raise ValueError("The app already checks this task in plan.md")
+            raise ValueError("The app already checks this item in plan.md")
         self.ticks.add(self.item_id(c))
         threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
 
@@ -607,11 +614,12 @@ class Home:
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
         if do == "done":
-            c = self.find_card(words[0])
-            if c["state"] != "owner task":
-                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            c = next((c for r in self.state for c in r["cards"] if c["id"] == words[0]), None)
+            if not c or c["state"] != "owner task":
+                repo, _, item = words[0].partition(":")
+                c = self.repos[self.known(repo)].merged_item(c["item"] if c else item)
             self.tick(c)
-            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+            return "The app checks the item in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do == "note":

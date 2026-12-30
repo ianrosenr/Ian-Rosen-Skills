@@ -25,6 +25,8 @@ First, read in one tool call: each file under `touch`, `read` and `reuse`, and t
    - A check finds a gap in a `touch` file -> fix it and check again. Never return `done` with a known gap.
    - Commit as `T-<n>: <what>`.
 
+{{implementer-merge-after}}
+
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file.
 ```json

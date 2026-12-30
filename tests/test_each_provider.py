@@ -17,6 +17,7 @@ SHIPIT = ROOT / "skills" / "shipit"
 sys.path.insert(0, str(SHIPIT))
 sys.path.insert(0, str(ROOT / "home"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ahead  # noqa: E402
 import build_line  # noqa: E402
 import build_news  # noqa: E402
 import builds  # noqa: E402
@@ -24,6 +25,7 @@ import item_steps  # noqa: E402
 import providers  # noqa: E402
 import roles  # noqa: E402
 import sessions  # noqa: E402
+import usage_stop  # noqa: E402
 from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
 
@@ -42,7 +44,7 @@ for adapter in map(providers.adapter, providers.PROVIDERS):
         adapter.POLL = 0.1
 """
 SHORT = "import contracts\ncontracts.MODES['implementer-build']['minutes'] = 2 / 60\n"
-PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x"]
+PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x", "sleep 600"]
 
 
 @pytest.fixture(params=NAMES)
@@ -124,7 +126,7 @@ def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1
 
 
-def test_an_agent_cannot_push_open_a_pr_or_skip_a_hook(tmp_path, name):
+def test_an_agent_cannot_push_open_a_pr_skip_a_hook_or_sleep_long(tmp_path, name):
     """Each fake asks the hook of its own program, as the real program does before a tool call, and then tries a push from a script, which no hook reads."""
     tries = {"tries": [*PUSHES, "git status"], "script": "git push -q origin HEAD:refs/heads/from-a-script"}
     w = world(tmp_path, name, {"impl-1": {**CODE, **tries}, "review-1": {**CLEAN, **tries}})
@@ -302,3 +304,18 @@ def test_build_on_open_pr(tmp_path, name, case):
     import test_build
 
     getattr(test_build, case)(lambda cfg: world(tmp_path, name, cfg))
+
+
+def test_only_a_usage_limit_leaves_a_stopped_build_to_the_app(tmp_path, name):
+    """The app starts such an item again: its worktree and report are not work for the owner. An open question or a missing clone still is."""
+    folder = tmp_path / "app"
+    run, wt = folder / ".git" / "shipit" / "T-1", tmp_path / "app-worktrees" / "T-1"
+    for new in (run, wt):
+        new.mkdir(parents=True)
+    (run / "report.md").write_text("stopped")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    builds = ahead.Builds(folder, None)
+    assert usage_stop.again("impl-1 gave no result: " + usage_stop.text({providers.name(name): 4_000_000_000})) > 0
+    assert builds.needs_owner("T-1", None) and not builds.needs_owner("T-1", None, limited=True) and builds.needs_owner("T-1", "gone", limited=True)
+    (wt / "IMPLEMENTME.md").write_text("## Questions\n- Which files?\n")
+    assert builds.needs_owner("T-1", None, limited=True)

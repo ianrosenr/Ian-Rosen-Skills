@@ -14,9 +14,9 @@ from codex_client import CodexClient
 from commands import Commands
 from compact import Compaction, owner_words
 import providers
-import usage_limits
-from chosen import Chosen, at, level_of
+from chosen import Chosen
 from contracts import MODES, claude_args, rules_text, session_env
+from limit_wait import MOVED, LimitWait
 from programs import NAMES
 from question import asks_owner
 
@@ -28,10 +28,8 @@ IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens t
 SHOWN = 400  # the newest messages that the window gets
 CARRY = 12000  # characters of the last messages that go to the agent of another provider
 CLIENTS = {"claude": ClaudeClient, "codex": CodexClient}
-REST = 30  # seconds that a chat gets to end its turn after a usage limit
-MOVED = "Your messages stay here. The agent starts a new conversation, and it gets the last messages of this chat"
 STOPPED = """The agent before you reached a usage limit in the middle of its work on the last message of the block. That work is not complete.
-Do not start it again from zero. First look at its state, for example with `git status` and the files. Then tell the owner what is done and what is open."""
+Do not start it again from zero. First look at what is done, for example with `git status` and the files. Then continue the work, and do nothing two times."""
 
 
 class Chats:
@@ -53,6 +51,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.commands = Commands(self.folder)
+        self.waits = LimitWait(self)
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf, sent, did}. sent: the messages of the turn that runs. did: that turn gave a text or used a tool. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
         self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
 
@@ -83,7 +82,7 @@ class Chats:
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "asks": list(live.get("asks", {}).values()),
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
                 "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
@@ -141,6 +140,7 @@ class Chats:
         """Start the conversation of a chat from zero."""
         with self.lock:
             live = self.live.pop(chat, None)
+            self.waits.cancel(chat)
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.commands.remove(self.path(chat).stem)
@@ -197,47 +197,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         new = why and self.chosen.after(c["provider"], c["mode"])
         return (why, new) if new else ("", None)
 
-    def filled(self, chat, sent, did, said):
-        """A turn of a chat ended with the usage limit of its provider, and the choice is `auto`. The next provider takes the chat.
-        sent: the messages of that turn, as send() keeps them. did: the turn gave a text or used a tool. said: the error of the program.
-        This runs in its own thread: the numbers of the usage come from the programs, and that can wait."""
-        c = self.all.get(chat)
-        if not c:
-            return
-        old, model, mode = c["provider"], c.get("model") or self.default(chat), c["mode"]
-        until = usage_limits.mark_full(old, model, providers.adapter(old).limit_end(c["session"], said))
-        self.chosen.read()
-        new = self.chosen.after(old, mode)
-        if not new:
-            others = [p for p in CLIENTS if p != old and self.chosen.full(p, providers.model(level_of(mode), p))]
-            ends = [t for t in (until, *(self.chosen.free_at(p, providers.model(level_of(mode), p)) for p in others)) if t]
-            names = " and ".join(NAMES[p] for p in (old, *others))
-            self.entry(chat, "note", f"{names} reached {'their usage limits' if others else 'its usage limit, and no other provider can run now (docs/providers.md)'}. "
-                                     f"{f'The first limit starts again at {at(min(ends))}' if ends else 'The app does not know when the limit starts again'}. Send your message again then.")
-            return
-        again = bool(sent) and not did
-        why = f"{NAMES[old]} reached its usage limit, so this chat uses {NAMES[new]} from now on. {MOVED} " + (
-            "now, with your last message." if again else "with your next message." + (" Your last message is not sent again, because the agent already started its work." if sent else ""))
-        end = time.monotonic() + REST
-        while not ((c := self.all.get(chat)) and c["provider"] == old and self.move(chat, new, why, "stopped" if sent and did else True)):
-            if not c or c["provider"] != old:  # the owner ended or moved the chat
-                return
-            if time.monotonic() > end:
-                self.entry(chat, "note", f"{NAMES[old]} reached its usage limit. The chat moves to {NAMES[new]} with your next message.")
-                return
-            time.sleep(0.2)
-        if again:
-            try:
-                with self.lock:
-                    live, carry = self.open(chat), self.earlier(chat, sent[0][0])
-                    live["sent"] = list(sent)
-                    self.busy(chat, True)
-                live["client"].send("\n\n".join(x for x in (carry, *(text for _, text, _ in sent)) if x), [f for *_, files in sent for f in files])
-                self.update(chat, carry=False)
-            except (ValueError, KeyError) as e:
-                self.busy(chat, False)
-                self.entry(chat, "note", f"The {NAMES[new]} agent did not get your last message: {e}. Send it again.")
-
     def compact(self, chat):
         """Replace the conversation by a summary of it. The answer comes later, as a line in the chat."""
         with self.lock:
@@ -277,6 +236,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if self.live.get(chat) is not live:  # the owner cleared or ended the chat, or the app stops
                 return
             del self.live[chat]
+            sent = live["sent"]  # the messages that waited for the end of the compaction
             tokens = f" Context: {c.before:,} tokens before, {c.after:,} tokens after." if c.before and c.after else ""
             if c.problem:
                 self.entry(chat, "note", f"The chat is not compacted: {c.problem}. The old conversation is still there, and you can go on.")
@@ -288,7 +248,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
             if c.later:
                 try:
-                    client = self.open(chat)["client"]
+                    live = self.open(chat)
+                    client, live["sent"] = live["client"], sent
                     for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
                         run = list(run)
                         client.send("\n\n".join(text for _, text, _ in run if text), [f for *_, files in run for f in files])
@@ -346,6 +307,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
+            if role in ("owner", "lead"):  # not an event of shipit: the stopped work still waits
+                self.waits.cancel(chat)
             live = self.live.get(chat)
             if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
                 self.live.pop(chat)
@@ -457,7 +420,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         if kind == "delta":
             self.changed({"type": "delta", "chat": chat, "text": data})
         elif kind in ("text", "tool"):
-            live["did"] = live["did"] or not self.limit(chat, data)  # Claude Code also gives the error of a limit as a text
+            if not self.limit(chat, data):  # Claude Code also gives the error of a limit as a text
+                live["did"] = True
+                self.waits.did(chat)
             if not self.all[chat]["started"]:
                 self.update(chat, started=True)  # now the program has a record that it can open again
             self.entry(chat, "agent" if kind == "text" else "tool", data)
@@ -473,9 +438,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             self.command(chat, self.commands.end(self.path(chat).stem, **data))
         elif kind == "busy":
             self.busy(chat, data)
-        elif kind == "error" and self.chosen.auto() and self.limit(chat, data):
+        elif kind == "error" and self.limit(chat, data):
             sent, live["sent"] = live["sent"], []
-            threading.Thread(target=self.filled, args=(chat, sent, live["did"], data), daemon=True).start()
+            self.waits.add(chat, sent, live["did"], data)
         elif kind == "error":
             self.entry(chat, "note", data)
         elif kind == "sign_in":
@@ -484,6 +449,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             with self.lock:
                 if kind == "ask":
                     live["asks"][data["id"]] = data
+                    live["did"] = True  # the question tool is a tool too, and the answer of the owner must not get lost
+                    self.waits.did(chat)
+                    if not self.all[chat]["started"]:
+                        self.update(chat, started=True)
                 else:
                     live["asks"].pop(data, None)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
@@ -517,6 +486,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):
+        with self.lock:
+            self.waits.cancel(chat)
         if live := self.live.get(chat):
             live["client"].interrupt()
 
