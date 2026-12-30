@@ -8,6 +8,7 @@ from agent_input import block, message
 from contracts import MODES, ROOT
 from plan_md import parse_plan
 from repo_checks import commands
+from repo_tests import named
 from shell import common_dir, run
 
 FILES = ("plan.md", "docs/decisions.md", "docs/hosting.md", "docs/outside-systems.md")
@@ -30,7 +31,9 @@ def is_page_item(line):
 def head(tid, chunk, line, wt, version, issue, plan_repo):
     """The first lines of IMPLEMENTME.md. The session changes only the title."""
     agents = wt / "AGENTS.md"
-    tests = [c for folder, c in commands(agents.read_text(), "") if folder == "." and "test" in c] if agents.exists() else []
+    rules = agents.read_text() if agents.exists() else ""
+    name = named(rules, "Test command")
+    tests = [name] if name else [c for folder, c in commands(rules, "") if folder == "." and "test" in c]
     test_cmd = "docs/architecture/build.sh" if is_page_item(line) else tests[0] if tests else "<the test command of this repo>"
     rows = [f"# {tid}: {short_name(line)}", f"chunk: {chunk['n']} | test_cmd: `{test_cmd}` | implementme: {version}", f"issue: {issue}"]
     return "\n".join([*rows, *([f"plan: {plan_repo}"] if plan_repo else []), "", f"> {line}"])

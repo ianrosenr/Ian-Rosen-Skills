@@ -15,6 +15,7 @@ from codex_client import WORKS, CodexClient  # noqa: E402
 
 import compact  # noqa: E402
 import home  # noqa: E402
+import restart  # noqa: E402
 
 BOTH = pytest.mark.parametrize("provider", list(providers.PROVIDERS))
 
@@ -111,7 +112,7 @@ def test_a_message_waits_for_the_end_and_a_second_press_starts_nothing(h, w, mon
     monkeypatch.setenv("COMPACT", "wait")
     h.post("compact", {"chat": chat})
     about = h.chats.about(chat)
-    assert about["busy"] and about["compacts"] and not h.quiet()  # the app does not start again now
+    assert about["busy"] and about["compacts"] and restart.waits(h)  # the app does not start again now
     with pytest.raises(ValueError, match="compacted now"):
         h.post("compact", {"chat": chat})
     h.post("send", {"chat": chat, "text": "later"})
@@ -133,14 +134,14 @@ def queued(h, chat):  # noqa: F811
     h.post("compact", {"chat": chat})  # a second press queues nothing more
     h.chats.look_queued()
     about = h.chats.about(chat)
-    return about["queued"] and not about["compacts"]
+    return about["compact_queued"] and not about["compacts"]
 
 
 def runs_at_the_pause(h, chat):  # noqa: F811
     def test():
         h.chats.look_queued()
         about = h.chats.about(chat)
-        return not about["queued"] and not about["compacts"] and [e for e in h.chats.entries(chat) if e["role"] == "compact"]
+        return not about["compact_queued"] and not about["compacts"] and [e for e in h.chats.entries(chat) if e["role"] == "compact"]
     lines = until(test)
     h.chats.look_queued()
     time.sleep(0.05)
@@ -214,7 +215,7 @@ def test_a_queued_compaction_that_cannot_start_says_so_in_one_line(h, provider):
     h.chats.look_queued()
     h.chats.look_queued()
     assert said(h, chat, "note") == ["The queued compaction did not start. This chat is too short to compact. Nothing changed."]
-    assert not h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    assert not h.chats.about(chat)["compact_queued"] and h.chats.live[chat]["client"] is client
 
 
 @BOTH
@@ -232,7 +233,7 @@ def test_an_idle_chat_of_each_type_is_compacted_at_once(h, w, monkeypatch, provi
     monkeypatch.setattr(chats, "SETTLE", 3)
     h.chats.calm[chat] -= 3  # idle for three seconds
     h.post("compact", {"chat": chat})
-    assert not h.chats.about(chat)["queued"]  # no wait
+    assert not h.chats.about(chat)["compact_queued"]  # no wait
     until(lambda: not h.chats.about(chat)["compacts"])
     assert h.chats.entries(chat)[-1]["text"].startswith("Compacted.")
 
@@ -303,11 +304,11 @@ def test_the_first_press_just_after_an_end_keeps_the_turn_that_follows(h, monkey
     turn_starts(client, provider)
     h.chats.calm[chat] -= 60
     h.chats.look_queued()
-    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    assert h.chats.about(chat)["compact_queued"] and h.chats.live[chat]["client"] is client
     answers(client, provider, "The footer is fixed.")
     turn_ends(client, provider)
     h.chats.look_queued()
-    assert h.chats.about(chat)["queued"]
+    assert h.chats.about(chat)["compact_queued"]
     h.chats.calm[chat] -= 60  # the pause holds
     runs_at_the_pause(h, chat)
     assert [e["text"] for e in h.chats.entries(chat) if e["role"] == "agent"][-1] == "The footer is fixed."
@@ -333,13 +334,13 @@ def test_a_queued_compaction_waits_for_the_turn_that_has_not_started_yet(h, monk
         client.background.clear()
     h.chats.look_queued()
     h.post("compact", {"chat": chat})  # a second press does not skip the wait
-    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    assert h.chats.about(chat)["compact_queued"] and h.chats.live[chat]["client"] is client
     h.chats.busy(chat, True)  # the turn of the message, or of the result of the command
     h.chats.look_queued()
-    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    assert h.chats.about(chat)["compact_queued"] and h.chats.live[chat]["client"] is client
     turn_ends(client, provider)
     h.chats.look_queued()
-    assert h.chats.about(chat)["queued"]
+    assert h.chats.about(chat)["compact_queued"]
     h.chats.calm[chat] -= 60  # the pause holds
     runs_at_the_pause(h, chat)
 
@@ -364,7 +365,7 @@ def test_no_compaction_starts_between_the_end_of_a_command_and_its_pause(h, monk
     end.join(10)
     assert not client.background
     h.chats.look_queued()
-    assert h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+    assert h.chats.about(chat)["compact_queued"] and h.chats.live[chat]["client"] is client
     h.chats.calm[chat] -= 60  # the pause holds
     runs_at_the_pause(h, chat)
 
@@ -384,9 +385,9 @@ def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch, provider
     loop.start()
     try:
         h.post("compact", {"chat": chat})
-        assert h.chats.about(chat)["queued"]
+        assert h.chats.about(chat)["compact_queued"]
         line = until(lambda: [e for e in h.chats.entries(chat) if e["role"] == "compact"])[0]
-        assert line["text"].startswith("Compacted.") and not h.chats.about(chat)["queued"]
+        assert line["text"].startswith("Compacted.") and not h.chats.about(chat)["compact_queued"]
     finally:
         def end(seconds):
             raise SystemExit  # it ends the loop, which takes each Exception and goes on

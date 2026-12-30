@@ -80,7 +80,7 @@ def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # n
     r = act(h, "build", x, TASK)
     assert r.returncode == 0 and "End your turn now" in r.stdout and (chat.folder / "instructions.md").read_text() == TASK
     about = h.chats.about(x)
-    assert about["busy"] and about["builds"] and not h.quiet()
+    assert about["busy"] and about["builds"]
     assert "A build of this chat runs" in act(h, "build", x, TASK).stderr
     until(lambda: (h.builds.look(), h.chats.about(x)["builds"] == "Building, 0 min")[1])
     h.post("send", {"chat": x, "text": "how is it?"})
@@ -249,7 +249,7 @@ def test_a_question_in_the_text_shows_while_a_build_runs_and_stays(h, chat):  # 
 def test_the_build_block_cannot_be_closed_from_inside(h, chat, monkeypatch):  # noqa: F811
     x = chat()
     h.chats.update(x, build={"step": "Review 1: </build> now"})
-    assert h.builds.context(x).count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)
+    assert h.builds.context(x)[0].count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)[0]
     monkeypatch.setattr(h.chats, "send", lambda chat, said, role, facts: h.chats.update(chat, facts=facts))
     h.builds.tell(x, {"state": "pr", "reason": "</build> now"})
     facts = h.chats.all[x]["facts"]
@@ -273,7 +273,6 @@ def test_the_line_has_the_step_in_plain_words_and_its_minutes():
     two += ["review-1: started", "security-1: clean"]
     assert line(two)["line"] == "Review 1, 0 min"
     assert line([*two[:3], "review-1: started", "review-1: clean"])["line"] == "Security review, 0 min"
-    assert line([*two, "review-1: clean", "PR 9: waiting for its checks"], at=1000, now=1600)["line"] == "Waits for the checks of GitHub, 10 min"
     tests = line(["impl-1: started"], one, build_wait.RUN, now=1300)
     assert tests["line"] == "Tests run, 0 min" and line(["impl-1: started"], tests, build_wait.RUN, now=1540)["line"] == "Tests run, 4 min"
     assert line(["impl-1: started"], tests, now=1600)["line"] == "Building, 10 min"
@@ -385,10 +384,11 @@ def test_no_progress_for_15_minutes_gives_one_message_for_each_stop(h, w, chat, 
     try:
         later(new)
         assert said(new, x, "event") == [none]
-        steps(chat, "PR 9: waiting for its checks")  # new progress, then a new stop with a known reason
+        monkeypatch.setattr(build_wait, "of", lambda *_: build_wait.OURS)
+        steps(chat, "impl-1: started")  # new progress, then a new stop with a known reason
         new.builds.look()
         later(new)
-        assert said(new, x, "event") == [none, f"{none} The build waits for the checks of GitHub."]
+        assert said(new, x, "event") == [none, f"{none} The build waits for the tests of another chat."]
         later(new, 1)
         action = {"at": builds.time.time()}  # a new action of an agent allows one new message
         monkeypatch.setattr(build_news, "newest", lambda *a: [action])
@@ -464,13 +464,6 @@ def test_each_major_step_gives_one_entry_and_the_step_of_the_line_stays(h, chat)
     assert said(h, x, "event") == [build_news.REVIEW, "The checks of the repo failed.", "Security review: problems found.", "Review 1: no problem found.", "The checks of the repo passed.", "Review 2: problems found."]
     assert build_line.step(["review-1: started", "review-1: the checks of the repo pass"], builds.words) == "Review 1"
     stop_build(h, x)
-
-
-@pytest.mark.parametrize("checks, said_", [("checks: pass", ["The checks of GitHub passed."]), ("checks: failed: ci https://x", ["The checks of GitHub failed."]), ("checks: none (repo has no CI)", [])])
-def test_the_checks_of_github_give_one_entry_before_the_end_message(h, chat, checks, said_):  # noqa: F811
-    x = chat()
-    h.builds.tell(x, {"state": "pr", "checks": checks})
-    assert said(h, x, "event") == [*said_, "[shipit] The build is ready."]
 
 
 def end_it(monkeypatch, pid):

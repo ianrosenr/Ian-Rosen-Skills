@@ -14,8 +14,9 @@ from pathlib import Path
 
 import providers
 
-FILE = Path.home() / ".config" / "shipit" / "usage.json"  # {provider: {at, ready, limits, full_until}}
+FILE = Path.home() / ".config" / "shipit" / "usage.json"  # {provider: {at, ready, limits, full_until, marked}}. marked: when full_until was written
 KEEP, KEEP_FAILED = 300, 60  # seconds that an answer counts, and an answer with no numbers. The servers of the programs have their own request limit
+FREE = 99  # percent. Below it, a limit is not full
 NOT_KNOWN = 3600  # seconds that a provider counts as full, when nothing says when its limit starts again
 
 
@@ -45,13 +46,21 @@ def ask(provider):
         return not providers.missing(provider), None
 
 
+def wrong(x, limits):
+    """True when new numbers show that a provider is not full, so its mark does not count any more. The owner can have more usage before the time of the mark.
+    A mark counts for KEEP seconds in each case: the numbers can be a little late, and a session that stops again must not start again at once."""
+    known = [r["percent"] for r in limits or [] if r.get("percent") is not None]
+    return bool(known) and max(known) < FREE and time.time() - x.get("marked", 0) >= KEEP
+
+
 def about(provider, fresh=False):
     """{ready, limits, at, full_until} of a provider. limits is None when the program gave no numbers. fresh: ask the program now."""
     with kept() as data:
         x = data.get(provider) or {}
         if fresh or time.time() - x.get("at", 0) > (KEEP if x.get("limits") is not None else KEEP_FAILED):
             ready, limits = ask(provider)
-            x = data[provider] = {"full_until": x.get("full_until", 0), "at": time.time(), "ready": ready, "limits": limits}
+            mark = {} if wrong(x, limits) else {k: x[k] for k in ("full_until", "marked") if k in x}
+            x = data[provider] = {"full_until": 0, **mark, "at": time.time(), "ready": ready, "limits": limits}
         return x
 
 
@@ -72,7 +81,7 @@ def used(x, model):
 
 def ends(x, model):
     """When the full limits that count for a model start again, from an answer of about(). 0: the program did not say it."""
-    return max([r["resets"] for r in x.get("limits") or [] if counts(r, model) and (r.get("percent") or 0) >= 99 and (r.get("resets") or 0) > time.time()], default=0)  # two full limits: the later one counts
+    return max([r["resets"] for r in x.get("limits") or [] if counts(r, model) and (r.get("percent") or 0) >= FREE and (r.get("resets") or 0) > time.time()], default=0)  # two full limits: the later one counts
 
 
 def percent(provider, model):
@@ -84,7 +93,7 @@ def full_until(provider):
     """When the limit of a provider that is marked as full starts again, in seconds. 0: it is not marked."""
     with kept() as data:
         until = (data.get(provider) or {}).get("full_until", 0)
-    return until if until > time.time() else 0
+    return about(provider)["full_until"] if until > time.time() else 0  # new numbers can show that the mark is wrong
 
 
 def mark_full(provider, model, until=0):
@@ -92,5 +101,5 @@ def mark_full(provider, model, until=0):
     if not until:
         until = ends(about(provider, fresh=True), model) or time.time() + NOT_KNOWN
     with kept() as data:
-        data.setdefault(provider, {})["full_until"] = until
+        data.setdefault(provider, {}).update(full_until=until, marked=time.time())
     return until

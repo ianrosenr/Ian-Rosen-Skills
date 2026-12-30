@@ -16,6 +16,7 @@ class About(TypedDict):
     busy: bool
     asks: list[object]
     question: bool
+    queued: list[str]
 
 class Chats:
     all: dict[str, Chat]

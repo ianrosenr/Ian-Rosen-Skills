@@ -12,15 +12,17 @@ from contextlib import suppress
 from pathlib import Path
 
 import build_line
+import check_news
 import build_news
 import build_wait
 import usage_stop
 import work_md
 from board import stage
+from check_news import inside
 from contracts import ROOT
-from item_steps import github_result
 from programs import clean_env
 from run_lock import stop_run
+from repos import PULL
 from run_record import PAUSED, PR, read_json
 from work import place
 
@@ -39,19 +41,17 @@ def words(line):
     return f"{name[:1].upper()}{name[1:]}{mark}{said}"
 
 
-def inside(text):
-    """A text for a <build> block. It has no tag, so it cannot close the block."""
-    return text.replace("<", "\\u003c")
-
-
 def limit_wait(result):
     """When a build with this result goes on by itself, after a usage limit. 0: it does not wait."""
     return usage_stop.again(result.get("reason", "")) if result.get("state") == "failed" else 0
 
 
 class Builds:
-    def __init__(self, chats, ended=lambda: None):
+    def __init__(self, chats, ended=lambda: None, kept=SCRIPT.parent):
+        """kept: the folder with the copies of the versions."""
+        self.kept = Path(kept)
         self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+        self.stopping = 0  # the stops that did not end yet
 
     def of(self, chat):
         return self.chats.all.get(chat, {}).get("build")
@@ -79,10 +79,15 @@ class Builds:
 
     def run(self, chat, build, go_on):
         env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
+        saved = build.get("script", "")
+        # chats.json is in a folder that the lead agent can write: run only a copy that the app keeps. Check and run the same resolved path, so a link cannot change between the two
+        script = str(Path(saved).resolve())
+        if not (saved and Path(script).is_file() and Path(script).is_relative_to(self.kept.resolve())):
+            script = str(SCRIPT)  # a new build. It keeps the files of this version until its end
         with (Path(build["place"]) / "output.log").open("a") as out:
-            p = subprocess.Popen([sys.executable, str(SCRIPT), *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            p = subprocess.Popen([sys.executable, script, *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         self.mine[chat] = p
-        self.chats.update(chat, build={**build, "pid": p.pid, "starts": build["starts"] + 1})
+        self.chats.update(chat, build={**build, "script": script, "pid": p.pid, "starts": build["starts"] + 1})
 
     def runs(self, chat, build):
         p = self.mine.get(chat)
@@ -105,6 +110,10 @@ class Builds:
             while self.runs(chat, build):  # it did not have its lock yet
                 time.sleep(0.2)
                 stop_run(Path(build["place"]) / "build.lock")
+            with self.lock:
+                self.stopping -= 1
+        with self.lock:
+            self.stopping += 1
         threading.Thread(target=end).start()  # no daemon: the app waits for it
 
     # ------------------------------------------------------------ what the chat sees
@@ -168,27 +177,32 @@ class Builds:
         self.mine.pop(chat, None)
         waits = hold or result["state"] == PAUSED
         self.chats.update(chat, build=None, facts=facts if waits else "")
-        if result["state"] == PR and (checks := github_result(result.get("checks") or "")):
-            self.chats.entry(chat, "event", checks)
+        if result["state"] == PR and (url := PULL.search(result.get("url") or "")):
+            check_news.watch(self.chats, chat, int(url[0].rsplit("/", 1)[1]))
         if waits:
             self.chats.entry(chat, "event", said)
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
             except ValueError as e:  # for example, the program is not there
-                self.chats.update(chat, facts=facts)
+                self.chats.hold_back(chat, facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
         self.ended()
 
     def context(self, chat):
-        """What the agent of the chat must know with the next message of the owner."""
+        """What the agent of the chat must know with its next message, and the mark of it for given()."""
         c = self.chats.all.get(chat, {})
-        if build := c.get("build"):
-            return f"<build>\nA build runs now. {inside(build['step'])}\n</build>"
-        return c.get("facts", "")
+        build, unsent = c.get("build"), c.get("unsent", [])
+        facts = f"<build>\nA build runs now. {inside(build['step'])}\n</build>" if build else c.get("facts", "")
+        return "\n\n".join(x for x in (facts, *(u["text"] for u in unsent)) if x), (facts, [u["id"] for u in unsent])
 
-    def given(self, chat, context):
-        """The agent got the context, so the next message does not give it again."""
-        if context and self.chats.all[chat].get("facts") == context:
-            self.chats.update(chat, facts="")
+    def given(self, chat, mark):
+        """The agent got the context, so the next message does not give it again. What came after context() stays."""
+        facts, ids = mark
+        with self.chats.lock:
+            c = self.chats.all[chat]
+            if facts and c.get("facts") == facts:
+                self.chats.update(chat, facts="")
+            if ids:
+                self.chats.update(chat, unsent=[u for u in c.get("unsent", []) if u["id"] not in ids])

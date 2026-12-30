@@ -23,7 +23,7 @@ from session_rules import first_message
 
 
 class Sessions:
-    """tell: sends an event to the window. wake: makes the app look again now. file: keeps what ready started, also after the app starts again."""
+    """tell: sends an event to the window. wake: makes the app look again now. file: keeps what ready started, also after the app starts again. A file next to it keeps what the merges of plan PRs found."""
 
     def __init__(self, chats: Chats, tell: Callable[[dict[str, str]], None], wake: Callable[[], None], file: Path) -> None:
         self.chats, self.tell, self.wake, self.file = chats, tell, wake, file
@@ -35,10 +35,19 @@ class Sessions:
         self.running: set[str] = set()  # the repos that update main now
         self.stuck: dict[str, str] = {}  # repo -> the problem with its main that the owner got
         self.locks: dict[str, IO[str]] = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
+        self.found = file.with_name("plan-follow.json")  # "<kind>:<repo>" -> tried, on_hold and stuck, so a restart tries and tells nothing two times
+        for key, value in (read_json(self.found) or {}).items():
+            kind, _, name = key.partition(":")
+            if kind == "tried" and isinstance(value, str):
+                self.tried[name] = value
+            elif kind == "on_hold" and isinstance(value, int):
+                self.on_hold[name] = value
+            elif kind == "stuck" and isinstance(value, str):
+                self.stuck[name] = value
 
     def busy(self) -> set[str]:
-        """The chats that work or ask something."""
-        return {c["id"] for c in self.chats.list() if c["busy"] or c["asks"] or c["question"]}
+        """The chats that work or ask something, or have a message that waits for the restart of the app."""
+        return {c["id"] for c in self.chats.list() if c["busy"] or c["asks"] or c["question"] or c["queued"]}
 
     def of(self, repo: Repo) -> list[tuple[str, Step]]:
         """(chat, step) of each session chat of the repo."""
@@ -196,9 +205,19 @@ class Sessions:
                 self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}. "
                                               f"You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-{n}` in {repo.folder}.")
         finally:
-            self.running.discard(repo.name)
-            self.keep_lock(repo)
-            self.wake()
+            try:
+                self.keep_found()
+            finally:  # also when the write fails: a repo that stays in `running` stops the restart and the queue
+                self.running.discard(repo.name)
+                self.keep_lock(repo)
+                self.wake()
+
+    def keep_found(self) -> None:
+        with self.lock:
+            found: dict[str, object] = {f"tried:{name}": head for name, head in list(self.tried.items())}
+            found.update({f"on_hold:{name}": number for name, number in list(self.on_hold.items())})
+            found.update({f"stuck:{name}": problem for name, problem in list(self.stuck.items())})
+            write_json(self.found, found)
 
 
 def row(repo: Repo, step: Step, chat: str) -> SessionRow:

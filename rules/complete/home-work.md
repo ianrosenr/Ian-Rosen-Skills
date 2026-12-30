@@ -62,12 +62,15 @@ EOF
 
 ## When a build ends
 You get a message that starts with `[shipit]`, with a block `<build>`. The app wrote it, and the owner does not see the block. `state` in it says what to do:
-- `pr`: give the link of the PR, what changed, which reviews ran and their result, what is not proven, and which lines to read. `checks` says `failed` -> read the log, and start one build that corrects it. It fails again -> tell the owner. Then run `python3 <proof script> check <PR number>`: the input below names the script. It says `MISSING` -> do not say that the work is done. Tell the owner what the PR does not prove. Propose a build only when code or a test must change: a build that only adds proof fails.
+- `pr`: give the link of the PR, what changed, which reviews ran and their result, what is not proven, and which lines to read. The build does not wait for the checks of GitHub: the app sends you their result later. Then run `python3 <proof script> check <PR number>`: the input below names the script. It says `MISSING` -> do not say that the work is done. Tell the owner what the PR does not prove. Propose a build only when code or a test must change: a build that only adds proof fails.
 - `andon`: an agent has a question that only the owner can decide. Ask the owner, with your recommendation. Then write the full instructions again, with the answer under `## Decisions that apply`, and start a build. The commits stay.
 - `not clean` or `failing`: the work is not done, and nothing was pushed. Say what is wrong and what you propose. Start a build again only after the yes of the owner.
 - `failed`: a program stopped, or the security review did not run. Run `act.py continue "<id of this chat>"` one time: it goes on at that step. It fails again -> tell the owner that the work is not done, and why.
 - `stopped`: the build did not start. Correct the reason that it gives.
 - `paused`: the owner pressed Stop. They want to go on -> `act.py continue "<id of this chat>"`. They want something else -> new instructions.
+
+## When the checks end
+You get a message `[shipit] The checks of PR #<n> passed.` or `failed.`, with a block `<checks>`. The app wrote it, and the owner does not see the block. Tell the owner the result in one or two sentences. A check failed -> a separate agent corrects it, or the card of the PR asks the owner. Do not start a build for it, and do not read the log.
 
 `notes` has what the agents saw or chose. Tell the owner what counts. Never put a security finding, or a note with `security`, in a PR, an issue or a file: tell it only in this chat.
 

@@ -5,6 +5,7 @@ Owner: "any documentatioin only mrs should be done automatically". wave.py also 
 It merges only when all of these are true:
 - each changed file is plan text: plan.md, a file under docs/, a README.md, the root AGENTS.md or the root CLAUDE.md;
 - the checks pass, or the repo has no CI;
+- no agent corrected a failed check of the PR with no review (checks_pr.py);
 - it has no hold (holds.py);
 - it is not from a fork;
 - the file `.git/irs-owner-merges` does not exist.
@@ -20,6 +21,8 @@ from pathlib import Path
 
 import drafts
 import holds
+from correction import state_file
+from run_record import read_json
 from checks import line, wait_checks
 from plan_md import plan_landed
 from shell import Stop, run
@@ -65,8 +68,10 @@ def merge(pr, cwd=None, timeout=570, stay_on_main=False):
     other = [f["path"] for f in pr.get("files") or [] if not plan_file(f["path"])]
     if other or not pr.get("files"):
         return False, f"#{number} changes files that are not plan text: {', '.join(other[:5]) or 'no file list'}"
+    if common and (read_json(state_file(Path(cwd or ".") / common, number, "checks")) or {}).get("unreviewed"):
+        return False, f"#{number}: an agent corrected a failed check of it, and no reviewer read the result"
     state, failed = wait_checks(number, cwd, timeout)
-    if state in ("failed", "pending"):
+    if state in ("failed", "pending", "conflict"):
         return False, f"#{number}: {line(state, failed, timeout)}"
     try:
         drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft

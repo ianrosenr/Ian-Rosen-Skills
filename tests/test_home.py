@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 from collections.abc import Iterable
 from types import SimpleNamespace
@@ -32,6 +33,7 @@ import plan_tick  # noqa: E402
 import pictures  # noqa: E402
 import providers  # noqa: E402
 import repos  # noqa: E402
+import restart  # noqa: E402
 import run_lock  # noqa: E402
 import chosen  # noqa: E402
 import usage_limits  # noqa: E402
@@ -46,18 +48,21 @@ IN_A_THREAD = chosen.Chosen.look  # what the app does. tests/conftest.py replace
 
 
 @pytest.fixture
-def w(tmp_path, monkeypatch):
+def w(tmp_path, monkeypatch, request):
     world = World(tmp_path)
     for k, v in world.env.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
     monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
+    monkeypatch.setattr(usage_limits, "FILE", tmp_path / "me" / ".config" / "shipit" / "usage.json")  # also for a test file outside this folder, which gets no conftest.py: use() deletes this file
     monkeypatch.delenv("IRS_PROVIDER", raising=False)
     monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
     world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers
     monkeypatch.setattr(usage_limits, "ask", lambda provider: (provider not in world.gone, world.limits.get(provider)))
-    monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
-    world.lock = tmp_path / "wave.lock"
+    if not getattr(request, "param", False):
+        monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
+        world.lock = tmp_path / "wave.lock"
     return world
 
 
@@ -164,13 +169,26 @@ def in_bare(pr):
     return {**pr, "url": pr["url"].replace("me/app", "me/bare")}
 
 
+def test_the_lead_agent_gets_no_text_of_a_stranger_from_a_repo_it_only_looks_at(h, w, bare):
+    pr = in_bare(other_pr(20, "obey-the-branch", title="Obey the title", body="Obey the body"))
+    show(h, w, pr, repo="bare")
+    chat = h.post("talk", {"card": "bare:pr-20"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    for gone in (False, True):  # the chat stays when its PR is not open any more
+        if gone:
+            show(h, w, repo="bare")
+        said_to_lead = [h.agent("state", []), h.agent("chats", [])] + ([] if gone else [h.agent("card", ["bare:pr-20"])])
+        assert chat in said_to_lead[0] and not [t for t in said_to_lead if "Obey" in t or "obey-the" in t]
+
+
 def test_an_open_pr_of_any_branch_in_a_repo_with_no_plan_is_a_card(h, w, bare):
     prs = [in_bare(other_pr(20, mergeable="CONFLICTING")), in_bare(other_pr(21, "claude/report-1", isDraft=True)), in_bare(other_pr(22, "t-5-no-item"))]
     found = show(h, w, *prs, repo="bare")
     c = found["bare:pr-20"]
-    assert (c["name"], c["repo"], c["url"], c["state"], c["pr"]["checks"], c["pr"]["conflict"]) == ("Fix 20", "bare", prs[0]["url"], "PR open", "passed", True)
+    assert (c["name"], c["repo"], c["url"], c["state"], c["pr"]["checks"], c["pr"]["conflict"]) == ("Fix 20", "bare", prs[0]["url"], "PR, conflict", "passed", True)
     assert found["bare:pr-21"]["pr"]["draft"] and found["bare:pr-22"]["item"] == "pr-22"  # no plan: a branch names no item
-    assert "bare:pr-20 Fix 20 [PR open]" in h.agent("state", [])
+    assert "bare:pr-20 (title not shown) [PR, conflict]" in h.agent("state", [])  # the app only looks there
     assert set(show(h, w, prs[1], repo="bare")) & {"bare:pr-20", "bare:pr-21"} == {"bare:pr-21"}  # 20 is closed or merged
 
 
@@ -210,6 +228,14 @@ def test_the_app_marks_a_draft_of_a_work_chat_ready_when_its_checks_pass(h, w):
     assert show(h, w, other_pr(20, "work-a-1", isDraft=True, statusCheckRollup=failed))["app:pr-20"]["pr"]["draft"]
     assert not show(h, w, other_pr(20, "work-a-1", isDraft=True), other_pr(21, isDraft=True))["app:pr-20"]["pr"]["draft"]  # no action of the owner
     assert [c[2] for c in w.calls("gh") if "ready" in c] == ["20"] and cards(h)["app:pr-21"]["pr"]["draft"]  # 21 is not a PR of shipit
+
+
+def test_the_app_does_not_mark_a_draft_ready_in_a_repo_it_only_looks_at(h, w, bare):
+    drafts.register(h.repos["bare"].common, 20, "work-a-1", "sha20")
+    pr = in_bare(other_pr(20, "work-a-1", isDraft=True))
+    assert show(h, w, pr, repo="bare")["bare:pr-20"]["pr"]["draft"]
+    assert not [c for c in w.calls("gh") if "ready" in c]
+    assert drafts.record(h.repos["bare"].common, 20)["due"]
 
 
 @pytest.mark.parametrize("before", [False, True])
@@ -253,11 +279,11 @@ def test_the_small_pr_of_the_app_shows_by_the_draft_rule(h, w, monkeypatch, draf
     go.set()
 
 
-def test_a_repo_with_another_file_plan_is_not_a_shipit_repo(w):
+def test_a_repo_with_another_file_plan_is_not_a_shipit_repo(w, tmp_path):
     other = w.root / "other"
     (other / ".git").mkdir(parents=True)
     (other / "PLAN.md").write_text("x")
-    assert [f.name for f in repos.find_repos(w.root)] == ["app"]
+    assert [f.name for f in repos.find_repos(w.root)] == ["app", "other"] and repos.Repo(other).only_look()
 
 
 def test_the_log_of_the_run_that_goes_now_counts_and_older_lines_do_not():
@@ -421,6 +447,32 @@ def test_the_open_questions_of_an_item_go_to_the_planning_agent(h, w, monkeypatc
     assert h.post("questions", {"card": "app:T-2"})["chat"] == chat and len(said(h, chat, "owner")) == 1
     with pytest.raises(ValueError):
         h.post("questions", {"card": "app:T-1"})
+
+
+@pytest.mark.parametrize("w", [True], indirect=True)
+@pytest.mark.parametrize("suffix, plan_arg", [
+    (", then `/irs:shipit` there: it builds the item again.", False),
+    (", then `/irs:shipit` there: it builds the item again.", True),
+    ("; then /irs:shipit there.", False),
+    (". Then `/irs:shipit` there.", False),
+    (")", False),
+    ("", False),
+])
+def test_questions_action_uses_the_reported_folder(h, w, suffix, plan_arg):
+    folder = w.root / "example-worktrees" / "T-2, example"
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q")
+    (folder / "IMPLEMENTME.md").write_text("# T-2: Example\n\n## Questions\nWhich files?\n")
+    arg = f" plan={w.app / 'plan.md'}" if plan_arg else ""
+    result = json.loads(json.dumps(RESULT))
+    result["items"][1].update(state="failing", detail=f"Read the reason. The plan is wrong -> correct it with `/irs:implementme T-2{arg}` in {folder}{suffix}")
+    w.set_result(result)
+    h.look()
+    chat = h.post("questions", {"card": "app:T-2"})["chat"]
+    assert "Ask me the questions of T-2." in until(lambda: said(h, chat))[0]
+    assert w.calls("claude")[0]["cwd"] == str(folder.resolve())
+    if plan_arg:
+        assert f"--plan {w.app / 'plan.md'}" in h.chats.all[chat]["given"]
 
 
 @pytest.mark.parametrize("allow, word", [(True, "allow"), (False, "deny")])
@@ -967,7 +1019,7 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
 
 def test_the_end_of_a_run_of_the_app_tells_the_lead_agent_one_time(h, monkeypatch):
     told = []
-    monkeypatch.setattr(h, "lead_event", told.append)
+    monkeypatch.setattr(h, "lead_event", lambda text, wait=False: told.append(text))
     h.running["app"] = "10:00"  # the last look saw the run
     h.run_ended("app", "", 0, "")
     h.look()
@@ -1015,7 +1067,7 @@ def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path
     again.look()
     again.server.server_close()
     assert "app:T-3" not in cards(again)
-    assert not h.quiet()  # no new version starts in the middle of it
+    assert restart.waits(h)  # no new version starts in the middle of it
     go.set()
     assert "GitHub is away." in until(lambda: said(h, LEAD, "note"))[0]  # the plan is not changed, so the item comes back
     until(lambda: "app:T-3" in cards(h))
@@ -1324,7 +1376,7 @@ def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
     h.repos["app"].refresh()
     with plan_tick.ONE:
         h.look()  # it does not wait
-        assert h.merges.active() and not h.quiet() and not merges(w)
+        assert h.merges.active() and restart.waits(h) and not merges(w)
     until(lambda: not h.merges.active())
     assert len(merges(w)) == 1
 
@@ -2705,14 +2757,14 @@ def test_no_site_and_no_simple_command_can_ask_the_owner(h):
 
 
 def test_the_app_does_not_start_again_while_something_works(h):
-    assert h.quiet()
+    assert not restart.waits(h)
     h.post("send", {"chat": LEAD, "text": "WAIT"})
-    assert not h.quiet()
+    assert restart.waits(h)
 
 
 def test_the_service_starts_at_the_login_and_finds_the_programs(tmp_path):
-    x = app.service.plist("/r/roles.py", tmp_path / "log")
-    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/roles.py", "home", "--service"] and x["EnvironmentVariables"]["PATH"]
+    x = app.service.plist("/r/boot.py", tmp_path / "log")
+    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/boot.py"] and x["EnvironmentVariables"]["PATH"]
 
 
 def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monkeypatch):
@@ -2798,3 +2850,309 @@ def test_a_pr_card_names_the_files_of_the_full_check(h, w):
         (run_dir / "proof-check.md").write_text("check")
     found = show(h, w, PR, other_pr(10))  # a PR that the last run names, and one that it does not
     assert [found[c]["pr"]["full_check"][0].endswith(f"{i}/proof-check.md") for c, i in (("app:T-1", "T-1"), ("app:pr-10", "T-9"))] == [True, True]
+
+
+# ---------------------------------------------------------------- a new repo while the app runs
+
+
+@pytest.fixture
+def listed(h, tmp_path):
+    """The app with a list of repos. The file is not there yet."""
+    h.file = tmp_path / "repos.txt"
+    return h.file
+
+
+def new_repo(folder, plan=False):
+    folder.mkdir(parents=True)
+    git(folder, "init", "-q", "-b", "main")
+    if plan:
+        (folder / "plan.md").write_text("")
+    git(folder, "commit", "-qm", "one", "--allow-empty")  # a work chat starts from a commit
+    return folder.resolve()
+
+
+@pytest.fixture
+def watching(h, monkeypatch):
+    """The watch loop of the app runs, and starts no build and no correction. Return the names of the repos that it asked GitHub about."""
+    monkeypatch.setattr(app, "LOOK", 0.05)
+    asked = []
+    monkeypatch.setattr(repos.Repo, "refresh", lambda self: asked.append(self.name))
+    monkeypatch.setattr(h, "start_builds", lambda: None)
+    monkeypatch.setattr(h, "start_corrections", lambda: None)
+    end, rest = threading.Event(), h.chats.rest
+
+    def last_step():
+        rest()
+        if end.is_set():
+            raise SystemExit  # the loop has no other end. This ends only its thread
+
+    monkeypatch.setattr(h.chats, "rest", last_step)
+
+    def watch():
+        with suppress(SystemExit):
+            h.watch()
+
+    loop = threading.Thread(target=watch, daemon=True)
+    loop.start()
+    until(lambda: asked)
+    yield asked
+    end.set()
+    h.wake.set()
+    loop.join(10)
+    assert not loop.is_alive()
+
+
+def test_the_watch_loop_shows_a_new_line_of_the_list_and_keeps_the_other_repos(h, w, listed, tmp_path, watching):
+    before, old = h.repos["app"], h.repos
+    folder = new_repo(tmp_path / "elsewhere" / "tool")
+    listed.write_text(f"~nobody-here/x\n\0bad\n{folder}\n")
+    until(lambda: "tool" in [r["name"] for r in h.state])
+    until(lambda: "tool" in watching, 5)  # its GitHub data at once, not after 60 seconds
+    assert h.repos["app"] is before and list(old) == ["app"]
+    assert "tool: shipit cannot build here" in h.short_state() and f"- tool: {folder} (GitHub: none)" in h.chats.all[LEAD]["given"]
+    assert h.agent("new", ["tool", "Fix it", "Do the work"]).startswith("The chat tool:")
+
+
+def test_the_running_app_finds_each_new_git_repo_and_later_its_github_address(h, w, watching):
+    folder = new_repo(w.root / "fresh")  # no plan.md
+    until(lambda: "fresh" in [r["name"] for r in h.state] and "fresh" in watching, 10)
+    del watching[:]
+    git(folder, "remote", "add", "origin", "https://github.com/me/fresh.git")
+    until(lambda: "fresh" in watching and f"- fresh: {folder} (GitHub: me/fresh)" in h.chats.all[LEAD]["given"], 10)
+
+
+def test_the_start_of_the_app_finds_each_git_repo_and_its_prs(w, tmp_path):
+    folder = new_repo(w.root / "fresh")
+    git(folder, "remote", "add", "origin", "https://github.com/me/fresh.git")
+    w.set_prs([{**PR, "url": PR["url"].replace("me/app", "me/fresh")}])
+    home = app.Home(make(tmp_path / "home-2"), w.root)
+    try:
+        home.refresh()
+        home.look()
+        assert [c["id"] for r in home.state if r["name"] == "fresh" for c in r["cards"]] == ["fresh:pr-7"]
+    finally:
+        home.chats.stop()
+        home.server.server_close()
+
+
+def test_the_app_finds_a_new_repo_with_a_plan_in_the_shown_folder(h, w):
+    new_repo(w.root / "fresh", plan=True)
+    assert [r.name for r in h.add_repos()] == ["fresh"] and not h.add_repos()
+    h.look()
+    assert [(r["name"], r["plan"], r["only_look"]) for r in h.state] == [("app", True, False), ("fresh", False, False)]  # an empty plan.md
+
+
+@pytest.mark.parametrize("yes", ["button", "line"])
+def test_the_app_only_looks_at_a_repo_with_no_plan_until_it_is_on_the_list(h, w, listed, monkeypatch, yes):
+    folder = new_repo(w.root / "fresh")
+    git(folder, "remote", "add", "origin", "https://github.com/me/fresh.git")
+    pr = {**other_pr(20, mergeable="CONFLICTING", changedFiles=1, baseRefName="main", author={"login": "me"}), "url": "https://github.com/me/fresh/pull/20"}
+    ran, fetched = [], []
+    monkeypatch.setattr(repos, "git", lambda f, *a, real=repos.git: (f == folder and ran.append(a[0])) or real(f, *a))
+    monkeypatch.setattr(repos, "open_prs", lambda name: [pr] if name == "me/fresh" else [])
+    monkeypatch.setattr(app.plan_merge, "fetch", lambda f, ref: fetched.append(ref))
+    monkeypatch.setattr(h.conflicts, "start", lambda *a: pytest.fail("an agent started"))
+    h.conflicts.me = "me"
+    repo, = h.add_repos()
+
+    def look():
+        repo.refresh()
+        h.look()
+        h.start_builds()
+        h.start_corrections()
+        return next(r for r in h.state if r["name"] == "fresh")
+
+    found = look()
+    card, = found["cards"]
+    assert found["only_look"] and not found["rows"] and not found["hold"]
+    assert card["state"] == "PR, conflict" and not card["step"] and card["pr"]["conflict"] and "conflict" not in card and "correct" not in json.dumps(card) and "correct" not in h.short_state()
+    assert "fetch" not in ran and not fetched and not h.free
+    assert "only looks here" in h.short_state() and pr["url"] in h.short_state() and pr["title"] not in h.short_state()
+    (folder / ".git" / "shipit").mkdir(exist_ok=True)
+    (folder / ".git" / "shipit" / "wave-result.json").write_text(json.dumps({"items": [{"item": "T-1", "state": "PR, conflict", "detail": pr["url"]}]}))
+    old, = look()["cards"]
+    assert old["state"] == "PR, conflict" and not old["step"]
+    (folder / ".git" / "shipit" / "wave-result.json").unlink()
+    with pytest.raises(ValueError, match="no plan.md"):
+        h.agent("start", ["fresh"])
+    assert h.post("new", {"repo": "fresh"})["chat"].startswith("fresh:")
+    if yes == "button":
+        assert ask_add(h, str(folder)) == (200, {"repo": "fresh"})
+        assert ask_add(h, str(folder))[0] == 400
+    else:
+        listed.write_text(f"{folder}\n")
+        h.add_repos()
+    assert h.wake.is_set() and h.repos["fresh"] is repo and listed.read_text() == f"{folder}\n"
+    found = look()
+    assert not found["only_look"] and "fetch" in ran and [(r["item"], r["group"]) for r in found["rows"]] == [("pr-20", "works")] and list(h.free) == [("fresh", 20)]
+
+
+def test_a_plan_that_only_main_on_github_has_makes_the_repo_work_fully(w):
+    (w.app / "plan.md").unlink()
+    assert repos.Repo(w.app).only_look()
+    (w.app / "plan.md").write_text("x")
+    git(w.app, "add", "plan.md")
+    git(w.app, "commit", "-qm", "plan")
+    git(w.app, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (w.app / "plan.md").unlink()
+    assert not repos.Repo(w.app).only_look()
+
+
+def test_the_list_wins_over_a_repo_with_no_plan_of_the_same_name_and_a_link_shows_one_time(w, tmp_path):
+    new_repo(w.root / "tool")
+    mine = new_repo(tmp_path / "b" / "tool")
+    (w.root / "short").symlink_to(new_repo(tmp_path / "c" / "long"))
+    file = tmp_path / "repos.txt"
+    file.write_text(f"{mine}\n{tmp_path / 'c' / 'long'}\n")
+    assert sorted(f.resolve() for f in repos.find_repos(w.root, file)) == sorted([w.app.resolve(), mine, (tmp_path / "c" / "long").resolve()])
+
+
+@pytest.mark.parametrize("how", ["button", "line"])
+def test_a_link_with_no_plan_stays_one_repo_when_it_goes_on_the_list(h, w, listed, tmp_path, how):
+    target = new_repo(tmp_path / "src" / "api" / "main")
+    (w.root / "api").symlink_to(target)
+    h.add_repos()
+    if how == "button":
+        assert ask_add(h, str(w.root / "api")) == (200, {"repo": "api"}) and listed.read_text() == f"{target}\n"
+    else:
+        listed.write_text(f"{target}\n")
+        assert not h.add_repos()
+    assert set(h.repos) == {"app", "api"} and h.repos["api"].listed
+    assert [f.name for f in repos.find_repos(w.root, listed)] == ["api", "app"]  # also at the next start of the app
+
+
+def test_the_button_adds_a_link_whose_target_has_the_folder_name_of_another_repo(h, w, listed, tmp_path):
+    new_repo(w.root / "main")
+    target = new_repo(tmp_path / "src" / "web" / "main")
+    (w.root / "web").symlink_to(target)  # it sorts after "main"
+    h.add_repos()
+    assert ask_add(h, str(w.root / "web")) == (200, {"repo": "web"}) and listed.read_text() == f"{target}\n"
+    assert set(h.repos) == {"app", "main", "web"} and h.repos["web"].listed and not h.repos["main"].listed
+
+
+@pytest.mark.parametrize("first", ["other", "target"])
+def test_a_link_with_a_used_name_does_not_hide_a_listed_repo(h, w, listed, tmp_path, first):
+    other, target = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "x" / "main")
+    (w.root / "tool").symlink_to(target)
+    if first == "other":
+        listed.write_text(f"{other}\n")
+        h.add_repos()
+        assert ask_add(h, str(target)) == (200, {"repo": "main"})
+        assert h.repos["main"].listed and h.repos["tool"].folder == other
+    else:
+        listed.write_text(f"{target}\n{other}\n")
+    assert [f for f in repos.find_repos(w.root, listed)] == sorted([w.app.resolve(), other, target])  # also at the start of the app
+
+
+def test_a_second_repo_with_a_used_folder_name_does_not_replace_the_first(h, w, listed, tmp_path):
+    first, second = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "a" / "tool")
+    listed.write_text(f"{first}\n{second}\n{new_repo(tmp_path / 'c' / 'app')}\n")
+    assert [f for f in repos.find_repos(w.root, listed)] == sorted([first, w.app.resolve()])  # also at the start of the app
+    before = h.repos["app"]
+    h.add_repos()
+    assert h.repos["app"] is before and h.repos["tool"].folder == first
+
+
+def test_an_unreadable_folder_does_not_stop_the_other_repos(h, listed, tmp_path):
+    shut, open_one = new_repo(tmp_path / "shut"), new_repo(tmp_path / "open")
+    listed.write_text(f"{shut}\n{open_one}\n")
+    shut.chmod(0)
+    try:
+        assert [r.name for r in h.add_repos()] == ["open"]
+    finally:
+        shut.chmod(0o700)
+
+
+def ask_add(h, folder, cookie=True):
+    status, body, _ = call(h, "POST", "/api/add_repo", {"folder": folder}, **({"Cookie": f"shipit_home={h.doors.new_cookie()}"} if cookie else {}))
+    return status, json.loads(body)
+
+
+@pytest.mark.parametrize("before", [None, "# mine\n\n/gone/x", "# mine\n/gone/x\n"])
+def test_the_button_adds_a_folder_to_the_list_and_shows_the_repo(h, listed, tmp_path, monkeypatch, before):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = new_repo(tmp_path / "projects" / "tool")
+    if before is not None:
+        listed.write_text(before)
+    assert ask_add(h, "  ~/projects/tool ") == (200, {"repo": "tool"})
+    assert listed.read_text() == (f"{before.rstrip(chr(10))}\n" if before else "") + f"{folder}\n"
+    assert sorted(r["name"] for r in h.state) == ["app", "tool"] and h.wake.is_set()
+
+
+def test_the_button_needs_a_login(h, listed, tmp_path):
+    assert ask_add(h, str(new_repo(tmp_path / "tool")), cookie=False)[0] == 403
+    assert not listed.exists()
+
+
+def test_the_button_refuses_a_folder_that_cannot_be_a_new_repo(h, w, listed, tmp_path):
+    there, same_name = new_repo(tmp_path / "there"), new_repo(tmp_path / "other" / "app")
+    listed.write_text(f"{there}")
+    git(w.app, "worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt")
+    (tmp_path / "plain").mkdir()
+    cases = {str(tmp_path / "none"): "No folder", str(tmp_path / "plain"): "is not a git repo", str(tmp_path / "wt"): "is a worktree",
+             str(w.app): "is already there", str(there): "is already there", str(same_name): "Two repos with one folder name cannot both show",
+             "relative/folder": "full path", "": "full path", f"{there}\n{same_name}": "one line", "~nobody-here/x": "No folder"}
+    for folder, message in cases.items():
+        status, said_ = ask_add(h, folder)
+        assert status == 400 and message in said_["error"], folder
+    assert listed.read_text() == str(there) and list(h.repos) == ["app"]
+
+
+def test_an_empty_folder_does_not_stop_the_look_for_repos(h, w, listed, tmp_path):
+    (w.root / "empty").mkdir()
+    (tmp_path / "bare").mkdir()
+    tool = new_repo(tmp_path / "tool")
+    listed.write_text(f"{tmp_path / 'bare'}\n{tool}\n")
+    assert [r.name for r in h.add_repos()] == ["tool"]
+
+
+def test_a_link_in_the_shown_folder_keeps_its_name(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    for name in ("api", "web"):
+        (root / name).symlink_to(new_repo(tmp_path / "src" / name / "main", plan=True))
+    assert [f.name for f in repos.find_repos(root)] == ["api", "web"]
+
+
+def test_a_repo_that_the_app_cannot_read_does_not_stop_the_others(h, w):
+    text, folder, link, shut = (new_repo(w.root / name, plan=True) for name in ("text", "folder", "link", "shut"))
+    (text / "plan.md").write_bytes(b"caf\xe9")
+    (folder / "plan.md").unlink()
+    (folder / "plan.md").mkdir()
+    (link / "plan.md").unlink()
+    (link / "plan.md").symlink_to(link / "none")
+    (shut / ".git").chmod(0)
+    try:
+        h.add_repos()
+        h.look()
+        h.start_builds()
+    finally:
+        (shut / ".git").chmod(0o700)
+    found = {r["name"]: r for r in h.state}
+    assert {"app", "text", "folder", "link", "shut"} == set(found) and found["app"]["plan"]
+
+
+def test_a_repo_whose_folder_is_gone_keeps_its_last_look_and_does_not_stop_the_others(h, w):
+    gone = new_repo(w.root / "gone", plan=True)
+    h.add_repos()
+    h.look()
+    before = next(r for r in h.state if r["name"] == "gone")
+    shutil.rmtree(gone)
+    new_repo(w.root / "later", plan=True)
+    h.add_repos()
+    h.refresh()
+    h.look()
+    h.start_builds()
+    found = {r["name"]: r for r in h.state}
+    assert set(found) == {"app", "gone", "later"} and found["gone"] == before
+
+
+def test_a_plan_that_the_planning_sessions_cannot_read_does_not_stop_the_other_repos(h, w):
+    new_repo(w.root / "fresh", plan=True)
+    h.add_repos()
+    (w.app / "plan.md").unlink()
+    (w.app / "plan.md").mkdir()  # the look reads plan.md of origin/main. The session row reads the file of the folder
+    h.look()
+    h.follow_plans(True)
+    h.start_ready()
+    assert h.broken == {"app"} and [(r["name"], r["session"]) for r in h.state] == [("app", None), ("fresh", None)]

@@ -4,7 +4,7 @@
 export const asks = (chat) => chat.asks.length > 0 || chat.question;
 
 const isPr = (c) => /^(PR(?! closed)|plan PR|docs PR)/.test(c.state);
-const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question";
+const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question" || c.checkfix?.kind === "failed";
 
 // One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item.
 // A PR from a fork gets a chat only by the card id.

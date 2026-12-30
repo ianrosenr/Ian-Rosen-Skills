@@ -13,6 +13,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __name__ == "__main__" and sys.argv[1:] == ["home", "--service"]:  # an install of an older version starts the app this way. Before the imports: an error in one of them must not stop it
+    os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve().parents[2] / "home" / "boot.py")])
+
 import plan_hand
 import providers
 from contracts import MODES, ROOT, rules_text, session_env

@@ -1,7 +1,7 @@
 """Wait for the CI checks of a PR and print one line. Run: python3 checks.py <PR# or URL> [timeout seconds]
 
 Used by build.py and plan_pr.py. It polls `gh pr checks` and uses no model tokens.
-It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; ...`, `checks: not done after <n> s` or `checks: none (repo has no CI)`.
+It always exits 0. The line is `checks: pass`, `checks: failed: <name> <link>; ...`, `checks: not done after <n> s`, `checks: not started: the PR has a conflict with main` or `checks: none (repo has no CI)`.
 """
 
 import json
@@ -11,14 +11,20 @@ import sys
 import time
 from pathlib import Path
 
+from repo_tests import ci_job, of_job
+
 INTERVAL = 15
 
 
-def summarize(checks):
-    """Return ("pass" | "failed" | "pending", failed checks). No checks yet counts as pending."""
+def summarize(checks, job=""):
+    """Return ("pass" | "failed" | "pending", failed checks). No checks yet counts as pending. job: the CI test job, that must run and not be skipped."""
     if not checks or any(c["bucket"] == "pending" for c in checks):
         return "pending", []
     failed = [c for c in checks if c["bucket"] in ("fail", "cancel")]
+    parts = of_job([c["name"] for c in checks], job) if job else []
+    failed += [c for c in checks if c["name"] in parts and c["bucket"] == "skipping"]
+    if job and not parts and not failed:
+        return "pending", []
     return ("failed" if failed else "pass"), failed
 
 
@@ -84,25 +90,42 @@ def has_ci(cwd=None):
     return d.is_dir() and any(runs_on_pr(f.read_text(errors="replace")) for f in d.glob("*.y*ml"))
 
 
+def has_conflict(pr, cwd=None):
+    """True when GitHub says that the PR has a conflict with its base. No clear answer is False."""
+    try:
+        return json.loads(subprocess.run(["gh", "pr", "view", str(pr), "--json", "mergeable"], cwd=cwd, capture_output=True, text=True, timeout=120).stdout)["mergeable"] == "CONFLICTING"
+    except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        return False
+
+
 def wait_checks(pr, cwd=None, timeout=570):
-    """Poll the PR's checks until none is pending. Return (state, failed); state "pending" means timeout, "none" means no CI."""
+    """Poll the PR's checks until none is pending. Return (state, failed); state "pending" means timeout, "none" means no CI.
+
+    "conflict": GitHub starts no `pull_request` workflow for a PR with a conflict, so a wait never ends. It needs two such looks in a row: the first answer after a push can be old.
+    """
     if not has_ci(cwd):
         return "none", []
-    end = time.monotonic() + timeout
+    job = ci_job(cwd)
+    end, conflicts = time.monotonic() + timeout, 0
     while True:
         try:
             checks = json.loads(subprocess.run(["gh", "pr", "checks", str(pr), "--json", "name,bucket,link"], cwd=cwd, capture_output=True, text=True, timeout=120).stdout)
         except (ValueError, subprocess.TimeoutExpired):  # "no checks reported": GitHub has not started them yet
             checks = []
-        state, failed = summarize(checks)
+        state, failed = summarize(checks, job)
         if state != "pending" or time.monotonic() > end:
             return state, failed
+        conflicts = conflicts + 1 if not checks and has_conflict(pr, cwd) else 0
+        if conflicts == 2:
+            return "conflict", []
         time.sleep(INTERVAL)
 
 
 def line(state, failed, timeout):
     if state == "none":
         return "checks: none (repo has no CI)"
+    if state == "conflict":
+        return "checks: not started: the PR has a conflict with main"
     if state == "pending":
         return f"checks: not done after {timeout} s"
     if state == "failed":
