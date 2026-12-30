@@ -335,12 +335,27 @@ def test_a_hold_that_moves_to_its_pr_keeps_the_newer_hold_on_it(h, lib, other, n
 
 
 @needs_node
-def test_a_held_pr_with_a_question_and_a_chat_that_works_shows_under_working_in_both(h):
+def test_a_held_pr_with_a_question_and_a_chat_that_works_shows_under_questions_and_working(h):
     lead(h, "hold", URL, "old")
     chat = h.post("talk", {"card": "app:T-1"})["chat"]
     works_on(h, chat)
     cards(h)["app:T-1"]["conflict"] = {"kind": "question", "text": "Keep red or blue?"}
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1"]}
+    assert lists(h, with_working=True) == {"Questions": ["app:T-1", "app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1"]}
+    line = next(x for x in h.short_state().splitlines() if x.startswith("  waits for the owner: app:T-1 "))
+    assert f"the chat {chat} works on it On hold: old" in line
+
+
+@needs_node
+def test_a_held_pr_has_no_place_in_the_drafts_or_the_merge_order(h, w):
+    blocked, draft = other_pr(9, "work-b", body="Merge after: #7"), other_pr(10, "work-c", isDraft=True)
+    assert show(h, w, PR, blocked, draft)["app:pr-9"]["order"] == "Merge #7 first"
+    assert lists(h, with_working=True)["Drafts"] == ["app:pr-10"]
+    for pr in (blocked, draft):
+        lead(h, "hold", pr["url"], "old")
+    found = lists(h, with_working=True)
+    assert found["PRs"] == ["app:T-1"] and "Drafts" not in found and found["Working"] == ["app:pr-9", "app:pr-10"]
+    assert not {"order", "first"} & set(cards(h)["app:pr-9"])
     state = h.short_state()
-    assert f"  works: app:T-1 Login page [PR] {URL} the chat {chat} works on it On hold: old" in state
-    assert "waits for the owner: app:T-1" not in state
+    assert "Merge #7 first" not in state
+    for number in (9, 10):
+        assert any(x.startswith(f"  on hold, does not wait for the owner: app:pr-{number} ") for x in state.splitlines()), state

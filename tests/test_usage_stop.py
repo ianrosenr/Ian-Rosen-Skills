@@ -6,22 +6,17 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from usage_stop import again  # noqa: E402
+from usage_stop import again, text  # noqa: E402
 
-AT = datetime(2026, 12, 28, 20, 42).timestamp()
-
-
-@pytest.mark.parametrize("text, day, hour, minute", [
-    ("You've hit your 5-hour limit · resets 10:40pm (America/New_York)", 28, 22, 41),
-    ("impl-1 gave no result: You've hit your 5-hour limit · resets 4pm (America/New_York). Repair the cause.", 29, 16, 1),
-    ("You've hit your session limit · resets 12am", 29, 0, 1),
-    ("You've hit your weekly limit · resets Jan 3, 4pm", 28, 21, 42),  # not a plain time: one hour later
-    ("the security review did not run: You've hit your Opus limit", 28, 21, 42),
-])
-def test_the_time_after_a_usage_limit(text, day, hour, minute):
-    assert datetime.fromtimestamp(again(text, AT)) == datetime(2026, 12, day, hour, minute)
+FIRST, SECOND = datetime(2026, 12, 28, 22, 40).timestamp(), datetime(2027, 1, 3, 16, 0).timestamp()
 
 
-@pytest.mark.parametrize("text", ["", "a test fails", "The page says: You've hit your 5-hour limit", "You've hit your individual spend limit"])
-def test_other_texts_are_no_usage_limit(text):
-    assert again(text, AT) == 0
+@pytest.mark.parametrize("before", ["", "impl-1 gave no result: ", "the security review did not run: "])
+@pytest.mark.parametrize("ends", [{"Claude": FIRST}, {"Claude": SECOND, "Codex": FIRST}, {"A New One": FIRST}])
+def test_the_work_starts_again_when_the_first_limit_ends(before, ends):
+    assert again(f"{before}{text(ends)} No other provider can run now") == FIRST + 120
+
+
+@pytest.mark.parametrize("said", ["", "a test fails", f"The page says: {text({'Claude': FIRST})}", "Claude reached its usage limit"])
+def test_other_texts_are_no_usage_limit(said):
+    assert again(said) == 0

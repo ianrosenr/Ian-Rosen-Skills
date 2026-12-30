@@ -48,7 +48,7 @@ Check the item against `plan.md`:
 
 ## Gaps
 A gap is a thing that only the owner can decide. The section "Question tiers" says which gaps you pick yourself.
-- Ask each gap that is left now, with AskUserQuestion, before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
+- Ask each gap that is left now, with your question tool (you have none -> in text), before you write: the problem, 2 to 4 options, and your recommendation. This also applies to a split, a merge, a new dependency and a step of the owner.
 - The answer changes the plan (a new item, a split, a merge, another line for this item), or it is a new or changed decision -> do not write it. Tell the owner to run `/irs:architecture T-<n>`. Stop.
 - The answer changes only this item -> write it under Approach, `answers`.
 - A file that the item line names (a fixture, a config file) is not in your folder -> look in `open PRs` of the input. A PR adds it -> stop: "Merge PR #n first."
@@ -114,7 +114,7 @@ Rules:
 - Never cut: validation at trust boundaries, error handling that prevents data loss, security, anything that the item line asks for.
 
 ## Write IMPLEMENTME.md
-Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool, in the form of the section "Output". Do not commit it.
+Write the file `IMPLEMENTME.md` in the root of your folder, with your tool that writes a file, in the form of the section "Output". Do not commit it.
 - Head: copy the `head` lines of the input. Change only the title. Change `test_cmd` only when this item needs another command.
 - `purpose:` one or two sentences: who gets what from this item, and which part of Vision it serves. Use your own words from Vision, Users and the chunk description.
 - One item is one feature, end to end. An item is about 200 changed lines, and at most about 400 (tests counted; fixtures, lock files and generated files not counted). Two features, or more than about 400 lines -> gap: propose a split. The next open item finishes the same feature (this item stores a field, the next one returns it) -> gap: propose a merge.
@@ -124,10 +124,34 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with the Write tool,
 - Approach names a defensive form (for example `.get` for a key that can be missing) -> Done when gets a line with an input that lacks it.
 - Files: put each path in backticks. `touch` = each file that the change edits or adds. `read` = each file that the implementer must read, and each file whose change must make this plan old. `reuse` = `path:function`.
 - A fixture or a factory function of the repo gives the setup that a test needs -> name it under `reuse`. Two or more test files need the same new fixture -> `touch` gets `conftest.py`.
+- Tests: each test asserts a result that the code before the change does not give. A test that asserts only an empty value, or a value that another part also gives, passes with no code.
 - Out of scope: what not to do. A later item does it -> add `(T-n does it)`.
 - Tests has a live check -> list each result and what to do for it. A blocked network call has two results: timeout (`curl: (28)`) and refused (`curl: (7)`, only when the target runs). The last line is always "any other result -> andon".
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
-- After the write, run the command `check` of the input in your folder, in one Bash call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with the Edit tool and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
+- After the write, run the command `check` of the input in your folder, in one shell call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with your tool that edits a file and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
+
+## Which tests to write (owner)
+These rules follow the "testing trophy": write tests, not too many, mostly integration tests.
+- A unit test checks one small part, for example the rule that calculates a price.
+- An integration test starts the app and uses it through its real entrance: an HTTP request or a CLI command. It uses the real parts and the real storage of the app. It checks what a user or a caller sees.
+- An end-to-end test uses the whole app as a user does, for example in a browser.
+
+Choose the kind by what can go wrong:
+- A change of what a user or a caller can do gets at least one integration test: the main path, from start to end. Add one for a failure that goes through more than one part.
+- The path uses an earlier feature -> use that feature in the test too. Example: save the recipe with the API, then read it with the API.
+- Write a unit test only for logic with many cases (parse, calculate, dates, states, limits), or for an error that you cannot cause through the entrance. Use one test with a table of cases.
+- Only a main path that the owner cannot lose gets an end-to-end test. An integration test can prove it -> write no end-to-end test.
+- An integration test proves the result -> write no unit test for the same result.
+
+Write each test so that it finds real bugs:
+- Test a behavior, not a method. Call the code as its users do, not its private parts. A change of only the inside of the code must not break a test.
+- Use the real code of this repo, also in a unit test. An integration test never replaces code of this repo with a mock or a `monkeypatch`. Storage is the same engine as in production, with temporary data.
+- Fake only what is slow, random or outside the app: another service, the clock, random values. The fake gives a real sample of the answer, and also an error.
+- Assert the result, not that a function was called.
+- Put integration tests in `tests/integration/` and end-to-end tests in `tests/e2e/`. In another layout, put `integration` or `e2e` in the path. shipit counts them by that word. `test_cmd` runs the integration tests: no mark and no option leaves them out.
+- No integration test is necessary when the change alters nothing that a user or a caller can do (documentation, a move of code). Give the reason.
+- Tests gets a line `- integration:` for each integration test, or one line `- integration: none: <why>`. `plan_check.py` looks for it.
+- The repo has no integration test yet -> this item adds the first one and its setup: a fixture that starts the app with temporary storage. Put `tests/integration/conftest.py` in `touch`. The lines of this setup do not count for the size of the item.
 
 ## Special items
 Use a line only when the item is of that kind.
@@ -191,6 +215,7 @@ purpose: <who gets what from this item, and which part of Vision it serves>
 - reuse: `<path>:<function>`: <for what>
 
 ## Tests
+- integration: `tests/integration/<file>::<test name>`: <what it does through the real entrance>, asserts <what the user sees> | none: <why>
 - `<test file>::<test name>`: asserts <what>
 
 ## Out of scope

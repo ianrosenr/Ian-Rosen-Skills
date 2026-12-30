@@ -5,7 +5,7 @@ Owner: "any documentatioin only mrs should be done automatically". wave.py also 
 It merges only when all of these are true:
 - each changed file is plan text: plan.md, a file under docs/, a README.md, the root AGENTS.md or the root CLAUDE.md;
 - the checks pass, or the repo has no CI;
-- shipit home has no hold on it (holds.py);
+- it has no hold (holds.py);
 - it is not from a fork;
 - the file `.git/irs-owner-merges` does not exist.
 It never uses `--admin`, so a rule of the repo (for example a required review) still stops it.
@@ -18,10 +18,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import drafts
 import holds
 from checks import line, wait_checks
 from plan_md import plan_landed
-from shell import run
+from shell import Stop, run
 from worktrees import drop_merged
 
 BRANCH = "plan-chunk-"
@@ -66,6 +67,10 @@ def merge(pr, cwd=None, timeout=570):
     state, failed = wait_checks(number, cwd, timeout)
     if state in ("failed", "pending"):
         return False, f"#{number}: {line(state, failed, timeout)}"
+    try:
+        drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft
+    except Stop as e:
+        return False, f"#{number}: it cannot be marked ready: {e}"
     if common and (hold := holds.find(Path(cwd or ".") / common, number=number, branch=pr.get("headRefName", ""))):  # after the wait: a hold can come in it
         return False, f"#{number}: {holds.said(hold)}"
     code, out = gh(cwd, "pr", "merge", number, "--squash", "--delete-branch", "--match-head-commit", pr["headRefOid"])

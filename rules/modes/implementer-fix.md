@@ -18,6 +18,8 @@ First, read in one tool call: each file that a finding names, and the README.md 
 
 {{implementer-a-trap-of-this-app}}
 
+{{implementer-merge-after}}
+
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file.
 ```json
@@ -29,7 +31,8 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "andon":{"question":"...","why_blocking":"...","options":["..."]},
  "gaps":["<a part of the task that you know is still open>"],
  "notes":["src/old.py:12: unused before this change",{"text":"src/x.py:3: <a security risk outside the task>","security":true}],
- "read":["src/caller.py"],"test_output":"<last summary line>"}
+ "read":["src/caller.py"],"test_output":"<last summary line>",
+ "test_failures":[{"test":"tests/integration/test_x.py::test_ok","value":"real bug|old test|test fault|flaky","why":"<the cause, one line>"}]}
 ```
 Omit empty keys. `status` `done` with `gaps` comes back to you once.
 

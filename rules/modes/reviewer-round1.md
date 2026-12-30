@@ -14,7 +14,7 @@ The prompt gives each path and value.
 - `tools`: the folder with `reviewer-ui.md` and `reviewer-tiers.md`. `browser.py`: the path of a script for the browser proof.
 
 The prompt holds `spec`, `rules` and `input` whole. Do not open their files.
-A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run `test_cmd` and each lint, format and typecheck command of `.github/workflows/`, one time each, quietly. `truth.py` says `not run` -> skip it.
+A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run each lint, format and typecheck command of `.github/workflows/`, and the tests of the changed code, one time each, quietly. Do not run a full test suite that a workflow runs on each PR. No workflow runs `test_cmd` on a PR -> run `test_cmd` one time. `truth.py` says `not run` -> skip it.
 
 {{text-of-others}}
 
@@ -90,7 +90,7 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file.
 ```json
 {"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
  "andon":{"question":"...","why_blocking":"..."},
  "real_run":{"did":"<what was real>","steps":[{"step":"...","result":"..."}],"command":"...","output":"...","example":"...","screenshot":"<R>/proof-1.png","why":"<why no picture>","none":"<only with no real run: why>"},
  "before_you_merge":["<a migration, deletion, known limit, or what the real run did not cover>"],

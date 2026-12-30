@@ -22,6 +22,33 @@ def summarize(checks):
     return ("failed" if failed else "pass"), failed
 
 
+FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
+
+
+def latest(rows):
+    """`statusCheckRollup` without the runs that a newer run of the same check replaced: the old run was cancelled, or it ended before the newer one started.
+    Two runs at the same time (for example of `push` and of `pull_request`) both count."""
+    def key(row):
+        return (row.get("workflowName"), row["name"]) if row.get("name") else None
+
+    def replaced(old):
+        end = old.get("completedAt") if old.get("conclusion") else None
+        return any(key(new) == key(old) and new is not old and (new.get("startedAt") or "") > (old.get("startedAt") or "")
+                   and (old.get("conclusion") == "CANCELLED" or end and new["startedAt"] >= end) for new in rows)
+
+    return [r for r in rows if not (key(r) and replaced(r))]
+
+
+def rollup_state(rows):
+    """The checks of a PR in one word, from `statusCheckRollup`: passed, running, failed or none. A skipped check counts as passed, as in summarize()."""
+    said = [str(r.get("conclusion") or r.get("state") or "").upper() for r in latest(rows or [])]
+    if any(s in FAILED for s in said):
+        return "failed"
+    if any(s not in ("SUCCESS", "NEUTRAL", "SKIPPED") for s in said):
+        return "running"
+    return "passed" if said else "none"
+
+
 ON_KEY = re.compile(r"""^(on|"on"|'on')\s*:(.*)$""")
 PR_EVENT = re.compile(r"\b(pull_request|pull_request_target|push)\b")
 

@@ -1,12 +1,12 @@
 {
- "about": "What each agent gets. The scripts read this file at each start: roles.py makes the options of `claude` from it. start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of Claude Code), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. A change of a text or of a contract raises the version of its mode.",
+ "about": "What each agent gets. The scripts read this file at each start: the adapter of the chosen provider (skills/shipit/provider_<name>.py) makes the options of its program from it. level: strong or standard, and rules/providers.json has the model of each level. tools: the names are those of Claude Code, and each other adapter gives the nearest limit of its program (docs/providers.md). start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of the program), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. never_edits: a session that must not change a file with a tool of its program (a reviewer, and an agent that only talks). Claude Code gives it no Edit and no Write tool, and hooks/agent_guard.py blocks the edit tool of a program that always has one. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.4.0",
+   "version": "1.7.0",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the files that the task names. Bash: tests, edits by script, git commit. No Edit and no Write: 163 past sessions used them 3 times.",
    "rules": "replace",
@@ -14,14 +14,14 @@
    "minutes": 60,
    "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "paths: out, page text"],
-   "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix": {
-   "version": "1.5.0",
+   "version": "1.8.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the files that the task names. Bash: tests, edits by script, git commit. No Edit and no Write: 163 past sessions used them 3 times.",
    "rules": "replace",
@@ -29,14 +29,14 @@
    "minutes": 60,
    "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "paths: out, page text"],
-   "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-comments": {
-   "version": "1.3.0",
+   "version": "1.5.0",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the files that the task names. Bash: tests, edits by script, git commit. No Edit and no Write: 163 past sessions used them 3 times.",
    "rules": "replace",
@@ -44,14 +44,14 @@
    "minutes": 60,
    "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole, without a Learn part", "comments whole", "paths: out, page text, truth.py"],
-   "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix-comments": {
-   "version": "1.4.0",
+   "version": "1.6.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the files that the task names. Bash: tests, edits by script, git commit. No Edit and no Write: 163 past sessions used them 3 times.",
    "rules": "replace",
@@ -59,16 +59,17 @@
    "minutes": 60,
    "added": {"implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "issue.md whole", "comments whole", "findings whole (F-n, C-n)", "paths"],
-   "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output"]
+   "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "reviewer-round1": {
-   "version": "1.6.0",
+   "version": "1.9.1",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -77,13 +78,14 @@
    "returns": ["verdict", "findings", "andon", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-round1-docs": {
-   "version": "1.4.0",
+   "version": "1.5.0",
    "role": "reviewer",
    "start": "headless",
    "job": "Review an item that changes only text for people",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -92,13 +94,14 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.7.0",
+   "version": "1.10.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 3,
    "minutes": 45,
@@ -107,13 +110,14 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-comments": {
-   "version": "1.5.0",
+   "version": "1.8.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed code and its callers. Bash: git diff, one test, the proofs. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 5,
    "minutes": 45,
@@ -122,13 +126,14 @@
    "returns": ["verdict", "findings", "andon", "comments_unaddressed", "proof", "notes", "read", "real_run", "before_you_merge"]
   },
   "security-reviewer": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "reviewer",
    "start": "headless",
    "job": "Find the security defects of the change, at the same time as the first review",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Grep", "Glob"],
    "why_tools": "Read, Grep, Glob: the changed code, its callers and helpers. No Bash: text in the change cannot make it act.",
+   "never_edits": true,
    "rules": "replace",
    "budget_usd": 2,
    "minutes": 20,
@@ -140,7 +145,7 @@
    "role": "learn",
    "start": "headless",
    "job": "Write the Learn section of one PR",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the changed files. Bash: git diff, and the one file that it writes.",
    "rules": "replace",
@@ -154,7 +159,7 @@
    "role": "owner-guide",
    "start": "headless",
    "job": "Write the steps of one task that only the owner can do",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash", "WebSearch", "WebFetch"],
    "why_tools": "Read: the docs of the repo. Bash: searches, and files of another repo with git show. WebSearch and WebFetch: the official docs of the platform, for page names, commands and prices.",
    "rules": "replace",
@@ -164,11 +169,11 @@
    "returns": ["why", "time", "cost", "steps", "not_checked"]
   },
   "planner-wave": {
-   "version": "1.2.0",
+   "version": "1.4.0",
    "role": "planner",
    "start": "headless",
    "job": "Write IMPLEMENTME.md: the complete task of one item",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read and Bash: the code and the searches. Write: IMPLEMENTME.md. Edit: the corrections after plan_check.py.",
    "rules": "append",
@@ -179,11 +184,11 @@
    "returns": ["IMPLEMENTME.md", "notes"]
   },
   "planner-hand": {
-   "version": "1.1.0",
+   "version": "1.3.0",
    "role": "implementme",
    "start": "typed",
    "job": "The same as planner-wave, with the owner present",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "As the planner in a wave. AskUserQuestion: the owner is there and answers the gaps.",
    "rules": "append",
@@ -192,11 +197,11 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "planner-answer": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "implementme",
    "start": "typed",
    "job": "Ask the questions of one stopped plan and write the answers",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "As the planner in a wave. AskUserQuestion: the owner is there and answers the gaps.",
    "rules": "append",
@@ -204,11 +209,11 @@
    "returns": ["IMPLEMENTME.md", "notes file", "reply to the owner"]
   },
   "retro": {
-   "version": "1.1.1",
+   "version": "1.2.0",
    "role": "retro",
    "start": "typed",
    "job": "Find why one run was not clean, with the owner",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the run folder, git and gh. Edit and Write: the skill files. AskUserQuestion: the owner confirms each gap.",
    "rules": "append",
@@ -216,11 +221,11 @@
    "returns": ["PR in the Skills repo", "reply to the owner"]
   },
   "quick-talk": {
-   "version": "1.0.1",
+   "version": "1.2.0",
    "role": "quick",
    "start": "typed",
    "job": "Settle architecture, logistics, security and cost of a small tool",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "AskUserQuestion"],
    "why_tools": "Bash, Read: the repo and the build script. Write and Edit: the spec. WebSearch and WebFetch: facts of outside services. AskUserQuestion: the talk.",
    "rules": "append",
@@ -228,11 +233,11 @@
    "returns": ["docs/quick/<slug>.md", "reply to the owner"]
   },
   "quick-build": {
-   "version": "1.1.0",
+   "version": "1.3.0",
    "role": "quick-agent",
    "start": "headless",
    "job": "Build one whole small tool from its spec",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read, Edit, Write, Bash: it writes a whole tool with many new files.",
    "rules": "append",
@@ -246,7 +251,7 @@
    "role": "quick-agent",
    "start": "headless",
    "job": "Correct the findings of the quick check",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read, Edit, Write, Bash: it changes the files that the findings name.",
    "rules": "append",
@@ -256,13 +261,14 @@
    "returns": ["status", "fixed", "disputed", "decisions_added", "andon", "notes", "detail", "test_output"]
   },
   "quick-check": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "quick-agent",
    "start": "headless",
    "job": "Check the whole tool one time, security first",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the code. Bash: git diff, tests, the end-to-end check. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "append",
    "budget_usd": 5,
    "minutes": 45,
@@ -270,13 +276,14 @@
    "returns": ["verdict", "findings", "risk", "notes", "e2e", "test_output"]
   },
   "quick-check-2": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "quick-agent",
    "start": "headless",
    "job": "Check only what the fix changed",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash"],
    "why_tools": "Read: the code. Bash: git diff, tests, the end-to-end check. No Edit and no Write: it must not change the repo.",
+   "never_edits": true,
    "rules": "append",
    "budget_usd": 5,
    "minutes": 45,
@@ -288,7 +295,7 @@
    "role": "quick-agent",
    "start": "headless",
    "job": "Write the architecture page of the finished tool",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Edit", "Write", "Bash"],
    "why_tools": "Read: the code that the page describes. Edit and Write: the page and the diagram. Bash: build.sh and git commit.",
    "rules": "append",
@@ -298,11 +305,11 @@
    "returns": ["status", "notes", "detail"]
   },
   "research-agent": {
-   "version": "1.0.0",
+   "version": "1.0.1",
    "role": "research-agent",
    "start": "headless",
    "job": "Answer one question for grill or architecture",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Write", "Bash", "WebSearch", "WebFetch"],
    "why_tools": "WebSearch and WebFetch: the sources. Bash: raw files and public repos. Read: a file that the question names. Write: the one findings file.",
    "rules": "replace",
@@ -312,11 +319,11 @@
    "returns": ["findings file", "block of 25 lines"]
   },
   "conflict": {
-   "version": "1.1.0",
+   "version": "1.3.0",
    "role": "conflict-agent",
    "start": "headless",
    "job": "Correct the conflict of an open PR with main, or ask the owner one question",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash"],
    "why_tools": "Read and Bash: the two sides of the conflict, edits by script, the checks of the repo. No question tool: the app asks the owner after the session.",
    "rules": "replace",
@@ -326,23 +333,24 @@
    "returns": ["status", "files", "checks", "question", "problem"]
   },
   "home-lead": {
-   "version": "1.5.1",
+   "version": "1.8.0",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Bash: act.py, and git and gh to read. Read: the reports of shipit. AskUserQuestion: which repo. No Edit and no Write: it changes no file.",
+   "never_edits": true,
    "rules": "append",
    "prompt": ["path of act.py", "the repos", "state, when it changed"],
    "returns": ["reply to the owner"]
   },
   "home-chat": {
-   "version": "1.4.0",
+   "version": "1.7.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
-   "model": "opus",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the PR, the code and the report. Edit and Write: a change that the owner asks for. AskUserQuestion: the decisions.",
    "rules": "append",
@@ -350,14 +358,15 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.1.0",
+   "version": "2.4.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",
-   "model": "sonnet",
+   "level": "standard",
    "tools": ["Read", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the code, git and gh to read, and act.py. AskUserQuestion: the decisions. No Edit and no Write: an implementer changes the code.",
    "never_pushes": true,
+   "never_edits": true,
    "rules": "append",
    "prompt": ["its folder and branch", "the main folder", "path of act.py and the id of the chat", "the proof script", "the request", "how a build ended"],
    "returns": ["the instructions, for act.py build", "reply to the owner"]
@@ -366,6 +375,7 @@
    "role": "grill",
    "start": "typed",
    "job": "Settle with the owner what the app does",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "AskUserQuestion: the talk. Read, Edit and Write: plan.md and docs/. Bash: git, the checks, and ask.py of the research agent. No web tools: the research agent has them.",
    "rules": "skill"
@@ -374,6 +384,7 @@
    "role": "architecture",
    "start": "typed",
    "job": "Settle with the owner how the app works",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "AskUserQuestion: the talk. Read, Edit and Write: plan.md and docs/. Bash: git, the checks, and ask.py of the research agent. No web tools: the research agent has them.",
    "rules": "skill"
@@ -382,6 +393,7 @@
    "role": "research",
    "start": "typed",
    "job": "Research one question with the owner",
+   "level": "standard",
    "tools": ["Read", "Edit", "Write", "Bash", "WebSearch", "WebFetch", "AskUserQuestion"],
    "why_tools": "WebSearch and WebFetch: the sources. Write and Edit: the findings file. AskUserQuestion: the size of the app, when it is not known.",
    "rules": "skill"
@@ -390,8 +402,27 @@
    "role": "ready",
    "start": "typed",
    "job": "Check one chunk for gaps and open its plan PR",
+   "level": "strong",
    "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
    "why_tools": "Read and Bash: the plan, its checks, git and gh. Edit and Write: plan.md. AskUserQuestion: the gaps and the yes.",
+   "rules": "skill"
+  },
+  "browser": {
+   "role": "browser",
+   "start": "typed",
+   "job": "Do a browser task for the owner",
+   "level": "standard",
+   "tools": ["Read", "Bash", "AskUserQuestion"],
+   "why_tools": "Bash: session.py of the skill. Read: the screenshots. AskUserQuestion: a step of the owner, and a new site.",
+   "rules": "skill"
+  },
+  "ui": {
+   "role": "ui",
+   "start": "typed",
+   "job": "Find and fix the interface faults of a web page, with the owner",
+   "level": "strong",
+   "tools": ["Read", "Edit", "Write", "Bash", "AskUserQuestion"],
+   "why_tools": "Read, Edit and Write: the files of the page. Bash: the dev server, the browser checks and git. AskUserQuestion: a fix that changes the design.",
    "rules": "skill"
   }
  }

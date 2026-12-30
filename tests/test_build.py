@@ -14,6 +14,7 @@ import pytest
 from build_world import BUG, CLEAN, CODE, DOCS, IMPLEMENTME, PLAN, PROOF, SHORT, SHIPIT, World, found
 
 sys.path.insert(0, str(SHIPIT))
+import providers  # noqa: E402
 from contracts import MODES, rules_text  # noqa: E402
 from implementme_md import warnings  # noqa: E402
 
@@ -54,7 +55,7 @@ def test_each_agent_gets_only_its_tools_and_its_inputs(world):
     for call, mode in zip(calls, ("implementer-build", "reviewer-round1", "implementer-fix", "reviewer-later"), strict=True):
         a, c = call["args"], MODES[mode]
         option = lambda name: a[a.index(name) + 1]  # noqa: E731
-        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == c["model"] and option("--max-budget-usd") == str(c["budget_usd"])
+        assert call["role"] == c["role"] and option("--tools") == "Read,Bash" and option("--model") == providers.model(c["level"], "claude") and option("--max-budget-usd") == str(c["budget_usd"])
         assert Path(option("--system-prompt-file")).read_text() == rules_text(mode) and "**/CLAUDE.md" in option("--settings") and "--agent" not in a
     build, review, fixing, second = (c["prompt"] for c in calls)
     fix_base = json.loads((w.R / "state.json").read_text())["agents"]["impl-2"]["before"]
@@ -432,3 +433,67 @@ def test_a_wrong_project_file_goes_back_to_the_implementer_one_time(world):
     assert w.build()["state"] == "pr", w.out
     assert w.labels() == ["impl-1", "impl-1b", "review-1"] and "D-9, which is not in force" in (w.R / "findings-impl-1.json").read_text()
     assert "false text: x" in (w.R / "report.md").read_text()
+
+
+# ---------------------------------------------------------------- on the open PR of another item
+
+
+def on_pr(world, **cfg):
+    """T-1 is built on the open PR `first`, and its build ended. merge(more): the owner merges that PR as one new commit, with more changes."""
+    w = world({"impl-1": CODE, "review-1": CLEAN, **cfg})
+    w.git("checkout", "-q", "-b", "first", "main")
+    (w.app / "src").mkdir()
+    (w.app / "src" / "first.py").write_text("a = 1\n")
+    w.git("add", "src/first.py")
+    w.git("commit", "-q", "-m", "first")
+    on = w.git("rev-parse", "HEAD")
+    w.git("checkout", "-q", "-B", "t-1-x")
+
+    def merge(**more):
+        folder = w.tmp / "owner"
+        w.git("clone", "-q", str(w.tmp / "app.git"), str(folder), cwd=w.tmp)
+        (folder / "src").mkdir()
+        for name, text in {"first": "a = 1\n", **more}.items():
+            (folder / "src" / f"{name}.py").write_text(text)
+        w.git("add", ".", cwd=folder)
+        w.git("commit", "-q", "-m", "first (#1)", cwd=folder)
+        w.git("push", "-q", cwd=folder)
+        w.git("fetch", "-q")
+    w.merge = merge
+    r = w.build("--wave", "--on", on)
+    assert r["state"] == "built" and not w.pr() and w.labels() == ["impl-1", "review-1"], w.out
+    assert f"base: {on}" in w.calls()[1]["prompt"]  # the review sees only the change of T-1
+    return w
+
+
+def test_a_build_on_an_open_pr_opens_its_own_pr_after_the_merge(world):
+    w = on_pr(world)
+    w.merge()
+    assert w.build("--wave")["state"] == "pr", w.out
+    assert w.labels() == ["impl-1", "review-1"] and w.pr()  # nothing changed: no second review
+    assert w.git("diff", "--name-only", "origin/main...HEAD").split() == ["plan.md", "src/a.py"]
+
+
+def test_the_same_lines_as_the_first_pr_are_no_conflict(world):
+    w = on_pr(world, **{"impl-1": {**CODE, "files": {"src/first.py": "a = 2\n"}}})
+    w.merge()
+    assert w.build("--wave")["state"] == "pr" and w.git("show", "HEAD:src/first.py") == "a = 2", w.out
+
+
+def test_a_first_pr_that_changed_before_its_merge_gives_a_new_review(world):
+    w = on_pr(world)
+    w.merge(first="a = 1\nb = 2\n")
+    w.cfg({"review-1": found(BUG), "impl-2": fix(2), "review-2": CLEAN})
+    r = w.build("--wave")
+    assert (r["state"], r["result"]) == ("pr", "clean after round 2"), w.out
+    assert w.labels() == ["impl-1", "review-1", "review-1", "impl-2", "review-2"] and len(w.security_calls()) == 2
+    assert f"base: {w.git('rev-parse', 'origin/main')}" in w.calls()[2]["prompt"] and (w.R / "before-merge" / "review-1.json").exists()
+
+
+def test_a_first_pr_that_changed_in_the_same_lines_gives_a_new_plan_and_keeps_the_work(world):
+    w = on_pr(world, **{"impl-1": {**CODE, "files": {"src/first.py": "a = 2\n"}}})
+    w.merge(first="a = 3\n")
+    r = w.build("--wave")
+    assert r["state"] == "outdated" and not w.pr() and w.labels() == ["impl-1", "review-1"], w.out
+    old = w.git("for-each-ref", "--format=%(refname:short)", "refs/heads/old")
+    assert old in r["reason"] and w.git("show", f"{old}:src/first.py") == "a = 2"

@@ -8,10 +8,12 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import drafts
 import owner_guides
 import stored_check
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
+from checks import rollup_state
 from plan_md import find_wave, parse_plan
 from run_lock import lock_path
 from run_record import read_json
@@ -41,6 +43,10 @@ def git(folder, *args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def default_branch(repo):
+    return git(repo.folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/") or "main"
+
+
 def github_name(folder):
     """owner/name, from the address of origin."""
     m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git(folder, "remote", "get-url", "origin"))
@@ -56,15 +62,19 @@ def open_prs(repo):
         return None
 
 
+def merged_prs(repo, tid):
+    """The merged PRs with the item in their title, or None when GitHub did not answer."""
+    try:
+        r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "merged", "--search", f"{tid} in:title", "--limit", "100",
+                            "--json", "title,body,headRefName,baseRefName,isCrossRepository"], capture_output=True, text=True, timeout=30)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
 def checks(pr):
     """The checks of a PR in one word: passed, running, failed or none."""
-    rows = pr.get("statusCheckRollup") or []
-    said = {str(c.get("conclusion") or c.get("state") or "").upper() for c in rows}
-    if said & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
-        return "failed"
-    if any(c.get("status") not in (None, "COMPLETED") or str(c.get("state") or "").upper() in ("PENDING", "EXPECTED") for c in rows):
-        return "running"
-    return "passed" if rows else "none"
+    return rollup_state(pr.get("statusCheckRollup"))
 
 
 def running(repo):
@@ -110,7 +120,24 @@ class Repo:
         with suppress(subprocess.TimeoutExpired):
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
+            drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
             self.prs = prs
+
+    def merged_item(self, tid):
+        """The item, when GitHub shows its merged PR: then the app can check its box. Else ValueError with the reason."""
+        item = next((i for c in parse_plan(self.plan()) for i in c["items"] if i["id"] == tid), None)
+        if not item:
+            raise ValueError(f"{self.name}:{tid} is not an item of plan.md")
+        if item["owner"]:
+            raise ValueError(f"{tid} is a task of the owner. A merged PR does not check it")
+        prs = merged_prs(self.github, tid) if self.github else None
+        if prs is None:
+            raise ValueError(f"GitHub did not answer, so {tid} is not checked. Try again")
+        branch = f"t-{tid[2:]}-"
+        if not any(p["baseRefName"] == "main" and not p["isCrossRepository"] and p["headRefName"].startswith(branch) and p["title"].startswith(f"{tid}: ")
+                   and "plan.md is in " not in (p["body"] or "") for p in prs):  # that PR is of the plan of another repo
+            raise ValueError(f"GitHub shows no merged PR of {tid}. It must go to main from a branch `{branch}...` of this repo, with a title that starts with `{tid}: `")
+        return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": item["name"]}
 
     def look(self):
         """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""
@@ -144,7 +171,7 @@ class Repo:
             seen = {r["item"] for r in rows} | {c["item"] for c in cards}
             rows += [{"item": t, "name": items[t]["name"], "group": "next", "word": "can start"} for t in find_wave(parse_plan(plan))[0] if t not in seen]
         return {"name": self.name, "folder": str(self.folder), "plan": bool(plan), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
-                "cards": [c for c in cards if c["item"] not in busy]}
+                "cards": [c for c in cards if c["item"] not in busy or c["url"]]}  # an open PR keeps its card while an agent works
 
     def card(self, tid, name, s):
         pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
@@ -158,10 +185,9 @@ class Repo:
                 "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
 
 
-def join_prs(looks, repos, ticks=()):
+def join_prs(looks, repos):
     """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
-    A PR from a fork names no item.
-    ticks: the items (<repo>:T-<n>) that plan_tick.py checks now. It merges its small PR by itself, so that PR does not wait for the owner."""
+    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
     used = set()
@@ -171,6 +197,8 @@ def join_prs(looks, repos, ticks=()):
             url = c["url"].lower()
             if url in prs:
                 used.add(url)
+                if any(r["item"] == c["item"] and r["group"] == "works" for r in look["rows"]):
+                    c["works"] = True
                 c["pr"] = pr_facts(prs[url], next(r for r in known.values() if prs[url] in r.prs))
                 if c["name"] == c["item"]:  # shipit gave no title
                     c["name"] = prs[url]["title"]
@@ -180,17 +208,16 @@ def join_prs(looks, repos, ticks=()):
         look["cards"] = kept
     for look, repo in zip(looks, repos):
         busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
-        ours = {f"done-{t.split(':')[1].lower()}" for t in ticks if t.startswith(f"{repo.name}:")}
         for p in repo.prs or []:
             m = ITEM_BRANCH.match(p["headRefName"]) if look["plan"] and not p.get("isCrossRepository", True) else None
             tid = f"pr-{p['number']}" if not m else f"T-{m[1]}" if m[1] else m[2]
-            if p["url"].lower() in used or tid in busy or p["headRefName"] in ours:
+            if p["url"].lower() in used:
                 continue
             old = next((c for c in look["cards"] if c["item"] == tid and not c["url"] and c["state"] != "owner task"), None)  # the last run did not see this PR, so the PR is newer
             look["cards"] = [c for c in look["cards"] if c is not old]
             card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "plan PR" if m and m[2] else "PR open", "detail": p["url"]})
-            look["rows"] = [r for r in look["rows"] if r["item"] != tid]
-            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": pr_facts(p, repo)})
+            look["rows"] = [r for r in look["rows"] if r["item"] != tid or r["group"] == "works"]
+            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": pr_facts(p, repo), **({"works": True} if tid in busy else {})})
     return looks
 
 
@@ -207,4 +234,4 @@ def agents_correct(p):
 
 def facts(p):
     return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
-            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}
+            "checks": checks(p), "conflict": None if p["mergeable"] == "UNKNOWN" else p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}

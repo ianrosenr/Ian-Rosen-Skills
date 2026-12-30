@@ -23,12 +23,18 @@ import fcntl, json, os, re, subprocess, sys, time
 from pathlib import Path
 tmp, prompt = Path(os.environ["FAKE"]), sys.stdin.read()
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
+on = sys.argv[sys.argv.index("--on") + 1] if "--on" in sys.argv else None
 plan = os.environ.get("IRS_ROLE") == "planner"
 tid = re.search(r"(?s)<item>\n- \[ \] (T-\d+)", prompt)[1] if plan else "T-" + git("branch", "--show-current").split("-")[1]
 cfg = json.loads((tmp / "cfg.json").read_text())[tid]
 def event(text):
     with (tmp / "events.log").open("a") as f:
         f.write(f"{time.time()} {'plan' if plan else 'build'} {tid} {text}\n")
+def write_review(run_dir):
+    proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
+    review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
+    (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
+    (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
 event("start")
 time.sleep(cfg.get("plan" if plan else "build", 0.2))
 if plan and not cfg.get("plan_fails"):
@@ -38,20 +44,46 @@ if plan and not cfg.get("plan_fails"):
 if not plan:
     run_dir = (Path(git("rev-parse", "--git-common-dir")) / "shipit" / tid).resolve()
     result = cfg.get("result", "pr")
+    state = json.loads((run_dir / "state.json").read_text()) if (run_dir / "state.json").exists() else {}
+    if on and result == "pr":  # as build.py: a commit on the open PR, and no PR of its own yet
+        assert git("rev-parse", "HEAD") == on
+        for name, text in cfg.get("write", {}).items():
+            Path(name).parent.mkdir(parents=True, exist_ok=True)
+            Path(name).write_text(text)
+            git("add", name)
+        git("commit", "-q", "--allow-empty", "-m", "work on the PR")
+        write_review(run_dir)
+        (run_dir / "IMPLEMENTME.md").write_text(Path("IMPLEMENTME.md").read_text())
+        (run_dir / "state.json").write_text(json.dumps({"on": on}))
+        result = "built"
     if result == "pr":
-        if cfg.get("write"):  # a real commit, a review, then build step 7
+        if state.get("on"):
+            sys.path.insert(0, os.environ["SHIPIT"])
+            import on_pr
+            commit = on_pr.move_to_main(Path.cwd(), state["on"], git("branch", "--show-current"))
+            if not commit:
+                (run_dir / "result.json").write_text(json.dumps({"state": "outdated", "reason": "the same lines"}))
+                sys.exit(event("end"))
+            git("merge", "-q", "--ff-only", commit)
+            Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
+            git("commit", "-q", "-am", f"{tid}: done")
+            git("push", "-q", "origin", "HEAD")
+        elif cfg.get("write"):  # a real commit, a review, then build step 7
             for name, text in cfg["write"].items():
                 Path(name).parent.mkdir(parents=True, exist_ok=True)
                 Path(name).write_text(text)
                 git("add", name)
             git("commit", "-q", "-m", "work")
-            proof = {"item": "Done when 1", "kind": "test", "command": "pytest", "output": "1 passed", "fails_without": "pytest -> 1 failed"}
-            review = {"verdict": "clean", "head": git("rev-parse", "HEAD"), "owner_review": {"needed": "no", "reason": "small"}, "proof": [proof]}
-            (run_dir / "security-1.json").write_text(json.dumps({"verdict": "clean"}))
-            (run_dir / "review-1.json").write_text(json.dumps({**review, **cfg.get("review", {})}))
+            write_review(run_dir)
             Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
             git("commit", "-q", "-am", f"{tid}: done")
             git("push", "-q", "origin", "HEAD")
+            if cfg.get("draft"):  # a managed PR that is a draft, as build.py opens it
+                record = Path(git("rev-parse", "--git-common-dir")) / "shipit" / "drafts" / f"{int(tid[2:])}.json"
+                record.parent.mkdir(parents=True, exist_ok=True)
+                record.write_text(json.dumps({"branch": git("branch", "--show-current"), "approved": git("rev-parse", "HEAD"), "due": True, "next": ""}))
+                (tmp / "draft").touch()
+                (tmp / "ready-fails").touch()
         Path("IMPLEMENTME.md").unlink()  # as shipit build step 7
         with (tmp / "prs.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -90,6 +122,8 @@ if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
     sys.exit()
 if a[:2] == ["pr", "view"]:
     p = next((p for p in prs if str(p["number"]) == a[2]), None)
+    if p is not None and (tmp / "draft").exists():
+        extra = {"isDraft": True, "state": "OPEN", **extra}
     if p is None:  # not open: the owner closed it
         if (tmp / "gh-fails").exists():
             sys.exit("error connecting to api.github.com")
@@ -98,6 +132,12 @@ if a[:2] == ["pr", "view"]:
     behind = subprocess.run(["git", "merge-base", "--is-ancestor", "main", p["headRefOid"]], cwd=tmp / "app.git").returncode
     print(json.dumps({**p, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "BEHIND" if behind else "CLEAN", "labels": [], "reviews": [], "comments": [],
                       "statusCheckRollup": [{"conclusion": "SUCCESS"}], **extra}))
+    sys.exit()
+if a[:2] == ["pr", "ready"]:
+    if (tmp / "ready-fails").exists():  # one time
+        (tmp / "ready-fails").unlink()
+        sys.exit("error connecting to api.github.com")
+    (tmp / "draft").unlink()
     sys.exit()
 if a[:2] == ["pr", "merge"]:  # a squash merge, as on GitHub
     p = next(p for p in prs if str(p["number"]) == a[2])
@@ -155,7 +195,7 @@ class World:
         self.proc = None
 
     def start(self, more=""):
-        env = {**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(self.tmp), "FAKE": str(self.tmp),
+        env = {**os.environ, "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(self.tmp), "FAKE": str(self.tmp), "SHIPIT": str(SHIPIT),
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         self.proc = subprocess.Popen(wave_program([sys.executable, self.tmp / "bin" / "claude", "build"], f"wave.POLL = 0.2; shell.RUN_TIMEOUT = 3; {more}"), cwd=self.app, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         return self.proc
@@ -475,31 +515,29 @@ def critical_list(w, text="src/worker.py  starts Claude\n"):
         git(w.app, "pull", "-q")
 
 
-def test_the_next_item_is_planned_while_the_pr_waits_and_builds_from_main(world):
-    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: T-2)"], {"T-1": code("n1"), "T-2": code("n2"), "T-3": code("n3")})
+def test_one_item_is_built_on_an_open_pr_and_its_own_pr_opens_after_the_merge(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: T-1)", "T-4: d (after: T-2)"], {f"T-{n}": code(f"n{n}") for n in (1, 2, 3, 4)})
     w.start()
-    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "planned"}
-    wt = w.tmp / "app-worktrees" / "T-2"
-    assert (wt / "src" / "n1.py").exists()  # the plan of T-2 saw the code of the open PR
-    assert not w.count("build", "T-2") and not w.count("plan", "T-3")  # one level only
+    out = w.end()
+    assert states(out) == {"T-1": "PR, no CI", "T-2": "planned", "T-3": "planned"}
+    detail = {i["item"]: i["detail"] for i in out["items"]}
+    assert "it is built and reviewed" in detail["T-2"] and "its plan is ready" in detail["T-3"]  # one item on each open PR
+    assert w.count("build", "T-2") == 1 and not w.count("build", "T-3") and not w.count("plan", "T-4") and not w.pr_open("T-2")  # and nothing on that item
+    assert states(w.end(w.start()))["T-2"] == "planned" and w.count("build", "T-2") == 1  # another run does not build it again
     w.squash("T-1")
     w.start()
     w.until(lambda: w.pr_open("T-2"))
-    w.end()
-    assert w.count("plan", "T-2") == 1  # nothing changed, so the plan was good
-    history = git(w.app, "log", "--format=%s", "origin/t-2-x")
-    assert "squash (#1)" in history and "T-1: done" not in history  # built on main, not on the commits of the PR of T-1
-    w.squash("T-2")
-    w.start()
     w.until(lambda: w.pr_open("T-3"))
     w.end()
+    assert w.count("plan", "T-2") == 1
+    git(w.app, "fetch", "-q")
+    assert git(w.app, "diff", "--name-only", "origin/main...origin/t-2-x").split() == ["plan.md", "src/n2.py", "tests/test_n2.py"]  # the PR shows only its own change
 
 
-def test_a_plan_made_ahead_is_made_again_when_the_pr_changed_after_it(world):
-    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"]}})
+def test_an_item_is_planned_again_when_the_first_pr_changed_in_the_same_lines(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "write": {"src/n1.py": "x = 5\n"}, "touch": ["src/n1.py"]}})
     w.start()
-    w.end()
-    assert "T-2: planned" in w.log()
+    assert "it is built and reviewed" in next(i["detail"] for i in w.end()["items"] if i["item"] == "T-2")
     git(w.owner, "fetch", "-q")
     git(w.owner, "checkout", "-q", "t-1-x")  # a review comment changes the PR
     (w.owner / "src" / "n1.py").write_text("x = 3\n")
@@ -509,17 +547,42 @@ def test_a_plan_made_ahead_is_made_again_when_the_pr_changed_after_it(world):
     w.start()
     w.until(lambda: w.pr_open("T-2"))
     w.end()
+    assert "T-2: planned again: the same lines" in w.log() and w.count("plan", "T-2") == 2 and w.count("build", "T-2") == 3
+
+
+def test_an_item_that_is_built_on_an_open_pr_takes_a_place(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: none)", "T-4: d (after: none)", "T-5: e (after: none)"], {**{f"T-{n}": code(f"n{n}") for n in (1, 3, 4, 5)}, "T-2": {**code("n2"), "plan": 1.5}})
+    w.start()
+    assert "its plan is ready" in next(i["detail"] for i in w.end()["items"] if i["item"] == "T-2") and not w.count("build", "T-2")  # four PRs wait
+
+
+def test_a_plan_made_ahead_is_made_again_when_the_pr_changed_after_it(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: none)"],
+              {"T-1": {**code("n1"), "build": 1.5}, "T-2": {**code("n2"), "touch": ["src/n1.py", "src/n3.py"]}, "T-3": code("n3")})  # the PR of T-3 changes a file of T-2, so T-2 is only planned
+    w.start()
+    w.end()
+    assert "T-2: planned" in w.log()
+    git(w.owner, "fetch", "-q")
+    git(w.owner, "checkout", "-q", "t-1-x")  # a review comment changes the PR
+    (w.owner / "src" / "n1.py").write_text("x = 3\n")
+    git(w.owner, "commit", "-q", "-am", "comment")
+    git(w.owner, "push", "-q")
+    w.squash("T-1")
+    w.squash("T-3")
+    w.start()
+    w.until(lambda: w.pr_open("T-2"))
+    w.end()
     assert w.count("plan", "T-2") == 2
 
 
-def test_a_closed_pr_never_starts_the_item_that_was_planned_ahead(world):
+def test_a_closed_pr_never_opens_the_pr_of_the_item_that_was_built_on_it(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": code("n2")})
     w.start()
     w.end()
     assert "T-2: planned" in w.log()
     close_prs(w)
     assert states(w.end(w.start()))["T-1"] == "PR closed"  # the next run knows the PR of the run before
-    assert not w.count("build", "T-2")
+    assert not w.pr_open("T-2")
     assert (w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md").exists()
 
 
@@ -648,6 +711,14 @@ def test_by_default_shipit_merges_safe_items_one_after_the_other(world):
     assert "merged by shipit" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
 
 
+def test_shipit_merges_an_item_pr_that_is_still_a_draft_when_the_look_starts(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "draft": True}})  # `gh pr ready` fails the first time
+    critical_list(w)
+    w.start()
+    assert states(w.end()) == {"T-1": "merged"}
+    assert len(w.gh("pr", "ready")) == 2 and {c[2] for c in w.gh("pr", "merge")} == {"1"}
+
+
 @pytest.mark.parametrize("reason, review, facts", [
     ("the reviewer asks for you: money", {"owner_review": {"needed": "yes", "reason": "money"}}, {}),
     ("the reviewer asks for you", {"owner_review": None}, {}),
@@ -744,11 +815,12 @@ def test_a_branch_that_git_refuses_to_push_is_tried_three_times(world):
 
 def test_a_new_plan_keeps_the_answers_of_the_owner(world):
     """T-2 is planned on the PR of T-1 and has a question. The owner answers it. Then the PR of T-1 changes a file that the plan of T-2 names."""
-    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py"], "questions": "which colour?"}})
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)", "T-3: c (after: none)"],
+              {"T-1": code("n1"), "T-2": {**code("n2"), "touch": ["src/n1.py", "src/n3.py"], "questions": "which colour?"}, "T-3": code("n3")})  # the PR of T-3 changes a file of T-2, so T-2 is not built on the PR of T-1
     w.start()
     assert states(w.end())["T-2"] == "needs you"
     plan = w.tmp / "app-worktrees" / "T-2" / "IMPLEMENTME.md"
-    plan.write_text("# T-2\nissue: none\n\n## Approach\n- Owner answer: blue\n\n## Files\n- touch: `src/n1.py` (edit): x\n\n## Questions\n- none\n")
+    plan.write_text("# T-2\nissue: none\n\n## Approach\n- Owner answer: blue\n\n## Files\n- touch: `src/n1.py` (edit): x\n- touch: `src/n3.py` (edit): x\n\n## Questions\n- none\n")
     assert states(w.end(w.start()))["T-2"] == "planned"
     git(w.owner, "fetch", "-q")
     git(w.owner, "checkout", "-q", "t-1-x")
@@ -757,6 +829,7 @@ def test_a_new_plan_keeps_the_answers_of_the_owner(world):
     git(w.owner, "push", "-q")
     git(w.owner, "checkout", "-q", "main")
     w.squash("T-1")
+    w.squash("T-3")
     w.start()
     w.until(lambda: w.count("plan", "T-2", "end") == 2)
     assert "Owner answer: blue" in (w.app / ".git" / "shipit" / "T-2" / "IMPLEMENTME.before.md").read_text()

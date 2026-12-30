@@ -85,6 +85,40 @@ A pick: choose the simplest option that is safe and easy to change. Test it. Nam
   - No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step).
   - No other shortcuts: a known limit Approach doesn't name -> andon.
 
+## Which tests to write (owner)
+These rules follow the "testing trophy": write tests, not too many, mostly integration tests.
+- A unit test checks one small part, for example the rule that calculates a price.
+- An integration test starts the app and uses it through its real entrance: an HTTP request or a CLI command. It uses the real parts and the real storage of the app. It checks what a user or a caller sees.
+- An end-to-end test uses the whole app as a user does, for example in a browser.
+
+Choose the kind by what can go wrong:
+- A change of what a user or a caller can do gets at least one integration test: the main path, from start to end. Add one for a failure that goes through more than one part.
+- The path uses an earlier feature -> use that feature in the test too. Example: save the recipe with the API, then read it with the API.
+- Write a unit test only for logic with many cases (parse, calculate, dates, states, limits), or for an error that you cannot cause through the entrance. Use one test with a table of cases.
+- Only a main path that the owner cannot lose gets an end-to-end test. An integration test can prove it -> write no end-to-end test.
+- An integration test proves the result -> write no unit test for the same result.
+
+Write each test so that it finds real bugs:
+- Test a behavior, not a method. Call the code as its users do, not its private parts. A change of only the inside of the code must not break a test.
+- Use the real code of this repo, also in a unit test. An integration test never replaces code of this repo with a mock or a `monkeypatch`. Storage is the same engine as in production, with temporary data.
+- Fake only what is slow, random or outside the app: another service, the clock, random values. The fake gives a real sample of the answer, and also an error.
+- Assert the result, not that a function was called.
+- Put integration tests in `tests/integration/` and end-to-end tests in `tests/e2e/`. In another layout, put `integration` or `e2e` in the path. shipit counts them by that word. `test_cmd` runs the integration tests: no mark and no option leaves them out.
+- No integration test is necessary when the change alters nothing that a user or a caller can do (documentation, a move of code). Give the reason.
+- The task file decides which tests this item gets. It has no line `integration:` (an older plan) -> add the integration test of the main path. Its new file is in scope.
+
+## Test failures (owner)
+The owner compares how useful unit tests and integration tests are. Put each test that failed in `test_failures`, also one that a finding names.
+- Not in the list: the first fail of a new test, before its code exists.
+- One cause breaks many tests -> one entry for each kind (unit, integration), with the first test of that kind.
+- `value` is one of these. Find the cause first: do not guess.
+  - `real bug`: the code was wrong, and the test showed it.
+  - `old test`: the code is right. The test expects the old behavior, or the inside of the code.
+  - `test fault`: the test or its setup was wrong from the start.
+  - `flaky`: the test fails and passes with no change.
+- Never change an assert only to get a pass. `old test` needs a reason from the task file.
+- An `old test` in a `touch` file checks only the inside of the code, and an integration test proves the same result -> delete the old test. Name it in `notes`.
+
 ## Test setup
 - A fixture, a factory function or a helper of the repo already gives the setup -> use it. Do not write the same setup again.
 - Two or more of your tests need the same new setup -> write it one time, as a fixture or a factory function in the test file.
@@ -95,6 +129,11 @@ A pick: choose the simplest option that is safe and easy to change. Test it. Nam
 - No test depends on the order of the tests, or on what another test left.
 - Do not wait a fixed time with `sleep`. Wait for the condition, with a time limit.
 - A fixture stops each server and process that it starts. The stop is fast: `serve_forever(poll_interval=0.01)`.
+- Tests can run at the same time, in more than one process (pytest-xdist, `-n 4`). Two tests never use the same port, file, folder, database or account:
+  - Port: use port 0, and read the port that the system gives. Files: use `tmp_path`. Database: use one for each worker (the `worker_id` fixture of pytest-xdist).
+  - A `session` fixture runs one time in each worker, not one time in total.
+  - The tests cannot have their own resource, and the test command has `-n` -> put them in one group: `@pytest.mark.xdist_group("<resource>")`. The mark works only with `--dist loadgroup` in the test command. You cannot add that option -> name it in your result.
+- The repo uses pytest -> run your new tests one time with `--durations=5`. A test takes more than 1 second -> find the slow step, and correct it with the rules above. Never remove an assert or a case to save time. The time is necessary -> keep the test.
 - A new fixture goes in the test file. Change `conftest.py` only when `touch` names it.
 
 ## Login rule (owner)
@@ -175,6 +214,12 @@ An id `G-<n>` is an open gap that shipit found in your own result: a part of the
 ### A trap of this app
 The finding or comment shows a trap of this app that a later change can hit again -> add one line under `## Gotchas` in the README.md of that folder: `- <what happens>: <why>. Do <what> instead. (<file>)`. Most findings and comments are not a trap: add nothing. Add only a fact that you checked in the code. A test or lint rule already catches it -> add nothing. No README.md there -> put the line in `notes`.
 
+### A PR that needs another PR first
+The task file can say that the work needs an open PR first. You can also see that your change does not work without an open PR.
+- Then put the line `Merge after: #<number>` on its own line at the end of `summary`. shipit home reads it, and orders the PRs.
+- Keep the line in each later summary.
+- Add the line only when the PR really needs that open PR first. Two PRs that only change the same files do not need it.
+
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. shipit reads the file.
 ```json
@@ -186,7 +231,8 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
  "andon":{"question":"...","why_blocking":"...","options":["..."]},
  "gaps":["<a part of the task that you know is still open>"],
  "notes":["src/old.py:12: unused before this change",{"text":"src/x.py:3: <a security risk outside the task>","security":true}],
- "read":["src/caller.py"],"test_output":"<last summary line>"}
+ "read":["src/caller.py"],"test_output":"<last summary line>",
+ "test_failures":[{"test":"tests/integration/test_x.py::test_ok","value":"real bug|old test|test fault|flaky","why":"<the cause, one line>"}]}
 ```
 Omit empty keys. `status` `done` with `gaps` comes back to you once.
 

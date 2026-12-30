@@ -4,7 +4,7 @@
     python3 work.py --continue  go on with the last run at the step where it stopped
 
 Run it in the worktree of the chat. The app starts it (home/builds.py), and it goes on when the app stops.
-What is different from an item: the task file is short (work_md.py), there is no issue and no report, the branch can have an open PR already,
+What is different from an item: the task file is short (work_md.py), there is no issue, the report goes only to the daily review (work_report.py), the branch can have an open PR already,
 each fix gets a review, and a security review that did not run stops it. It never merges and never pushes to main.
 The run dir is `<common git dir>/shipit/work/<name of the worktree>/`. In it, instructions.md is the text of the chat, steps.log has one line
 for each step, and result.json says how the run ended. SIGTERM stops it, and each session that it started.
@@ -22,6 +22,7 @@ import pr_proof
 import stored_check
 import work_body
 import work_md
+import work_report
 from build import NOW, Build, how_it_ends
 from rounds import Rounds, changed_files
 from run_lock import one_build
@@ -130,6 +131,7 @@ class WorkBuild(Build):
 
     def run(self, go_on):
         self.prepare(go_on)
+        work_report.opened(self.place)
         spec = self.spec_file.read_text()
         if not self.state.get("result"):
             text, k = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.spec_file, work_md.results(spec), work=True).run()
@@ -167,6 +169,7 @@ class WorkBuild(Build):
         if found:
             self.edit_pr(str(found["number"]), lambda shown: work_body.add(found["body"] or "", *facts(shown)), images)
             self.state.save(pr=str(found["number"]), url=found["url"])
+            self.manage(push)
         else:
             self.open_pr(push, work_md.title(spec), lambda shown: work_body.new(*facts(shown)), images, self.state["main"])
         self.state.save(told=True)
@@ -188,6 +191,11 @@ class WorkBuild(Build):
                "full_check": str(self.run_dir / stored_check.NAME) if end.state == PR else "", "events": state.get("events", []), "old_branches": state.get("old_branches", []), "usd": round(self.spent(), 2), "files": str(self.place)}
         write_json(self.place / "result.json", out)
         print(f"{NOW():%Y-%m-%d %H:%M:%S} {end.state}: {end.reason} ({out['usd']} USD)", flush=True)
+        try:  # after result.json: the report is for the daily review, and it never changes the end of the build
+            if saved := work_report.save(self, end):
+                print(f"report: {saved}", flush=True)
+        except Exception as e:
+            print(f"report: not written: {type(e).__name__}: {e}", flush=True)
 
 
 def main():

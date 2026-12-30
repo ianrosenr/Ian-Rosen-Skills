@@ -1,7 +1,7 @@
 """Corrects the conflict of one open PR with main, and pushes the result. Run it in the main folder of the repo: python3 conflict_pr.py <PR number>
 
 The app shipit home starts it (home/conflicts.py). It works in its own worktree, so the main folder of the owner stays as it is.
-Steps: is the branch free -> try the merge with no agent -> an agent corrects the files -> this script checks the result, commits and pushes.
+Steps: is the branch free -> try the merge with no agent -> a script corrects the clear conflicts (simple_conflicts.py) -> an agent corrects the other files -> this script checks the result, commits and pushes.
 The agent never commits and never pushes. The push is a normal one: git refuses it when the branch changed in the meantime. Nothing here merges the PR.
 `.git/shipit/conflicts/<PR>.json` says how it ended. The app reads it, and writes the answers of the owner there.
 """
@@ -13,7 +13,9 @@ import sys
 import time
 from pathlib import Path
 
+import drafts
 import run_lock
+import simple_conflicts
 import stored_check
 from agent_input import block, message, project_rules
 from agents import Agents
@@ -120,7 +122,7 @@ def commit(folder, branch, head, main, files):
     if left:
         raise End(FAILED, f"the agent left the marks of the conflict in {', '.join(left)}")
     run("git", "add", "-u", ":/", cwd=folder)  # not -A: a test run can leave new files. The agent adds a new file itself
-    run("git", "commit", "-q", "-m", f"Merge main into {branch}", "-m", f"An agent corrected the conflict in {', '.join(files)}. No reviewer read the result.", cwd=folder)
+    run("git", "commit", "-q", "-m", f"Merge main into {branch}", "-m", f"shipit corrected the conflict in {', '.join(files)}. No reviewer read the result.", cwd=folder)
 
 
 def comment(top, number, changed, code, data):
@@ -128,7 +130,7 @@ def comment(top, number, changed, code, data):
     how = {str(f.get("file")): str(f.get("how") or "") for f in data.get("files") or [] if isinstance(f, dict)}
     rows = [f"- `{f}`{' (code)' if f in code else ''}{': ' + how[f] if how.get(f) else ''}" for f in changed]
     checks = [f"- {c}" for c in data.get("checks") or []]
-    text = "\n".join(["shipit home merged main into this branch and corrected the conflict. **No reviewer read the result.**", "", "Files that an agent changed for this:", *rows, "", "Checks that the agent ran:", *(checks or ["- none"])])
+    text = "\n".join(["shipit home merged main into this branch and corrected the conflict. **No reviewer read the result.**", "", "Files that changed for this:", *rows, "", "Checks that the agent ran:", *(checks or ["- none"])])
     run("gh", "pr", "comment", str(number), "--body", text.replace("@", "@\u200b"), cwd=top, check=False)  # the sign after @: GitHub then tells nobody
 
 
@@ -161,9 +163,12 @@ def correct(top, common, number, state):
     try:
         run("git", "merge", "-q", "--no-commit", main, cwd=folder, check=False)
         files = [f for f in run("git", "diff", "--name-only", "--diff-filter=U", "-z", cwd=folder).split("\0") if f and not (f == "plan.md" and solve_plan(folder))]
-        run_dir = state.path.parent / f"{number}-{time.time_ns()}"
-        run_dir.mkdir()
-        data = ask_agent(folder, run_dir, pr, main, files, state.get("answers", []))
+        solved, data = simple_conflicts.solve(folder, files), {}
+        if left := [f for f in files if f not in solved]:
+            run_dir = state.path.parent / f"{number}-{time.time_ns()}"
+            run_dir.mkdir()
+            data = ask_agent(folder, run_dir, pr, main, left, state.get("answers", []))
+        data["files"] = [*({"file": f, "how": how} for f, how in solved.items()), *(data.get("files") or [])]
         commit(folder, branch, head, main, files)
         # also each file with a conflict: the agent can keep what the tree of the automatic merge has, and so drop a deletion
         changed = sorted({*files, *(f for f in run("git", "diff", "--no-renames", "--name-only", "-z", tree, "HEAD", cwd=folder).split("\0") if f)})
@@ -171,7 +176,8 @@ def correct(top, common, number, state):
         if reason := in_use(top, branch):
             raise End(WAITS, reason)
         try:
-            run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
+            with drafts.pushing(top, common_dir(top), branch, run("git", "rev-parse", "HEAD", cwd=folder), merged_into=head):
+                run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
         except Stop as e:
             raise End(FAILED, f"GitHub did not take the result: {e}") from e
     finally:
@@ -179,7 +185,7 @@ def correct(top, common, number, state):
     state.save(files=sorted({*state.get("files", []), *changed}), code=sorted({*state.get("code", []), *code}))  # of each correction of this PR
     comment(top, number, changed, code, data)
     follow(top, branch, folder)
-    raise End(CORRECTED, f"an agent corrected {', '.join(changed)}")
+    raise End(CORRECTED, f"{'an agent' if left else 'a script'} corrected {', '.join(changed)}")
 
 
 def main(number):

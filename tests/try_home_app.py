@@ -3,6 +3,7 @@
 The repo, the PR and the false programs come from home_world.py. A change needs another state on the screen -> add it here or there, in the same branch.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -11,6 +12,24 @@ import time
 from pathlib import Path
 
 import home_world
+
+# A false build of a work chat. It writes its step, and the rows of its test lock for the false ps.
+WORK = r'''
+import os, pathlib, sys, time
+parent, me = os.getppid(), os.getpid()
+chat = pathlib.Path.cwd().name
+run = pathlib.Path(os.popen("git rev-parse --git-common-dir").read().strip()).resolve() / "shipit" / "work" / chat
+with (run / "steps.log").open("a") as f:
+    lines = ["impl-1: done", "review-1: first the checks of the repo run", "review-1: the checks of the repo pass", "review-1: started"]
+    f.write("".join(f"{x}\n" for x in (lines if "login" in chat else ["impl-1: started"])))
+lock = f"{me * 100} {me} lockf -k /tmp/tests.lock pytest\n"
+with (pathlib.Path.home() / "ps").open("a") as f:
+    f.write(lock + (f"{me * 100 + 1} {me * 100} python3 -m pytest\n" if "login" in chat else ""))
+end = time.time() + 3600
+while time.time() < end and os.getppid() == parent:
+    time.sleep(1)
+'''
+TASK = "# A change\n\n## Goal\nThe change.\n\n## Why\nThe owner asked.\n\n## Done when\n- It works.\n\n## Decisions that apply\n- None.\n\n## Out of scope\n- All else.\n\n## Files\n- read: `plan.md`\n"
 
 # A false shipit. T-4 works for some minutes, and then nothing changed.
 SHIPIT = r'''
@@ -22,6 +41,12 @@ if not sys.argv[2:]:  # with a number: it corrects a PR
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.write_text(json.dumps({"pid": os.getpid(), "started": time.strftime("%Y-%m-%d %H:%M %z"), "stop": os.path.abspath(".git/shipit/wave-stop")}))
     pathlib.Path(".git/shipit/wave.log").write_text(time.strftime("%Y-%m-%d %H:%M:%S %z") + " T-4: runs: impl-1\n")
+    run = pathlib.Path(".git/shipit/T-4")  # a Codex session builds T-4: what skills/shipit/sessions.py and provider_codex.py write while it runs
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+    events = [{"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'git status && ls'"}}, {"type": "item.completed", "item": {"id": "i2", "type": "agent_message", "text": "I read the spec. The search needs an index."}},
+              {"type": "item.started", "item": {"id": "i3", "type": "file_change", "changes": [{"path": os.path.abspath("src/search.py")}]}}, {"type": "item.started", "item": {"id": "i4", "type": "command_execution", "command": "/bin/zsh -lc 'uv run pytest -q'"}}]
+    (run / "session-impl-1-events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
 end = time.time() + 180
 while time.time() < end and os.getppid() == parent and not pathlib.Path(".git/shipit/wave-stop").exists():
     time.sleep(1)
@@ -36,10 +61,16 @@ def world(folder):
     w = home_world.World(folder)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
-                       ("ps", "#!/bin/sh\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n")):  # home/repos.py asks it. The sandbox stops the real one
+                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
+    later = {**home_world.PR, "number": 8, "title": "Show the login errors", "url": "https://github.com/me/app/pull/8", "headRefName": "login-errors", "baseRefName": "main", "body": "## Summary\nThe form says why a login fails.\nMerge after: #7"}
+    w.later = later
+    draft = {**later, "number": 9, "title": "Add a dark theme", "url": "https://github.com/me/app/pull/9", "headRefName": "dark-theme", "body": "## Summary\nA dark theme.", "isDraft": True,
+             "statusCheckRollup": [{"status": "IN_PROGRESS"}]}
+    w.draft = draft
+    w.set_prs([later, {**home_world.PR, "baseRefName": "main"}, draft])  # #8 needs #7, so the list shows the order words. #9 is a draft
     (folder / "me").mkdir()
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
@@ -51,11 +82,22 @@ def main(folder):
     parent = os.getppid()
     w = world(folder / "world")
     import actions
+    import builds
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
-    old = "https://github.com/me/app/pull/9"
-    w.set_prs([home_world.PR, {**home_world.PR, "number": 9, "url": old, "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}])
+    builds.SCRIPT = folder / "world" / "bin" / "work.py"
     (folder / "home").mkdir()
+    item = w.app / ".git" / "shipit" / "T-4"  # the major steps on the page of an item
+    item.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    began = {"impl-1": 800, "review-1": 500, "impl-2": 300, "review-2": 60}  # seconds ago
+    agents = {label: {"done": label != "review-2", "at": now - ago} for label, ago in began.items()}
+    (item / "state.json").write_text(json.dumps({"plan": "made up", "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 900)), "agents": agents,
+                                                "repo_checks": {"1": {"passed": True, "at": now - 510}}}))
+    (item / "impl-1.json").write_text('{"status": "done"}')
+    (item / "review-1.json").write_text('{"verdict": "findings"}')
+    for name, ago in (("impl-1.json", 520), ("review-1.json", 320)):
+        os.utime(item / name, (now - ago,) * 2)
     home = app.Home(folder / "home", w.root, app.page.PORT)
     home.page = app.page.URL
     for r in home.repos.values():
@@ -63,10 +105,20 @@ def main(folder):
     home.look()
     for job in (home.server.serve_forever, home.check_accounts, home.watch):
         threading.Thread(target=job, daemon=True).start()
-    home.agent("hold", [old, "It still has the video length that you no longer pick"], app.LEAD)
     home.do_send({"chat": app.LEAD, "text": "What waits for me, and what do I do first?"})
     home.work("app", "Correct the text of the login page", "ASK the owner for the color of the button.")
     home.work("app", "Make the search faster", "WAIT until the tests end.")
+    login = home.work("app", "Show the login errors", "Start the build.")
+    export = home.work("app", "Export the list", "Start the build.")
+    for chat in (login, export):
+        home.builds.start(chat, TASK)
+    branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
+    held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held])
+    for r in home.repos.values():
+        r.refresh()
+    home.look()
+    home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")

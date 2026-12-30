@@ -276,6 +276,8 @@ def mark(looks, repos, chats):
         for card in look["cards"]:
             if hold := on_card(card, repos):
                 card["held"] = shown(hold)
+                card.pop("order", None)  # it is not ready, so it has no place in the merge order
+                card.pop("first", None)
         for row in look["rows"]:
             number = re.fullmatch(r"pr-(\d+)", row["item"])
             if hold := next((h for h in found if holds.match(h, int(number[1]) if number else 0, item=row["item"])), None):

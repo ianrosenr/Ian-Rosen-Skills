@@ -1,4 +1,4 @@
-"""The builds of the work chats: it starts skills/shipit/work.py for a chat, shows its steps there, and tells the chat how it ended. work.py does the work.
+"""The builds of the work chats: it starts skills/shipit/work.py for a chat, keeps its line up to date, and tells the chat how it ended. work.py does the work.
 
 A build has its own process, so it goes on when the app stops. The record of the chat (chats.json) says which build it has, so the app finds it again.
 """
@@ -11,10 +11,14 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import build_line
+import build_news
+import build_wait
 import usage_stop
 import work_md
 from board import stage
 from contracts import ROOT
+from item_steps import github_result
 from programs import clean_env
 from run_lock import stop_run
 from run_record import PAUSED, PR, read_json
@@ -40,6 +44,11 @@ def inside(text):
     return text.replace("<", "\\u003c")
 
 
+def limit_wait(result):
+    """When a build with this result goes on by itself, after a usage limit. 0: it does not wait."""
+    return usage_stop.again(result.get("reason", "")) if result.get("state") == "failed" else 0
+
+
 class Builds:
     def __init__(self, chats, ended=lambda: None):
         self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
@@ -62,7 +71,10 @@ class Builds:
             if text is not None:
                 (folder / "instructions.md").write_text(text.strip() + "\n")
             (folder / "steps.log").unlink(missing_ok=True)
-            self.run(chat, {"place": str(folder), "shown": 0, "starts": 0, "step": "The build starts"}, go_on=text is None)
+            if text is not None:  # a new build. `continue` is the same build, and its messages stay told
+                self.chats.update(chat, told=[])
+            now = time.time()
+            self.run(chat, {"place": str(folder), "shown": 0, "starts": 0, "step": build_line.STARTS, "line": f"{build_line.STARTS}, 0 min", "began": now, "moved": now}, go_on=text is None)
         self.chats.tell_about(chat)
 
     def run(self, chat, build, go_on):
@@ -76,14 +88,16 @@ class Builds:
         p = self.mine.get(chat)
         if p and p.pid == build["pid"]:
             return p.poll() is None
-        return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"])], capture_output=True, text=True).stdout  # an earlier start of the app started it
+        # an earlier start of the app started it. -ww: else COLUMNS can cut the command before "work.py"
+        return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"]), "-ww"], capture_output=True, text=True).stdout
 
-    def stop(self, chat):
-        """Stop the build and the agents that it started. It returns at once, and look() tells the chat."""
+    def stop(self, chat, hold=False):
+        """Stop the build and the agents that it started. It returns at once, and look() tells the chat.
+        hold: the result does not start the agent, also when the build ended by itself. It goes with the next message."""
         with self.lock:
             if not (build := self.of(chat)):
                 return
-            self.chats.update(chat, build={**build, "stopped": True, "step": "The build stops"})
+            self.chats.update(chat, build={**build, "stopped": True, "hold": hold or build.get("hold", False), "step": "The build stops", "line": "The build stops"})
         self.chats.tell_about(chat)
 
         def end():
@@ -96,21 +110,35 @@ class Builds:
     # ------------------------------------------------------------ what the chat sees
 
     def look(self):
-        """Show the new steps of each build, and take the end of a build. The app calls it every few seconds."""
+        """Keep the line of each build up to date, and take the end of a build. The app calls it every few seconds."""
+        table = build_wait.processes() if any(c.get("build") for c in list(self.chats.all.values())) else {}
         for chat in list(self.chats.all):
-            with self.lock:
-                if build := self.of(chat):
-                    self.look_at(chat, build)
+            self.look_chat(chat, table)
 
-    def look_at(self, chat, build):
-        folder, alive = Path(build["place"]), self.runs(chat, build)  # first this: a build writes its result before it ends
+    def look_chat(self, chat, table=None):
+        """look() for one chat. table: build_wait.processes(), else it reads it."""
+        with self.lock:
+            if build := self.of(chat):
+                self.look_at(chat, build, build_wait.processes() if table is None else table)
+
+    def look_at(self, chat, build, table):
+        folder, alive, now = Path(build["place"]), self.runs(chat, build), time.time()  # runs() first: a build writes its result before it ends
+        lines, at = [], now
         with suppress(OSError):
-            for line in (folder / "steps.log").read_text().splitlines()[build["shown"]:]:
-                self.chats.entry(chat, "event", words(line))
-                build = {**build, "shown": build["shown"] + 1, **({} if build.get("stopped") else {"step": words(line)})}
-        if build != self.of(chat):
+            at = (folder / "steps.log").stat().st_mtime
+            lines = (folder / "steps.log").read_text().splitlines()
+        if not build.get("stopped") and not build.get("waits"):  # a stopped build gets no new message, and the line of a build that waits for a usage limit stays
+            if len(lines) > build["shown"]:
+                build = {**build, "shown": len(lines), "step": words(lines[-1]), "moved": at, "quiet": False}
+            others = [c["build"]["pid"] for x, c in list(self.chats.all.items()) if x != chat and c.get("build")]
+            build = build_line.update({"moved": now, **build}, lines, at, words, build_wait.of(table, build["pid"], others), now)
+            build_news.steps(self.chats, chat, lines)
+            if alive:
+                build = build_news.quiet(self.chats, chat, build, Path(self.chats.all[chat]["cwd"]), now)
+        if build != (old := self.of(chat)):
             self.chats.update(chat, build=build)
-            self.chats.tell_about(chat)
+            if build.get("line") != old.get("line"):
+                self.chats.tell_about(chat)
         if alive:
             return
         result = read_json(folder / "result.json") or {}
@@ -120,31 +148,34 @@ class Builds:
                 stop_run(folder / "build.lock")
                 return self.run(chat, build, go_on=True)
             result = {"state": PAUSED if build.get("stopped") else "failed", "reason": f"The build gave no result. Its output is in {folder / 'output.log'}"}
-        if result["state"] == "failed" and (again := usage_stop.again(result.get("reason", ""), (folder / "result.json").stat().st_mtime)):
+        if again := limit_wait(result):
             if build.get("stopped"):
                 result["state"] = PAUSED
             elif time.time() >= again:
-                return self.run(chat, {**build, "starts": 0, "waits": 0}, go_on=True)
+                return self.run(chat, {**build, "starts": 0, "waits": 0, "began": time.time(), "moved": time.time(), "quiet": False}, go_on=True)
             else:
                 if not build.get("waits"):
                     step = f"Your usage limit is reached. The build goes on by itself after {usage_stop.clock(again)}"
                     self.chats.entry(chat, "event", f"{step}.")
-                    self.chats.update(chat, build={**build, "waits": again, "step": step})
+                    self.chats.update(chat, build={**build, "waits": again, "step": step, "line": step})
                     self.chats.tell_about(chat)
                 return
-        self.tell(chat, result)
+        self.tell(chat, result, build.get("hold", False))
 
-    def tell(self, chat, result):
-        """Give the result to the agent of the chat. After Stop it waits for the next message of the owner."""
+    def tell(self, chat, result, hold=False):
+        """Give the result to the agent of the chat. After Stop, or with hold, it waits for the next message."""
         said, facts = f"[shipit] {ENDS.get(result['state'], result['state'])}.", f"<build>\n{inside(json.dumps(result, indent=1))}\n</build>"
         self.mine.pop(chat, None)
-        self.chats.update(chat, build=None, facts=facts if result["state"] == PAUSED else "")
-        if result["state"] == PAUSED:
+        waits = hold or result["state"] == PAUSED
+        self.chats.update(chat, build=None, facts=facts if waits else "")
+        if result["state"] == PR and (checks := github_result(result.get("checks") or "")):
+            self.chats.entry(chat, "event", checks)
+        if waits:
             self.chats.entry(chat, "event", said)
         else:
             try:
                 self.chats.send(chat, said, "event", facts)
-            except ValueError as e:  # for example, Claude is not there
+            except ValueError as e:  # for example, the program is not there
                 self.chats.update(chat, facts=facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)

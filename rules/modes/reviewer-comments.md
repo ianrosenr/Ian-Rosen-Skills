@@ -15,7 +15,7 @@ The prompt gives each path and value.
 - `tools`: the folder with `reviewer-ui.md` and `reviewer-tiers.md`. `browser.py`: the path of a script for the browser proof.
 
 The prompt holds `spec`, `rules`, `input` and `comments file` whole. Do not open their files.
-A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run `test_cmd` and each lint, format and typecheck command of `.github/workflows/`, one time each, quietly. `truth.py` says `not run` -> skip it.
+A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run each lint, format and typecheck command of `.github/workflows/`, and the tests of the changed code, one time each, quietly. Do not run a full test suite that a workflow runs on each PR. No workflow runs `test_cmd` on a PR -> run `test_cmd` one time. `truth.py` says `not run` -> skip it.
 
 {{text-of-others}}
 
@@ -94,7 +94,7 @@ Give no `head`, no `owner_review` and no `fails_without`: the owner reviews a PR
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file.
 ```json
 {"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},
  "real_run":{"did":"<what was real>","steps":[{"step":"...","result":"..."}],"command":"...","output":"...","example":"...","screenshot":"<R>/proof-1.png","why":"<why no picture>","none":"<only with no real run: why>"},

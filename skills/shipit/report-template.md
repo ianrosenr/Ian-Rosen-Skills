@@ -1,6 +1,6 @@
 # Shipit report: <repo> T-<n> <title>
 
-<!-- run_report.py writes this report. -->
+<!-- run_report.py writes this report. work_report.py uses the same headings for a work chat, with the title `# Work report: <repo> work-<n> <title>` and one more heading, `## Notes of the chat`, before `## Cost`. -->
 
 <!-- Fixed headings, in this order, in every report. A section with nothing to say gets "none". Agents compare many reports by heading. -->
 
@@ -17,7 +17,7 @@
 | CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
 | plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
 | skill versions | <each mode that ran, with the version of its contract in rules/contracts.json>, implementme <v> (from IMPLEMENTME.md) |
-| agent types | headless sessions, each with the contract of its mode in rules/contracts.json |
+| agent types | headless sessions of <the provider that ran them, for example Claude>, each with the contract of its mode in rules/contracts.json |
 | learn mode | on \| off |
 
 ## Task
@@ -28,6 +28,9 @@
 - Andons (the implementer or reviewer stopped to ask): <count; each question in one line, or none>.
 - Owner steps (the owner had to act during the run): <count; each in one line, or none>.
 - Found outside this task (`notes` of the planner, the implementer and the reviewer): <count; each in one line with `file:line`, or none>.
+
+### Value of the tests
+<One line for each test that failed: `- <unit | integration> | <real bug | old test | test fault | flaky> | <test> | <cause>`. Then one line for each bug that only a review found: `- missed bug <id> | would show it: <unit | integration | none>`. Or none.>
 
 ## Steps
 <One numbered line per step: what ran, the outcome, the evidence (commit sha, file in R, command output line).>

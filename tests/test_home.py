@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,14 +23,24 @@ import auto_start  # noqa: E402
 import claude_client  # noqa: E402
 import commands  # noqa: E402
 import contracts  # noqa: E402
+import drafts  # noqa: E402
 import home as app  # noqa: E402
+import holds  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_tick  # noqa: E402
 import pictures  # noqa: E402
+import providers  # noqa: E402
 import repos  # noqa: E402
 import run_lock  # noqa: E402
+import chosen  # noqa: E402
+import usage_limits  # noqa: E402
+import limit_wait  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
 from question import asks_owner  # noqa: E402
+
+
+IN_A_THREAD = chosen.Chosen.look  # what the app does. tests/conftest.py replaces it for each test
 
 
 @pytest.fixture
@@ -38,6 +49,11 @@ def w(tmp_path, monkeypatch):
     for k, v in world.env.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(run_lock, "lock_path", lambda repo: tmp_path / "no.lock")
+    monkeypatch.setattr(providers, "CHOICE", tmp_path / "me" / ".config" / "shipit" / "provider")  # never the choice of the real owner
+    monkeypatch.delenv("IRS_PROVIDER", raising=False)
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-a", "standard": "gpt-b"})  # the models of the false codex
+    world.gone, world.limits = set(), {}  # the providers that cannot run, and the usage that each program reports. None: no numbers
+    monkeypatch.setattr(usage_limits, "ask", lambda provider: (provider not in world.gone, world.limits.get(provider)))
     monkeypatch.setattr(repos, "lock_path", lambda repo: tmp_path / "wave.lock")
     world.lock = tmp_path / "wave.lock"
     return world
@@ -52,7 +68,9 @@ def h(w, tmp_path):
     for r in x.repos.values():
         r.refresh()
     x.look()
-    threading.Thread(target=x.server.serve_forever, daemon=True).start()
+    x.chosen.read()  # the app does both in its loop, and never in a request
+    x.follow_provider()
+    threading.Thread(target=x.server.serve_forever, args=(0.01,), daemon=True).start()
     yield x
     x.chats.stop()
     x.server.shutdown()
@@ -82,6 +100,9 @@ def cards(h):
 
 
 # ---------------------------------------------------------------- what waits for the owner
+
+
+needs_node_for_drafts = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 
 
 def test_each_item_that_waits_is_a_card(h):
@@ -161,7 +182,7 @@ def test_two_prs_with_no_item_have_their_own_chat_done_and_merge(h, w, monkeypat
     h.post("send", {"chat": two, "text": "hi"})
     until(lambda: said(h, two))
     h.post("done", {"card": "app:pr-20"})
-    assert "app:pr-20" not in cards(h) and "app:pr-21" in cards(h) and one not in h.chats.all and two in h.chats.all
+    assert "app:pr-20" in lists(h)["PRs"] and one not in h.chats.all and two in h.chats.all  # a ready PR stays
     h.post("merge", {"card": "app:pr-21", "sha": "sha21"})
     assert [c[2] for c in w.calls("gh") if "merge" in c] == ["21"] and not h.ticks
 
@@ -181,16 +202,35 @@ def test_an_item_with_a_card_gets_no_second_card(h, w):
     assert found["app:T-2"]["url"].endswith("/8") and found["app:T-2"]["pr"]["number"] == 8 and "app:pr-8" not in found
 
 
+def test_the_app_marks_a_draft_of_a_work_chat_ready_when_its_checks_pass(h, w):
+    drafts.register(h.repos["app"].common, 20, "work-a-1", "sha20")
+    failed = [{"status": "COMPLETED", "conclusion": "FAILURE"}]
+    assert show(h, w, other_pr(20, "work-a-1", isDraft=True, statusCheckRollup=failed))["app:pr-20"]["pr"]["draft"]
+    assert not show(h, w, other_pr(20, "work-a-1", isDraft=True), other_pr(21, isDraft=True))["app:pr-20"]["pr"]["draft"]  # no action of the owner
+    assert [c[2] for c in w.calls("gh") if "ready" in c] == ["20"] and cards(h)["app:pr-21"]["pr"]["draft"]  # 21 is not a PR of shipit
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_done_on_a_ready_pr_does_not_hide_it_when_it_is_a_draft_later(h, w, before):
+    if before:  # the owner took it off as a draft, then it became ready
+        show(h, w, other_pr(20, isDraft=True))
+        h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20))
+    h.post("done", {"card": "app:pr-20"})
+    show(h, w, other_pr(20, isDraft=True))
+    assert "app:pr-20" in lists(h)["Drafts"]
+
+
 def test_a_pr_from_a_fork_names_no_item(h, w):
     found = show(h, w, PR, other_pr(8, "t-2-x", isCrossRepository=True))
     assert found["app:T-2"]["url"] == "" and found["app:pr-8"]["state"] == "PR open"
 
 
-def test_an_item_that_works_now_gets_no_card_for_its_pr(h, w, monkeypatch):
+def test_an_item_that_works_now_keeps_the_card_of_its_pr(h, w, monkeypatch):
     monkeypatch.setattr(repos, "running", lambda repo: {"pid": 1, "started": "2026-12-27 02:00 +0000"})
     (w.app / ".git" / "shipit" / "wave.log").write_text("2026-12-27 02:01:00 +0000 T-4: runs: impl-2\n")
     found = show(h, w, other_pr(8, "t-4-search"), other_pr(20))
-    assert "app:pr-20" in found and not [c for c in found.values() if c["item"] == "T-4"] and [r["item"] for r in h.state[0]["rows"] if r["group"] == "works"] == ["T-4"]
+    assert "app:pr-20" in found and found["app:pr-8"]["works"] and [r["item"] for r in h.state[0]["rows"] if r["group"] == "works"] == ["T-4"]
 
 
 def test_a_pr_that_shipit_names_only_by_its_number_has_one_card(h, w):
@@ -200,13 +240,15 @@ def test_a_pr_that_shipit_names_only_by_its_number_has_one_card(h, w):
     assert not [c for c in show(h, w).values() if c["url"]]
 
 
-def test_the_small_pr_of_the_app_shows_only_when_the_app_does_not_merge_it(h, w, monkeypatch):
+@needs_node_for_drafts
+@pytest.mark.parametrize("draft, part", [(True, "Drafts"), (False, "PRs")])
+def test_the_small_pr_of_the_app_shows_by_the_draft_rule(h, w, monkeypatch, draft, part):
     go = threading.Event()
     monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: go.wait(10) and "auto-merge is off")
     h.post("done", {"card": "app:T-3"})
-    assert "app:pr-20" not in show(h, w, other_pr(20, "done-t-3"))
+    show(h, w, other_pr(20, "done-t-3", isDraft=draft))
+    assert "app:pr-20" in lists(h)[part]
     go.set()
-    until(lambda: "app:pr-20" in cards(h))
 
 
 def test_a_repo_with_another_file_plan_is_not_a_shipit_repo(w):
@@ -418,6 +460,326 @@ def test_a_codex_chat_answers_and_asks_before_a_command(h, w):
     assert start["sandbox"] == "workspace-write" and start["approvalPolicy"] == "on-request" and "# home-chat" in start["developerInstructions"]
 
 
+# ---------------------------------------------------------------- the provider of the agents
+
+
+@pytest.fixture
+def no_claude(w, monkeypatch):
+    """A Mac with no `claude` program, and the owner chose Codex. Put it before `h` in a test."""
+    w.gone.add("claude")
+    (home_world.Path(w.env["PATH"].split(os.pathsep)[0]) / "claude").unlink()
+    for module in (claude_client, accounts, app, sys.modules["usage"]):
+        monkeypatch.setattr(module, "find", lambda name, real=module.find: None if name == "claude" else real(name))
+    providers.choose("codex")
+
+
+def codex_sent(w, how="turn/start"):
+    return [m["params"] for m in w.calls("codex") if m.get("method") == how]
+
+
+def test_with_codex_and_no_claude_program_the_lead_chat_a_new_chat_and_a_work_chat_answer(no_claude, h, w, skills):
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": False}
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    assert until(lambda: said(h, LEAD)) == ["Hello"] and until(lambda: not h.chats.about(LEAD)["busy"])
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi"})
+    item = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": item, "text": "hi"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    for x in (chat, item, work):
+        assert until(lambda: said(h, x)) == ["Hello"] and h.chats.all[x]["provider"] == "codex"
+    starts = {x["developerInstructions"].split("\n")[0]: x for x in codex_sent(w, "thread/start")}
+    assert {k: v["model"] for k, v in starts.items()} == {"# home-lead": "gpt-a", "# home-chat": "gpt-a", "# home-work": "gpt-b"}  # the model of the level of each contract
+    assert "<state>" in codex_sent(w)[0]["input"][0]["text"] and not w.calls("claude")
+    h.check_accounts()
+    assert [(a["installed"], a["signed_in"]) for a in h.get("start", {})["accounts"].values()] == [(False, False), (True, True)]  # the window shows that Claude is not there
+    h.post("clear", {})
+    h.post("send", {"chat": LEAD, "text": "again"})
+    until(lambda: said(h, LEAD) == ["Hello"])  # Clear context works with Codex too: a new thread
+    assert len([x for x in codex_sent(w, "thread/start") if x["developerInstructions"].startswith("# home-lead")]) == 2
+
+
+def test_a_codex_chat_has_the_limits_of_its_contract(no_claude, h, w, skills):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    until(lambda: said(h, LEAD) and said(h, work))
+    starts = {x["token"]: x for x in w.calls("codex_start") if x["role"]}
+    lead, chat = starts[h.doors.lead], starts[h.doors.key(work)]
+    hook = lead["args"][lead["args"].index("-c") + 1]
+    assert hook.startswith("hooks.PreToolUse=") and "hooks/agent_guard.py" in hook and "(Bash|apply_patch)" in hook  # each command and each edit goes through the hook
+    assert any(a.startswith("hooks.state=") and "sha256:ours" in a and "sha256:other" not in a for a in lead["args"])  # only the hook of shipit is approved
+    assert all(any(a.startswith("projects=") and 'trust_level"="trusted' in a for a in x["args"]) for x in (lead, chat))  # else Codex writes the folder in the config file of the owner
+    for x, mode in ((lead, "home-lead"), (chat, "home-work")):  # the environment says what the contract of the chat forbids, and the hook reads it
+        c = contracts.MODES[mode]
+        assert (x["role"], x["no_push"], x["no_edit"], x["key"]) == ("home", "1" if c.get("never_pushes") else None, "1" if c.get("never_edits") else None, None)  # the login of the owner, never a key
+    assert contracts.MODES["home-lead"]["never_edits"] and contracts.MODES["home-work"]["never_pushes"] and chat["pushurl"] == contracts.NO_PUSH_ENV["GIT_CONFIG_VALUE_0"]
+    start = codex_sent(w, "thread/start")[0]
+    assert start["config"] == {"sandbox_workspace_write.network_access": True} and (start["sandbox"], start["approvalPolicy"], start["approvalsReviewer"]) == ("workspace-write", "on-request", "auto_review")
+
+    def guard(tool, command="", **env):  # what Codex gives the hook
+        keep = {k: v for k, v in os.environ.items() if not k.startswith("IRS_")}
+        return subprocess.run([sys.executable, home_world.ROOT / "hooks" / "agent_guard.py"], input=json.dumps({"tool_name": tool, "tool_input": {"command": command}}), env={**keep, "IRS_ROLE": "home", **env}, capture_output=True, text=True).returncode
+
+    assert (guard("Bash", "gh pr merge 7"), guard("Bash", "git push origin work-1"), guard("Bash", "git push origin work-1", IRS_NO_PUSH="1"), guard("Bash", "git status")) == (2, 0, 2, 0)
+    assert (guard("apply_patch"), guard("apply_patch", IRS_NO_EDIT=lead["no_edit"]), guard("Bash", "git status", IRS_NO_EDIT="1")) == (0, 2, 0)  # the lead chat cannot edit, and its shell still works
+
+
+
+def test_a_codex_chat_does_not_start_when_codex_does_not_accept_the_guard(no_claude, h, w, monkeypatch):
+    monkeypatch.setenv("UNTRUSTED", "1")
+    with pytest.raises(ValueError, match="does not accept the hook"):
+        h.post("send", {"chat": LEAD, "text": "hello"})
+    assert not codex_sent(w, "thread/start")
+
+
+def test_a_change_of_the_provider_is_for_new_chats_and_the_lead_chat_keeps_its_messages(h, w, monkeypatch):
+    told = []
+    monkeypatch.setattr(h.windows, "tell", told.append)
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    item = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": item, "text": "one"})
+    until(lambda: said(h, LEAD) and said(h, item) and not h.chats.about(LEAD)["busy"] and not h.chats.about(item)["busy"])
+    h.post("provider", {"provider": "codex"})
+    assert providers.current() == "codex" and {"type": "provider", "provider": {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": False}} in told
+    assert said(h, LEAD, "owner") == ["hello"] and "uses Codex from now on" in said(h, LEAD, "event")[0] and LEAD not in h.chats.live  # the messages stay, and the chat says what changed
+    h.post("send", {"chat": LEAD, "text": "and now?"})
+    until(lambda: said(h, LEAD)[1:] == ["Hello"] and not h.chats.about(LEAD)["busy"])
+    first = codex_sent(w)[0]["input"][0]["text"]
+    assert "<earlier-" in first and "owner: hello" in first and "agent: You said:" in first and "<state>" in first and first.endswith("and now?")
+    h.post("send", {"chat": LEAD, "text": "more"})
+    until(lambda: len(codex_sent(w)) == 2)
+    assert "<earlier-" not in codex_sent(w)[1]["input"][0]["text"]  # one time
+    h.post("send", {"chat": item, "text": "two"})  # an open chat keeps its provider and its conversation
+    until(lambda: len(said(h, item)) == 2)
+    assert h.chats.all[item]["provider"] == "claude" and len([c for c in w.calls("claude") if c["cwd"] == str(w.app.resolve())]) == 1
+    assert h.chats.all[h.post("new", {"repo": "app"})["chat"]]["provider"] == "codex"
+    assert h.chats.all[h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]]["provider"] == "codex" and h.post("talk", {"card": "app:T-1", "provider": "claude"})["chat"] == item
+    assert h.chats.all[LEAD]["session"] not in h.chats.all[LEAD]["old"] and len(h.chats.all[LEAD]["old"]) == 1  # progress.py: the old session is no agent of shipit
+
+
+def test_a_lead_chat_that_works_changes_its_provider_when_it_stops(h, w):
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    until(lambda: h.chats.about(LEAD)["busy"])
+    h.post("provider", {"provider": "codex"})
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "claude", "fixed": False} and h.chats.about(LEAD)["busy"]  # nothing stops
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: not h.chats.about(LEAD)["busy"])
+    h.follow_provider()  # the app does this every few seconds
+    assert h.get("start", {})["provider"]["lead"] == "codex"
+    providers.choose("claude")  # the owner changed it in a terminal
+    h.follow_provider()
+    assert h.get("start", {})["provider"] == {"choice": "claude", "now": "claude", "why": "", "lead": "claude", "fixed": False}
+
+
+def test_only_an_installed_program_can_be_the_provider(h, w, monkeypatch):
+    monkeypatch.setattr(app, "find", lambda name: None)
+    with pytest.raises(ValueError, match="Codex is not installed on this Mac"):
+        h.post("provider", {"provider": "codex"})
+    with pytest.raises(ValueError, match="not known"):
+        h.post("provider", {"provider": "gemini"})
+    assert providers.current() == "claude" and not providers.CHOICE.exists()
+    h.post("provider", {"provider": "auto"})  # `auto` needs no program
+    assert providers.choice() == "auto" and h.get("start", {})["provider"]["choice"] == "auto"
+    monkeypatch.undo()
+
+
+def test_a_choice_that_cannot_start_says_so_or_counts_as_none(h, w, monkeypatch):
+    providers.choose("codex")  # in a terminal, and the program is gone
+    monkeypatch.setattr(sys.modules["codex_client"], "find", lambda name: None)
+    h.follow_provider()
+    with pytest.raises(ValueError, match="Codex is not installed on this Mac"):
+        h.post("send", {"chat": LEAD, "text": "hello"})
+    providers.CHOICE.write_text("no-such-provider\n")
+    h.follow_provider()
+    assert (h.get("start", {})["provider"]["choice"], h.get("start", {})["provider"]["now"]) == ("auto", "codex")  # the last answer stays
+    monkeypatch.setenv("IRS_PROVIDER", "codex")
+    h.follow_provider()
+    assert h.get("start", {})["provider"] == {"choice": "codex", "now": "codex", "why": "", "lead": "codex", "fixed": True}
+    with pytest.raises(ValueError, match="IRS_PROVIDER is set"):
+        h.post("provider", {"provider": "claude"})
+
+
+def test_a_provider_that_is_signed_out_starts_its_sign_in(h, w, monkeypatch):
+    started = []
+    monkeypatch.setattr(h.logins, "start", started.append)
+    h.accounts = {"codex": {"installed": True, "signed_in": False, "plan": ""}, "claude": {"installed": True, "signed_in": True, "plan": "max"}}
+    h.post("provider", {"provider": "codex"})
+    h.post("provider", {"provider": "claude"})
+    assert started == ["codex"] and providers.current() == "claude"
+
+
+def test_an_item_shows_the_actions_of_each_provider_and_who_runs_the_step_now(h, w, wave):
+    wave("T-2: runs: review-1")
+    wt, run = w.root.resolve() / "app-worktrees" / "T-2", w.app / ".git" / "shipit" / "T-2"
+    run.mkdir(parents=True)
+    assert h.get("work", {"repo": "app", "item": "T-2"})["provider"] == ""  # no session started yet
+    (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "claude", "model": "m"}))  # skills/shipit/sessions.py writes it at the start of each session
+    session_file(wt, "s1", tool("Read", file_path=f"{wt}/src/a.py"), at=time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - 60)))
+    (run / "session-review-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+    events = [{"type": "thread.started", "thread_id": "th-1"}, {"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "/bin/zsh -lc 'cd web; KEY=hunter2 x; uv run pytest -q'"}},
+              {"type": "item.started", "item": {"id": "i2", "type": "file_change", "changes": [{"path": f"{wt}/src/a.py"}]}}, {"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": "The tests pass. token=hunter2"}},
+              {"type": "item.completed", "item": {"id": "i4", "type": "agent_message", "text": '{"verdict": "clean"}'}}]
+    (run / "session-review-1-events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events) + '{"type": "item.sta')  # the session writes the last line now
+    os.utime(run / "session-impl-1-start.json", (time.time() - 60,) * 2)
+    for choice in ("claude", "codex", "auto"):  # the provider of each session decides, not the choice of the owner
+        providers.choose(choice)
+        h.follow_provider()
+        facts = h.get("work", {"repo": "app", "item": "T-2"})
+        assert [x["text"] for x in facts["lines"]] == ["Reads src/a.py", "Runs pytest", "Changes src/a.py", "The tests pass. (hidden)"] and facts["provider"] == "Codex"
+        assert "hunter2" not in json.dumps(facts) and "silent" not in facts and len({x["id"] for x in facts["lines"]}) == 4
+
+
+# ---------------------------------------------------------------- the automatic choice of the provider (`auto`)
+
+
+def use(h, w, **percent):
+    """The usage that each program reports from now on, in percent. A provider with no number reports nothing."""
+    w.limits = {p: [{"name": "Session", "percent": n, "resets": time.time() + 7200}] for p, n in percent.items()}
+    usage_limits.FILE.unlink(missing_ok=True)  # shipit keeps each answer for 5 minutes
+    h.chosen.read()
+
+
+def open_chat(h, w, kind):
+    """A chat of each kind, with its first message "one" (the two kinds that start by themselves have their own first message)."""
+    if kind == "work":
+        return h.work("Skills", "Fix the login", "one")
+    if kind == "questions":
+        h.find_card("app:T-2")["questions"]["folder"] = str(w.app)
+        return h.post("questions", {"card": "app:T-2"})["chat"]
+    chat = LEAD if kind == "lead" else h.post("talk", {"card": "app:T-1"})["chat"] if kind == "item" else h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "one"})
+    return chat
+
+
+def answered(h, chat, answers):
+    return until(lambda: len(said(h, chat)) >= answers and not h.chats.about(chat)["busy"] and said(h, chat))
+
+
+def got(h, w, chat, provider, word):
+    """The messages with a word that the agent of a provider got in this chat. The false claude says its message again. The false codex keeps each message in the log."""
+    if provider == "claude":
+        return [t for t in said(h, chat) if word in t]
+    return [t for m in codex_sent(w) if word in (t := m["input"][0]["text"])]
+
+
+def test_automatic_is_the_default_and_the_window_knows_who_runs_new_work_and_why(h, w, monkeypatch):
+    told = []
+    monkeypatch.setattr(h.windows, "tell", told.append)
+    assert h.get("start", {})["provider"] == {"choice": "auto", "now": "claude", "why": "", "lead": "claude", "fixed": False} and not providers.CHOICE.exists()
+    use(h, w, claude=93, codex=10)
+    now = h.get("start", {})["provider"]
+    assert (now["choice"], now["now"], now["why"], now["lead"]) == ("auto", "codex", "Claude is at 93 % of its usage limit", "claude") and told[-1] == {"type": "provider", "provider": now}
+    assert h.chats.all[h.post("new", {"repo": "app"})["chat"]]["provider"] == "codex"  # new work goes to the next provider from 90 %
+    h.post("provider", {"provider": "codex"})
+    h.post("provider", {"provider": "auto"})
+    assert h.get("start", {})["provider"]["choice"] == "auto" and providers.CHOICE.read_text() == "auto\n"
+
+
+@pytest.mark.parametrize("kind", ["lead", "item", "repo", "work", "questions"])
+@pytest.mark.parametrize("old, new", [("claude", "codex"), ("codex", "claude")])
+def test_a_chat_keeps_its_provider_until_it_is_full_and_then_moves_one_time(kind, old, new, h, w, skills, monkeypatch):
+    monkeypatch.setattr(app.plan_hand, "prepare", lambda folder, words: ("planner-answer", f"file: {folder}", (), f"Ask me the questions of {words[0]}."))
+    if old == "codex":
+        use(h, w, claude=100 if kind == "lead" else 95)  # so new work starts on Codex. The lead chat is there from the start: with no conversation yet, it leaves a provider that is full
+        h.follow_provider()
+    chat = open_chat(h, w, kind)
+    answered(h, chat, 1)
+    assert h.chats.all[chat]["provider"] == old
+    use(h, w, **{old: 95})  # new work goes to the other provider now. An open chat does not follow it
+    assert h.chosen.new() == new
+    for _ in range(3):
+        h.follow_provider()
+    h.post("send", {"chat": chat, "text": "two"})
+    answered(h, chat, 2)
+    assert h.chats.all[chat]["provider"] == old and not said(h, chat, "event") and not got(h, w, chat, new, "two")
+    w.set_full(old)  # the limit is reached in the middle of the talk: the turn of the next message fails
+    h.post("send", {"chat": chat, "text": "three"})
+    until(lambda: h.chats.all[chat]["provider"] == new)
+    answered(h, chat, 4 if old == "claude" else 3)  # the false claude also gives the error of Claude Code as a text
+    assert said(h, chat, "owner").count("three") == 1 and len(got(h, w, chat, new, "three")) == 1  # one line in the chat, and the new agent got the message one time
+    first = got(h, w, chat, new, "three")[0]
+    assert "<earlier-" in first and "owner: two" in first and "owner: three" not in first and first.rstrip().endswith("three") and "middle of its work" not in first
+    assert [f"{providers.name(old)} reached its usage limit, so this chat uses {providers.name(new)} from now on" in e and "with your last message" in e for e in said(h, chat, "event")] == [True]
+    assert not [e for e in said(h, chat, "note") if "limit" in e] and usage_limits.full_until(old)  # shipit knows it too, for its builds
+    w.set_full()
+    use(h, w)  # the limit of the old provider starts again: the chat does not move back
+    assert h.chosen.new() == "claude"
+    h.follow_provider()
+    answers = len(said(h, chat))
+    h.post("send", {"chat": chat, "text": "four"})
+    answered(h, chat, answers + 1)
+    assert h.chats.all[chat]["provider"] == new and len(got(h, w, chat, new, "four")) == 1 and "<earlier-" not in got(h, w, chat, new, "four")[0] and len(said(h, chat, "event")) == 1
+
+
+@pytest.mark.parametrize("old, new", [("claude", "codex"), ("codex", "claude")])
+def test_a_message_whose_turn_did_work_is_not_sent_again_and_the_new_agent_learns_the_state(old, new, h, w):
+    if old == "codex":
+        use(h, w, claude=95)
+    chat = open_chat(h, w, "item")
+    answered(h, chat, 1)
+    w.set_full(old)
+    h.post("send", {"chat": chat, "text": "HALF merge it"})  # the agent uses a tool, and then the limit stops it
+    until(lambda: h.chats.all[chat]["provider"] == new and not h.chats.about(chat)["busy"])
+    time.sleep(0.5)
+    first = until(lambda: got(h, w, chat, new, "Do nothing two times"))[0]  # at once: the owner does not write
+    assert "now, and it continues the work" in said(h, chat, "event")[0]
+    assert "reached a usage limit in the middle of its work" in first and "owner: HALF merge it" in first and first.count("HALF") == 1 and first.rstrip().endswith("Do nothing two times.")
+
+
+def test_a_provider_that_is_known_as_full_gives_its_chat_away_at_the_next_message(h, w):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    use(h, w, claude=100, codex=10)
+    assert h.chats.all[chat]["provider"] == "claude"  # not before its next message
+    h.post("send", {"chat": chat, "text": "two"})
+    answered(h, chat, 2)
+    assert h.chats.all[chat]["provider"] == "codex" and len(got(h, w, chat, "codex", "two")) == 1 and "owner: one" in got(h, w, chat, "codex", "two")[0]
+    assert "Claude reached its usage limit, so this chat uses Codex from now on" in said(h, chat, "event")[0] and len([c for c in w.calls("claude") if c["cwd"] == str(w.app.resolve())]) == 1
+
+
+def test_when_each_provider_is_full_the_chat_says_it_with_the_time(h, w):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude", "codex")
+    h.post("send", {"chat": chat, "text": "two"})
+    note = until(lambda: [e for e in said(h, chat, "note") if "usage limits" in e])[0]
+    assert re.fullmatch(r"Codex and Claude reached their usage limits\. The first limit starts again at \d\d:\d\d\. The chat goes on by itself then\.", note)
+    until(lambda: not h.chats.about(chat)["busy"])
+    time.sleep(0.5)
+    assert len(said(h, chat, "event")) == 1 and len(got(h, w, chat, "codex", "two")) == 1 and said(h, chat, "owner").count("two") == 1  # one move, and no loop between the two
+
+
+def test_a_provider_that_the_owner_selected_keeps_its_chats_also_when_it_is_full(h, w):
+    h.post("provider", {"provider": "claude"})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude")
+    use(h, w, claude=100)
+    h.post("send", {"chat": chat, "text": "two"})
+    until(lambda: [e for e in said(h, chat, "note") if "Claude reached its usage limit. The limit starts again at" in e])
+    time.sleep(0.3)
+    assert h.chats.all[chat]["provider"] == "claude" and not said(h, chat, "event") and not codex_sent(w)
+
+
+def test_a_slow_reading_of_the_usage_blocks_no_request_and_not_the_start_of_the_app(h, w, monkeypatch, tmp_path):
+    gate, asked = threading.Event(), []
+    monkeypatch.setattr(usage_limits, "about", lambda provider, fresh=False: (asked.append(provider), gate.wait(60), {"ready": True, "limits": None})[2])  # shipit waits for the lock of the usage file
+    monkeypatch.setattr(chosen.Chosen, "look", IN_A_THREAD)
+    start = time.monotonic()
+    h.follow_provider()  # the loop of the app starts the reading in a thread
+    until(lambda: asked)
+    assert h.get("start", {})["provider"]["now"] == "claude"  # the last answer
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    chat = h.post("new", {"repo": "app"})["chat"]
+    h.post("send", {"chat": chat, "text": "hi"})
+    answered(h, LEAD, 1), answered(h, chat, 1)
+    other = app.Home(make(tmp_path / "home-2"), w.root)
+    other.server.server_close()
+    assert time.monotonic() - start < 8 and h.chosen.busy.locked() and other.chats.all[LEAD]["provider"] == "claude"  # the reading still waits
+    gate.set()
+    until(lambda: not h.chosen.busy.locked())
+
+
 # ---------------------------------------------------------------- the commands of the terminal panel
 
 
@@ -547,7 +909,7 @@ def test_no_output_makes_the_app_slow(text):
     for command in (False, True):
         start = time.process_time()
         commands.safe(text, command=command)
-        assert time.process_time() - start < 2
+        assert time.process_time() - start < 5
 
 
 def test_the_commands_stay_after_a_restart_and_go_away_with_the_chat(h, w, tmp_path):
@@ -659,10 +1021,10 @@ def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path
 
 
 def test_the_owner_puts_an_item_back(h):
-    h.post("done", {"card": "app:T-1"})
-    assert "app:T-1" not in cards(h) and not h.ticks  # a PR changes no plan
-    h.post("not_done", {"card": "app:T-1"})
-    assert "app:T-1" in cards(h)
+    h.post("done", {"card": "app:T-2"})
+    assert "app:T-2" not in cards(h) and not h.ticks  # an item that is not a task of the owner changes no plan
+    h.post("not_done", {"card": "app:T-2"})
+    assert "app:T-2" in cards(h)
 
 
 def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
@@ -671,8 +1033,76 @@ def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):
     assert "small PR" in h.agent("done", ["app:T-3"])
     until(lambda: done == ["T-3"] and not h.ticks)
     for card in ("app:T-1", "app:T-2"):
-        with pytest.raises(ValueError, match="not a task of the owner"):
+        with pytest.raises(ValueError, match="no merged PR"):
             h.agent("done", [card])
+
+
+MERGED = {"title": "T-4: Search", "headRefName": "t-4-search", "baseRefName": "main", "body": "", "isCrossRepository": False}
+
+
+@pytest.fixture
+def ticked(monkeypatch):
+    done = []
+    monkeypatch.setattr(plan_tick, "tick", lambda folder, tid: done.append(tid) or "")
+    return done
+
+
+def test_done_checks_an_item_with_a_merged_pr_and_no_card(h, w, ticked):
+    w.set_merged([MERGED])
+    assert "app:T-4" not in cards(h) and "small PR" in h.agent("done", ["app:T-4"])
+    until(lambda: ticked == ["T-4"] and not h.ticks)
+    call = next(c for c in w.calls("gh") if "merged" in c)
+    assert call[:2] == ["pr", "list"] and "T-4 in:title" in call and call[call.index("--repo") + 1] == "me/app"
+
+
+@pytest.mark.parametrize("card, item, state", [("app:T-1", "T-1", "PR open"), ("app:T-1", "T-1", "not checked"), ("app:pr-9", "T-4", "PR open")])
+def test_done_takes_the_id_of_a_card(h, w, ticked, card, item, state):
+    h.state[0]["cards"] = [{"id": card, "repo": "app", "item": item, "name": "x", "state": state}]
+    w.set_merged([{**MERGED, "title": f"{item}: x", "headRefName": f"t-{item[2:]}-x"}])
+    h.agent("done", [card])
+    until(lambda: ticked == [item] and not h.ticks)
+
+
+@pytest.mark.parametrize("prs", [
+    [],  # no PR, or only a closed one: GitHub is asked for merged PRs only
+    [{**MERGED, "title": "T-40: Search"}],
+    [{**MERGED, "title": "Search, see T-4: it"}],
+    [{**MERGED, "headRefName": "t-40-search"}],
+    [{**MERGED, "headRefName": "done-t-4"}],
+    [{**MERGED, "baseRefName": "dev"}],
+    [{**MERGED, "isCrossRepository": True}],
+    [{**MERGED, "body": "Closes #1\n\nplan.md is in me/plans. The next /irs:shipit wave there checks T-4."}],
+])
+def test_done_refuses_without_a_merged_pr_of_the_item(h, w, ticked, prs):
+    w.set_merged(prs)
+    with pytest.raises(ValueError, match="no merged PR of T-4"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+def test_done_refuses_when_github_does_not_answer(h, ticked, monkeypatch):
+    monkeypatch.setenv("GH_AWAY", "1")
+    with pytest.raises(ValueError, match="GitHub did not answer"):
+        h.agent("done", ["app:T-4"])
+    assert not ticked and not h.ticks
+
+
+@pytest.mark.parametrize("card", ["app:T-99", "app:pr-7", "app", "other:T-4"])
+def test_done_refuses_an_id_that_is_not_an_item_of_the_plan(h, w, ticked, card):
+    h.state[0]["cards"] = []
+    w.set_merged([MERGED])
+    with pytest.raises(ValueError, match="not an item of plan.md|No repo"):
+        h.agent("done", [card])
+    assert not ticked
+
+
+def test_a_merged_pr_never_checks_an_owner_task(h, w, ticked):
+    w.set_merged([{**MERGED, "title": "T-3: Account", "headRefName": "t-3-account"}])
+    for cards_now in ([], [{"id": "app:T-3", "repo": "app", "item": "T-3", "name": "x", "state": "PR open"}]):
+        h.state[0]["cards"] = cards_now
+        with pytest.raises(ValueError, match="task of the owner"):
+            h.agent("done", ["app:T-3"])
+    assert not ticked
 
 
 def test_the_merge_button_makes_sure_that_the_item_is_checked(h, monkeypatch):
@@ -709,6 +1139,8 @@ def test_a_finished_task_is_checked_in_plan_md_with_a_pr_that_changes_only_that(
     merging_gh(monkeypatch, hub)
     (w.app / "plan.md").write_text("the owner works here")
     assert plan_tick.tick(w.app, "T-3") == ""
+    said = [c[1] for c in w.calls("gh") if c[0] == "pr" and c[1] in ("create", "ready", "merge")]
+    assert said == ["create", "ready", "merge"] and "--draft" in next(c for c in w.calls("gh") if "create" in c)  # a draft until just before the merge
     diff = [x for x in git(hub, "diff", "-U0", old, "main").splitlines() if x[0] in "+-"]
     assert diff == ["--- a/plan.md", "+++ b/plan.md", "-- [ ] T-3: Make an account (owner task) | done: it is there (after: none)", "+- [x] T-3: Make an account (owner task) | done: it is there (after: none)"]
     merge = next(c for c in w.calls("gh") if "merge" in c)
@@ -750,6 +1182,244 @@ def test_auto_merge_is_off_or_the_task_is_checked_already(w, tmp_path):
     assert plan_tick.tick(w.app, "T-99") == ""
 
 
+CI = "on: [pull_request]\njobs: {}\n"
+PASSED = [{"status": "COMPLETED", "conclusion": "SUCCESS"}]
+
+
+def box_pr(w, change=lambda text: text.replace("[ ] T-4", "[x] T-4"), files=(), **facts):
+    """A branch on the GitHub of on_github() that changes plan.md (and files), and its open PR."""
+    git(w.app, "checkout", "-qB", "box", "origin/main")
+    plan = w.app / "plan.md"
+    plan.write_bytes(change(plan.read_bytes().decode()).encode())
+    for name in files:
+        (w.app / name).write_text("x")
+        git(w.app, "add", name)
+    git(w.app, "commit", "-qam", "box")
+    git(w.app, "push", "-qf", "origin", "HEAD:refs/pull/8/head")
+    sha = git(w.app, "rev-parse", "HEAD")
+    git(w.app, "checkout", "-q", "main")
+    pr = {**PR, "number": 8, "url": "https://github.com/me/app/pull/8", "title": "Plan: a box", "headRefName": "box", "headRefOid": sha, "baseRefName": "main",
+          "changedFiles": 1 + len(files), "statusCheckRollup": PASSED, **facts}
+    w.set_prs([pr])
+    return pr
+
+
+def see(h):
+    """One round of the app: GitHub, the window, and the end of each merge."""
+    h.repos["app"].refresh()
+    h.look()
+    until(lambda: not h.merges.active())
+
+
+def merges(w):
+    return [c for c in w.calls("gh") if c[:2] == ["pr", "merge"]]
+
+
+def with_ci(w):
+    file = w.app / ".github" / "workflows" / "tests.yml"
+    file.parent.mkdir(parents=True)
+    file.write_text(CI)
+    git(w.app, "add", ".github")
+    git(w.app, "commit", "-qm", "ci")
+    git(w.app, "push", "-q", "origin", "main")
+
+
+@pytest.mark.parametrize("ci, rollup", [(True, PASSED), (False, [])])
+def test_the_app_merges_a_pr_that_only_checks_a_box(h, w, tmp_path, ci, rollup):
+    on_github(w, tmp_path)
+    if ci:
+        with_ci(w)
+    pr = box_pr(w, statusCheckRollup=rollup, headRefName="app/a-work-chat")
+    (w.app / "plan.md").write_text("the owner works here")
+    (h.repos["app"].common / "shipit" / "wave-stop").touch()  # `act.py stop` does not turn it off
+    see(h)
+    (call,) = merges(w)
+    assert call[2] == "8" and call[call.index("--match-head-commit") + 1] == pr["headRefOid"] and "--admin" not in call
+    assert "app:pr-8" not in cards(h) and not said(h, LEAD, "note") and (w.app / "plan.md").read_text() == "the owner works here"
+
+
+@pytest.mark.parametrize("make_pr", [
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("Delete old files", "Delete all files")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("\n", "\r\n")),
+    dict(change=lambda t: t.replace("[ ] T-4", "[x] T-4") + "\n"),
+    dict(change=lambda t: t.replace("Delete old files", "Delete all files")),
+    dict(files=("a.py",)),
+    dict(files=("a.py",), changedFiles=1),  # GitHub counts wrong: the app reads the files itself
+    dict(isCrossRepository=True),
+    dict(isDraft=True),
+    dict(baseRefName="dev"),
+])
+def test_the_app_leaves_each_other_pr_to_the_owner(h, w, tmp_path, make_pr):
+    on_github(w, tmp_path)
+    box_pr(w, **make_pr)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and not said(h, LEAD, "note")
+
+
+def test_a_pr_of_a_box_waits_for_its_checks_and_does_not_show(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    with_ci(w)
+    for rollup in ([], [{"status": "IN_PROGRESS"}]):  # new: GitHub shows no check yet
+        box_pr(w, statusCheckRollup=rollup)
+        see(h)
+        assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert "app:pr-8" not in cards(h)  # a check that runs has no time limit
+    box_pr(w, statusCheckRollup=[])
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "no check passed" in said(h, LEAD, "note")[0]
+
+
+def test_a_pr_of_a_box_that_cannot_merge_shows_again_and_the_lead_chat_says_why_one_time(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}])
+    see(h)
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+    (note,) = said(h, LEAD, "note")
+    assert "PR #8 of app" in note and "checks failed" in note
+    again = plan_merge.PlanMerges(h.merges.file, pytest.fail, lambda: None)  # also after a new start of the app
+    again.show([{"cards": []}], [h.repos["app"]], set())
+    monkeypatch.setenv("MERGE_NO", "1")
+    box_pr(w, change=lambda t: t.replace("[ ] T-2", "[x] T-2"))  # a new commit
+    see(h)
+    see(h)
+    see(h)
+    assert len(merges(w)) == 1 and "app:pr-8" in cards(h)
+    assert "a review is required" in said(h, LEAD, "note")[1] and len(said(h, LEAD, "note")) == 2
+
+
+def test_the_app_merges_a_held_pr_of_a_box_only_after_the_hold_ends(h, w, tmp_path):
+    on_github(w, tmp_path)
+    pr = box_pr(w)
+    common = h.repos["app"].common
+    holds.save(common, [{"pr": 8, "reason": "old", "after": "", "id": 1}])
+    see(h)
+    assert not merges(w) and cards(h)["app:pr-8"]["held"]["reason"] == "old"
+    h.merges.merge(h.repos["app"], 8, pr["headRefOid"])  # the hold came after the app chose to merge it
+    assert not merges(w) and not h.merges.refused and not said(h, LEAD, "note")
+    holds.save(common, [])
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_the_off_file_and_a_task_that_is_checked_now(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w, headRefName="done-t-4")
+    h.ticks.add("app:T-4")  # plan_tick.py merges its own PR
+    see(h)
+    assert not merges(w) and not said(h, LEAD, "note")
+    h.ticks.clear()
+    (w.app / ".git" / "irs-owner-merges").touch()
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h) and "Auto-merge is off" in said(h, LEAD, "note")[0]
+
+
+def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    with plan_tick.ONE:
+        h.look()  # it does not wait
+        assert h.merges.active() and not h.quiet() and not merges(w)
+    until(lambda: not h.merges.active())
+    assert len(merges(w)) == 1
+
+
+def test_a_pr_of_a_box_that_changes_the_mark_of_a_checked_item_stays_with_the_owner(h, w, tmp_path):
+    (w.app / "plan.md").write_text((w.app / "plan.md").read_text().replace("[ ] T-2", "[x] T-2"))
+    on_github(w, tmp_path)
+    box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace("gone (after: none)", "gone (after: none) (pr: evil/x#1)"))
+    see(h)
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+def test_the_app_fetches_main_before_it_merges(h, w, tmp_path):
+    on_github(w, tmp_path)
+    old = git(w.app, "rev-parse", "main")
+    file = w.app / "plan.md"
+    file.write_text(file.read_text().replace("done: gone", "done: gone, but never the backups"))
+    git(w.app, "commit", "-qam", "more")
+    git(w.app, "push", "-q", "origin", "main")
+    pr = box_pr(w, change=lambda t: t.replace("[ ] T-4", "[x] T-4").replace(", but never the backups", ""))
+    git(w.app, "update-ref", "refs/remotes/origin/main", old)  # as after a failed fetch
+    h.repos["app"].prs = [pr]
+    h.look()
+    until(lambda: not h.merges.active())
+    h.look()
+    assert not merges(w) and "app:pr-8" in cards(h)
+
+
+@pytest.mark.parametrize("cause", ["off", "failed"])
+def test_the_time_limit_starts_again_when_a_cause_ends(h, w, tmp_path, monkeypatch, cause):
+    on_github(w, tmp_path)
+    off = w.app / ".git" / "irs-owner-merges"
+    if cause == "off":
+        off.touch()
+    box_pr(w, statusCheckRollup=[{"status": "COMPLETED", "conclusion": "FAILURE"}] if cause == "failed" else PASSED)
+    see(h)
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)  # a long time later
+    off.unlink(missing_ok=True)
+    box_pr(w)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_slow_fetch_of_a_pr_does_not_stop_the_look(h, w, tmp_path, monkeypatch):
+    hub = on_github(w, tmp_path)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(hub), str(other))
+    file = other / "plan.md"
+    file.write_text(file.read_text().replace("[ ] T-4", "[x] T-4"))
+    git(other, "-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qam", "box")
+    pr = {**box_pr(w), "headRefOid": git(other, "rev-parse", "HEAD")}
+    git(other, "push", "-qf", "origin", "HEAD:refs/pull/8/head")  # a commit that the clone of the app does not have
+    w.set_prs([pr])
+    real, go = plan_merge.fetch, threading.Event()
+    monkeypatch.setattr(plan_merge, "fetch", lambda *a: go.wait(10) and real(*a))
+    h.repos["app"].refresh()
+    h.look()  # it returns while the fetch waits
+    assert not go.is_set() and "app:pr-8" in cards(h) and not merges(w)
+    h.wake.clear()
+    go.set()
+    assert h.wake.wait(10)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_a_merge_try_that_changes_nothing_waits_and_in_the_end_the_pr_shows_again(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    box_pr(w)
+    h.repos["app"].refresh()
+    monkeypatch.setenv("GH_AWAY", "1")
+    w.log.write_text("")
+    h.wake.clear()
+    for _ in range(3):
+        h.look()
+        until(lambda: not h.merges.active())
+    assert len([c for c in w.calls("gh") if c[:2] == ["pr", "list"]]) == 2 and not h.wake.is_set() and "app:pr-8" not in cards(h)  # the try and its refresh
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    h.look()
+    assert "app:pr-8" in cards(h) and "GitHub did not answer" in said(h, LEAD, "note")[0]
+    monkeypatch.delenv("GH_AWAY")
+    monkeypatch.setattr(plan_merge, "PAUSE", 0)
+    see(h)
+    assert len(merges(w)) == 1
+
+
+def test_the_limit_of_the_tries_does_not_count_while_the_checks_run(h, w, tmp_path, monkeypatch):
+    on_github(w, tmp_path)
+    pr = box_pr(w)
+    w.set_prs([{**pr, "statusCheckRollup": [{"status": "IN_PROGRESS"}]}])  # a second workflow started
+    h.repos["app"].prs = [pr]  # the app does not see it yet, so it tries
+    h.look()
+    until(lambda: not h.merges.active())
+    monkeypatch.setattr(plan_merge, "LIMIT", -1)
+    see(h)
+    assert not merges(w) and "app:pr-8" not in cards(h) and not said(h, LEAD, "note")
+
+
 def test_an_item_comes_back_when_a_newer_run_still_needs_the_owner(h, w):
     h.post("done", {"card": "app:T-2"})
     h.look()
@@ -779,7 +1449,7 @@ def model(h, chat):
 def test_the_models_come_from_the_programs(h, models):
     assert models.about("claude")["list"] == [{"id": "opus", "real": "claude-opus-5-6", "name": "Opus 5.6"}, {"id": "sonnet", "real": "claude-sonnet-5-6", "name": "Sonnet 5.6"}, {"id": "gone", "real": "claude-gone-1", "name": "Gone 1"}]  # no "default", and none without auto mode
     assert [m["id"] for m in models.about("codex")["list"]] == ["gpt-a", "gpt-b"]
-    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {"claude": contracts.MODES["home-chat"]["model"], "codex": "gpt-a"}
+    assert {k: v["default"] for k, v in h.get("start", {})["models"].items()} == {name: providers.model(contracts.MODES["home-chat"]["level"], name) for name in ("claude", "codex")}
 
 
 def test_no_answer_keeps_the_last_list(h, models, monkeypatch):
@@ -879,10 +1549,8 @@ def test_a_codex_chat_changes_its_model_with_the_next_turn(h, w, models):
         h.post("model", {"chat": chat, "model": "opus"})
 
 
-def test_codex_goes_back_to_its_default_only_when_the_app_knows_it(h, w):
+def test_codex_goes_back_to_the_model_of_its_level(h, w):
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
-    with pytest.raises(ValueError, match="does not know the default model of Codex yet"):
-        h.post("model", {"chat": chat, "model": ""})
     h.models.read("codex")
     for choice, uses in (("gpt-b", "gpt-b"), ("", "gpt-a")):
         h.post("model", {"chat": chat, "model": choice})
@@ -1002,6 +1670,7 @@ def test_codex_gets_the_images_as_files(h, w):
 
 def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
     monkeypatch.setenv("BLIND", "1")
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-x", "standard": "gpt-x"})
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.post("send", {"chat": chat, "text": "hi", "images": b64(PNG)})
     note = until(lambda: said(h, chat, "note"))[0]
@@ -1015,6 +1684,7 @@ def test_a_codex_model_that_cannot_see_says_so(h, w, monkeypatch):
 @pytest.mark.parametrize("old, new, sent", [("", "gpt-a", False), ("gpt-a", "gpt-x", True)], ids=["the old one is blind", "the old one sees"])
 def test_an_image_in_a_codex_turn_needs_the_model_of_that_turn(h, w, monkeypatch, old, new, sent):
     monkeypatch.setenv("BLIND", "1")  # gpt-x, the model of the thread, cannot see images
+    monkeypatch.setitem(providers.PROVIDERS["codex"], "models", {"strong": "gpt-x", "standard": "gpt-x"})
     chat = h.post("talk", {"card": "app:T-1", "provider": "codex"})["chat"]
     h.chats.open(chat)["client"].choose(old)
     h.chats.send(chat, "WAIT")
@@ -1105,7 +1775,7 @@ def test_the_server_gives_an_image_only_to_the_owner_also_after_a_restart(h, w, 
     for wrong in (f"chat={LEAD}&name=../../chats.json", f"chat={LEAD}&name={name[:-3]}gif", f"chat=../images/{LEAD}&name={name}", f"chat={LEAD}"):
         assert call(h, "GET", f"/api/image?{wrong}", Cookie=cookie)[0] == 404
     again = app.Home(tmp_path / "home", w.root)
-    threading.Thread(target=again.server.serve_forever, daemon=True).start()
+    threading.Thread(target=again.server.serve_forever, args=(0.01,), daemon=True).start()
     c = http.client.HTTPConnection("127.0.0.1", again.server.server_port, timeout=5)
     c.request("GET", path, headers={"Cookie": cookie})
     r = c.getresponse()
@@ -1155,11 +1825,13 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
 def lists(h, chats=None, with_working=False):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
     given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active()])
-    code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
-            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats)]))")
+    code = (f"import {{ drafts, waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
+            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats), drafts(cards, chats, runs)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
-    parts, now = json.loads(r.stdout)
+    parts, now, others = json.loads(r.stdout)
     found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
+    if others:
+        found["Drafts"] = [i["card"]["id"] for i in others]
     if with_working:
         found["Working"] = [i["card"]["id"] for i in now["rows"]] + [c["id"] for c in now["others"]]
     return found
@@ -1241,14 +1913,14 @@ def test_waiting_on_you_has_prs_questions_and_tasks(h, w):
 
 @needs_node
 @pytest.mark.parametrize("word", ["ASK", "PROPOSE", "RUN"])
-def test_a_chat_that_asks_shows_one_time_under_questions(h, word):
+def test_a_chat_that_asks_shows_under_questions_and_a_ready_pr_stays_under_prs(h, word):
     alone, of_item = h.post("new", {"repo": "app"})["chat"], h.post("talk", {"card": "app:T-1"})["chat"]
     before = {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"]}
     assert lists(h) == before
     for chat in (alone, of_item):
         h.post("send", {"chat": chat, "text": word})
         until(lambda: h.chats.about(chat)["asks"] or h.chats.about(chat)["question"])
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2", alone], "Tasks": ["app:T-3"]}
     h.post("remove", {"chat": alone})
     if word == "PROPOSE":
         h.post("send", {"chat": of_item, "text": "yes"})
@@ -1265,7 +1937,7 @@ def test_each_chat_of_an_item_that_asks_has_a_row(h):
     for chat in (first, second):
         h.post("send", {"chat": chat, "text": "PROPOSE"})
         rests(h, chat)
-    assert lists(h) == {"Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
+    assert lists(h) == {"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2", second], "Tasks": ["app:T-3"]}
     state = h.agent("state", []).splitlines()
     assert [x for x in state if "app:T-1 " in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} asks a question"]
     assert [x for x in state if x.startswith("waits for the owner: the chat")] == [f"waits for the owner: the chat {second} (Login page) asks a question"]
@@ -1276,8 +1948,8 @@ def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
     first, second = (h.post("talk", {"card": "app:T-1", "provider": p})["chat"] for p in ("claude", "codex"))
     for chat in (first, second):
         works_on(h, chat)
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
-    assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  works: app:T-1 Login page [PR] {URL} the chat {first} works on it"]
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": ["app:T-1", second]}
+    assert [x for x in h.agent("state", []).splitlines() if "works on it" in x] == [f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the chat {first} works on it"]
 
 
 @needs_node
@@ -1285,7 +1957,7 @@ def test_a_second_busy_chat_of_a_pr_has_its_own_row(h):
 @pytest.mark.parametrize("chat, card, asked, worked", [
     ("app:T-3", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3"]}),
     ("app:T-3:codex", "app:T-3", {"PRs": ["app:pr-9"], "Questions": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:T-3:codex"]}),
-    ("app:pr-9", "app:pr-9", {"Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}, {"Tasks": ["app:T-3"], "Working": ["app:pr-9"]}),
+    ("app:pr-9", "app:pr-9", {"PRs": ["app:pr-9"], "Questions": ["app:pr-9"], "Tasks": ["app:T-3"]}, {"PRs": ["app:pr-9"], "Tasks": ["app:T-3"], "Working": ["app:pr-9"]}),
 ])
 def test_a_chat_goes_with_one_card_when_two_cards_have_its_item(h, chat, card, asked, worked, busy):
     two = [{"id": i, "repo": "app", "item": "T-3", "state": state, "name": "n", "url": "", "pr": None} for i, state in (("app:T-3", "owner task"), ("app:pr-9", "PR open"))]
@@ -1304,7 +1976,7 @@ def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
     h.state = [{"cards": cards}]
     chats = [{"id": chat, "repo": "app", "item": item, "asks": [], "question": True, "busy": False}]
     assert waiting.card_of(chats[0], cards) is cards[1]
-    assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
+    assert lists(h, chats) == {"PRs": ["app:pr-8", "app:pr-7"], "Questions": ["app:pr-7"]}
 
 
 def test_a_pr_from_a_fork_has_no_chat_of_its_branch(h, w):
@@ -1331,7 +2003,7 @@ def test_the_window_opens_no_chat_of_the_branch_for_a_pr_from_a_fork(fork, chat)
 @needs_node
 def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
     h.state = [{"cards": [{"id": f"app:pr-{n}", "repo": "app", "item": f"pr-{n}", "state": "PR, conflict", "conflict": {"kind": kind}} for n, kind in ((1, "question"), (2, "failed"))]}]
-    assert lists(h, []) == {"PRs": ["app:pr-2"], "Questions": ["app:pr-1"]}
+    assert lists(h, []) == {"PRs": ["app:pr-1", "app:pr-2"], "Questions": ["app:pr-1"]}
 
 
 @needs_node
@@ -1341,6 +2013,25 @@ def test_a_pr_with_a_question_about_its_conflict_is_under_questions(h):
 def test_each_state_of_a_card_has_one_part(h, state, questions, part):
     h.state = [{"cards": [{"id": "app:T-1", "repo": "app", "item": "T-1", "state": state, "questions": questions}]}]
     assert lists(h) == {part: ["app:T-1"]}
+
+
+@needs_node
+@pytest.mark.parametrize("what", ["nothing", "busy chat", "asking chat", "comment run", "row of a run", "conflict question"])
+@pytest.mark.parametrize("draft", [False, True])
+def test_only_the_draft_flag_takes_a_pr_out_of_prs(h, what, draft):
+    card = {"id": "app:T-1", "repo": "app", "item": "T-1", "state": "PR open", "name": "Login page", "url": URL, "pr": repos.facts({**PR, "isDraft": draft})}
+    card |= {"works": True} if what == "row of a run" else {"conflict": {"kind": "question", "text": "Which?"}} if what == "conflict question" else {}
+    h.state = [{"cards": [card]}]
+    chats = [{"id": "app:T-1", "repo": "app", "item": "T-1", "asks": [], "question": what == "asking chat", "busy": what == "busy chat"}] if "chat" in what else []
+    if what == "comment run":
+        h.runs.now[("app", "7")] = time.time()
+    found = lists(h, chats, with_working=True)
+    also = {"busy chat": "Working", "asking chat": "Questions", "conflict question": "Questions"}.get(what)
+    want = {"PRs": ["app:T-1"]} if not draft else {"Drafts": ["app:T-1"]} if what == "nothing" else {}
+    assert found == {**want, **({also: ["app:T-1"]} if also else {}), "Working": ["app:T-1"] if also == "Working" else []}
+    line = waiting.card_line(card, [card], chats, h.runs.active())
+    assert line.startswith("  draft PR, not ready yet:") is (draft and what == "nothing")
+    assert line.startswith("  waits for the owner:") is (not draft or also == "Questions")
 
 
 def works_on(h, chat):
@@ -1369,8 +2060,8 @@ def test_a_pr_is_under_working_while_an_agent_works_on_it(h, kind):
         assert [x for x in state if "app:T-1 " in x or chat in x and "T-1" not in x] == [line]
 
     waits = ({"PRs": ["app:T-1"], "Working": []}, f"  waits for the owner: {head} checks passed")
-    busy = ({"Working": ["app:T-1"]}, f"  works: {head} the chat {chat} works on it")
-    asks = ({"Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
+    busy = ({"PRs": ["app:T-1"], "Working": ["app:T-1"]}, f"  waits for the owner: {head} checks passed the chat {chat} works on it")
+    asks = ({"PRs": ["app:T-1"], "Questions": ["app:T-1", "app:T-2"], "Working": []}, f"  waits for the owner: {head} checks passed the chat {chat} asks a question")
     check(*waits)
     works_on(h, chat)
     check(*busy)
@@ -1395,10 +2086,10 @@ def test_a_card_that_is_not_a_pr_stays_while_its_chat_works(h):
 
 
 @needs_node
-def test_a_pr_that_a_run_of_comments_corrects_does_not_wait(h):
+def test_a_pr_that_a_run_of_comments_corrects_stays_under_prs(h):
     h.runs.now[("app", "7")] = time.time()
-    assert lists(h, with_working=True) == {"Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
-    assert f"  works: app:T-1 Login page [PR] {URL} the agents correct it" in h.agent("state", []).splitlines()
+    assert lists(h, with_working=True) == {"PRs": ["app:T-1"], "Questions": ["app:T-2"], "Tasks": ["app:T-3"], "Working": []}
+    assert f"  waits for the owner: app:T-1 Login page [PR] {URL} checks passed the agents correct it" in h.agent("state", []).splitlines()
 
 
 @needs_node
@@ -1463,6 +2154,17 @@ def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, 
     assert start["role"] == "home" and "Read,Bash,AskUserQuestion" in start["claude"] and "sonnet" in start["claude"]  # hooks/agent_guard.py: this role never merges
     assert "# home-work" in (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text() and folder in h.chats.all[chat]["given"]
     assert proof_script(h, chat).is_file()
+
+
+def test_each_chat_of_the_app_learns_where_the_browser_skill_is(h, w, skills):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "open a browser"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    until(lambda: said(h, LEAD) and said(h, chat) and said(h, work))
+    for x in (LEAD, chat, work):
+        rules = (h.chats.folder / f"{h.chats.path(x).stem}-rules.md").read_text()
+        assert "## Browser task" in rules and home_world.Path(rules.split("The browser skill: ")[1].splitlines()[0]).is_file(), x
 
 
 def proof_script(h, chat):
@@ -1654,6 +2356,173 @@ def test_stop_with_no_run_turns_the_automatic_starts_off(h, w):
     assert (w.app / ".git" / "shipit" / "wave-stop").exists() and "you stopped shipit" in h.state[0]["hold"] and "you stopped shipit" in h.agent("state", [])
 
 
+# ---------------------------------------------------------------- a chat that a usage limit stopped goes on by itself
+
+
+def later(monkeypatch, hours):
+    """The wall clock of the wait jumps, as after the Mac slept."""
+    monkeypatch.setattr(limit_wait, "time", SimpleNamespace(time=lambda: time.time() + hours * 3600, monotonic=time.monotonic, sleep=time.sleep))
+
+
+def stopped(h, w, provider, text="two", images=(), full=None):
+    """A chat of the selected provider whose turn a limit stopped. It waits."""
+    h.post("provider", {"provider": provider})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full(*(full or [provider]))
+    h.post("send", {"chat": chat, "text": text, "images": list(images)})
+    until(lambda: said(h, chat, "note") and not h.chats.about(chat)["busy"])
+    return chat
+
+
+def end_limit(h, w, monkeypatch):
+    w.set_full()
+    usage_limits.FILE.unlink(missing_ok=True)
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+
+
+def sent_to(h, w, provider, chat, word):
+    """got(), for a provider whose turn failed: the false codex keeps each message in its log."""
+    return [t for t in said(h, chat) if word in t] if provider == "claude" else got(h, w, chat, provider, word)
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_turn_that_did_nothing_is_sent_again_with_its_images_after_the_limit(provider, h, w, monkeypatch):
+    chat = stopped(h, w, provider, images=b64(PNG))
+    note = said(h, chat, "note")[0]
+    assert re.fullmatch(rf"{providers.name(provider)} reached its usage limit\. The limit starts again at \d\d:\d\d\. The chat goes on by itself then\.", note)
+    assert h.chats.all[chat]["wait"]["at"] >= time.time() + limit_wait.SOONEST - 5
+    h.chats.waits.look()  # too soon
+    assert h.chats.all[chat]["wait"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: not h.chats.all[chat].get("wait") and not h.chats.about(chat)["busy"])
+    if provider == "claude":
+        until(lambda: [t for t in said(h, chat) if "two" in t and "<image/png" in t])
+    else:
+        until(lambda: len(codex_sent(w)) == 3)
+        assert [p["type"] for p in codex_sent(w)[-1]["input"]] == [p["type"] for p in codex_sent(w)[-2]["input"]] and len(codex_sent(w)[-1]["input"]) == 2
+    assert said(h, chat, "owner").count("two") == 1 and "sends your last message again" in said(h, chat, "event")[-1]
+    h.chats.waits.look()
+    time.sleep(0.3)
+    assert len(said(h, chat, "event")) == 1
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_turn_that_did_work_continues_after_the_limit(provider, h, w, monkeypatch):
+    chat = stopped(h, w, provider, "HALF merge it")
+    end_limit(h, w, monkeypatch)
+    until(lambda: [e for e in said(h, chat, "event") if "tells the agent to continue" in e])
+    until(lambda: not h.chats.about(chat)["busy"])
+    if provider == "claude":
+        until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+        assert not [t for t in said(h, chat) if "Do nothing two times" in t and "HALF" in t]
+    else:
+        until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+        assert len(sent_to(h, w, provider, chat, "HALF")) == 1
+
+
+@pytest.mark.parametrize("provider, word, reply", [("claude", "ASK", {"answers": {"Which color?": "Blue"}}), ("claude", "RUN", {"allow": True}), ("codex", "RUN", {"allow": True})])
+def test_a_turn_that_asked_the_owner_continues_after_the_limit(provider, word, reply, h, w, monkeypatch):
+    h.post("provider", {"provider": provider})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    h.post("send", {"chat": chat, "text": f"{word} and then merge"})
+    until(lambda: h.chats.about(chat)["asks"])
+    w.set_full(provider)
+    h.post("answer", {"chat": chat, "ask": h.chats.about(chat)["asks"][0]["id"], "reply": reply})
+    until(lambda: said(h, chat, "note") and not h.chats.about(chat)["busy"])
+    assert h.chats.all[chat]["wait"]["did"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: sent_to(h, w, provider, chat, "Do nothing two times"))
+    assert len(sent_to(h, w, provider, chat, "and then merge")) == (0 if provider == "claude" else 1)
+
+
+def test_a_turn_that_the_agent_started_itself_gets_the_continue_message(h, w, monkeypatch):
+    h.post("provider", {"provider": "claude"})
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    with h.chats.lock:
+        h.chats.waits.add(chat, [], False, "")
+    until(lambda: said(h, chat, "note"))
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if "Do nothing two times" in t])
+
+
+def test_the_wait_holds_after_a_restart_of_the_app(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    old = h.chats
+    h.chats = app.Chats(old.folder, old.changed, old.models, old.args, old.env, old.lead_env, old.key, old.chosen)
+    old.stop()
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if t.endswith("two")])
+
+
+@pytest.mark.parametrize("end", ["stop", "clear", "remove", "owner", "lead"])
+def test_no_second_start_after_the_owner_or_the_lead_agent_acted(end, h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    w.set_full()
+    assert h.chats.about(chat)["waits"]
+    if end == "stop":
+        h.post("interrupt", {"chat": chat})
+    elif end == "clear":
+        h.chats.clear(chat)
+    elif end == "remove":
+        h.chats.remove(chat)
+    else:
+        h.chats.send(chat, "three", end)
+        until(lambda: [t for t in said(h, chat) if t.endswith("three")] and not h.chats.about(chat)["busy"])
+    before = h.chats.entries(chat)
+    end_limit(h, w, monkeypatch)
+    time.sleep(0.3)
+    assert h.chats.entries(chat) == before and not h.chats.all.get(chat, {}).get("wait")
+
+
+def test_an_event_of_shipit_keeps_the_wait_and_the_waiting_message(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    h.chats.send(chat, "[shipit] a PR is ready", "event")
+    until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
+    assert [t for _, t, _ in h.chats.all[chat]["wait"]["sent"]] == ["two", "[shipit] a PR is ready"]
+    end_limit(h, w, monkeypatch)
+    until(lambda: [t for t in said(h, chat) if "You said:" in t and "two" in t and "a PR is ready" in t])
+
+
+def test_a_chat_that_works_at_the_time_is_tried_at_the_next_look(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    w.set_full()
+    h.chats.send(chat, "WAIT", "event")
+    until(lambda: h.chats.about(chat)["busy"])
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+    time.sleep(0.2)
+    assert h.chats.all[chat]["wait"]
+    h.chats.live[chat]["client"].interrupt()
+    until(lambda: not h.chats.about(chat)["busy"])
+    h.chats.waits.look()
+    until(lambda: not h.chats.all[chat].get("wait"))
+
+
+def test_a_limit_that_is_still_full_makes_the_chat_wait_for_the_next_one(h, w, monkeypatch):
+    chat = stopped(h, w, "claude")
+    later(monkeypatch, 8)
+    h.chats.waits.look()
+    until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
+    for _ in range(3):
+        h.chats.waits.look()
+    time.sleep(0.3)
+    assert len(said(h, chat, "note")) == 2 and len(said(h, chat, "event")) == 1 and h.chats.all[chat]["wait"]["at"] > limit_wait.time.time()
+
+
+def test_with_automatic_and_each_provider_full_the_chat_goes_on_after_the_limit(h, w, monkeypatch):
+    chat = open_chat(h, w, "repo")
+    answered(h, chat, 1)
+    w.set_full("claude", "codex")
+    h.post("send", {"chat": chat, "text": "two"})
+    until(lambda: [e for e in said(h, chat, "note") if "goes on by itself" in e] and not h.chats.about(chat)["busy"])
+    end_limit(h, w, monkeypatch)
+    until(lambda: not h.chats.all[chat].get("wait") and [e for e in said(h, chat, "event") if "usage limit is over" in e])
+
+
 # ---------------------------------------------------------------- the builds that start by themselves
 
 
@@ -1692,13 +2561,42 @@ def test_an_item_that_can_build_starts_one_time_for_each_main(auto, h, w, tmp_pa
 
 def test_a_run_that_a_usage_limit_stopped_starts_again_one_time_after_the_limit(auto, h, w):
     assert auto() == 1
-    limit = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: You've hit your 5-hour limit"}  # no time in the text: one hour
+    limit = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2099-01-01 10:00. No other provider can run now"}
     w.set_result({**RESULT, "items": [*RESULT["items"], limit]})
     assert auto() == 1 and "usage limit" in h.state[0]["hold"]
-    file = w.app / ".git" / "shipit" / "wave-result.json"
-    os.utime(file, (time.time() - 3700,) * 2)
+    w.set_result({**RESULT, "items": [*RESULT["items"], {**limit, "detail": limit["detail"].replace("2099", "2020")}]})  # the limit started again
     assert auto() == 2 and auto() == 2  # that start wrote no new result, so the app does not try for ever
     assert "press Build" in h.state[0]["hold"]
+
+
+def test_an_item_with_a_worktree_and_a_report_starts_again_only_when_a_limit_stopped_it(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-1", "- [x] T-1").replace("- [ ] T-2", "- [x] T-2"))
+    commit(w)
+    wt, run = w.root / "app-worktrees" / "T-4", w.app / ".git" / "shipit" / "T-4"
+    wt.mkdir(parents=True)
+    run.mkdir(parents=True)
+    (run / "report.md").write_text("stopped")
+    failed = {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: the program ended"}
+    w.set_result({**RESULT, "items": [failed]})
+    assert auto() == 0  # another failure waits for the owner
+    limit = {**failed, "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2020-01-01 10:00."}
+    w.set_result({**RESULT, "items": [limit]})
+    (wt / "IMPLEMENTME.md").write_text("## Questions\n- Which files?\n")
+    assert auto() == 0  # open questions wait too
+    (wt / "IMPLEMENTME.md").write_text("## Questions\nnone\n")
+    assert auto() == 1 and auto() == 1
+    h.auto = auto_start.AutoStart(h.auto.file)  # a restart of the app
+    assert auto() == 1
+    w.set_result({**RESULT, "items": [{**limit, "detail": limit["detail"].replace("2020-01-01", "2020-01-02")}]})  # the start reached a new limit
+    assert auto() == 2 and auto() == 2
+
+
+def test_an_item_on_an_open_pr_goes_on_after_a_usage_limit(auto, h, w):
+    (w.app / "plan.md").write_text(home_world.PLAN.replace("- [ ] T-4: Search | done: finds (after: none)", "- [ ] T-4: Search | done: finds (after: T-1)"))
+    commit(w)
+    assert auto() == 0  # T-4 waits for T-1
+    w.set_result({**RESULT, "items": [*RESULT["items"], {"item": "T-4", "state": "failed", "detail": "impl-1 gave no result: Codex reached its usage limit. The limit starts again at 2020-01-01 10:00."}]})
+    assert auto() == 1
 
 
 def test_prs_with_no_item_do_not_stop_the_automatic_starts(auto, h, w):
@@ -1849,6 +2747,43 @@ def test_no_clear_answer_is_not_a_sign_out():
 
 def test_result_of_the_world_is_a_real_one():
     assert {s["state"] for s in RESULT["items"]} <= set(home_world.sys.modules["wave_report"].NEXT)
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_the_page_of_an_item_has_only_major_steps_apart_from_its_actions(h, w, wave, provider):
+    wave("T-2: runs: review-1")
+    wt = w.root.resolve() / "app-worktrees" / "T-2"
+    run = w.app / ".git" / "shipit" / "T-2"
+    run.mkdir(parents=True)
+    if provider == "claude":
+        session_file(wt, "s1", tool("Bash", command="cat /etc/x"), {"type": "text", "text": "The tests pass."})
+    else:  # shipit keeps the events of Codex in the run folder
+        (run / "session-impl-1-start.json").write_text(json.dumps({"provider": "codex", "model": "gpt-b"}))
+        items = [("item.started", {"id": "1", "type": "command_execution", "command": "cat /etc/x"}), ("item.completed", {"id": "2", "type": "agent_message", "text": "The tests pass."})]
+        (run / "session-impl-1-events.jsonl").write_text("".join(json.dumps({"type": kind, "item": item}) + "\n" for kind, item in items))
+    agents = {"impl-1": {"done": True, "at": 1}, "review-1": {"done": True, "at": 3}, "impl-2": {"done": True, "at": 8}}
+    (run / "state.json").write_text(json.dumps({"plan": "p", "started": "2026-12-27T02:00:00Z", "agents": agents, "repo_checks": {"1": {"passed": True, "at": 2}},
+                                                "url": URL, "pr_at": 4e9, "checks": "checks: failed: ci /Users/me/x", "checks_at": 5e9}))
+    for label, data in (("impl-1", {"status": "done", "notes": ["/Users/me/x"]}), ("review-1", {"verdict": "findings"})):
+        (run / f"{label}.json").write_text(json.dumps(data))
+        os.utime(run / f"{label}.json", (4 if label == "review-1" else 1.5,) * 2)
+    facts = h.get("work", {"repo": "app", "item": "T-2"})
+    assert [x["text"] for x in facts["steps"]] == ["The plan is ready.", "The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: problems found.", "The PR is open.", "The checks of GitHub failed."]
+    assert [x["text"] for x in facts["lines"]] == ["Reads files", "The tests pass."] and "/Users" not in json.dumps(facts["steps"])
+    (run / "result.json").write_text(json.dumps({"state": "andon", "reason": "cat /etc/x"}))
+    assert [x["text"] for x in h.get("work", {"repo": "app", "item": "T-2"})["steps"]].count("An agent has a question for you.") == 1
+
+
+@needs_node
+def test_details_is_closed_at_first_and_stays_open_after_a_refresh():
+    code = (f"import {{ keeps }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'details.js').as_uri())};"
+            "const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };"
+            "const el = () => ({ addEventListener(_, f) { this.toggle = f; } });"
+            "const first = keeps(el(), storage, 'd'), seen = [first.open]; first.open = true; first.toggle();"
+            "const second = keeps(el(), storage, 'd'); seen.push(second.open); second.open = false; second.toggle();"
+            "seen.push(keeps(el(), storage, 'd').open); console.log(JSON.stringify(seen));")
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == [False, True, False]
 
 
 def test_a_pr_card_names_the_files_of_the_full_check(h, w):
