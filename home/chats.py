@@ -88,7 +88,7 @@ class Chats:
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
-        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
+        return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
                 "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 

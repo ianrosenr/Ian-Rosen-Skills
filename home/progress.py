@@ -1,5 +1,7 @@
 """What the agents do now on one item, or on the comments of one PR: the facts for its page in the window. It only reads.
 
+`steps` are the major steps (item_steps.py). `lines` are the single actions and the texts of the agents: the page keeps them behind `Details`.
+
 The newest actions come from the files of each session. shipit writes `session-<label>-start.json` in the run folder at the start of each session: it names the provider.
 A provider whose adapter has `actions()` keeps the events of a session in the run folder (Codex). Claude Code writes its own files in ~/.claude/projects.
 An item can have sessions of more than one provider, so the provider of each session decides where its actions come from, not the choice of the owner.
@@ -12,12 +14,14 @@ import re
 import time
 from pathlib import Path
 
+import item_steps
 import providers
 from board import stage
 from conflict_pr import WORKS, state_file
 from plan_md import parse_plan
 from repos import ITEM_BRANCH, seconds
 from run_record import read_json
+from shell import common_dir
 from wave_report import PULL
 
 SHOWN, FILES, TAIL = 40, 4, 1_000_000  # the newest actions, the newest sessions, and the last bytes of each session
@@ -90,9 +94,9 @@ def started(runs, since):
 def recorded(runs, since, folder):
     """The actions of the sessions whose provider keeps its events in the run folder. The adapter of the provider reads them."""
     out = []
-    for _, start, file in started(runs, since):
+    for _, start, file in started(runs, 0):  # a session that started before `since` can still write
         adapter, events = providers.adapter(providers.of_session(start)), file.with_name(f"{file.stem}-events.jsonl")
-        if not hasattr(adapter, "actions") or not events.exists():
+        if not hasattr(adapter, "actions") or not events.exists() or events.stat().st_mtime < since:
             continue
         with events.open("rb") as f:
             f.seek(max(0, events.stat().st_size - TAIL))
@@ -123,9 +127,11 @@ def of_item(repo, look, tid, chats):
     url = pull[0] if pull else next((p["url"] for p in repo.prs or [] if (m := ITEM_BRANCH.match(p["headRefName"])) and f"T-{m[1]}" == tid), "")
     other = item["repo"].split("/")[-1] if item and item["repo"] else ""  # wave.py builds the item there
     folder = repo.folder.parent / f"{other or repo.name}-worktrees" / (f"{repo.name}-{tid}" if other else tid)
-    runs = [repo.common / "shipit" / tid]
-    return {"name": row.get("name") or item["name"], "repo": repo.name, "item": tid, "works": works, "word": row["word"] if works else GROUPS.get(row.get("group"), "not in this run any more"),
-            "since": row.get("since", 0), "run": began, "task": task, "done": done, "url": url, "lines": newest(folder, began, chats, runs) if began else [], "provider": runs_now(runs, began, works)}
+    run_dir = (common_dir(folder) if folder.is_dir() else repo.common) / "shipit" / tid
+    asks = any(c["id"] == f"{repo.name}:{tid}" and c.get("state") in ("needs you", "andon") for c in look.get("cards", []))
+    started_at = when((read_json(run_dir / "state.json") or {}).get("started"))
+    return {"steps": item_steps.of_item(run_dir, folder / "IMPLEMENTME.md", started_at, asks), "name": row.get("name") or item["name"], "repo": repo.name, "item": tid, "works": works, "word": row["word"] if works else GROUPS.get(row.get("group"), "not in this run any more"),
+            "since": row.get("since", 0), "run": began, "task": task, "done": done, "url": url, "lines": newest(folder, began, chats, [run_dir]) if began else [], "provider": runs_now([run_dir], began, works)}
 
 
 def of_conflict(repo, number, row, chats):
@@ -133,7 +139,7 @@ def of_conflict(repo, number, row, chats):
     pr, state = next(p for p in repo.prs if str(p["number"]) == number), read_json(state_file(repo.common, number)) or {}
     began = state.get("at", 0) if state.get("state") == WORKS else 0
     runs = list(state_file(repo.common, number).parent.glob(f"{number}-*"))
-    return {"name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "GitHub shows no conflict, or you get a question",
+    return {"steps": item_steps.of_conflict(state_file(repo.common, number).parent, number, began), "name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "GitHub shows no conflict, or you get a question",
             "task": "Merge main into the branch of the PR, and keep the work of both sides", "provider": runs_now(runs, began, True),
             "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"conflict-{number}", began, chats, runs) if began else []}
 
@@ -147,7 +153,8 @@ def of_comments(repo, number, run, chats):
     if states and (steps := (read_json(max(states, key=lambda p: p.stat().st_mtime)) or {}).get("agents")):
         label = list(steps)[-1]
         word = "corrects the PR" if label.startswith("impl") else stage("runs", label)[1]
+    steps = item_steps.of_comments(repo.common / "shipit" / tid, began) if tid else []
     runs = [p.parent for p in states]
-    return {"name": f"Your comments on PR {number}", "repo": repo.name, "item": tid, "works": bool(run), "word": word, "since": 0, "run": began, "provider": runs_now(runs, began, bool(run)),
+    return {"steps": steps, "name": f"Your comments on PR {number}", "repo": repo.name, "item": tid, "works": bool(run), "word": word, "since": 0, "run": began, "provider": runs_now(runs, began, bool(run)),
             "task": f"Correct the PR as your comments say: {pr['title']}" if pr else "", "done": "", "url": pr["url"] if pr else f"https://github.com/{repo.github}/pull/{number}",
             "lines": newest(repo.folder, began, chats, runs) if run else []}

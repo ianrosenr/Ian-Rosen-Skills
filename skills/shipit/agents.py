@@ -4,6 +4,8 @@ An agent that is done never runs a second time: state.json has its label, and it
 An agent that was stopped in the middle runs again. Its half-done work goes to a branch `old/...` first.
 """
 
+import time
+
 import providers
 import usage_limits
 from contracts import MODES
@@ -58,7 +60,7 @@ class Agents:
                 self.note(f"{label} was stopped in the middle. Its half-done work is in the branch {branch}")
         if self.stopping():
             raise End(PAUSED, f"you stopped the run before {label}")
-        self.state["agents"][label] = {"before": run("git", "rev-parse", "HEAD", cwd=self.wt), "mode": mode, "added": list(added)}
+        self.state["agents"][label] = {"before": run("git", "rev-parse", "HEAD", cwd=self.wt), "mode": mode, "added": list(added), "at": time.time()}
         self.state.save()
         out.unlink(missing_ok=True)
         text = prompt(out)
