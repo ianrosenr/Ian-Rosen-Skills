@@ -10,6 +10,10 @@ def asks(chat):
     return bool(chat["asks"] or chat["question"])
 
 
+def has_question(card):
+    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question"
+
+
 def card_of(chat, cards):
     """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card.
     A PR from a fork gets a chat only by the card id."""
@@ -27,17 +31,22 @@ def card_line(card, cards, chats, runs):
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
+    hold = f" On hold: {card['held']['reason']}" if card.get("held") else ""
     draft = bool(is_pr and pr and pr["draft"])
     busy = next((c for c in mine if c["busy"]), None) if is_pr else None
     if busy:
         doing = f"the chat {busy['id']} works on it"
+    elif is_pr and hold and not has_question(card):
+        return f"  on hold, does not wait for the owner: {head}{hold}"
     elif is_pr and pr and any(r["repo"] == card["repo"] and str(r["pr"]) == str(pr["number"]) for r in runs):
         doing = "the agents correct it"
     else:
         doing = "the agents work on it" if card.get("works") else ""
+    if busy and hold and not has_question(card):
+        return f"  works: {head} {doing}{hold}"
     if draft and card.get("conflict", {}).get("kind") != "question":  # a draft never waits for a merge
-        return f"  works: {head} {doing}" if doing else f"  draft PR, not ready yet: {head} checks {pr['checks']}"
-    return f"{wait} {doing}".rstrip()
+        return f"  works: {head} {doing}{hold}" if doing else f"  draft PR, not ready yet: {head} checks {pr['checks']}{hold}"
+    return f"{wait} {doing}".rstrip() + hold
 
 
 def chats_alone(cards, chats, sessions: Iterable[SessionRow] = ()):

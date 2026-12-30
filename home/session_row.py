@@ -25,6 +25,7 @@ class RepoLook(TypedDict):
     rows: list[dict[str, object]]
     cards: list[dict[str, object]]
     checked: list[dict[str, str]]
+    held: dict[str, dict[str, str]]  # the work chats with a hold (held.py)
 
 
 class Look(RepoLook):

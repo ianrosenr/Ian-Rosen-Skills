@@ -134,6 +134,18 @@ def test_a_repo_with_no_checks_is_not_merged(w):
     assert r.returncode == 1 and "repo has no CI" in r.stdout and not w.calls("merge")
 
 
+@pytest.mark.parametrize("on", [{"pr": 7}, {"branch": "work"}])
+def test_a_hold_stops_the_merge_until_it_ends(w, on):
+    holds = w.app / ".git" / "shipit" / "holds.json"
+    holds.parent.mkdir()
+    holds.write_text(json.dumps({"holds": [{**on, "reason": "old", "after": "", "id": 1}]}))
+    r = w.open("--merge")
+    assert r.returncode == 1 and r.stdout.splitlines()[-1] == "stopped: the PR is on hold: old" and not w.calls("merge"), r.stdout + r.stderr
+    holds.write_text(json.dumps({"holds": []}))
+    r = w.open("--merge")
+    assert r.returncode == 0 and len(w.calls("merge")) == 1, r.stdout + r.stderr
+
+
 def test_the_owner_file_stops_the_merge(w):
     (w.app / ".git" / "irs-owner-merges").touch()
     r = w.open("--merge")

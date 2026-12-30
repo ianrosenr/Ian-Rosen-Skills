@@ -1,4 +1,4 @@
-"""The shell commands of each chat, with their output, for the terminal panel. One file for each chat, so that the app can delete it with the chat.
+"""The shell commands of each chat, with their output, for "Agent commands". One file for each chat, so that the app can delete it with the chat.
 
 An output is untrusted, can be very long and can hold a secret. So the app keeps it only after safe().
 """

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
+import holds  # noqa: E402
 import plan_pr  # noqa: E402
 
 # The fake gh writes each call to gh.log. checks.json holds the answer of `gh pr checks`. merge-fails makes `gh pr merge` fail.
@@ -65,6 +66,22 @@ def test_plan_text_is_plan_md_docs_readmes_and_the_root_agents_md_and_claude_md(
 def test_a_plan_pr_with_passing_checks_merges_as_a_squash_for_its_reviewed_head(repo):
     assert plan_pr.merge(pr("plan.md", "docs/adr/0052-x.md", "AGENTS.md"), repo, timeout=0) == (True, "#7")
     assert calls(repo, "pr", "merge") == [["pr", "merge", "7", "--squash", "--delete-branch", "--match-head-commit", "abc"]]
+
+
+@pytest.mark.parametrize("hold, more", [({"pr": 7}, {}), ({"branch": "work-x-1"}, {"headRefName": "work-x-1"})])
+def test_a_held_plan_pr_does_not_merge(repo, hold, more):
+    holds.save(repo / ".git", [{**hold, "reason": "old length", "after": "", "id": 1}])
+    assert plan_pr.merge({**pr("plan.md"), **more}, repo, timeout=0) == (False, "#7: on hold: old length")
+    assert not calls(repo, "pr", "merge")
+
+
+def test_a_pr_from_a_fork_never_merges_alone(repo):
+    """Anyone can open one, also with the branch name and the code of a held PR."""
+    fork = {**pr("plan.md"), "headRefName": "docs-x", "isCrossRepository": True}
+    assert plan_pr.merge_open([fork, {**fork, "headRefName": "plan-chunk-3"}], "", repo) == ([], False)
+    (repo.parent / "prs.json").write_text(json.dumps([{**pr("plan.md"), "isCrossRepository": True}]))
+    assert plan_pr.merge_chunk(3, repo, timeout=0)[0] is False
+    assert plan_pr.merge(fork, repo, timeout=0) == (False, "#7 is from a fork") and not calls(repo, "pr", "merge")
 
 
 def test_a_code_file_failed_checks_or_the_off_file_leave_the_pr_for_the_owner(repo):

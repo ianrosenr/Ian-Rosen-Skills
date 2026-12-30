@@ -35,6 +35,7 @@ NEXT = {
     **dict.fromkeys(DONE + WAITS, ""),
 }
 REVIEW = ("PR", "PR open", "PR, no CI", "PR, CI not done")  # states that get the steps of a review
+HELD = re.compile(r"(?:\| |^#\d+: )on hold: ")  # the words of holds.said() in a detail
 PLACE = re.compile(r" \([^()]*[/.][^()]*\)$")  # the file at the end of a reason
 PULL = re.compile(r"https://\S+?/([\w.-]+/[\w.-]+)/pull/(\d+)")
 
@@ -176,11 +177,16 @@ def render(out, again, chunk_reports=(), width=90, color=False, talk=""):
             if n > 1:
                 page.gap()
             page.add(name(s["item"]), f"  {n}. ", style=BOLD)
-            if s["state"] not in ("PR", "PR open", "owner task"):
+            held = HELD.search(s["detail"])
+            if s["state"] not in ("PR", "PR open", "owner task") and not held:
                 page.add(next_step(s["state"]) or s["state"], pad)
             pull = PULL.search(s["detail"])
             if s["state"] == "owner task":
                 add_task(s)
+            elif held and pull:  # never a command that merges it
+                page.exact(pull[0], pad)
+                page.add(f"On hold: {s['detail'][held.end():]}", pad)
+                page.add("Do not merge it. End the hold first: the card in shipit home has the button.", pad)
             elif s["state"] in REVIEW and pull:
                 add_pr(s, pull[0])
             else:

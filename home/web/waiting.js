@@ -20,15 +20,16 @@ const PART = { grill: "Grill", architecture: "Architecture", ready: "Ready check
 export const inSession = (sessions) => new Set(sessions.map((x) => x.chat));
 
 function places(card, cards, chats, runs) {
-  // Each {part, chat} of one card. A PR that is not a draft is always in "PRs": only the draft flag of GitHub takes it out.
+  // Each {part, chat} of one card. A PR that is not a draft is always in "PRs": only the draft flag of GitHub or a hold takes it out.
   // A draft is in "Questions" or "Working", and else in "Drafts". A run or a row of its repo (card.works) shows it under "Working" already.
   const mine = chats.filter((x) => cardOf(x, cards) === card), asker = mine.find(asks);
   if (!isPr(card)) return [asker ? { part: "Questions", chat: asker } : { part: hasQuestion(card) ? "Questions" : "Tasks" }];
-  const busy = mine.find((x) => x.busy), draft = Boolean(card.pr?.draft);
-  const out = draft ? [] : [{ part: "PRs", chat: asker || busy }];
+  const busy = mine.find((x) => x.busy), draft = Boolean(card.pr?.draft), held = Boolean(card.held);
+  const out = draft || held ? [] : [{ part: "PRs", chat: asker || busy }];
   if (asker || hasQuestion(card)) out.push({ part: "Questions", chat: asker });
   if (!asker && busy) out.push({ part: "Working", chat: busy });
   const run = runs.some((r) => r.repo === card.repo && String(r.pr) === String(card.pr?.number));
+  if (held && !out.length && !card.works) out.push({ part: "Working" }); // it does not wait for the owner
   if (!out.length && !card.works && !run) out.push({ part: "Drafts" });
   return out;
 }
@@ -50,7 +51,7 @@ export function drafts(cards, chats, runs) {
 }
 
 export function working(cards, chats, sessions = []) {
-  // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on. others: the chats that work and are not in such a row.
+  // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on, and the PRs on hold with no question. others: the chats that work and are not in such a row.
   const rows = all(cards, chats, []).filter((i) => i.part === "Working").map(({ card, chat }) => ({ card, chat }));
   const hidden = inSession(sessions);
   return { rows, others: chats.filter((x) => x.busy && !asks(x) && !hidden.has(x.id) && !rows.some((i) => i.chat === x)) };
