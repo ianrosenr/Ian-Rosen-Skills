@@ -130,6 +130,11 @@ def register(common, number, branch, commit):
             save(common, number, branch=branch, approved=commit, due=True, next="")
 
 
+def on_the_way(held):
+    """True while a push of shipit is on the way, or never ended. A PR that shipit saw ready after that push waits for none."""
+    return bool(held["next"]) and not held.get("ready")
+
+
 def arrived(common, number, commit):
     """GitHub has `commit`. It is the one that shipit pushed -> give it the approval. Call it inside lock()."""
     held = record(common, number)
@@ -167,9 +172,9 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
             held = record(common, number)
             approved = merged_into is None or same_work(top, held, merged_into)
             # A draft with no permission and no push on the way: the owner set it back. A merge of main is no new work.
-            hold = merged_into is not None and found["isDraft"] and not held["due"] and bool(held.get("hold") or not held["next"])
+            hold = merged_into is not None and found["isDraft"] and not held["due"] and bool(held.get("hold") or not on_the_way(held))
             # A merge of main or a correction is not new work
-            back = merged_into is not None and found["isDraft"] and bool(held.get("back") or not held["due"] and not held["next"] and held.get("ready", True))
+            back = merged_into is not None and found["isDraft"] and bool(held.get("back") or not held["due"] and not on_the_way(held) and held.get("ready", True))
             save(common, number, due=False, next=commit if approved else "", hold=hold, back=back, ready=False, seen=None)
             if not found["isDraft"]:
                 try:
@@ -220,10 +225,11 @@ def can_promote(top, common, number, pr):
     return bool(held and held["due"]) and same_work(top, held, pr["headRefOid"]) and passed(top, pr)
 
 
-def promote(top, common, number):
-    """Mark a managed PR ready when its head has the approved work and the checks pass. Return True when this call did it."""
+def promote(top, common, number, draft=True):
+    """Mark a managed PR ready when its head has the approved work and the checks pass. Return True when this call did it.
+    draft: False when the caller saw the PR ready. The record keeps that, also when another person marked it."""
     held = record(common, number) or {}
-    if not (held.get("due") or held.get("next")):
+    if not (held.get("due") or held.get("next")) and (draft or held.get("ready", True)):
         return False
     with lock(common, number):
         pr = json.loads(run("gh", "pr", "view", str(number), "--json", "state,isDraft,headRefOid,statusCheckRollup", cwd=top))
@@ -231,6 +237,8 @@ def promote(top, common, number):
             return False
         arrived(common, number, pr["headRefOid"])  # of a push after which the run stopped
         held = record(common, number)
+        if not pr["isDraft"]:
+            save(common, number, due=False, ready=True)  # a draft after this is the choice of the owner
         if not held["due"] or not same_work(top, held, pr["headRefOid"]) or pr["isDraft"] and not passed(top, pr):
             return False
         if pr["isDraft"]:
@@ -255,7 +263,7 @@ def stuck(top, common, pr):
         if held.get("back"):
             return None
         reviewed = same_work(top, held, head)
-        pushing_now = not held["due"] and bool(held["next"])  # a push of shipit is on the way, or it never ended
+        pushing_now = not held["due"] and on_the_way(held)
         if pushing_now and held.get("hold"):
             return None
         if not pushing_now and not held["due"] and (reviewed or held.get("ready", True)):
@@ -289,7 +297,7 @@ def promote_all(top, common, prs, note=print):
     """promote() for each PR of a list of open PRs, and correct isDraft in the list. A PR that fails now gets the next look."""
     for p in prs:
         try:
-            if promote(top, common, p["number"]):
+            if promote(top, common, p["number"], p.get("isDraft", True)):
                 p["isDraft"] = False
         except (Stop, OSError, ValueError, subprocess.TimeoutExpired) as e:
             note(f"PR {p['number']}: not marked ready: {e}")

@@ -172,6 +172,35 @@ def test_a_draft_set_back_with_a_new_commit_of_the_owner_stays_under_drafts(h, w
 
 
 @needs_node
+@pytest.mark.parametrize("case", ["unreviewed", "push never ended", "correction on a commit of the owner"])
+def test_a_draft_that_the_owner_marked_ready_and_set_back_stays_under_drafts(h, w, case):
+    head = commit(w.app)
+    managed(h, head)
+    show(h, w, draft(head))
+    if case == "unreviewed":
+        head = own_commit(w.app)
+    elif case == "push never ended":
+        push = drafts.pushing(w.app, h.repos["app"].common, "work-a-1", "a" * 40)
+        push.__enter__()  # the run is killed here: nothing after this line runs
+        show(h, w, draft(head, PASS))
+        later(h)
+        show(h, w, draft(head, PASS))
+        assert part(h) == ("Tasks", drafts.NO_PUSH)
+    else:
+        head = own_commit(w.app)
+        with drafts.pushing(w.app, h.repos["app"].common, "work-a-1", head, merged_into=head):
+            pass
+    show(h, w, {**draft(head, PASS), "isDraft": False})  # the owner marked it ready on GitHub
+    show(h, w, draft(head, PASS))  # and set it back
+    assert part(h) == ("Drafts", "") and "stuck" not in cards(h)["app:pr-20"]["pr"]
+    if case == "push never ended":  # a merge of main after that is no new work
+        with drafts.pushing(w.app, h.repos["app"].common, "work-a-1", "b" * 40, merged_into=head):
+            pass
+        show(h, w, draft("b" * 40, PASS))
+        assert part(h) == ("Drafts", "") and readies(w) == []
+
+
+@needs_node
 def test_a_push_that_never_ended_gets_a_reason_after_10_minutes(h, w):
     head = commit(w.app)
     managed(h, head)
