@@ -2707,8 +2707,8 @@ def test_the_app_does_not_start_again_while_something_works(h):
 
 
 def test_the_service_starts_at_the_login_and_finds_the_programs(tmp_path):
-    x = app.service.plist("/r/roles.py", tmp_path / "log")
-    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/roles.py", "home", "--service"] and x["EnvironmentVariables"]["PATH"]
+    x = app.service.plist("/r/boot.py", tmp_path / "log")
+    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/boot.py"] and x["EnvironmentVariables"]["PATH"]
 
 
 def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monkeypatch):

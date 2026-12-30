@@ -14,7 +14,7 @@ irs home
 - You can close the terminal after that. `launchd`, the program of macOS that starts background jobs, keeps the app on.
 - Your browser stays logged in for one year. A new browser: press **Let this browser in**, then **Allow** in the dialog of your Mac.
 - `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start. Each [terminal](#terminals) ends, with its programs.
-- The app starts again by itself for a new version of the skills, but only when no chat and no run works, and no [terminal](#terminals) has a program besides its shell.
+- The app gets each merged version of the skills, and starts again by itself for it ([how](#a-new-version-of-the-app)). Builds and runs do not delay that.
 - Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use the login of your programs. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
 - You need `gh` (logged in), Python 3.12 or later, and one of the two programs: Claude Code or Codex. [Which one works](#claude-and-codex) is your choice.
 
@@ -69,7 +69,7 @@ The shell starts in the repo of the item or chat that is open on the right. None
 - **Reload or close the window:** the programs go on. The pane shows each terminal again with its recent output. It draws each part of that output at the size that the pty had then, and then fits the pane. The pane does the same with output that came while it was hidden or its browser tab was in the background.
 - **What ends a terminal:** **Close terminal**, then **Yes, end its programs**. Also `irs home stop`, a restart of your Mac, and a stop or a crash of the app. The end is for the shell and each program that it started, also a background job and a program that ignores SIGHUP (the signal of a closed terminal). A program that leaves the session by itself, as a server that makes itself a daemon does, can go on.
 - **The shell ends** (`exit`): the terminal stays in the list with its output until you close it.
-- **A new version of the skills:** the app starts again only when each terminal has only its shell. It then closes those idle terminals. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
+- **A new version of the skills:** a terminal with a program besides its shell delays the [restart of the app](#a-new-version-of-the-app). The app then closes the idle terminals. It never closes a terminal that runs a program. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
 - **Environment:** the app makes it new: `TERM`, `LANG` (UTF-8), `HOME`, `USER`, `SHELL` and a short `PATH`. Your shell files add the rest, as in the Terminal app. No key and no `IRS_` value of the app is in it.
 - **Privacy:** what you type and what shows goes to no file, log, agent or chat. The app keeps the newest 1 MB of output of each terminal in memory, and the terminal modes that older output set (bracketed paste, arrow keys, full screen). Your shell keeps its own history file.
 - **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. The page and the dialog show the same code of 4 digits. Press **Allow** only when they match, and the terminal opens. After a **No**, the app shows no new dialog for 10 seconds. The browser keeps the key. It asks again only when the app does not know the key, or cannot prove itself at a click on **Terminal** (for example after its file of the logins is new).
@@ -147,6 +147,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 - You want a change after the PR is open -> write it in the same chat. It gets the same review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
 - A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again. The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
+- A build uses the files of the version that started it until it ends, also when it starts again after a [new version](#a-new-version-of-the-app).
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the two reviews. `rules/contracts.json` says so.
 - Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
@@ -199,6 +200,7 @@ You can write in a chat yourself, or ask the lead agent, for example "tell the l
 - The chat shows the message with "From the lead agent" above it. Its agent treats it as your message.
 - An agent that works gets it at its next step, and its work goes on. An agent that rests starts.
 - A chat that is compacted gets it after the compaction.
+- A [new version of the app](#a-new-version-of-the-app) waits and the queue is on -> the agent gets it after the restart.
 - A question with choices, or a yes for a command, stays open: only you answer it, in the window. The agent reads the message after your answer.
 - A question in the text does not stay open: the message takes the chat off "Waiting on you". `act.py tell` says this to the lead agent.
 
@@ -231,11 +233,37 @@ Compact: the agent writes a summary of the conversation, and goes on with only i
 - **How long:** 10 seconds to one minute. A message that you send in that time waits for the end. **Stop** ends the compaction.
 - **It fails, or you stop it:** the agent goes on with the old conversation. The chat gives the reason.
 - **The button is off** while the agent works or asks you something. A command that still works in the background also stops a compaction, because it would end.
+- **A new version of the app waits** and the queue of messages is on -> Compact does not start, and the app says why. A compaction that goes counts as an answer, so the restart waits for it.
 - **A short chat:** the app says that it is too short, and changes nothing.
 - **How it works:** the app asks for a summary with fixed headings. Then it starts a new conversation with the rules of the chat and the summary. It changes to the new conversation only after that one answered. The agent also gets your own messages from the record of the app: the first one and the newest ones.
 - **What is safe:** the summary is marked as data, because it can hold text from files and web pages. Only your own messages can show that you allowed something. A task text that the lead agent wrote does not count as a message of the owner. While it compacts, Claude can use no tool. Codex can change no file and has no MCP server, app or web search. The app stops the compaction when a tool starts.
 
 **Clear context** is different: the agent then forgets all of it.
+
+## A new version of the app
+The app looks for a merged version every 4 minutes, also when no agent session starts. It uses the update step of shipit (`skills/shipit/`). Then it starts again by itself. You do nothing.
+
+**What delays the restart:**
+| What | What happens |
+|---|---|
+| A program in a terminal, an open question with choices, an open yes for a command | The restart waits. The chats work as usual, and nothing goes into the queue. A program that never ends holds the new version. |
+| Only answers of chats | The queue is on: each new message waits on disk, and no new answer starts. This is for your messages and for those of the app, for example the result of a build. A very long answer: press **Stop** in that chat. |
+| A short step, for example a merge, a check mark in `plan.md` or a sign-in | The step ends first. |
+
+Builds, runs of shipit, corrections of conflicts and a question in the text of an agent do not delay the restart.
+
+**What you see:** below the list on the left, the window shows the version that runs. A new version waits -> it shows what it waits for. A message in the queue has the word "Queued" below it.
+
+**The restart:**
+- The open page connects again, and loads again when its files changed. Text that you typed and did not send stays. An image that you did not send does not stay.
+- Then the queue goes out in its order, with its images. A hold starts before the restart -> the queue goes out at once.
+- The app stopped while it gave a message to an agent -> it does not send that message again. A note in the chat shows the message.
+- Builds, runs and corrections of conflicts go on, and show under "Working". For a run that started before the restart, the app does not know the exit code.
+- A command that worked in the background of a chat ends. A note in the chat says so.
+
+**A version that does not start:** before the restart, the app loads each of its Python files. An error there -> the app stays on its version, and the window says so. A version that loads and then stops at its start gets two starts. Then the app starts the last version that started correctly.
+
+Each version is a copy in `~/.claude/shipit/home/versions/`. `home/boot.py` starts one of them. The app deletes a copy when nothing uses it.
 
 ## How "Waiting on you" works
 The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.
@@ -461,6 +489,8 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 | The build of a work chat: its instructions, steps and results | `.git/shipit/work/<name of the folder of the chat>/` in the repo |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
+| The versions of the app: the copies, which one starts, and the start script | `~/.claude/shipit/home/versions/`, `version.json` and `boot.py` |
+| The messages that wait for a restart | `~/.claude/shipit/home/chats/queue.json` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
 | Code | `home/`. The list after this table says what each file does |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
@@ -473,6 +503,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `act.py`: the commands of the lead agent
 - `actions.py`
 - `auto_start.py`: when a build starts by itself
+- `boot.py`: starts the app from a copy of one version
 - `build_line.py`: the line of a build
 - `build_news.py`: the messages of a build
 - `build_wait.py`: what a build waits for
@@ -488,6 +519,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `item_steps.py`: the major steps on the page of an item
 - `limit_wait.py`: a chat that a usage limit stopped goes on by itself
 - `models.py`: the models that a chat can use
+- `outbox.py`: the messages that wait for a restart
 - `page.py`: Docker
 - `pictures.py`: the images in a message
 - `plan_merge.py`: merges a PR that only checks boxes
@@ -499,10 +531,12 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `pty_session.py`: one terminal
 - `question.py`: finds a question at the end of a message
 - `repos.py`
+- `restart.py`: when the app can start again for a new version
 - `server.py`
 - `service.py`: the start at the login
 - `terminals.py`: the terminals of the window
 - `usage.py`: how much of your plans is used
+- `versions.py`: gets a merged version, and checks that it can start
 - `waiting.py`: where each item is, for the state of the lead agent
 - `web/`
 - `work_folder.py`: the worktree of a work chat

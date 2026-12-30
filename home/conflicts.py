@@ -29,6 +29,7 @@ class Conflicts:
     def __init__(self, folder, ended):
         """folder: the output of each correction. ended: called with (repo name, PR number) after a correction."""
         self.folder, self.ended, self.now, self.lock = Path(folder), ended, {}, threading.Lock()
+        self.repos = {}  # name -> the repo of each correction that this app started
         self.me = ""  # the GitHub name of the owner
         self.taken = set()  # the repos where a correction ran at the last look
         self.seen, self.same = {}, {}  # (repo, PR) -> (its commits, since when), and (repo, PR) -> (its commits, its conflicts)
@@ -172,6 +173,7 @@ class Conflicts:
             with (self.folder / f"{repo.name}-{number}.log").open("w") as out:
                 p = subprocess.Popen([sys.executable, str(SCRIPT), str(number)], cwd=repo.folder, env=clean_env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key] = p
+            self.repos[repo.name] = repo
         threading.Thread(target=self.follow, args=(key, p), daemon=True).start()
 
     def follow(self, key, p):
@@ -198,3 +200,9 @@ class Conflicts:
     def active(self):
         with self.lock:
             return bool(self.now)
+
+    def starting(self):
+        """True when a correction did not yet write that it works. A restart before that could start it two times."""
+        with self.lock:
+            now = list(self.now.items())
+        return any((read_json(state_file(self.repos[name].common, number)) or {}).get("pid") != p.pid for (name, number), p in now if p.poll() is None)

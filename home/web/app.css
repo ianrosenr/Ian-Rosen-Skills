@@ -158,3 +158,6 @@ textarea { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resi
   textarea { font-size: 16px; } .provider select { min-height: 36px; font-size: 16px; } .btn { min-height: 44px; } button.row { min-height: 44px; } .btn.small { min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.msg.queued::after { content: "Queued. It goes out after the app starts again."; display: block; margin-top: var(--s2); color: var(--soft); font-size: 12.5px; }
+.version { color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
+.version ul { margin: 0; padding-left: 18px; }

@@ -120,6 +120,9 @@ def main(folder):
         r.refresh()
     home.look()
     home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
+    import restart
+    restart.decide = lambda home: False  # no restart in the test: the window shows a new version that waits, and a queue when no question is open
+    home.versions.running, home.versions.pending = "1a2b3c4d5e6f", "6f5e4d3c2b1a"
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")

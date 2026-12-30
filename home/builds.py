@@ -52,6 +52,7 @@ def limit_wait(result):
 class Builds:
     def __init__(self, chats, ended=lambda: None):
         self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
+        self.stopping = 0  # the stops that did not end yet
 
     def of(self, chat):
         return self.chats.all.get(chat, {}).get("build")
@@ -79,10 +80,13 @@ class Builds:
 
     def run(self, chat, build, go_on):
         env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
+        script = build.get("script", "")
+        if not Path(script).is_file():
+            script = str(SCRIPT)  # a new build. It keeps the files of this version until its end
         with (Path(build["place"]) / "output.log").open("a") as out:
-            p = subprocess.Popen([sys.executable, str(SCRIPT), *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            p = subprocess.Popen([sys.executable, script, *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         self.mine[chat] = p
-        self.chats.update(chat, build={**build, "pid": p.pid, "starts": build["starts"] + 1})
+        self.chats.update(chat, build={**build, "script": script, "pid": p.pid, "starts": build["starts"] + 1})
 
     def runs(self, chat, build):
         p = self.mine.get(chat)
@@ -105,6 +109,10 @@ class Builds:
             while self.runs(chat, build):  # it did not have its lock yet
                 time.sleep(0.2)
                 stop_run(Path(build["place"]) / "build.lock")
+            with self.lock:
+                self.stopping -= 1
+        with self.lock:
+            self.stopping += 1
         threading.Thread(target=end).start()  # no daemon: the app waits for it
 
     # ------------------------------------------------------------ what the chat sees

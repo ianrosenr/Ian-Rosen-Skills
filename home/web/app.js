@@ -17,6 +17,7 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
+  version: { running: "", page: "", pending: "", failed: "", waits: [], queues: false }, // home/restart.py, facts()
   view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
@@ -145,7 +146,27 @@ function foot() {
       h("span", {}, `${a.name}: `, a.installed === undefined ? "…" : !a.installed ? "not installed" : a.signed_in ? `signed in${a.plan ? ` (${a.plan})` : ""}` : a.signed_in === null ? "not known" : "signed out"),
       a.installed && a.signed_in === false ? signIn(id) : null), loginHelp(id))),
     "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
+    versionLines(),
     s.connected ? null : h("p", { className: "bad" }, inline("The app does not answer. It starts again by itself. Not after one minute? Run `irs home` in a terminal.")));
+}
+
+function versionLines() {
+  const v = s.version;
+  return h("div", { className: "version" }, v.running ? h("p", {}, `Version ${v.running}`) : null,
+    v.pending && v.waits.length ? h("div", {}, h("p", {}, `The new version ${v.pending} waits for:`), h("ul", {}, v.waits.map((x) => h("li", {}, x)))) : v.pending ? h("p", {}, `The new version ${v.pending} starts now.`) : null,
+    v.failed ? h("p", { className: "bad" }, `The new version ${v.failed} does not start. The app stays on this one.`) : null);
+}
+
+// The files of the page can be new after a restart of the app. The page then loads them, and keeps the typed text.
+function takeVersion(version) {
+  s.version = version;
+  if (version.page && s.page && version.page !== s.page) {
+    sessionStorage.setItem("drafts", JSON.stringify([...s.drafts]));
+    location.reload();
+  }
+  s.page = version.page || s.page;
+  drawRail();
+  Array.from(views.keys()).forEach(drawChat);
 }
 
 const signIn = (id) => h("button", { type: "button", className: "btn small", disabled: Boolean(s.accounts[id]?.login?.running), onclick: act(() => ask("login", { provider: id })) }, s.accounts[id]?.login?.running ? "Look at your browser" : "Sign in");
@@ -202,9 +223,15 @@ function history(chat) {
     }
     tools = [];
   };
+  const queued = new Set(s.chats.get(chat)?.queued);
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(e.role === "sign_in" ? entry(e, chat) : e.el ??= entry(e, chat)); } // sign_in changes with the login
+    else {
+      flush();
+      const el = e.role === "sign_in" ? entry(e, chat) : e.el ??= entry(e, chat); // sign_in changes with the login
+      el.classList.toggle("queued", queued.has(e.id));
+      out.push(el);
+    }
   }
   flush();
   return out;
@@ -392,8 +419,8 @@ function drawChat(where) {
   v.stop.hidden = !about?.busy && !about?.waits;
   if (v.bar) {
     v.bar.model?.draw();
-    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
-    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length || s.version.queues);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : s.version.queues ? "A new version waits to start" : about?.busy ? "You can compact when the agent stops" : "";
   }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
@@ -669,7 +696,8 @@ function take(m) {
     if (s.open?.work) followWork();
     if (s.open) drawPane(false);
     drawTabs();
-  } else if (m.type === "accounts") {
+  } else if (m.type === "version") takeVersion(m.version);
+  else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
   } else if (m.type === "provider") {
@@ -735,9 +763,9 @@ async function start() {
   await load(LEAD);
   if (s.open?.chat) await load(s.open.chat).catch(() => {});
   s.seen = ids(shown());
-  drawRail();
   if (!views.has("lead")) drawLead(); else drawChat("lead");
   drawPane();
+  takeVersion(all.version); // last: it draws the list on the left too
 }
 
 async function door() {
@@ -763,6 +791,8 @@ function connect() {
   };
 }
 shells.setUp({ ask, toast, changed: drawRail });
+for (const [key, text] of JSON.parse(sessionStorage.getItem("drafts") || "[]")) s.drafts.set(key, text); // from before a reload for a new version
+sessionStorage.removeItem("drafts");
 connect();
 
 document.addEventListener("keydown", (e) => {

@@ -1,5 +1,6 @@
 """What the owner can start from the app: a run of shipit, its stop, a merge, and a change of a PR. shipit itself stays as it is."""
 
+import os
 import subprocess
 import sys
 import threading
@@ -9,6 +10,7 @@ from pathlib import Path
 from contracts import ROOT
 from programs import clean_env
 from repos import running
+from run_record import read_json, write_json
 from wave_report import PULL
 
 ROLES = ROOT / "skills" / "shipit" / "roles.py"  # it runs the newest installed version, from a folder that no update changes
@@ -21,31 +23,64 @@ def gh(*args):
     return r.stdout.strip()
 
 
+def wait(pid):
+    """Wait for the end of a run that an earlier start of the app made. Return its exit code, or None when nothing tells it."""
+    try:
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])  # a restart keeps the process of the app, so the run can still be its child
+    except ChildProcessError:
+        while "skills/shipit/" in subprocess.run(["ps", "-o", "command=", "-p", str(pid), "-ww"], capture_output=True, text=True).stdout:
+            time.sleep(1)
+        return None
+
+
 class Runs:
     """The runs of shipit that this app started. A run has its own process, so it goes on when the app closes.
-    ended: called with (repo name, PR number or "", the exit code, the last lines of its output)."""
+    A file keeps them, so the next start of the app follows them: resume().
+    ended: called with (repo name, PR number or "", the exit code or None, the last lines of its output)."""
 
     def __init__(self, folder, ended):
         self.folder, self.ended, self.now, self.lock = Path(folder), ended, {}, threading.Lock()
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.file, self.finishing = self.folder / "runs.json", 0
+        kept = (read_json(self.file) or {}).get("runs", [])
+        self.pids = {(x["repo"], x["pr"]): x["pid"] for x in kept}
+        self.now = {(x["repo"], x["pr"]): x["since"] for x in kept}
+
+    def save(self):
+        write_json(self.file, {"runs": [{"repo": name, "pr": pr, "since": since, "pid": self.pids[(name, pr)]} for (name, pr), since in self.now.items()]})
+
+    def log(self, key):
+        return self.folder / f"{key[0]}{f'-pr-{key[1]}' if key[1] else ''}.log"
+
+    def resume(self):
+        """Follow the runs of an earlier start of the app."""
+        for key in list(self.now):
+            threading.Thread(target=self.follow, args=(key, None), daemon=True).start()
 
     def start(self, repo, pr=""):
         key = (repo.name, str(pr))
         with self.lock:
             if key in self.now or (not pr and running(repo.github)):
                 raise ValueError(f"shipit already runs in {repo.name}")
-            log = self.folder / f"{repo.name}{f'-pr-{pr}' if pr else ''}.log"
+            log = self.log(key)
             env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
             with log.open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROLES), "shipit", *([str(pr)] if pr else [])], cwd=repo.folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-            self.now[key] = int(time.time())
-        threading.Thread(target=self.follow, args=(key, p, log), daemon=True).start()
+            self.now[key], self.pids[key] = int(time.time()), p.pid
+            self.save()
+        threading.Thread(target=self.follow, args=(key, p), daemon=True).start()
 
-    def follow(self, key, p, log):
-        p.wait()
+    def follow(self, key, p):
+        code = p.wait() if p else wait(self.pids[key])
         with self.lock:
             self.now.pop(key, None)
-        self.ended(*key, p.returncode, "\n".join(log.read_text(errors="replace").strip().splitlines()[-25:]))
+            self.finishing += 1
+        try:
+            self.ended(*key, code, "\n".join(self.log(key).read_text(errors="replace").strip().splitlines()[-25:]))
+        finally:
+            with self.lock:
+                self.save()  # after the message: the record goes when the app told the end
+                self.finishing -= 1
 
     def active(self):
         with self.lock:

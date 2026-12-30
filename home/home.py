@@ -5,6 +5,7 @@
     home.py --service                      the app itself, until it gets a stop signal
 
 The default folder is the one above the repo that you are in, and it stays for the next start.
+launchd runs boot.py, which starts `home.py --service` of one version. The app gets each merged version and starts it (versions.py, restart.py).
 The runs of shipit go on when the app stops, and each chat continues at the next start.
 """
 
@@ -18,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 PAUSE = 10  # seconds with no new terminal dialog after a "No"
@@ -26,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import boot  # noqa: E402
 import held  # noqa: E402
 import holds  # noqa: E402
 import merge_order  # noqa: E402
@@ -37,6 +39,7 @@ import plan_tick  # noqa: E402
 import providers  # noqa: E402
 import progress  # noqa: E402
 import repos  # noqa: E402
+import restart  # noqa: E402
 import service  # noqa: E402
 import waiting  # noqa: E402
 import work_folder  # noqa: E402
@@ -52,17 +55,18 @@ from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
 from run_record import PAUSED, read_json, write_json  # noqa: E402
-from roles import CLONE  # noqa: E402
 from server import Doors, Windows, make_server  # noqa: E402
 from shell import Stop  # noqa: E402
 from terminals import Terminals  # noqa: E402
 from work import place  # noqa: E402
 from usage import Usage  # noqa: E402
+from versions import Versions  # noqa: E402
 
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
 FROM_LEAD = "[lead agent] The owner asked the lead agent to send you this message. Treat it as a message of the owner."
-TOLD = {"rests": "The chat had no work. Its agent starts now with your message.",
+TOLD = {"queued": "A new version of the app waits to start. Your message is in the queue, and the agent gets it after the restart.",
+        "rests": "The chat had no work. Its agent starts now with your message.",
         "works": "The agent of the chat works, and it gets your message at its next step. Its work goes on.",
         "compacts": "The chat is compacted now. Its agent gets your message after the compaction.",
         "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
@@ -72,12 +76,15 @@ STOP_WAIT = 80  # seconds for the end of a stop. act.py waits 100
 
 
 class Home:
-    def __init__(self, folder, root, port=0, file=None):
+    def __init__(self, folder, root, port=0, file=None, version=""):
         self.root, self.windows, self.doors = Path(root), Windows(), Doors(folder / "browsers.json")
         self.repos = {f.name: repos.Repo(f) for f in repos.find_repos(root, file)}
         self.state, self.told, self.running, self.wake, self.accounts, self.logins_now = [], None, {}, threading.Event(), {}, {}
         self.asking, self.checked, self.ticks = threading.Lock(), Checked(folder / "checked.json"), set()  # ticks: the tasks that plan_tick.py works on
         self.refused = -PAUSE  # when the owner said no to a terminal
+        self.posts, self.events_pending, self.step_lock, self.restarting = 0, 0, threading.Lock(), threading.Event()  # posts: the requests that change something now
+        self.versions = Versions(folder, version or boot.ident(HERE.parent), self.wake.set)
+        self.page_version, self.said_version = page.version(), None  # page_version: "" while the container of the page is not the one of this version
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -92,6 +99,7 @@ class Home:
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                            {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
+        self.chats.gate = lambda: restart.queues(self)
         self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
@@ -99,6 +107,7 @@ class Home:
         self.chats.add(LEAD, "Lead agent", folder, "home-lead")
         names = "\n".join(f"- {r.name}: {r.folder} (GitHub: {r.github or 'none'})" for r in self.repos.values())
         self.chats.update(LEAD, cwd=str(folder), given=f"act.py: python3 {act}\nThe repos of the owner:\n{names or '- none'}")
+        self.runs.resume()
 
     # ------------------------------------------------------------ the state
 
@@ -130,6 +139,12 @@ class Home:
 
     def about(self):
         return {"repos": self.state, "runs": self.runs.active()}
+
+    def tell_version(self):
+        now = restart.facts(self)
+        if now != self.said_version:
+            self.said_version = now
+            self.windows.tell({"type": "version", "version": now})
 
     def start_builds(self):
         """Start shipit in each repo where an item can build without the owner."""
@@ -175,6 +190,11 @@ class Home:
                 self.start_builds()
                 self.start_corrections()
                 self.chats.rest()
+                self.chats.flush()  # a hold of the restart started, or this is the new version
+                self.tell_version()
+                if restart.decide(self):  # in this thread: no step of the loop runs then
+                    self.restarting.set()
+                    return
             except Exception as e:  # for example a plan.md that git writes at this moment. The next look tries again
                 print(f"look: {type(e).__name__}: {e}", file=sys.stderr)
             if self.wake.wait(LOOK):
@@ -205,6 +225,8 @@ class Home:
     def lead_event(self, text):
         """Tell the lead agent something that happened. A lead chat that nobody used yet stays quiet, so it costs nothing."""
         if any(e["role"] == "owner" for e in self.chats.entries(LEAD)):
+            with self.step_lock:
+                self.events_pending += 1
             threading.Thread(target=self.tell_lead, args=(text,), daemon=True).start()
 
     def refresh(self):
@@ -215,16 +237,21 @@ class Home:
             held.tidy(r, self.repos)
 
     def tell_lead(self, text):
-        self.refresh()
-        self.look()
-        with suppress(ValueError):  # the program is not there: the list in the window shows the end too
-            self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
+        try:
+            self.refresh()
+            self.look()
+            with suppress(ValueError):  # the program is not there: the list in the window shows the end too
+                self.chats.send(LEAD, f"[shipit] {text}", "event", self.context())
+        finally:
+            with self.step_lock:
+                self.events_pending -= 1
 
     def run_ended(self, repo, pr, code, tail):
         if not pr:
             self.running[repo] = False  # else look() tells the lead agent this end a second time
         what = f"The agents that correct PR {pr} of {repo} ended" if pr else f"The run in {repo} ended"
-        self.lead_event(f"{what}{f' with an error (exit code {code})' if code else ''}.{f' Last lines of its output:{chr(10)}{tail}' if code or pr else ''}")
+        how = f" with an error (exit code {code})" if code else ". The app started again in the meantime, so it does not know its exit code" if code is None else ""
+        self.lead_event(f"{what}{how}.{f' Last lines of its output:{chr(10)}{tail}' if code != 0 or pr else ''}")
         self.wake.set()
         self.windows.tell({"type": "state", **self.about()})
 
@@ -253,9 +280,9 @@ class Home:
             self.asking.release()
 
     def quiet(self):
-        """True when nothing breaks if the app starts again. An idle terminal does not count: the app closes it."""
-        return (not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
-                and not self.terminals.busy())
+        """True when nothing breaks if the app starts again. An idle terminal does not count: the app closes it.
+        Builds, runs of shipit and corrections of conflicts have their own process, so they do not count."""
+        return not restart.waits(self)
 
     # ------------------------------------------------------------ the logins
 
@@ -338,7 +365,7 @@ class Home:
 
     def get(self, path, query):
         if path == "start":
-            return {**self.about(), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS, "terminals": self.terminals.list()}
+            return {**self.about(), "version": restart.facts(self), "chats": self.chats.list(), "accounts": self.all_accounts(), "usage": self.all_usage(), "models": self.all_models(), "provider": self.provider_facts(), "root": str(self.root), "limits": pictures.LIMITS, "terminals": self.terminals.list()}
         if path == "chat":
             return {"entries": self.chats.entries(query["id"])}
         if path == "commands":
@@ -365,7 +392,21 @@ class Home:
         work = getattr(self, f"do_{path}", None)
         if not work:
             raise ValueError(f"not known: {path}")
-        return work(data)
+        with self.step(keeps=path == "send"):
+            return work(data)
+
+    @contextmanager
+    def step(self, keeps=False):
+        """A request that the restart waits for. keeps: it goes into the queue when the app starts again now."""
+        with self.step_lock:
+            if self.chats.closing and not keeps:
+                raise ValueError("The app starts again now for a new version. Try again in some seconds")
+            self.posts += 1
+        try:
+            yield
+        finally:
+            with self.step_lock:
+                self.posts -= 1
 
     def do_terminal_open(self, data):
         repo = self.repos[data["repo"]] if data.get("repo") else None  # none: the projects folder
@@ -643,6 +684,10 @@ class Home:
     # ------------------------------------------------------------ what the lead agent asks (act.py)
 
     def agent(self, do, words, caller=""):
+        with self.step():
+            return self.act(do, words, caller)
+
+    def act(self, do, words, caller=""):
         """caller: the id of the chat whose key the call has. "": the shared key, which names no chat."""
         if do == "state":
             return self.short_state()
@@ -756,25 +801,27 @@ def end(*_):
     raise KeyboardInterrupt
 
 
-def newest_version():
-    """The commit of the installed skills. claude updates that clone by itself."""
-    return repos.git(CLONE.parents[2], "rev-parse", "HEAD") if CLONE.exists() else ""
-
-
 def serve(root):
-    """The app, until a stop signal. It also ends for a new version of the skills, and launchd starts it again."""
+    """The app, until a stop signal. For a new version of the skills it returns boot.py, which the caller starts."""
     for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sign, end)
-    running, version = FOLDER / "running.json", newest_version()
+    running, version = FOLDER / "running.json", os.environ.pop("IRS_HOME_VERSION", "")  # set by boot.py. Else the app gets no new version
     try:
-        home = Home(FOLDER, root, page.PORT, LIST)
+        home = Home(FOLDER, root, page.PORT, LIST, version)
     except OSError as e:
+        if version:
+            Versions(FOLDER, version).not_tried()
         sys.exit(f"Port {page.PORT} is not free: {e}")
     running.touch(mode=0o600)
     running.chmod(0o600)
     running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
+    home.page_version = ""  # until the container has the page of this version
     for job in (home.watch, home.check_accounts, home.server.serve_forever):
         threading.Thread(target=job, daemon=True).start()
+    if version:
+        home.versions.started()
+        home.versions.prune([(c.get("build") or {}).get("script", "") for c in list(home.chats.all.values())])
+        threading.Thread(target=home.versions.follow, daemon=True).start()
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none'}", flush=True)
     try:
         page.open_docker()
@@ -785,10 +832,11 @@ def serve(root):
                 home.page = home.url if problem else page.URL
                 if problem != old:
                     print(f"The page: {problem or page.URL}", flush=True)
-            time.sleep(10 if problem else GITHUB)
-            if newest_version() != version and home.quiet():
-                print("A new version of the skills is there. The app starts again.", flush=True)
-                return
+                home.page_version = page.version()
+            if home.restarting.wait(10 if problem else GITHUB):
+                print(f"The new version {home.versions.pending} is there. The app starts again.", flush=True)
+                restart.prepare(home)
+                return home.versions.adopt()
     except KeyboardInterrupt:
         print("shipit home stops.", flush=True)
     finally:
@@ -796,13 +844,16 @@ def serve(root):
         home.chats.stop()
         home.logins.stop()
         running.unlink(missing_ok=True)
+    return None
 
 
 def main():
     FOLDER.mkdir(mode=0o700, parents=True, exist_ok=True)
     running, saved, words = FOLDER / "running.json", FOLDER / "settings.json", sys.argv[1:]
     if words == ["--service"]:
-        return serve(choose_root([], saved))
+        if start := serve(choose_root([], saved)):
+            os.execv(sys.executable, [sys.executable, str(start)])
+        return None
     if words == ["stop"]:
         service.remove()
         page.stop()
@@ -814,7 +865,10 @@ def main():
     root = choose_root(words, saved)
     write_json(saved, {"root": str(root)})
     print("shipit home starts. The first time, this takes about one minute.", flush=True)
-    if problem := service.install(CLONE if CLONE.exists() else HERE.parent / "skills" / "shipit" / "roles.py", FOLDER / "home.log"):
+    versions = Versions(FOLDER, boot.ident(HERE.parent))
+    versions.offer(HERE.parent)
+    versions.keep_boot()
+    if problem := service.install(FOLDER / "boot.py", FOLDER / "home.log"):
         sys.exit(f"macOS did not start the app: {problem}")
     end_time = time.monotonic() + 180
     while time.monotonic() < end_time:
