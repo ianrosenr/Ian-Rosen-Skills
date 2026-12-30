@@ -2568,7 +2568,7 @@ def call(h, method, path, data=None, **headers):
 
 def test_the_window_gets_in_with_a_code_that_works_one_time(h):
     code = h.doors.code()
-    assert call(h, "GET", "/")[0] == call(h, "GET", "/api/start")[0] == call(h, "GET", "/enter?code=x")[0] == 403
+    assert call(h, "GET", "/api/start")[0] == call(h, "GET", "/enter?code=x")[0] == 403
     status, _, cookie = call(h, "GET", f"/enter?code={code}")
     assert status == 303 and "HttpOnly" in cookie and "SameSite=Strict" in cookie and call(h, "GET", f"/enter?code={code}")[0] == 403
     cookie = cookie.split(";")[0]

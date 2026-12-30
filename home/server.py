@@ -1,6 +1,6 @@
 """The local web server of the app: the window of the owner, and the commands of the lead agent (act.py).
 
-Only this Mac can reach it (127.0.0.1). It also serves the files of the page (web/). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
+Only this Mac can reach it (127.0.0.1). It also serves the files of the page (web/), with no login. A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
 The keys of the agents open only `/agent`: they cannot merge. Each chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
@@ -261,6 +261,8 @@ def make_server(home, port=0):
                 if not cookie:
                     return self.reply(403, b"This link was used before. Run `irs home` again.", "text/plain")
                 return self.reply(303, b"", "text/plain", Location="/", Set_Cookie=cookie_line(cookie))
+            if url.path != "/events" and not url.path.startswith("/api/"):  # no login: a new browser needs the page to ask for one
+                return self.page_file(url.path)
             if not self.owner():
                 return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
@@ -273,9 +275,10 @@ def make_server(home, port=0):
                 return self.reply(200, {"proof": home.doors.proof(query.get("name", ""), query.get("nonce", ""))})
             if url.path == "/api/image":
                 return self.image(query)
-            if url.path.startswith("/api/"):
-                return self.answer(lambda: home.get(url.path[5:], query))
-            file = WEB / (url.path.lstrip("/") or "index.html")
+            self.answer(lambda: home.get(url.path[5:], query))
+
+        def page_file(self, path):
+            file = WEB / (path.lstrip("/") or "index.html")
             if file.parent != WEB or file.suffix not in TYPES or not file.is_file():
                 return self.reply(404, {"error": "not found"})
             self.reply(200, file.read_bytes(), TYPES[file.suffix])

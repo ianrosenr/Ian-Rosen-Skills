@@ -603,7 +603,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `web/`
 - `work_folder.py`: the worktree of a work chat
 
-Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login and of each terminal key, not the login or the key. The hashes of the logins are in a file, and the hashes of the terminal keys only in memory. In the same file it keeps the secret for its proofs, which opens nothing.
+Only your Mac can reach the app (`127.0.0.1`). Each browser on it gets the files of the page. Only a browser that `irs home` opened, or that you allowed, gets your data and can act. The app keeps a hash of each login and of each terminal key, not the login or the key. The hashes of the logins are in a file, and the hashes of the terminal keys only in memory. In the same file it keeps the secret for its proofs, which opens nothing.
 
 ## Test a change of the app
 The test container shows the page and the app of one branch, with made-up data, while the real app runs. You need Docker Desktop, a macOS computer and this repo.

@@ -58,7 +58,7 @@ def test_the_test_app_answers_only_at_its_own_address(monkeypatch):
     said = {}
     for host in ("localhost:4757", "127.0.0.1:4747"):
         c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5)
-        c.request("GET", "/", headers={"Host": host})
+        c.request("GET", "/api/start", headers={"Host": host})
         said[host] = c.getresponse().read().decode()
     s.shutdown()
     s.server_close()

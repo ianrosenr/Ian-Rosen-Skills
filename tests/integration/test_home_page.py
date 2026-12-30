@@ -3,6 +3,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -59,11 +60,11 @@ def ask(port, path, method="GET", headers=(), body=None):
 class App:
     """`home.py --service` of this branch. docker: the text of the false program, or None when there is no such program."""
 
-    def __init__(self, tmp, docker, port=None):
+    def __init__(self, tmp, docker, port=None, dialog="exit 1"):
         world, self.port = World(tmp), port or free()
         bin_, folder, self.calls = tmp / "bin", tmp / "home", tmp / "calls"
-        for name in ("open", "osascript"):
-            program(bin_, name, f'echo {name} "$@" >> "{self.calls}"; exit 1')
+        for name, then in (("open", "exit 1"), ("osascript", dialog)):
+            program(bin_, name, f'echo {name} "$@" >> "{self.calls}"; {then}')
         path = world.env["PATH"]
         if docker is None:  # only the programs that the app needs, so a real docker of this computer is not found
             for name in ("git", "ps", "sh", "cat", "env", "touch"):
@@ -162,6 +163,25 @@ def test_the_time_limit_never_puts_a_second_answer_into_a_large_one(tmp_path, mo
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_a_new_browser_loads_the_page_and_gets_in_after_the_owner_allows_it(tmp_path):
+    x = App(tmp_path, "exit 1", dialog='echo "button returned:Allow"')
+    try:
+        x.up()
+        status, headers, page = ask(x.port, "/")  # no cookie
+        assert status == 200 and "default-src 'self';" in headers["Content-Security-Policy"]
+        files = {name: ask(x.port, f"/{name}") for name in re.findall(r'(?:src|href)="([^"]+)"', page)}
+        assert "app.js" in files and {f[0] for f in files.values()} == {200}
+        assert "Let this browser in" in files["app.js"][2]  # the button that the page shows for the 403 of /api/start
+        assert [ask(x.port, path)[0] for path in ("/api/start", "/events", "/api/peer")] == [403, 403, 403]
+        assert ask(x.port, "/../home.py")[0] == ask(x.port, "/%2e%2e/home.py")[0] == 404
+        assert ask(x.port, "/", headers={"Host": "evil.com"})[0] == 403
+        status, headers, _ = ask(x.port, "/api/knock", "POST", {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{x.port}"}, "{}")
+        assert status == 200
+        assert ask(x.port, "/api/start", headers={"Cookie": headers["Set-Cookie"].split(";")[0]})[0] == 200
+    finally:
+        x.stop()
 
 
 def test_healthz_answers_with_no_login_only_at_the_address_of_the_app(app):
