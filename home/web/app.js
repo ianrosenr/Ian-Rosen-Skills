@@ -374,7 +374,7 @@ function drawChat(where) {
   while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy;
+  v.stop.hidden = !about?.busy && !about?.waits;
   v.model?.draw();
   v.compact.disabled = Boolean(about?.busy || about?.asks.length);
   v.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";

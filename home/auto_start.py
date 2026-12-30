@@ -20,10 +20,9 @@ CALM = 60  # seconds that the state stays the same before a start: the owner can
 class AutoStart:
     def __init__(self, file):
         self.file = Path(file)
-        self.tried = read_json(self.file) or {}  # repo name -> the state of its last start by the app
+        self.tried = read_json(self.file) or {}  # repo name -> [*the state of its last start by the app, the end of the usage limit after which it started, or 0]
         self.seen = {}  # repo name -> (its state, since when)
         self.last_limit = {}  # repo name -> the end of its usage limit at the last look, or 0
-        self.after = {}  # repo name -> the end of the usage limit after which the app started it
 
     def hold(self, repo, look):
         """Why the app starts nothing in this repo now, in words for the owner, or an empty string."""
@@ -40,7 +39,8 @@ class AutoStart:
         limit = self.last_limit[repo.name] = self.limit(repo, look)
         if time.time() < limit:
             return f"your usage limit is reached. It goes on by itself after {usage_stop.clock(limit)}"
-        if (now := self.state(repo, look)) and self.tried.get(repo.name) == now and limit in (0, self.after.get(repo.name)):
+        tried = self.tried.get(repo.name) or []
+        if (now := self.state(repo, look)) and tried[:2] == now and limit in (0, *tried[2:]):
             return "the last run did not build it, press Build"
         return ""
 
@@ -70,7 +70,7 @@ class AutoStart:
             card = cards.get(tid)
             if card and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
-            return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid))
+            return f"{repo.name}:{tid}" not in off and not builds.needs_owner(tid, other.get(tid), bool(card and self.stopped_at_limit(card)))
 
         found = find_wave(chunks)[0]
         found += [t for t, c in cards.items() if t not in found and self.stopped_at_limit(c)]  # it was built on an open PR (on_pr.py)
@@ -92,6 +92,5 @@ class AutoStart:
 
     def started(self, repo):
         """Remember this start, also after a restart of the app."""
-        self.tried[repo.name] = self.seen.pop(repo.name)[0]
-        self.after[repo.name] = self.last_limit.get(repo.name, 0)
+        self.tried[repo.name] = [*self.seen.pop(repo.name)[0], self.last_limit.get(repo.name, 0)]
         write_json(self.file, self.tried)

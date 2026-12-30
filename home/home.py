@@ -161,6 +161,7 @@ class Home:
                     asked = time.monotonic()
                 self.look()
                 self.follow_provider()
+                self.chats.waits.look()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()

@@ -218,7 +218,7 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
-**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer does not continue by itself: send it a message.
+**Usage limit:** a limit of your plan stops a run, a build of a work chat or the correction of a conflict -> the app starts it again by itself after the limit ends. It continues at the step that stopped. No time in the message of the limit -> the app tries again after one hour. A chat that was in the middle of an answer also goes on by itself: see [A chat that a usage limit stopped](#a-chat-that-a-usage-limit-stopped).
 
 It does not start a build when:
 - you pressed **Stop** in that repo. **Build** turns the automatic starts on again;
@@ -274,12 +274,20 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 |---|---|
 | The app knows it before your message | Your message goes to the next provider. A line in the chat says so. |
 | The turn of your message fails with the limit, and the agent did nothing yet | The app sends the same message to the next provider at once. You see the message one time. |
-| The turn fails with the limit after the agent wrote a text or used a tool | The chat moves, but the app does not send the message again: the work could run two times. With your next message, the new agent learns that the work is not complete, and it looks at the state first. |
-| Each provider is full | The chat says so, with the time when the first limit starts again. Send your message again then. |
+| The turn fails with the limit after the agent wrote a text, used a tool or asked you something | The chat moves. The app does not send the message again: the work could run two times. It tells the new agent at once to look at what is done, to continue, and to do nothing two times. |
+| Each provider is full | The chat says so, with the time when the first limit starts again. It goes on by itself then. |
 
 - **What the new agent gets:** the last messages of the chat (at most 12,000 characters), marked as data. The lead agent also gets the state of your repos. You still see all your messages.
 - **The model:** each agent has a level in its contract, and `rules/providers.json` gives the model of that level for each provider. So a chat that moves gets the model of the same level. [models.md](models.md) says why.
 - **shipit learns it too:** a limit that stops a chat marks the provider as full in `~/.config/shipit/usage.json`. A build then starts its next session on the other provider.
+
+#### A chat that a usage limit stopped
+No provider can run the chat at once -> the chat waits for the limit, and then goes on by itself. This is so with **Automatic** and with a provider that you selected. The note in the chat gives the time.
+- **The agent did nothing yet:** the app sends your messages again, with their images.
+- **The agent wrote a text, used a tool or asked you something,** or it started the turn by itself: the app tells it to look at what is done, to continue, and to do nothing two times.
+- **The time:** the app looks at the clock of your Mac, so the wait also holds after a restart of the app or after your Mac slept. It waits at least 5 minutes. No time in the message of the limit -> the app tries again after one hour.
+- **Still full at that time** -> the chat waits for the next limit. A chat that works at that time gets the message when it rests.
+- **The wait ends** when you or the lead agent write to the chat, or when you press **Stop**, **Clear** or **End**. An event from shipit does not end it.
 
 **When you select Claude or Codex:**
 
@@ -287,7 +295,7 @@ A usage limit is the part of your plan that you can use in some hours or in one 
 |---|---|
 | A new chat, a build, a review or the correction of a conflict that starts later | It uses that provider. shipit reads the same choice |
 | The lead chat | It moves to that provider. A lead agent that works now moves when it stops |
-| A chat that is open | It keeps its provider. It also stays when its provider is full: the chat then shows the error of the program |
+| A chat that is open | It keeps its provider. It also stays when its provider is full: the chat then waits for the limit, and goes on by itself |
 | A build that runs | It goes on with the agents that it has |
 
 - **Only an installed program** can be selected. A program that is signed out -> the app starts its sign-in, and your browser opens.
@@ -368,6 +376,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `compact.py`: the summary for **Compact**
 - `conflicts.py`: when a conflict is corrected; `skills/shipit/conflict_pr.py` does it
 - `home.py`: start, and what each button does
+- `limit_wait.py`: a chat that a usage limit stopped goes on by itself
 - `models.py`: the models that a chat can use
 - `page.py`: Docker
 - `pictures.py`: the images in a message
