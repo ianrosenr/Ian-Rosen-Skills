@@ -108,7 +108,7 @@ def test_stop_in_the_window_stops_the_build_and_the_agent_waits_for_the_owner(h,
 
 
 def test_a_build_goes_on_when_the_app_starts_again(h, w, chat, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.delenv("COLUMNS", raising=False)
+    monkeypatch.setenv("COLUMNS", "20")  # ps must give the whole command also then
     x = chat(gate=True)
     h.builds.start(x, TASK)
     until((chat.folder / "starts").exists)
@@ -144,6 +144,7 @@ def test_a_build_that_a_usage_limit_stops_goes_on_by_itself_after_the_limit(h, w
     assert starts() == [""] and len([t for t in said(h, x, "event") if "usage limit" in t]) == 1
     later(h, 60)
     assert "usage limit" in h.chats.about(x)["builds"] and not [t for t in said(h, x, "event") if "No progress" in t]  # the wait stays in the line
+    later(h, -60)  # the clock goes back: the files of the next start have the time of the computer
     file = chat.folder / "result.json"
     file.write_text(file.read_text().replace("2099", "2020"))  # the limit started again
     ended(h, x)
@@ -322,14 +323,14 @@ def test_the_message_of_the_first_review_comes_one_time_for_each_build(h, w, cha
         new.builds.look()
         assert said(new, x, "event") == [build_news.REVIEW]
         stop_build(new, x)
-        (chat.folder / "starts").unlink()  # the false build sleeps only in its first start
+        (chat.folder / "starts").unlink(missing_ok=True)  # the false build sleeps only in its first start
         chat(sleep=30)
         new.builds.start(x)  # continue: the same build
         steps(chat, "review-1: started")
         new.builds.look()
         assert said(new, x, "event").count(build_news.REVIEW) == 1
         stop_build(new, x)
-        (chat.folder / "starts").unlink()
+        (chat.folder / "starts").unlink(missing_ok=True)  # the stop can end a build before it writes this file
         chat(sleep=30)
         new.builds.start(x, TASK)  # a new build
         steps(chat, "review-1: started")
@@ -387,7 +388,7 @@ def test_new_actions_of_a_codex_session_that_started_before_are_progress(h, chat
 def test_a_new_commit_is_progress(h, chat):  # noqa: F811
     x = chat()
     folder = h.chats.all[x]["cwd"]
-    subprocess.run(["git", "commit", "-qm", "new", "--allow-empty"], cwd=folder, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "new", "--allow-empty"], cwd=folder, check=True)  # the computer can have no git identity
     assert build_news.progress_since(folder, 100, h.chats) > 100
     assert build_news.progress_since(folder, time.time() + 60, h.chats) > time.time()
 

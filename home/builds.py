@@ -88,7 +88,8 @@ class Builds:
         p = self.mine.get(chat)
         if p and p.pid == build["pid"]:
             return p.poll() is None
-        return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"])], capture_output=True, text=True).stdout  # an earlier start of the app started it
+        # an earlier start of the app started it. -ww: else COLUMNS can cut the command before "work.py"
+        return "work.py" in subprocess.run(["ps", "-o", "command=", "-p", str(build["pid"]), "-ww"], capture_output=True, text=True).stdout
 
     def stop(self, chat, hold=False):
         """Stop the build and the agents that it started. It returns at once, and look() tells the chat.
