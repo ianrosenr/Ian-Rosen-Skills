@@ -27,9 +27,9 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -q uv
-      - run: uv run --with mypy --with pytest mypy
-      - run: uv run --with mypy mypy --config-file mypy-core.ini
-      - run: PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with mypy python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules
+      - run: uv run --with-requirements tests/requirements.txt mypy
+      - run: uv run --with-requirements tests/requirements.txt mypy --config-file mypy-core.ini
+      - run: PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with-requirements tests/requirements.txt python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules
 
   tests:
     strategy:
@@ -51,4 +51,4 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq zsh
           git config --global user.name tests
           git config --global user.email tests@users.noreply.github.com
-      - run: uv run --with pytest --with pytest-xdist --with pyte --with playwright --with pytest-split pytest -q -n 4 -rs tests --ignore=tests/cases --splits 3 --group ${{ matrix.part }} --splitting-algorithm least_duration
+      - run: uv run --with-requirements tests/requirements.txt pytest -q -n 4 -rs tests --ignore=tests/cases --splits 3 --group ${{ matrix.part }} --splitting-algorithm least_duration
