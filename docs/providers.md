@@ -14,7 +14,7 @@ Which model of a provider is equal to which: [models.md](models.md).
 | Adapter | One Python file that knows one program: `skills/shipit/provider_<name>.py`. No other file names the program. |
 | Level | `strong` or `standard`. A contract in `rules/contracts.json` gives a level, not a model name. |
 | Headless session | A session that a script starts. Nobody answers it. It ends when its work is done. |
-| Typed skill | A skill that you start in a terminal and talk to: `irs grill`, `irs architecture`, `irs ready`, `irs research`, `irs implementme`, `irs retro`, `irs quick`, `irs ui`. |
+| Typed skill | A skill that you start in a terminal and talk to: `irs grill`, `irs architecture`, `irs ready`, `irs research`, `irs implementme`, `irs retro`, `irs quick`, `irs ui`, `irs browser`. |
 | Usage limit | The amount of work that your plan of a provider gives you in a time window (some hours, a week). The provider stops your sessions when it is full. |
 | Sandbox | A limit of the operating system on a program: which folders it can write, and if it can use the network. |
 | Hook | A small script that the program runs before a tool call of the agent (a shell command, a file edit). It can block the call. |
@@ -137,7 +137,7 @@ Measured on 2026-12-28 with codex-cli 0.166.0, in a test repo: a commit in a git
 
 - `irs grill` starts the program of the provider that `auto` gives, or of the provider that you named. When it is not the first provider, one line says why.
 - In Claude Code, the plugin gives the text of the skill (`/irs:grill`). In another program, `roles.py` gives the text of `SKILL.md` as the instructions of the session.
-- Each skill that you type has a contract in `rules/contracts.json`: grill, architecture, research, ready, implementme, retro, quick and ui. A test fails when a skill has none.
+- Each skill that you type has a contract in `rules/contracts.json`: grill, architecture, research, ready, implementme, retro, quick, ui and browser. A test fails when a skill has none.
 - In Codex, a typed session runs in the same sandbox as an agent, and a second agent of Codex checks each command that wants to leave it (`auto_review`).
 - The first time in a folder, Codex asks if you trust the folder. This is a question of Codex, not of shipit.
 - The texts say "type `/irs:architecture`". Codex has no such command. So `roles.py` adds two lines for a program with no plugin: `/irs:<name>` is `irs <name>` in a terminal, and `/irs:shipit` is `shipit`. The last reply of a talk on Codex then says "Next: `irs architecture chunk 2`".

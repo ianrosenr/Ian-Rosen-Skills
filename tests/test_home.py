@@ -2093,6 +2093,17 @@ def test_the_lead_agent_opens_a_chat_that_works_at_once_in_its_own_folder(h, w, 
     assert proof_script(h, chat).is_file()
 
 
+def test_each_chat_of_the_app_learns_where_the_browser_skill_is(h, w, skills):
+    h.post("send", {"chat": LEAD, "text": "hello"})
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.post("send", {"chat": chat, "text": "open a browser"})
+    work = h.work("Skills", "Fix the login", "Do the work")
+    until(lambda: said(h, LEAD) and said(h, chat) and said(h, work))
+    for x in (LEAD, chat, work):
+        rules = (h.chats.folder / f"{h.chats.path(x).stem}-rules.md").read_text()
+        assert "## Browser task" in rules and home_world.Path(rules.split("The browser skill: ")[1].splitlines()[0]).is_file(), x
+
+
 def proof_script(h, chat):
     rules = (h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").read_text()
     return home_world.Path(rules.split("The proof script: ")[1].strip())
