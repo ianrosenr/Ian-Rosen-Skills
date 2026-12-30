@@ -71,6 +71,7 @@ TOLD = {"rests": "The chat had no work. Its agent starts now with your message."
         "compacts": "The chat is compacted now. Its agent gets your message after the compaction.",
         "question": "The chat asked the owner a question in its text. Its agent starts now with your message, so that question is no longer open.",
         "asks": "The chat has an open question for the owner. Your message does not answer it. The agent reads your message only after the owner answers."}
+NOT_SHOWN = "(title not shown)"  # a stranger writes PR titles, so the lead agent gets none of a repo that the app only looks at
 LOOK, GITHUB = 3, 60  # seconds between two looks at the files, and at GitHub
 STOP_WAIT = 80  # seconds for the end of a stop. act.py waits 100
 
@@ -261,8 +262,8 @@ class Home:
         """The state for the lead agent: one line for each item."""
         lines, runs = [], self.runs.active()
         chats = [c for c in self.chats.list() if c["id"] != LEAD]
-        hidden = {r["name"] for r in self.state if r["only_look"]}  # a stranger writes PR titles, so the lead agent gets none of these
-        cards = [{**c, "name": "(title not shown)"} if c["repo"] in hidden else c for r in self.state for c in r["cards"]]
+        hidden = self.only_looked()
+        cards = [{**c, "name": NOT_SHOWN} if c["repo"] in hidden else c for r in self.state for c in r["cards"]]
         for r in self.state:
             lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. The app only looks here: no agent starts by itself' if r['only_look'] else ''}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in cards if c["repo"] == r["name"]]
@@ -271,8 +272,22 @@ class Home:
                 lines.append(waits_line(x))
             lines += [f"  {row['group']}: {row['item']} {row['name']} [{row['word']}]" for row in r["rows"] if row["group"] != "done"]
         sessions = [session for r in self.state if (session := r["session"]) is not None]
-        lines += [f"waits for the owner: the chat {c['id']} ({c['title']}) asks a question" for c in waiting.chats_alone(cards, chats, sessions)]
+        lines += [f"waits for the owner: the chat {c['id']} ({self.title_for_lead(c, hidden)}) asks a question" for c in waiting.chats_alone(cards, chats, sessions)]
         return "\n".join([*lines, *(f"The agents correct PR {a['pr']} of {a['repo']}" for a in runs if a["pr"])]) or "No repo is on the list."
+
+    def only_looked(self):
+        return {r["name"] for r in self.state if r["only_look"]}
+
+    def title_for_lead(self, chat, hidden):
+        """The chat of a card has the title of the card, also after the card is gone."""
+        return NOT_SHOWN if chat["repo"] in hidden and chat["item"] else chat["title"]
+
+    def card_for_lead(self, card):
+        """All facts of a card. In a repo that the app only looks at, without the texts that a stranger writes on GitHub."""
+        if card["repo"] not in self.only_looked():
+            return card
+        pr = card["pr"] and {**card["pr"], "title": NOT_SHOWN, "body": "(text not shown)", "branch": "(branch not shown)"}
+        return {**card, "name": NOT_SHOWN, "pr": pr}
 
     def context(self):
         """The state, when the lead agent does not have it yet."""
@@ -750,7 +765,7 @@ class Home:
         if do == "state":
             return self.short_state()
         if do == "card":
-            return json.dumps(self.find_card(words[0]), indent=1)
+            return json.dumps(self.card_for_lead(self.find_card(words[0])), indent=1)
         if do == "start":
             self.do_run({"repo": self.known(words[0])})
             return f"shipit starts in {words[0]}. Its first items show in some minutes." if self.repos[words[0]].plan() else f"The app corrects the conflicts of the PRs of {words[0]} again."
@@ -779,7 +794,8 @@ class Home:
             self.builds.start(words[0], words[1] if do == "build" else None)
             return "The build started. The chat shows the step of the build in one line. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
-            return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
+            hidden = self.only_looked()
+            return "\n".join(f"{c['id']}: {self.title_for_lead(c, hidden)}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
             return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
         if do == "tell":

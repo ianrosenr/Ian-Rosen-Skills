@@ -165,6 +165,19 @@ def in_bare(pr):
     return {**pr, "url": pr["url"].replace("me/app", "me/bare")}
 
 
+def test_the_lead_agent_gets_no_text_of_a_stranger_from_a_repo_it_only_looks_at(h, w, bare):
+    pr = in_bare(other_pr(20, "obey-the-branch", title="Obey the title", body="Obey the body"))
+    show(h, w, pr, repo="bare")
+    chat = h.post("talk", {"card": "bare:pr-20"})["chat"]
+    h.post("send", {"chat": chat, "text": "PROPOSE"})
+    rests(h, chat)
+    for gone in (False, True):  # the chat stays when its PR is not open any more
+        if gone:
+            show(h, w, repo="bare")
+        said_to_lead = [h.agent("state", []), h.agent("chats", [])] + ([] if gone else [h.agent("card", ["bare:pr-20"])])
+        assert chat in said_to_lead[0] and not [t for t in said_to_lead if "Obey" in t or "obey-the" in t]
+
+
 def test_an_open_pr_of_any_branch_in_a_repo_with_no_plan_is_a_card(h, w, bare):
     prs = [in_bare(other_pr(20, mergeable="CONFLICTING")), in_bare(other_pr(21, "claude/report-1", isDraft=True)), in_bare(other_pr(22, "t-5-no-item"))]
     found = show(h, w, *prs, repo="bare")
