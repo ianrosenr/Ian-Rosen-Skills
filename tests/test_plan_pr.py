@@ -80,7 +80,8 @@ def test_a_pr_from_a_fork_never_merges_alone(repo):
     fork = {**pr("plan.md"), "headRefName": "docs-x", "isCrossRepository": True}
     assert plan_pr.merge_open([fork, {**fork, "headRefName": "plan-chunk-3"}], "", repo) == ([], False)
     (repo.parent / "prs.json").write_text(json.dumps([{**pr("plan.md"), "isCrossRepository": True}]))
-    assert plan_pr.merge_chunk(3, repo, timeout=0)[0] is False and not calls(repo, "pr", "merge")
+    assert plan_pr.merge_chunk(3, repo, timeout=0)[0] is False
+    assert plan_pr.merge(fork, repo, timeout=0) == (False, "#7 is from a fork") and not calls(repo, "pr", "merge")
 
 
 def test_a_code_file_failed_checks_or_the_off_file_leave_the_pr_for_the_owner(repo):

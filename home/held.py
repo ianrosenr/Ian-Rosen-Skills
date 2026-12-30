@@ -178,7 +178,7 @@ def put(repos, chats, looks, word, reason, after=""):
         known = {k: v for h in old if same(h, on) for k, v in h.items() if k in ("pr", "branch", "item", "chat") and v}
         new = {**known, **{k: v for k, v in on.items() if v}, "target": word, "reason": reason, "after": after, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "id": time.time_ns()}
         holds.save(repo.common, [*(h for h in old if not same(h, on)), new])
-    return f"{word} is on hold. It does not show as ready, and no automatic merge merges it. `act.py release` ends the hold."
+    return f"{word} is on hold. It does not show as ready, and no automatic merge of shipit merges it. `act.py release` ends the hold."
 
 
 def release(repos, chats, looks, word):

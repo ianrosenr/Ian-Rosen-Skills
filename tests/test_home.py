@@ -725,7 +725,7 @@ def test_the_pr_that_a_chat_opened_for_the_task_is_used(w, tmp_path, monkeypatch
     git(w.app, "commit", "-qam", "tick")
     git(w.app, "push", "-q", "origin", "HEAD:refs/heads/chat")
     sha = git(w.app, "rev-parse", "HEAD")
-    w.set_prs([{"number": 5, "url": "u5", "headRefOid": sha, "files": [{"path": "plan.md"}, {"path": "a.py"}]}, {"number": 6, "url": "u6", "headRefOid": sha, "files": [{"path": "plan.md"}]}])
+    w.set_prs([{"number": 4, "url": "u4", "headRefOid": sha, "isCrossRepository": True, "files": [{"path": "plan.md"}]}, {"number": 5, "url": "u5", "headRefOid": sha, "files": [{"path": "plan.md"}, {"path": "a.py"}]}, {"number": 6, "url": "u6", "headRefOid": sha, "files": [{"path": "plan.md"}]}])
     assert plan_tick.tick(w.app, "T-3") == "" and [c[2] for c in w.calls("gh") if "merge" in c] == ["6"]
     assert not git(hub, "branch", "--list", "done-*")
 

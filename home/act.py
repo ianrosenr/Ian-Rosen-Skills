@@ -14,7 +14,7 @@
     act.py tell <chat id> <text>      send a text to a separate chat, also while its agent works. Only the lead agent can do this
     act.py open <repo>:<item>         show the owner an item in the window
     act.py hold <PR url or repo:item> <reason> [PR url that must merge first]
-                                      the PR, or the item that still builds, is not ready and no automatic merge merges it. Only the lead agent can do this
+                                      the PR, or the item that still builds, is not ready and no automatic merge of shipit merges it. Only the lead agent can do this
     act.py release <PR url or repo:item>  end the hold. Only the lead agent can do this
 There is no other merge: only the owner merges code, with the button on the card.
 """

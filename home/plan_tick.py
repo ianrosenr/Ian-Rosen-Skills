@@ -13,13 +13,13 @@ from plan_md import check_items, plan_checks
 from shell import Stop, run
 
 ONE = threading.Lock()  # one change of a plan at a time: two of them would conflict on lines near each other
-FILES = "number,url,headRefName,headRefOid,files"
+FILES = "number,url,headRefName,headRefOid,files,isCrossRepository"
 
 
 def open_pr(top, plan, tid):
     """An open PR that checks exactly this item and changes no other file: for example one that a chat opened. Or None."""
     for pr in json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "50", "--json", FILES, cwd=top) or "[]"):
-        if [f["path"] for f in pr.get("files") or []] != ["plan.md"]:
+        if pr.get("isCrossRepository") or [f["path"] for f in pr.get("files") or []] != ["plan.md"]:  # anyone can open a fork PR
             continue
         run("git", "fetch", "-q", "origin", f"pull/{pr['number']}/head", cwd=top, check=False)
         if plan_checks(plan, run("git", "show", f"{pr['headRefOid']}:plan.md", cwd=top, check=False)) == {tid}:

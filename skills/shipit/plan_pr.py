@@ -52,9 +52,11 @@ def find(n, cwd=None):
 
 
 def merge(pr, cwd=None, timeout=570):
-    """Merge one plan PR. pr: {number, headRefName, headRefOid, files}. timeout 0: do not wait for the checks.
+    """Merge one plan PR. pr: {number, headRefName, headRefOid, files, isCrossRepository}. timeout 0: do not wait for the checks.
     Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner."""
     number = str(pr["number"])
+    if pr.get("isCrossRepository"):
+        return False, f"#{number} is from a fork"
     common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=cwd, capture_output=True, text=True).stdout.strip()
     if common and (Path(cwd or ".") / common / OFF).exists():
         return False, f"#{number}: auto-merge is off (.git/{OFF})"
