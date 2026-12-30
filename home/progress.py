@@ -17,7 +17,7 @@ from pathlib import Path
 import item_steps
 import providers
 from board import stage
-from conflict_pr import WORKS, state_file
+from correction import WORKS, state_file
 from plan_md import parse_plan
 from repos import ITEM_BRANCH, seconds
 from run_record import read_json
@@ -135,13 +135,15 @@ def of_item(repo, look, tid, chats):
 
 
 def of_conflict(repo, number, row, chats):
-    """The facts of the agent that corrects the conflict of a PR with main. row: its row under Working."""
-    pr, state = next(p for p in repo.prs if str(p["number"]) == number), read_json(state_file(repo.common, number)) or {}
+    """The facts of the agent that corrects the conflict or the failed check of a PR. row: its row under Working."""
+    kind = row.get("kind", "conflicts")
+    file, checks = state_file(repo.common, number, kind), kind == "checks"
+    pr, state = next(p for p in repo.prs if str(p["number"]) == number), read_json(file) or {}
     began = state.get("at", 0) if state.get("state") == WORKS else 0
-    runs = list(state_file(repo.common, number).parent.glob(f"{number}-*"))
-    return {"steps": item_steps.of_conflict(state_file(repo.common, number).parent, number, began), "name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "GitHub shows no conflict, or you get a question",
-            "task": "Merge main into the branch of the PR, and keep the work of both sides", "provider": runs_now(runs, began, True),
-            "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"conflict-{number}", began, chats, runs) if began else []}
+    runs = list(file.parent.glob(f"{number}-*"))
+    return {"steps": item_steps.of_conflict(file.parent, number, began), "name": pr["title"], "repo": repo.name, "item": "", "works": True, "word": row["word"], "since": 0, "run": began, "url": pr["url"], "done": "The checks on GitHub pass, or you get the reason" if checks else "GitHub shows no conflict, or you get a question",
+            "task": "Correct the cause of the failed check, and push to the branch of the PR" if checks else "Merge main into the branch of the PR, and keep the work of both sides", "provider": runs_now(runs, began, True),
+            "lines": newest(repo.folder.parent / f"{repo.name}-worktrees" / f"{'checks' if checks else 'conflict'}-{number}", began, chats, runs) if began else []}
 
 
 def of_comments(repo, number, run, chats):

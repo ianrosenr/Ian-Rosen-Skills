@@ -152,8 +152,7 @@ class WorkBuild(Build):
         self.push_to(push, self.state["built"])
         if not self.state.get("told"):
             self.tell(spec, push)
-        write_json(self.place / "work.json", {**reviewed, "pr": self.state["pr"]})
-        self.wait_for_checks(self.state["pr"])
+        write_json(self.place / "work.json", {**reviewed, "pr": self.state["pr"]})  # no wait for the checks: the app reads them, and tells the chat
 
     def checked(self):
         """(the review whose proof counts, True when the change needs proof)."""

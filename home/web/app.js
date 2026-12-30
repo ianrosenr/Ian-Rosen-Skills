@@ -6,7 +6,7 @@ import { clearCommands, closeCommands, commandsOf, reloadCommands, takeCommand, 
 import { setItemOpen } from "./panes.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { keeps } from "./details.js";
-import { asks, drafts, waiting, working } from "./waiting.js";
+import { asks, drafts, inSession, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -45,7 +45,8 @@ const act = (work) => async (e) => {
 
 const cards = () => s.repos.flatMap((r) => r.cards);
 const card = (id) => cards().find((c) => c.id === id);
-const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs);
+const sessions = () => s.repos.flatMap((r) => r.session || []);
+const waits = () => waiting(cards(), [...s.chats.values()].filter((c) => c.id !== LEAD), s.runs, sessions());
 const waitCount = () => waits().reduce((sum, g) => sum + g.items.length, 0);
 const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 
@@ -82,8 +83,15 @@ function drawRail() {
     const dot = part === "Working" ? (hold && !chat?.busy ? "" : "works") : part === "Drafts" ? "" : "you";
     return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
-  const now = working(cards(), chats);
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
+  // A row of "Grill", "Architecture" or "Ready checks". No chat yet -> it has the check mark.
+  const sessionRow = (i) => {
+    const { repo, n, title, chat } = i.session, state = !chat ? "not started" : i.chat && asks(i.chat) ? "asks you" : i.chat?.busy ? "works" : "open";
+    const el = row(i.chat?.busy && !asks(i.chat) ? "works" : "you", title, `${state} · chunk ${n} · ${repo}`, chat && s.open?.chat === chat, chat ? () => openPane({ chat }) : null);
+    const what = `${title} in ${repo}`;
+    return chat ? el : h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(i.session)) }, "✓"));
+  };
+  const now = working(cards(), chats, sessions()), hidden = inSession(sessions());
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
   const focus = document.activeElement?.dataset?.key;
   providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
@@ -96,13 +104,14 @@ function drawRail() {
       group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
-      group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
-      group("Repos", s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
+      group("Chats", chats.filter((c) => !works(c) && !asks(c) && !hidden.has(c.id)).map(chatRow)),
+      group("Repos", [...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
-        !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
+        r.only_look ? null : !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts and failed checks of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts and failed checks of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
-        r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
-      `No repo in ${s.root} has a plan.md, and repos.txt names no other one.`),
+        r.only_look || r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict and no failed check of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict and no failed check of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
+        s.repos.length ? null : h("p", { className: "empty" }, `No git repo is in ${s.root}, and repos.txt names no other one.`),
+        h("div", { className: "repo" }, h("button", { type: "button", className: "btn small", onclick: act(addRepo) }, "Add repo"))]),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
       group("Checked off by you", s.repos.flatMap((r) => r.checked).map((c) => row("done", c.name, "put it back", false, act(async () => { await ask("not_done", { card: c.id }); await openPane({ card: c.id }); })))),
       foot(),
@@ -110,6 +119,11 @@ function drawRail() {
   ]);
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
+}
+
+async function addRepo() {
+  const folder = prompt("Folder of the repo, for example ~/Projects/my-app");
+  if (folder?.trim()) toast(`${(await ask("add_repo", { folder })).repo} is on the list now.`);
 }
 
 // Who runs all new chats and builds: the app selects it ("auto"), or one provider. The same elements stay, so an open list stays open.
@@ -446,9 +460,11 @@ function prCard(c) {
   return [
     holdPart(c),
     c.conflict ? conflictPart(c) : null,
+    c.checkfix ? checkPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
     c.check ? h("p", {}, h("strong", {}, "Look at: "), inline(c.check)) : null,
     c.corrected ? h("p", {}, h("strong", {}, "An agent corrected a conflict with main in: "), c.corrected.files.join(", "), `. No reviewer read ${c.corrected.code.length ? `the result, and it changed code: ${c.corrected.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
+    c.fixed ? h("p", {}, h("strong", {}, "An agent corrected a failed check in: "), c.fixed.files.join(", "), `. No reviewer read ${c.fixed.code.length ? `the result, and it changed code: ${c.fixed.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
     c.test ? h("div", {}, h("p", {}, "Test it first, in a terminal:"), codeBlock(`cd ${s.repos.find((r) => r.name === c.repo).folder} && ${c.test}`)) : null,
     h("div", { className: "actions" },
       c.held ? null : twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
@@ -476,6 +492,13 @@ function conflictPart(c) {
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
 }
 
+function checkPart(c) {
+  // The app corrects a failed check by itself, so the owner sees this only when it cannot.
+  const { kind, text } = c.checkfix;
+  return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the failed check: " : "A check failed. "), inline(text)),
+    kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await ask("fix", { card: c.id }); toast("An agent tries it again."); }) }, "Try again")) : null);
+}
+
 function orderPart(c) {
   return h("p", {}, h("strong", {}, "Merge ", c.first.map((x, i) => [i ? " and " : "", h("a", { href: x.url, target: "_blank", rel: "noreferrer" }, x.label)]), " first."));
 }
@@ -489,12 +512,18 @@ function taskCard(c) {
       h("p", {}, `Last step: press Done at the top. The app checks ${c.item} in plan.md for you.`)))];
 }
 
+// The check mark of a planning session.
+async function startSession(session) {
+  const { chat } = await ask("session", { repo: session.repo, n: session.n, next: session.next });
+  await openPane({ chat });
+}
+
 function otherCard(c) {
   const repo = s.repos.find((r) => r.name === c.repo);
   return [holdPart(c), c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
     h("div", { className: "actions" },
       c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
-      repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
+      repo.running || repo.only_look ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];
 }
 
 async function done(c) {

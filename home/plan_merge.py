@@ -119,6 +119,8 @@ class PlanMerges:
         """Take each PR that the app merges off the cards, and start its merge. One that cannot merge keeps its card.
         ticks: the items (<repo>:T-<n>) that plan_tick.py checks now: it merges its own PR."""
         for look, repo in zip(looks, repos):
+            if repo.only_look():
+                continue  # no fetch and no merge there
             ours = {f"done-{t.split(':')[1].lower()}" for t in ticks if t.startswith(f"{repo.name}:")}
             for p in repo.prs or []:
                 if not may(p) or p["headRefName"] in ours or not self.only_checks(repo, p):
