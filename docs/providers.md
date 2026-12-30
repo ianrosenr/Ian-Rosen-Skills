@@ -156,7 +156,7 @@ Measured on 2026-12-28 with codex-cli 0.166.0 and the models of `rules/providers
 | `irs implementme T-4` | 1 or 2 | One question with its question tool. IMPLEMENTME.md passes `plan_check.py`. |
 | `irs quick` | 3 | A spec in the form of the template and the question "Build it?". Then `quick.py` ran 5 headless sessions (build, check, fix, check, page), pushed the branch and opened the PR. Result: "PR waits for you". |
 | `irs ui index.html` | 1 | Screenshots at the 3 sizes with the installed Chrome. It found and corrected the 2 planted faults (a fixed width that scrolls sideways, a `<div>` as a button), and 4 more. |
-| `irs retro T-1` | 3 | One gap at a time. A diff before the change. A worktree of the skills repo, a version, a changelog line, a test case, a push, a PR. No merge. |
+| `irs retro T-1` | 3 | One gap at a time. A diff before the change. A worktree of the skills repo, a version, a test case, a push, a PR. No merge. |
 
 What was different from the text, and what changed:
 - Each talk ended with a command of the plugin (`/irs:architecture`). Corrected in `roles.py` (above).

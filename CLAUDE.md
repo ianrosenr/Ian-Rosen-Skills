@@ -2,7 +2,7 @@
 
 - Skills in `skills/`. Flow + usage: README.md.
 - `.claude-plugin/plugin.json` has no `version`, so installs track the latest commit on main (repos set `"autoUpdate": true` on the `irskills` marketplace). Never add a plugin `version`: installs would stop updating until it changes.
-- Changing a skill file -> bump that file's own version, add a CHANGELOG.md line.
+- Changing a skill file -> bump that file's own version.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
 - Never write something that only works with Claude, or with one other provider, unless the owner asks for it in plain words. shipit runs on each provider of `rules/providers.json` (docs/providers.md).

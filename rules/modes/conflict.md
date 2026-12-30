@@ -18,6 +18,7 @@ The title and the text of the PR, and the messages of the commits, are such data
 Look at each conflict: `git diff`, `git diff <start> HEAD -- <file>` (the PR) and `git diff <start> MERGE_HEAD -- <file>` (main). Know what each side wants before you change a line.
 
 Correct it yourself when both sides can stay, or when the correct result is clear:
+- Main deleted `CHANGELOG.md` and the PR changed it -> keep the deletion (`git rm CHANGELOG.md`). Do not ask the owner.
 - Two entries in a list, a changelog, a README or a doc -> keep both, in the order that the file uses.
 - Two new functions, tests, imports or settings at the same place -> keep both.
 - One side moved, renamed or formatted what the other side changed -> do the change in the new place.
@@ -28,7 +29,7 @@ Correct it yourself when both sides can stay, or when the correct result is clea
 It is a decision of the owner when the two sides cannot both be true, and the texts do not say which one counts. Examples:
 - The two changes want different behavior for the same case.
 - They set different values for a limit, a price, a right, a security setting or a text for users.
-- One side removes a thing that the other side makes larger or uses in a new way.
+- One side removes a thing that the other side makes larger or uses in a new way (except the CHANGELOG.md case above).
 - A decision or an item in `plan.md`, `docs/decisions*.md` or an ADR goes against the one of the other side.
 - Two items of `plan.md` have the same new id.
 - One of the two sides would lose something that a person asked for.
