@@ -43,7 +43,8 @@ class Session:
     """command: the program and its arguments, or None for the login shell. changed: the condition that wakes the streams."""
 
     def __init__(self, folder, command, cols, rows, changed, on_end):
-        self.cols, self.rows, size = size_of(cols, rows)
+        cols, rows, size = size_of(cols, rows)
+        self.sizes = [(0, cols, rows)]  # (position, cols, rows): the output from this position on is for this size
         shell = login_shell()
         program, argv = (command[0], list(command)) if command else (shell, ["-" + Path(shell).name])  # "-": a login shell
         self.shell = None if command else Path(shell).name
@@ -109,6 +110,8 @@ class Session:
                 pty_modes.note(self.modes, self.data[:cut])
                 del self.data[:cut]
                 self.start += cut
+                while len(self.sizes) > 1 and self.sizes[1][0] <= self.start:
+                    del self.sizes[0]
             self.changed.notify_all()
 
     def end(self):
@@ -127,12 +130,15 @@ class Session:
         if at == end and not reset and not first:
             return None
         old = at < self.shown
-        stop = min(end, at + PART, self.shown if old else end)
+        here = max(i for i, (position, _, _) in enumerate(self.sizes) if position <= at)
+        _, cols, rows = self.sizes[here]
+        after = self.sizes[here + 1][0] if here + 1 < len(self.sizes) else end  # one part has one size
+        stop = min(after, at + PART, self.shown if old else end)
         self.shown = max(self.shown, stop)
         data = bytes(self.data[at - self.start:stop - self.start])
         if reset:  # the window starts from nothing
             data = pty_modes.again(self.modes) + data
-        return {"at": stop, "end": end, "old": old, "reset": reset, "cols": self.cols, "rows": self.rows, "data": data}
+        return {"at": stop, "end": end, "old": old, "reset": reset, "cols": cols, "rows": rows, "data": data}
 
     def write(self, data):
         """Input for the program. It waits when the program reads slowly, and gives up when it reads nothing."""
@@ -157,8 +163,13 @@ class Session:
         cols, rows, size = size_of(cols, rows)
         with self.writing:
             if not self.closed:
-                self.cols, self.rows = cols, rows
-                fcntl.ioctl(self.master, termios.TIOCSWINSZ, size)  # the system then sends SIGWINCH to the program
+                with self.changed:  # no output comes in between the position and the new size
+                    if self.sizes[-1][1:] != (cols, rows):
+                        at = self.start + len(self.data)
+                        if self.sizes[-1][0] == at:  # no output had the last size
+                            self.sizes.pop()
+                        self.sizes.append((at, cols, rows))
+                    fcntl.ioctl(self.master, termios.TIOCSWINSZ, size)  # the system then sends SIGWINCH to the program
 
     def busy(self, rows):
         """True when something runs besides the idle shell. rows: pty_processes.table()."""

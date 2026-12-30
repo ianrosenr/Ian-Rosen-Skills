@@ -753,3 +753,41 @@ def test_a_new_shell_starts_with_the_size_of_its_pane(window):
     ready(x.h.terminals, x.key)
     time.sleep(0.5)
     assert asked == [size(x)] != [(80, 24)]
+
+
+def test_each_part_of_old_output_has_the_size_that_it_was_written_for(ts, tmp_path, monkeypatch):
+    key = ts.open(tmp_path, "app", 100, 30, command=["/bin/sh", "-c", "echo wide; read x; echo narrow; sleep 30"])
+    session = ts.get(key)
+    until(lambda: "wide" in output(ts, key))
+    session.resize(90, 20)
+    session.resize(60, 20)  # no output between the two: the first one counts for nothing
+    type_in(ts, key, "\r")
+    until(lambda: "narrow" in output(ts, key))
+    session.resize(70, 20)  # no output after it
+    first = session.part(None)
+    second = session.part(first["at"])
+    assert (first["cols"], first["rows"], first["data"]) == (100, 30, b"wide\r\n")
+    assert (second["cols"], second["rows"]) == (60, 20) and b"narrow" in second["data"]
+    assert session.part(second["at"]) is None
+    assert (session.part(None)["cols"], session.part(second["at"] - 1)["cols"]) == (100, 60)
+    monkeypatch.setattr(pty_session, "KEPT", 4)
+    session.keep(b"\nend")
+    assert session.part(None)["cols"] == 70 and len(session.sizes) == 1  # the sizes of dropped output are gone
+
+
+def test_earlier_output_has_no_prompt_marks_after_a_narrower_pane_and_a_reload(window):
+    x, p = window, window.page
+    p.set_viewport_size({"width": 2400, "height": 900})
+    until(lambda: size(x)[0] > 110)
+    wide = size(x)[0]
+    run(x, "clear; echo one-$((1+1))", "one-2")
+    run(x, "echo two-$((1+1))", "two-2")
+    p.set_viewport_size({"width": 1400, "height": 900})
+    until(lambda: size(x)[0] < wide - 20)
+    run(x, "echo three-$((1+2))", "three-3")
+    p.reload()
+    until(lambda: "three-3" in screen(x))
+    time.sleep(0.5)
+    shown = screen(x)
+    assert "one-2" in shown and "two-2" in shown
+    assert not [line for line in shown.splitlines() if line.strip() == "%"], shown

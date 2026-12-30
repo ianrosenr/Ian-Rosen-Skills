@@ -240,11 +240,12 @@ async function read(mine) {
 
 function take(m) {
   const v = view(m.id), { term } = v;
-  // The first output, and output after a gap: the program wrote it for the size of its pty. The pane fits after it.
+  // The first output, and output after a gap: each part has the size that the program wrote it for. The pane fits after it.
+  // A terminal that is not on the screen always has the size of the part.
   if (!v.got || m.reset) { v.got = true; v.ready = false; v.until = m.end; }
   v.at = m.at;
   if (m.reset) term.write("\x1bc");
-  if (!v.ready) term.write("", () => term.resize(m.cols, m.rows));
+  if (!v.ready || m.id !== current) term.write("", () => term.resize(m.cols, m.rows));
   // Output that a window got before can hold a question to the terminal. The answer of this time must not reach the shell.
   if (m.old) term.write("", () => { v.muted += 1; });
   term.write(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
