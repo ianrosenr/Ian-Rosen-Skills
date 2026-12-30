@@ -274,6 +274,23 @@ def test_the_agents_cannot_write_the_files_that_the_app_runs(h, tmp_path):
     assert h.builds.of(chat)["script"] == str(kept / "work.py")
 
 
+def test_the_time_of_a_version_is_its_first_start(w, tmp_path):
+    folder = make(tmp_path / "home")
+
+    def since(version):
+        x = app.Home(folder, w.root, version=version)  # started() does not run: these are the first seconds of the version
+        try:
+            return restart.facts(x)["since"]
+        finally:
+            close(x)
+
+    before = time.time()
+    first = since("aaaaaaaaaaaa")
+    assert before <= first <= time.time() and since("aaaaaaaaaaaa") == first  # a restart keeps the time
+    second = since("bbbbbbbbbbbb")
+    assert second > first and since("aaaaaaaaaaaa") > second  # also the return to an older one
+
+
 @pytest.mark.parametrize("state, running, failed", [
     ({"good": "old", "failed": "bad1", "bad": ["bad1"]}, "old", "bad1"),  # the app went back
     ({"good": "old", "failed": "bad1", "bad": ["bad1"]}, "newer", ""),  # a newer one starts
@@ -318,11 +335,16 @@ def test_the_window_shows_the_version_the_wait_and_the_queue_and_keeps_the_text_
 
     h.versions.running, h.page_version = "aaaaaaaaaaaa", "one"
     busy = new_chat(h, "WAIT")
-    context = chrome.new_context(viewport={"width": 1400, "height": 900})
+    h.versions.since = 1798676160  # 2026-12-31 00:16 UTC
+    context = chrome.new_context(viewport={"width": 1400, "height": 900}, timezone_id="America/Los_Angeles")
     try:
         page = context.new_page()
         page.goto(h.enter())
         page.get_by_text("Version aaaaaaaaaaaa").wait_for()
+        expect(page.locator("#rail > :first-child")).to_have_text("Live since Dec 30, 4:16 PM")
+        h.versions.since += 3600
+        h.windows.tell({"type": "version", "version": restart.facts(h)})
+        expect(page.locator("#rail > :first-child")).to_have_text("Live since Dec 30, 5:16 PM")
         h.versions.pending = "bbbbbbbbbbbb"
         h.windows.tell({"type": "version", "version": restart.facts(h)})
         page.get_by_text("The new version bbbbbbbbbbbb waits for:").wait_for()
@@ -446,7 +468,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
 
         bad = publish(tmp_path / "me", first, broken=True)
         up(lambda: ask("start")["version"]["failed"] == bad)
-        old_page = ask("start")["version"]["page"]
+        old_page, old_since = ask("start")["version"]["page"], ask("start")["version"]["since"]
         second = publish(tmp_path / "me", first, page="// the new page\n")
         version = up(lambda: (v := ask("start")["version"])["pending"] == second and v)
         assert version["running"] == "aaaaaaaaaaaa" and version["queues"] and any("answer in the chat" in x for x in version["waits"])
@@ -455,6 +477,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
 
         ask("interrupt", {"chat": busy})
         up(lambda: ask("start")["version"]["running"] == second)
+        assert ask("start")["version"]["since"] > old_since
         assert str(kept / "versions" / second / "home" / "home.py") in subprocess.run(["ps", "-o", "command=", "-p", str(process.pid), "-ww"], capture_output=True, text=True).stdout
         up(lambda: ask("start")["version"]["page"] not in ("", old_page))  # the open page sees it, and loads again
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/app.js", headers={"Cookie": "shipit_home=c"}), timeout=5) as r:

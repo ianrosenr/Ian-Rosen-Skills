@@ -109,6 +109,7 @@ class Home:
         self.fixes, self.red = CheckFixes(folder / "checks", self.conflict_ended, self.conflicts), []  # red: the PRs whose failed check the app can correct now
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         self.server = make_server(self, port)
+        self.versions.live()  # after the port: a second app that finds it in use must not set the time
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats: Chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},

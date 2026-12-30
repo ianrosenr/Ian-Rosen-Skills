@@ -36,7 +36,7 @@ def waits(home):
 def facts(home):
     """For the window."""
     v = home.versions
-    return {"running": v.running, "page": home.page_version, "pending": v.pending, "failed": v.failed, "waits": waits(home) if v.pending else [], "queues": queues(home)}
+    return {"running": v.running, "since": v.since, "page": home.page_version, "pending": v.pending, "failed": v.failed, "waits": waits(home) if v.pending else [], "queues": queues(home)}
 
 
 def decide(home):
