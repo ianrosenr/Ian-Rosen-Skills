@@ -19,6 +19,7 @@ from contracts import MODES, claude_args, rules_text, session_env
 from limit_wait import MOVED, LimitWait
 from programs import NAMES
 from question import asks_owner
+from session_rules import session_rules
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
@@ -32,6 +33,11 @@ CARRY = 12000  # characters of the last messages that go to the agent of another
 CLIENTS = {"claude": ClaudeClient, "codex": CodexClient}
 STOPPED = """The agent before you reached a usage limit in the middle of its work on the last message of the block. That work is not complete.
 Do not start it again from zero. First look at what is done, for example with `git status` and the files. Then continue the work, and do nothing two times."""
+
+
+def is_skill(mode):
+    """A session of a skill: the skill has the rules and names the model, as with roles.py."""
+    return MODES.get(mode, {}).get("rules") == "skill"
 
 
 class Chats:
@@ -430,18 +436,23 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         c = self.all[chat]
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
-        rules = f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
-        rules += f"The browser skill: {BROWSER_SKILL}\n"  # not in `given`, so a chat that was made before has it too
+        skill = is_skill(c["mode"])
+        compacted = fresh or bool(c.get("old"))  # the new conversation does not have the message that loaded the skill
+        rules = session_rules(MODES[c["mode"]]["role"], compacted, c["provider"]) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        if not skill:  # not in `given`, so a chat that was made before has it too
+            rules += f"The browser skill: {BROWSER_SKILL}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
-        env = {**session_env(c["mode"], c["provider"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}
+        env = {**session_env(c["mode"], c["provider"]), **self.env, "IRS_HOME_CHAT": "1",  # hooks/agent_guard.py: no chat of the app merges
+               **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}
         if c["provider"] == "codex":
             return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools, env=env)
-        file, session = self.folder / f"{self.path(chat).stem}-rules.md", str(uuid.uuid4()) if fresh else c["session"]
-        file.write_text(rules)
+        file, session = self.folder / f"{self.path(chat).stem}-rules.md" if rules else None, str(uuid.uuid4()) if fresh else c["session"]
+        if file:
+            file.write_text(rules)
         if fresh:
             on_session(session)
-        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], file, c.get("model")), *self.args, *([] if tools else NO_TOOLS)], env, session, c["started"] and not fresh, on_event)
+        return ClaudeClient(c["cwd"], [*claude_args(c["mode"], None if skill else file, c.get("model")), *(["--append-system-prompt-file", str(file)] if skill and file else []), *self.args, *([] if tools else NO_TOOLS)], env, session, c["started"] and not fresh, on_event)
 
     def busy(self, chat, value):
         with self.lock:

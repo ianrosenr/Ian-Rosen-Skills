@@ -67,6 +67,7 @@ class ClaudeClient:
         self.changes = {}  # request -> where its answer goes
         self.background = []  # the commands that work while the agent goes on or waits
         self.behind = set()  # the tool calls of the commands in the background: their output comes later
+        self.ended = False  # a result ended the turn, and its "idle" state did not come yet
         command = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                    "--permission-mode", "auto", "--permission-prompt-tool", "stdio", *(["--resume", session] if resume else ["--session-id", session]), *args]
         self.p = subprocess.Popen(command, cwd=cwd, env={**clean_env(env), "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"},
@@ -188,7 +189,10 @@ class ClaudeClient:
             self.asks.pop(m.get("request_id"), None)
             self.on_event("ask_gone", m.get("request_id"))
         elif kind == "system" and m.get("subtype") == "session_state_changed":
-            self.on_event("busy", m.get("state") != "idle")
+            running = m.get("state") != "idle"
+            if running or not self.ended:  # after a result, "idle" is the same end. It can come after the next message
+                self.on_event("busy", running)
+            self.ended = False
         elif kind == "system" and m.get("subtype") == "background_tasks_changed":
             tasks = m.get("tasks") or []
             if {t.get("task_id") for t in self.background} - {t.get("task_id") for t in tasks}:
@@ -201,6 +205,7 @@ class ClaudeClient:
                 self.on_event("error", str(m.get("result") or "The turn ended with an error."))
             elif m.get("subtype") not in ("success", "error_during_execution"):  # error_during_execution: the owner stopped it
                 self.on_event("error", f"The turn ended early: {m.get('subtype')}")
+            self.ended = True
             self.on_event("busy", False)
 
     def results(self, m):

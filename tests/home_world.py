@@ -52,13 +52,16 @@ MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "gone": "cla
 real = lambda m: MODELS.get(m, m)
 model = real(sys.argv[sys.argv.index("--model") + 1]) if "--model" in sys.argv else ""
 with open(os.environ["LOG"], "a") as f:
-    f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
+    f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "app_chat": os.environ.get("IRS_HOME_CHAT"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
 def text(t):
     for part in (t[:3], t[3:]):
         say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})
     say({"type": "assistant", "message": {"model": model, "content": [{"type": "text", "text": t}]}})
+late = []  # an idle state that comes late: just before the next message
 def end(**more):
-    say({"type": "result", "subtype": "success", "is_error": False, **more}); say({"type": "system", "subtype": "session_state_changed", "state": "idle"})
+    say({"type": "result", "subtype": "success", "is_error": False, **more})
+    idle = {"type": "system", "subtype": "session_state_changed", "state": "idle"}
+    late.append(idle) if json.load(open(os.environ["USAGE"])).get("late_idle") else say(idle)
 for line in sys.stdin:
     m = json.loads(line)
     if m["type"] == "control_request" and m["request"]["subtype"] == "initialize":
@@ -72,6 +75,8 @@ for line in sys.stdin:
         model = real(m["request"]["model"])
         say({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {"model": model}}})
     elif m["type"] == "user":
+        while late:
+            say(late.pop())
         t = m["message"]["content"]
         if isinstance(t, list):  # images
             t = " ".join(p["text"] if p["type"] == "text" else f"<{p['source']['media_type']} {p['source']['data']}>" for p in t)
@@ -115,6 +120,12 @@ for line in sys.stdin:
                 if isinstance(more, dict) and more.get("backgroundOutputPath"):
                     say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
             end()
+        elif t.startswith(("/irs:grill", "/irs:architecture")):
+            text("This session is about **the search of the app**: what a person can find, and how.\n\nTell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'."); end()
+        elif t.startswith("/irs:ready"):
+            text("The chunk passes all checks. No blocker.\n\nMark the chunk ready and merge its plan PR?"); end()
+        elif os.environ.get("IRS_ROLE") in ("grill", "architecture"):
+            text("**Where does the search look?** For example, a person types `milk`.\n\n- **Titles only:** fast and simple. A note with `milk` in its text does not show.\n- **Titles and text:** finds more. It needs an index, which is more work.\n\nI recommend titles and text, because notes have short titles.\n\nDo you want titles only, or titles and text?"); end()
         else:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Look"}}]}})
             text("You said: " + t); end()
@@ -293,6 +304,10 @@ class World:
     def set_full(self, *names):
         """The providers whose plan has no usage left: each turn of their program ends with that error."""
         self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "full": names}))
+
+    def set_late_idle(self):
+        """The false claude says that a turn ended only when the next message is there already."""
+        self.usage.write_text(json.dumps({**json.loads(self.usage.read_text()), "late_idle": True}))
 
     def set_usage(self, claude, codex):
         """claude: the rows of the usage report. None: Claude Code got no numbers. codex: the answer of codex. None: signed out."""
