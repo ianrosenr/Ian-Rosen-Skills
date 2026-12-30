@@ -77,7 +77,6 @@ def window(h, chrome):
     x = Window(context.new_page())
     x.page.goto(h.enter())
     x.page.locator("#rail button.row").first.wait_for()
-    x.page.locator("#lead .head select").wait_for()  # the page has the lead chat: it loses a message that comes while it loads
     yield x
     context.close()
     assert not x.errors  # also: no error of the page policy
@@ -109,6 +108,19 @@ def test_the_owner_can_stop_a_chat_that_waits_for_a_usage_limit(window, h):
     stop.click()
     stop.wait_for(state="hidden")
     assert "wait" not in h.chats.all[chat]
+
+
+def test_a_message_that_comes_while_a_chat_loads_stays(window, h):
+    p, held = window.page, []
+    p.route("**/api/chat?id=lead", lambda route: held.append((route, route.fetch())))  # the answer from before the message
+    p.reload()
+    until(lambda: p.wait_for_timeout(20) or held)  # the wait lets Playwright call the route
+    h.chats.entry("lead", "agent", "This comes during the load.")
+    h.windows.tell({"type": "said", "text": "sent"})  # the page gets it after the message
+    p.locator("#toast.show", has_text="sent").wait_for()
+    route, answer = held[0]
+    route.fulfill(response=answer)
+    p.locator("#lead .log", has_text="This comes during the load.").wait_for(timeout=5000)
 
 
 def test_each_border_drags_its_panel(window):

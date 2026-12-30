@@ -168,7 +168,7 @@ function view(id) {
   if (views.has(id)) return views.get(id);
   const term = new Terminal(LOOK), fitter = new FitAddon();
   term.loadAddon(fitter);
-  const v = { id, term, fit: fitter, el: h("div", { className: "screen", hidden: true }), at: 0, got: false, until: 0, ready: false, muted: 0, input: "", sends: false, size: "", opened: false };
+  const v = { id, term, fit: fitter, el: h("div", { className: "screen", hidden: true }), at: 0, got: false, until: 0, ready: false, muted: 0, input: "", sends: false, size: "", next: null, resizes: false, opened: false };
   term.onData((data) => { if (!v.muted) { v.input += data; send(v); } });
   screens.append(v.el);
   views.set(id, v);
@@ -199,7 +199,20 @@ function fit() {
   const { cols, rows } = v.term, size = `${cols}x${rows}`;
   if (size === v.size) return;
   v.size = size;
-  call("terminal_resize", { id: v.id, cols, rows }).catch(() => { v.size = ""; });
+  v.next = { id: v.id, cols, rows };
+  resize(v);
+}
+
+// One request at a time: of two requests at once, the app can get the older size last.
+async function resize(v) {
+  if (v.resizes) return;
+  v.resizes = true;
+  while (v.next) {
+    const next = v.next;
+    v.next = null;
+    await call("terminal_resize", next).catch(() => { v.size = ""; });
+  }
+  v.resizes = false;
 }
 
 // The stream is open only while the pane is on the screen: a browser allows only 6 connections to the app.

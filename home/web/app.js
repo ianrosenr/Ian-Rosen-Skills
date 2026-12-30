@@ -10,7 +10,7 @@ import { asks, waiting, working } from "./waiting.js";
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
 const s = {
-  repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), live: new Map(), drafts: new Map(),
+  repos: [], runs: [], chats: new Map(), accounts: {}, root: "", entries: new Map(), coming: new Map(), live: new Map(), drafts: new Map(),
   images: new Map(), limits: {}, // the pasted images that are not sent yet, by chat like the drafts. limits: home/pictures.py
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
@@ -396,7 +396,15 @@ async function send(chat, text, images = []) {
 }
 
 async function load(chat) {
-  if (chat && !s.entries.has(chat)) s.entries.set(chat, (await ask(`chat?id=${encodeURIComponent(chat)}`)).entries);
+  if (!chat || s.entries.has(chat)) return;
+  const came = s.coming.get(chat) || []; // the messages that come before the answer. The answer can have some of them
+  s.coming.set(chat, came);
+  const { entries } = await ask(`chat?id=${encodeURIComponent(chat)}`);
+  if (!s.entries.has(chat)) { // not cleared, and not loaded by another call, in the meantime
+    const has = new Set(entries.map((e) => e.id));
+    s.entries.set(chat, entries.concat(came.filter((e) => !has.has(e.id))));
+  }
+  s.coming.delete(chat);
 }
 
 const leadHead = headBar(), paneHead = headBar();
@@ -656,7 +664,7 @@ function take(m) {
       s.live.delete(m.chat);
       if (m.chat !== LEAD && s.open?.chat !== m.chat) { s.unread.add(m.chat); drawRail(); }
     }
-    s.entries.get(m.chat)?.push(m.entry);
+    (s.entries.get(m.chat) || s.coming.get(m.chat))?.push(m.entry);
     soon(m.chat);
   } else if (m.type === "command") {
     takeCommand(m.chat, m.command);
@@ -698,6 +706,7 @@ async function start() {
   takeUsage(all.usage);
   shells.set(all.terminals);
   s.entries.clear();
+  s.coming.clear();
   s.live.clear();
   reloadCommands();
   await load(LEAD);

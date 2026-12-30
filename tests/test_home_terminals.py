@@ -498,6 +498,12 @@ def place(p, selector):
     return p.locator(selector).evaluate("e => e.parentElement.id")
 
 
+def settled(x):
+    """Wait until the shell has the rows of the terminal on the page: a drag sends a size for more than one of its steps."""
+    x.page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")  # the page saw the last step
+    until(lambda: size(x)[1] == x.page.locator("#dock .screen:visible .xterm-rows > div").count())
+
+
 def test_the_borders_change_the_size_of_the_terminal(window):
     x, p = window, window.page
     until(lambda: size(x) != (80, 24))
@@ -511,6 +517,7 @@ def test_the_borders_change_the_size_of_the_terminal(window):
     at = p.get_by_role("separator", name="Height of the bottom panes").bounding_box()
     drag(p, (at["x"] + 100, at["y"] + 4), (at["x"] + 100, at["y"] - 150))
     until(lambda: size(x)[1] > rows + 5)
+    settled(x)
     p.locator("#dock .screen:visible").click()
     run(x, "stty size", f"{size(x)[1]} {size(x)[0]}")
     wanted = size(x)
@@ -518,6 +525,31 @@ def test_the_borders_change_the_size_of_the_terminal(window):
     until(lambda: p.locator("#bottom #dock .screen").is_visible())
     time.sleep(0.5)
     assert size(x) == wanted and not x.errors, x.errors
+
+
+def test_an_older_size_does_not_replace_a_newer_one(window):
+    x, p, held = window, window.page, []
+
+    def rows():
+        return p.locator("#dock .screen:visible .xterm-rows > div").count()
+
+    def final():
+        p.wait_for_timeout(20)  # the wait lets Playwright call the route
+        for route in [held.pop() for _ in range(len(held))]:  # the newest first: the network can do this
+            route.fulfill(response=route.fetch())
+        return size(x)[1] == rows()
+
+    p.route("**/api/terminal_resize", held.append)
+    before = rows()
+    p.set_viewport_size({"width": 1400, "height": 750})
+    until(lambda: p.wait_for_timeout(20) or held)
+    first = rows()
+    assert first < before
+    p.set_viewport_size({"width": 1400, "height": 600})
+    until(lambda: rows() < first)
+    p.wait_for_timeout(200)  # time for a second request to leave the page before the answer to the first
+    until(final)
+    assert not x.errors, x.errors
 
 
 def test_the_button_opens_a_shell_in_the_folder_of_what_is_open(window, tmp_path):
