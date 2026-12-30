@@ -137,7 +137,7 @@ The app starts the script `skills/shipit/work.py`, which uses the steps, the age
 3. A reviewer compares the change with the instructions and the rules of the repo. At the same time, a security reviewer looks for security holes. Only documents, tests, lock files or generated files changed -> there is no security review.
 4. Findings go to a new implementer. A review follows each correction. There are at most three reviews.
 5. The last review is clean -> the script pushes the branch and opens the PR. The PR says which reviews ran, and shows one real run ([what it shows](#proof-in-the-pr-of-a-work-chat)). It never describes a security finding.
-6. The script waits for the checks on GitHub, at most 20 minutes. Then the agent of the chat tells you the result.
+6. The script waits for the checks on GitHub, at most 20 minutes. A PR with a conflict has no checks, so the script ends the wait at once. Then the agent of the chat tells you the result.
 
 A chat starts only its own build. Each chat has its own key, and `act.py build`, `continue` and `note` work only with the id of that chat. The lead agent asks a work chat with `act.py tell`.
 

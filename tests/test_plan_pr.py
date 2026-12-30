@@ -27,6 +27,8 @@ elif a[:2] == ["pr", "merge"]:
     if (tmp / "merge-fails").exists():
         sys.exit("a review is required")
     (tmp / "merged").touch()
+elif a[:2] == ["pr", "view"] and a[-1] == "mergeable":
+    print(json.dumps({"mergeable": "CONFLICTING"}))
 elif a[:2] == ["pr", "view"]:
     print("MERGED" if (tmp / "merged").exists() else "OPEN")
 '''
@@ -97,6 +99,13 @@ def test_a_code_file_failed_checks_or_the_off_file_leave_the_pr_for_the_owner(re
     ok, why = plan_pr.merge(pr("plan.md"), repo, timeout=0)
     assert not ok and "auto-merge is off" in why
     assert not calls(repo, "pr", "merge")
+
+
+def test_a_plan_pr_with_a_conflict_is_not_merged(repo, monkeypatch):
+    monkeypatch.setattr("checks.INTERVAL", 0)
+    (repo.parent / "checks.json").write_text("[]")
+    ok, why = plan_pr.merge(pr("plan.md"), repo, timeout=60)
+    assert not ok and "conflict with main" in why and not calls(repo, "pr", "merge")
 
 
 def test_a_refused_merge_is_reported_and_a_merge_with_a_failed_branch_delete_counts(repo):

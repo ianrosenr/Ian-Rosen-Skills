@@ -14,7 +14,7 @@
 | date | <YYYY-MM-DD> |
 | result | clean after round 1 \| clean after round 1 (text fix) \| clean after round 2 \| clean after round 3 \| not clean \| andon |
 | PR | #<n> \| no PR |
-| CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
+| CI checks | pass \| failed: <check names> \| not done after <n> s \| not started: the PR has a conflict with main \| none (repo has no CI) \| no PR |
 | plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
 | skill versions | <each mode that ran, with the version of its contract in rules/contracts.json>, implementme <v> (from IMPLEMENTME.md) |
 | agent types | headless sessions of <the provider that ran them, for example Claude>, each with the contract of its mode in rules/contracts.json |

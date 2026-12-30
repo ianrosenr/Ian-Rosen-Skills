@@ -1,9 +1,11 @@
 """Free unit tests for skills/shipit/checks.py. Run: uv run --with pytest pytest tests/test_checks.py"""
+import json
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
-from checks import has_ci, line, summarize  # noqa: E402
+from checks import has_ci, line, summarize, wait_checks  # noqa: E402
 
 
 def c(name, bucket):
@@ -74,6 +76,46 @@ def test_a_workflow_with_no_on_key_counts_as_ci(tmp_path):
 
 
 def test_no_ci_returns_at_once_with_its_line(tmp_path):
-    from checks import wait_checks
     state, failed = wait_checks(1, cwd=tmp_path, timeout=570)
     assert line(state, failed, 570) == "checks: none (repo has no CI)"
+
+
+def fake_gh(tmp_path, monkeypatch, looks):
+    """A `gh` with one (checks, mergeable) for each look. The last one repeats. Return the list of the sleeps."""
+    import checks
+    workflow(tmp_path, "on: pull_request\n")
+    seen, sleeps = [], []
+
+    def gh(command, **_):
+        if command[:3] == ["gh", "pr", "checks"]:
+            seen.append(1)
+        now = looks[min(len(seen), len(looks)) - 1]
+        out = json.dumps(now[0]) if command[:3] == ["gh", "pr", "checks"] else json.dumps({"mergeable": now[1]}) if now[1] else ""
+        return subprocess.CompletedProcess(command, 0, out, "")
+
+    monkeypatch.setattr(checks.subprocess, "run", gh)
+    monkeypatch.setattr(checks.time, "sleep", sleeps.append)
+    monkeypatch.setattr(checks.time, "monotonic", lambda: sum(sleeps))
+    return sleeps
+
+
+def test_a_pr_with_a_conflict_ends_the_wait_because_github_starts_no_checks(tmp_path, monkeypatch):
+    sleeps = fake_gh(tmp_path, monkeypatch, [([], "UNKNOWN"), ([], "CONFLICTING")])
+    state, failed = wait_checks(7, cwd=tmp_path, timeout=1200)
+    assert (state, failed) == ("conflict", []) and sum(sleeps) <= 60
+    assert line(state, failed, 1200) == "checks: not started: the PR has a conflict with main"
+
+
+def test_one_old_conflict_answer_after_a_push_does_not_end_the_wait(tmp_path, monkeypatch):
+    fake_gh(tmp_path, monkeypatch, [([], "CONFLICTING"), ([], "MERGEABLE"), ([], "CONFLICTING"), ([c("test", "pass")], "MERGEABLE")])
+    assert wait_checks(7, cwd=tmp_path, timeout=1200) == ("pass", [])
+
+
+def test_checks_that_run_count_also_when_the_pr_has_a_conflict(tmp_path, monkeypatch):
+    fake_gh(tmp_path, monkeypatch, [([c("test", "pending")], "CONFLICTING")] * 3 + [([c("test", "fail")], "CONFLICTING")])
+    assert wait_checks(7, cwd=tmp_path, timeout=1200)[0] == "failed"
+
+
+def test_no_checks_and_no_answer_about_a_conflict_waits_until_the_limit(tmp_path, monkeypatch):
+    sleeps = fake_gh(tmp_path, monkeypatch, [([], None)])
+    assert wait_checks(7, cwd=tmp_path, timeout=60)[0] == "pending" and sum(sleeps) > 60

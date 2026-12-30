@@ -65,7 +65,7 @@ def merge(pr, cwd=None, timeout=570):
     if other or not pr.get("files"):
         return False, f"#{number} changes files that are not plan text: {', '.join(other[:5]) or 'no file list'}"
     state, failed = wait_checks(number, cwd, timeout)
-    if state in ("failed", "pending"):
+    if state in ("failed", "pending", "conflict"):
         return False, f"#{number}: {line(state, failed, timeout)}"
     try:
         drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft
