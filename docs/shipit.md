@@ -258,6 +258,15 @@ You can still build one item at a time, with a stop to read IMPLEMENTME.md:
 3. The implementer fixes each comment, answers it, or replies with a proposal when you asked for one. The reviewer checks the fixes. shipit pushes and replies on each thread.
 4. You resolve the threads and merge.
 
+## Open and merge a PR in a normal chat
+A normal chat (not a run of shipit) can use one script for a PR. Without it, an agent makes a separate call for the push, the PR, each look at the checks, the merge and the update of main.
+```bash
+python3 skills/shipit/pr.py open "<title>" <text.md>          # push, open the PR, wait for the checks
+python3 skills/shipit/pr.py open "<title>" <text.md> --merge  # the same, then merge. Only when you asked for the merge
+python3 skills/shipit/pr.py merged                            # you merged it on GitHub: update the local main
+```
+Run it in the folder of the branch. It stops at the first problem: a failed check, no check, a conflict with main, or changes with no commit. The file `.git/irs-owner-merges` stops each merge. The checks can take some minutes.
+
 ## Security review
 
 A second agent looks only for security holes in the change. It works at the same time as the first review. It can read files and search in them, and nothing else. Its rules and its list of attacks are from Cloudflare (`vendor/security-audit/`).
@@ -323,7 +332,7 @@ Two settings say how many questions the planning sessions ask you. The default i
 - **An item on an open PR:** shipit builds and reviews at most one item on each PR that waits for you, and nothing on that second item. The second item gets its own PR only after you merge the first one, so you cannot merge them in the wrong order. You change the first PR before its merge -> the second item gets a new review. The change is in the same lines -> shipit plans and builds the second item again, and its old work stays in a branch `old/...`. It takes one of the 4 places.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
+- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. They cannot `sleep` longer than 4 minutes in one command: after 5 minutes the context of an agent is not in the cache, and the next call pays for all of it again. The hook reads the text of a command, so it stops mistakes, not every possible command.
 - shipit compares the repo before and after each review. A review that changed a tracked file, added a commit or changed the branch gives `not clean`: no push and no PR. A new file that is not in git is named in the report.
 - The PR has the summary, one short real run, `## Before you merge` and `Closes #<issue>`. The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 

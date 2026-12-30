@@ -181,6 +181,19 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not move.
 - The lead chat is always on the screen, so its questions are not on the list.
 
+### The order of the PRs
+Merge from top to bottom. A PR that needs another PR first comes below it, and says for example "Merge #146 first". The open card has the link to that PR. A PR needs another PR first in these cases:
+- Its base branch is the branch of the other PR (a stacked PR). The other PR is not from a fork, and the base is not the default branch.
+- Both PRs are from items of the plan, and its item depends on the item of the other PR, directly or through other items. An item with no `(after: ...)` depends on the item above it.
+- Its text has a line `Merge after: #<number>` with the number of an open PR of the same repo. The line starts with these words, and `- ` before them is permitted. A line in a code block does not count.
+
+The words name the nearest open PRs that must come first. They also show when that PR is in another part of the list, or under "Working". They go away when it is not open any more.
+- The order applies inside each part. A PR with no required order keeps its place.
+- PRs that wait for each other in a circle all stay on the list, and each one names another one.
+- This is only an order and a note. **Merge** does not change.
+- Limit: the list sorts the PRs of each repo apart. A plan with PRs in two repos can show a PR above one that it needs. The words still show.
+- The agents add the line `Merge after:` only when a PR really needs the other one first. Two PRs that only change the same files do not need it: the app corrects such a conflict.
+
 Each open PR of your repos is on the list, for any branch and also in a repo with no `plan.md`:
 - An item and its PR have one card together.
 - An item that agents of shipit work on now is under "Working", and its PR has no card in that time.
@@ -218,12 +231,12 @@ It does not start a build when:
 
 ## When a PR gets a conflict
 A conflict: your PR and main changed the same lines, so GitHub cannot merge the PR. The app corrects it by itself, in each repo of the window, also with no `plan.md` and when no run goes.
-1. About one minute after GitHub shows the conflict, an agent merges main into the branch of the PR. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
+1. About one minute after GitHub shows the conflict, shipit merges main into the branch of the PR. A script corrects each conflict that has only one right answer: a version in `SKILL.md` or `contracts.json` that both sides raised, or a `CHANGELOG.md` that main deleted. An agent corrects the other files, and does not start when none is left. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
 2. It keeps the work of both sides and runs the checks of the repo. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
 3. In that time the PR is under "Working". Its card goes away for that time. Then it comes back to "Waiting on you".
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
-- **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
+- **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
 - **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. A chat of the PR that works and the PR are one row under "Working". In the other cases the PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
@@ -344,9 +357,38 @@ A model is the AI that answers, for example Opus or Sonnet. The line above the t
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
-| Code | `home/`: `home.py` (start, and what each button does), `service.py` (the start at the login), `page.py` (Docker), `server.py`, `chats.py`, `commands.py` (the commands of the terminal panel), `claude_client.py`, `codex_client.py`, `pictures.py` (the images in a message), `accounts.py`, `compact.py` (the summary for **Compact**), `usage.py` (how much of your plans is used), `models.py` (the models that a chat can use), `repos.py`, `question.py` (finds a question at the end of a message), `waiting.py` (where each item is, for the state of the lead agent), `progress.py` (what the agents do now on one item), `actions.py`, `checked.py` (the items that you checked off), `plan_tick.py` (checks a finished task in `plan.md`), `plan_merge.py` (merges a PR that only checks boxes), `auto_start.py` (when a build starts by itself), `conflicts.py` (when a conflict is corrected; `skills/shipit/conflict_pr.py` does it), `work_folder.py` (the worktree of a work chat), `builds.py` (starts and shows the build of a work chat), `act.py` (the commands of the lead agent), `web/` |
+| Code | `home/`. The list after this table says what each file does |
 | The build of a work chat | `skills/shipit/`: `work.py` (the steps), `work_md.py` (the instructions), `work_body.py` (the text of the PR), `work_report.py` (the report for the daily review) |
 | Rules of the agents | `rules/modes/home-lead.md`, `rules/modes/home-chat.md`, `rules/modes/home-work.md` |
+
+The files of `home/`, in the order of their names (one line for each file, so two PRs that add a file seldom conflict):
+- `accounts.py`
+- `act.py`: the commands of the lead agent
+- `actions.py`
+- `auto_start.py`: when a build starts by itself
+- `builds.py`: starts and shows the build of a work chat
+- `chats.py`
+- `checked.py`: the items that you checked off
+- `claude_client.py`
+- `codex_client.py`
+- `commands.py`: the commands of the terminal panel
+- `compact.py`: the summary for **Compact**
+- `conflicts.py`: when a conflict is corrected; `skills/shipit/conflict_pr.py` does it
+- `home.py`: start, and what each button does
+- `models.py`: the models that a chat can use
+- `page.py`: Docker
+- `pictures.py`: the images in a message
+- `plan_merge.py`: merges a PR that only checks boxes
+- `plan_tick.py`: checks a finished task in `plan.md`
+- `progress.py`: what the agents do now on one item
+- `question.py`: finds a question at the end of a message
+- `repos.py`
+- `server.py`
+- `service.py`: the start at the login
+- `usage.py`: how much of your plans is used
+- `waiting.py`: where each item is, for the state of the lead agent
+- `web/`
+- `work_folder.py`: the worktree of a work chat
 
 Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login, not the login.
 

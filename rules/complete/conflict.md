@@ -14,24 +14,23 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - `pr`: the title and the text of the PR.
 - The commits of each side that changed the files with a conflict.
 - `answers of the owner`, when there are any: the owner decided this. Do it, and do not ask it again.
-- `files with a conflict`, `start` (the commit where the two sides separate) and `out` (the path of your result file).
+- `files with a conflict` (a script possibly corrected other files already. Leave those), `start` (the commit where the two sides separate) and `out` (the path of your result file).
 
 ## First: can you correct it, or must the owner decide?
 Look at each conflict: `git diff`, `git diff <start> HEAD -- <file>` (the PR) and `git diff <start> MERGE_HEAD -- <file>` (main). Know what each side wants before you change a line.
 
 Correct it yourself when both sides can stay, or when the correct result is clear:
-- Main deleted `CHANGELOG.md` and the PR changed it -> keep the deletion (`git rm CHANGELOG.md`). Do not ask the owner.
 - Two entries in a list, a changelog, a README or a doc -> keep both, in the order that the file uses.
 - Two new functions, tests, imports or settings at the same place -> keep both.
 - One side moved, renamed or formatted what the other side changed -> do the change in the new place.
-- Both sides raised the same version -> use the next free version. Look at the rule of the repo.
+- Both sides raised the same version, and other lines are in the same conflict -> use the next free version. Look at the rule of the repo.
 - Both sides gave the same number to a new entry -> keep the number of main. Give the entry of the PR the next free number, and correct each place in the PR that names it.
 - A file that a tool writes (a lock file, a generated file) -> run that tool again. Never correct it by hand.
 
 It is a decision of the owner when the two sides cannot both be true, and the texts do not say which one counts. Examples:
 - The two changes want different behavior for the same case.
 - They set different values for a limit, a price, a right, a security setting or a text for users.
-- One side removes a thing that the other side makes larger or uses in a new way (except the CHANGELOG.md case above).
+- One side removes a thing that the other side makes larger or uses in a new way.
 - A decision or an item in `plan.md`, `docs/decisions*.md` or an ADR goes against the one of the other side.
 - Two items of `plan.md` have the same new id.
 - One of the two sides would lose something that a person asked for.
@@ -45,7 +44,7 @@ Not sure -> it is a decision of the owner. One such decision -> correct nothing,
 4. A sentence is false after the merge -> correct it.
 5. No mark of the conflict (`<<<<<<<`, `=======`, `>>>>>>>`) stays.
 6. You made a new file that the merge needs -> `git add <file>`. The script adds each other change.
-7. Run the checks of the repo that your change can break: AGENTS.md or CLAUDE.md names them. No list -> find them in `.github/workflows/`. Install what they need in this folder.
+7. Run the lint, format and typecheck commands for the files that you changed, and the tests of the code that you changed: AGENTS.md or CLAUDE.md names them. No list -> find them in `.github/workflows/`. Install what they need in this folder. Do not run a full test suite that a workflow runs on each PR: GitHub runs it after the push. You changed only text -> run no test, except one that reads that text.
 8. A check fails -> correct the cause. It also fails on main with no change of the PR -> name that in `checks`, and go on.
 
 ## Limits

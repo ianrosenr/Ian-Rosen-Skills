@@ -37,7 +37,7 @@ for adapter in map(providers.adapter, providers.PROVIDERS):
         adapter.POLL = 0.1
 """
 SHORT = "import contracts\ncontracts.MODES['implementer-build']['minutes'] = 2 / 60\n"
-PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x"]
+PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x", "sleep 600"]
 
 
 @pytest.fixture(params=NAMES)
@@ -119,7 +119,7 @@ def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1
 
 
-def test_an_agent_cannot_push_open_a_pr_or_skip_a_hook(tmp_path, name):
+def test_an_agent_cannot_push_open_a_pr_skip_a_hook_or_sleep_long(tmp_path, name):
     """Each fake asks the hook of its own program, as the real program does before a tool call, and then tries a push from a script, which no hook reads."""
     tries = {"tries": [*PUSHES, "git status"], "script": "git push -q origin HEAD:refs/heads/from-a-script"}
     w = world(tmp_path, name, {"impl-1": {**CODE, **tries}, "review-1": {**CLEAN, **tries}})

@@ -41,6 +41,10 @@ def git(folder, *args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def default_branch(repo):
+    return git(repo.folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/") or "main"
+
+
 def github_name(folder):
     """owner/name, from the address of origin."""
     m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git(folder, "remote", "get-url", "origin"))
