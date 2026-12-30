@@ -22,7 +22,8 @@ def note(modes, dropped):
             modes.pop(66, None)
             modes[66] = keypad == b"="
         else:
-            for number in map(int, filter(None, numbers.split(b";"))):
+            # No mode has more than 4 digits. This also limits how many modes the app keeps.
+            for number in (int(x) for x in numbers.split(b";") if 0 < len(x) <= 4):
                 if number not in MOMENT:
                     modes.pop(number, None)
                     modes[number] = how == b"h"

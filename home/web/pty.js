@@ -214,6 +214,7 @@ function connect() {
 // Not an EventSource: it cannot send the key.
 async function read(mine) {
   const at = [...views.values()].filter((v) => v.got).map((v) => `${v.id}:${v.at}`).join(",");
+  for (const v of views.values()) v.behind = true; // the next output is what the window missed
   try {
     await known();
     const r = await fetch(`/api/terminal_stream?at=${encodeURIComponent(at)}`, { headers: { [HEADER]: key() }, signal: mine.signal });
@@ -240,9 +241,11 @@ async function read(mine) {
 
 function take(m) {
   const v = view(m.id), { term } = v;
-  // The first output, and output after a gap: each part has the size that the program wrote it for. The pane fits after it.
-  // A terminal that is not on the screen always has the size of the part.
-  if (!v.got || m.reset) { v.got = true; v.ready = false; v.until = m.end; }
+  // The first output, output after a gap, and output that came while the stream was closed: each part has the size
+  // that the program wrote it for. The pane fits after it. A terminal that is not on the screen always has the size of the part.
+  const fresh = !v.got || m.reset;
+  if (fresh) v.size = ""; // the window then sets its size again, also when it did not change
+  if (fresh || v.behind) { v.got = true; v.behind = false; v.ready = false; v.until = m.end; }
   v.at = m.at;
   if (m.reset) term.write("\x1bc");
   if (!v.ready || m.id !== current) term.write("", () => term.resize(m.cols, m.rows));
@@ -250,5 +253,5 @@ function take(m) {
   if (m.old) term.write("", () => { v.muted += 1; });
   term.write(Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)));
   if (m.old) term.write("", () => { v.muted -= 1; });
-  if (!v.ready && m.at >= v.until) term.write("", () => { v.ready = true; v.size = ""; if (v.id === current) fit(); });
+  if (!v.ready && m.at >= v.until) term.write("", () => { v.ready = true; if (v.id === current) fit(); });
 }

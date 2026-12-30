@@ -10,7 +10,7 @@ import threading
 import time
 
 from pty_processes import table
-from pty_session import Session
+from pty_session import PART, Session
 
 
 class Terminals:
@@ -97,7 +97,8 @@ class Terminals:
     def news(self, at):
         events = []
         for key, session in self.all.items():
-            if part := session.part(at.get(key)):
-                at[key] = part["at"]
+            sent = 0  # a part has one size: after many new sizes, one turn sends many small parts
+            while sent < PART and (part := session.part(at.get(key))):
+                at[key], sent = part["at"], sent + len(part["data"])
                 events.append({**part, "id": key, "data": base64.b64encode(part["data"]).decode()})
         return events

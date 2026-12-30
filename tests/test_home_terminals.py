@@ -23,6 +23,7 @@ import pty_modes  # noqa: E402
 import pty_processes  # noqa: E402
 import pty_session  # noqa: E402
 import server  # noqa: E402
+import terminals  # noqa: E402
 from chats import LEAD  # noqa: E402
 from terminals import Terminals  # noqa: E402
 
@@ -791,3 +792,38 @@ def test_earlier_output_has_no_prompt_marks_after_a_narrower_pane_and_a_reload(w
     shown = screen(x)
     assert "one-2" in shown and "two-2" in shown
     assert not [line for line in shown.splitlines() if line.strip() == "%"], shown
+
+
+def test_one_turn_of_the_stream_sends_the_parts_of_many_sizes_up_to_a_limit(ts, tmp_path, monkeypatch):
+    key = ts.open(tmp_path, "app", command=["/bin/sleep", "30"])
+    session = ts.get(key)
+    for n in range(300):  # a long drag: each size has a little output
+        session.keep(b"0123456789")
+        session.resize(80 + n % 2, 24)
+    events = ts.news({})
+    assert len(events) == 299 and events[-1]["at"] == events[-1]["end"] == 3000
+    monkeypatch.setattr(terminals, "PART", 1000)
+    assert len(ts.news({})) == 99
+
+
+def test_output_from_a_wider_pane_has_no_prompt_marks_after_hide_and_show(window):
+    x, p = window, window.page
+    p.set_viewport_size({"width": 2400, "height": 900})
+    until(lambda: size(x)[0] > 110)
+    wide = size(x)[0]
+    run(x, "clear; echo one-$((1+1))", "one-2")
+    run(x, "sleep 2; echo two-$((1+1))", "sleep 2")
+    p.get_by_role("button", name="Hide").click()
+    p.set_viewport_size({"width": 1400, "height": 900})
+    until(lambda: "two-2" in output(x.h.terminals, x.key))
+    p.locator("#rail").get_by_role("button", name="Show terminals (1)").click()
+    until(lambda: "two-2" in screen(x) and size(x)[0] < wide - 20)
+    time.sleep(0.5)
+    shown = screen(x)
+    assert not [line for line in shown.splitlines() if line.strip() == "%"], shown
+
+
+def test_a_very_long_mode_number_is_ignored():
+    modes = {}
+    pty_modes.note(modes, b"\x1b[?" + b"9" * 5000 + b"h\x1b[?12345;2004h")
+    assert modes == {2004: True}

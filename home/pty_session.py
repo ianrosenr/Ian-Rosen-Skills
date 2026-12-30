@@ -1,5 +1,6 @@
 """One terminal of the window: a program in a pty, its size, its input, and its newest output in memory."""
 
+import bisect
 import fcntl
 import os
 import pwd
@@ -130,7 +131,7 @@ class Session:
         if at == end and not reset and not first:
             return None
         old = at < self.shown
-        here = max(i for i, (position, _, _) in enumerate(self.sizes) if position <= at)
+        here = bisect.bisect_right(self.sizes, (at, 1001)) - 1  # 1001: more than each number of columns
         _, cols, rows = self.sizes[here]
         after = self.sizes[here + 1][0] if here + 1 < len(self.sizes) else end  # one part has one size
         stop = min(after, at + PART, self.shown if old else end)
