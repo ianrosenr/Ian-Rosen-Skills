@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -19,6 +19,16 @@ def test_in_a_sandbox_no_browser_starts_and_the_error_says_what_to_do(monkeypatc
     with pytest.raises(browser.Sandboxed, match="macOS sandbox.*outside the sandbox"):
         browser.launch_chrome(p)
     assert not p.chromium.mock_calls
+
+
+def test_open_page_starts_no_browser_in_a_sandbox(monkeypatch):
+    monkeypatch.setattr(browser, "sandboxed", lambda: True)
+    playwright = MagicMock()  # a false Playwright, so no code here can start the real Chrome
+    monkeypatch.setitem(sys.modules, "playwright", playwright)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", playwright.sync_api)
+    with pytest.raises(browser.Sandboxed), browser.open_page("http://localhost"):
+        pass
+    assert not playwright.sync_api.sync_playwright.return_value.__enter__.return_value.chromium.mock_calls
 
 
 def test_outside_a_sandbox_chrome_starts_one_time_with_the_options_of_the_caller(monkeypatch):
