@@ -6,6 +6,7 @@ Each test compares a result that has no name of a provider in it, so the same li
 Run: uv run --with pytest pytest tests/test_each_provider.py
 """
 import json
+import os
 import subprocess
 import time
 import sys
@@ -264,6 +265,15 @@ def test_a_chat_of_the_app_learns_when_to_work_in_a_tab_of_the_owner(tmp_path, m
         chats.stop()
     rules = chat_rules(name, chats, w)
     assert "new tab of the owner's Chrome" in rules and "this chat cannot open a tab" in rules
+
+
+@pytest.mark.parametrize("mode", [m for m in TYPED if MODES[m]["role"] == "home"])
+def test_the_guard_stops_a_chat_of_the_app_that_opens_github_in_a_browser(name, mode):
+    """The guard is one file for each provider. It gets the environment of the chat, and a browser call."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("IRS_")} | session_env(mode, name) | {"IRS_ROLE": "home", "IRS_HOME_CHAT": "1"}
+    call = {"tool_name": "mcp__claude-in-chrome__navigate", "tool_input": {"url": "https://github.com/me/app/pull/7"}}
+    r = subprocess.run([sys.executable, str(ROOT / "hooks" / "agent_guard.py")], input=json.dumps(call), env=env, capture_output=True, text=True)
+    assert r.returncode == 2 and "only the owner merges" in r.stderr, r.stderr
 
 
 def chat_rules(name, chats, w):
