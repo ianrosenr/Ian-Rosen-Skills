@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from browser import Sandboxed, launch_chrome
 from home_world import PR, ROOT
 from test_home import call, h, until, w, wave  # noqa: F401 (fixtures)
 
@@ -24,8 +25,8 @@ def chrome():
     api = pytest.importorskip("playwright.sync_api")
     with api.sync_playwright() as p:
         try:
-            browser = p.chromium.launch(channel="chrome")
-        except api.Error as error:
+            browser = launch_chrome(p)
+        except (api.Error, Sandboxed) as error:
             pytest.skip(f"no Chrome: {error}")
         yield browser
         browser.close()

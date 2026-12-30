@@ -9,20 +9,43 @@ Use:
         page.screenshot(path="<R>/proof-1.png")
     PY
 It uses the installed Google Chrome with a new, empty profile, so it has no cookies and no logins of the owner.
+Each start of Chrome goes through launch_chrome. In a macOS sandbox it raises Sandboxed and starts no browser.
 """
 
+import ctypes
+import os
+import sys
 from contextlib import contextmanager
-
-from playwright.sync_api import sync_playwright
 
 # Chrome finds no host except this computer.
 LOCAL_ONLY = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"
 
 
+class Sandboxed(RuntimeError):
+    """Chrome cannot run in this process."""
+
+
+def sandboxed():
+    """True when a macOS sandbox holds this process. It asks macOS, so it is right for each provider."""
+    if sys.platform != "darwin":
+        return False
+    return ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check(os.getpid(), None, 0) == 1
+
+
+def launch_chrome(p, **options):
+    """Starts the installed Google Chrome with the Playwright object p."""
+    # A try to start it is too late: in a sandbox Chrome aborts, and macOS shows an alert for each try.
+    if sandboxed():
+        raise Sandboxed("Chrome cannot start in a macOS sandbox: it crashes there. Run this command outside the sandbox.")
+    return p.chromium.launch(channel="chrome", **options)
+
+
 @contextmanager
 def open_page(url):
+    from playwright.sync_api import sync_playwright  # here: the check above needs no Playwright
+
     with sync_playwright() as p:
-        chrome = p.chromium.launch(channel="chrome", args=[LOCAL_ONLY])
+        chrome = launch_chrome(p, args=[LOCAL_ONLY])
         try:
             page = chrome.new_page(viewport={"width": 1280, "height": 800})
             page.goto(url)

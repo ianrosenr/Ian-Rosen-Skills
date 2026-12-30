@@ -2,6 +2,10 @@
 
 Each skill file has its own semver (`metadata.version` in SKILL.md; `version` of each agent in rules/contracts.json). Minor = new rule or behavior. Patch = wording. Every bump: a line here.
 
+## 2026-12-29: no Chrome in a macOS sandbox
+Why: in a macOS sandbox Chrome aborts, and macOS shows the alert "Google Chrome quit unexpectedly" for each try.
+- shipit 2.18.0, `browser.py`: each start of Chrome goes through `launch_chrome`. In a macOS sandbox it starts no browser, and its error says to run the command outside the sandbox. The browser tests of `tests/test_layout.py` skip there with that reason.
+
 ## 2026-12-28: tests run in parallel
 - architecture 2.32.0, quick-talk 1.2.0: the default stack for new apps names pytest-xdist with `-n 4`.
 - GitHub Actions runs the full test suite with `-n 4` on each PR (`.github/workflows/tests.yml`). Agents run only the tests for the changed code (CLAUDE.md).
