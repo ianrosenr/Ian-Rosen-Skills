@@ -104,7 +104,7 @@ def facts(build, end):
     data |= {
         "item": f"work-{number[0] if number else build.wt.name}", "repo": build.repo or build.common.parent.name, "title": work_md.title(spec), "line": work_md.title(spec),
         "goal": work_md.section(spec, "Goal"), "mode": "work chat", "reason": reason, "result": f"failed ({run_report.cell(reason)})" if end.state == FAILED else data["result"],
-        "checks": data["checks"] or "no PR", "sessions": [{k: v for k, v in s.items() if v is not None} for s in data["sessions"]], "answers": answers, "comments": [],
+        "checks": data["checks"] or ("not waited for" if data["pr"] else "no PR"), "sessions": [{k: v for k, v in s.items() if v is not None} for s in data["sessions"]], "answers": answers, "comments": [],
         "implementations": [(x, {"fixed": d.get("fixed"), "test_failures": safe_failures(d, hidden)}) for x, d in data["implementations"]], "reviews": [safe_review(r, secret) for r in reviews],
         "events": [e.split(":")[0] if e.startswith("the security review did not run") else e for e in data["events"]],
         "cost": cut_steps(cost) if hidden else cost, "sizes": build.sizes(), "type": build.item_type(), "chat_modes": [CHAT_MODE],

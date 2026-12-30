@@ -1,5 +1,7 @@
 """Where a card is in the window of shipit home, for the <state> text. It is the Python version of home/web/waiting.js. A test compares them."""
 import re
+from collections.abc import Iterable
+from session_row import SessionRow
 
 IS_PR = re.compile(r"(PR(?! closed)|plan PR|docs PR)")
 
@@ -9,7 +11,7 @@ def asks(chat):
 
 
 def has_question(card):
-    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question"
+    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question" or (card.get("checkfix") or {}).get("kind") == "failed"
 
 
 def card_of(chat, cards):
@@ -26,7 +28,7 @@ def card_line(card, cards, chats, runs):
     is_pr, pr = IS_PR.match(card["state"]), card["pr"]
     head = f"{card['id']} {card['name']} [{card['state']}] {card['url']}"
     head += f" ({card['order']})" if card.get("order") else ""
-    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
+    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {(card.get('conflict') or card.get('checkfix') or {}).get('text', '')}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
     hold = f" On hold: {card['held']['reason']}" if card.get("held") else ""
@@ -42,12 +44,13 @@ def card_line(card, cards, chats, runs):
         doing = "the agents work on it" if card.get("works") else ""
     if busy and hold and not has_question(card):
         return f"  works: {head} {doing}{hold}"
-    if draft and card.get("conflict", {}).get("kind") != "question":  # a draft never waits for a merge
+    if draft and card.get("conflict", {}).get("kind") != "question" and card.get("checkfix", {}).get("kind") != "failed":  # a draft never waits for a merge
         return f"  works: {head} {doing}{hold}" if doing else f"  draft PR, not ready yet: {head} checks {pr['checks']}{hold}"
     return f"{wait} {doing}".rstrip() + hold
 
 
-def chats_alone(cards, chats):
-    """The chats that ask, and are not on the line of a card. A card takes one chat."""
+def chats_alone(cards, chats, sessions: Iterable[SessionRow] = ()):
+    """The chats that ask, and are not on the line of a card or of a planning session. A card takes one chat."""
     shown = [next((c for c in chats if asks(c) and card_of(c, cards) is card), None) for card in cards]
-    return [c for c in chats if asks(c) and c not in shown]
+    hidden = {s["chat"] for s in sessions}
+    return [c for c in chats if asks(c) and c not in shown and c["id"] not in hidden]

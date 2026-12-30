@@ -60,7 +60,11 @@ def there_of(repos, plan_repo, name):
 
 def unlisted(repos, plan_repo):
     """The repos that the app does not list, and that an item of this plan builds in."""
-    names = {i["repo"].split("/")[-1] for c in parse_plan(plan_repo.plan()) for i in c["items"] if i["repo"]}
+    try:
+        plan = plan_repo.plan()
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):  # one repo that the app cannot read must not stop the others
+        return []
+    names = {i["repo"].split("/")[-1] for c in parse_plan(plan) for i in c["items"] if i["repo"]}
     names -= {*repos, plan_repo.github.split("/")[-1]}
     return [r for name in sorted(names) if (r := clone(plan_repo, name))]
 

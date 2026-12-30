@@ -1,7 +1,8 @@
 """PreToolUse hook (Bash): the limits of the shipit agents. Exit code 2 blocks the tool call.
 
-- An agent never pushes and never opens or merges a PR.
-- An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
+- An agent never pushes and never opens or merges a PR, also not with `gh api`.
+- The agent that corrects a failed check reads logs of others. So it uses `gh` only to read (GH_OTHER), and writes nothing with `gh api`.
+- An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it. IRS_HOME_CHAT marks each chat of the app, also one with the role of a skill.
 - The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
 - An agent that must not change a file (IRS_NO_EDIT: `never_edits` in rules/contracts.json) does not use an edit tool. The program sends each call of such a tool here. Each tool that is not the shell counts.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
@@ -16,12 +17,13 @@ import os
 import re
 import sys
 
-AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent"}  # each headless role in rules/contracts.json
+AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent", "check-agent"}  # each headless role in rules/contracts.json
 HOME = "home"  # the lead agent and the chats of the app
 SHELL = "Bash"  # the name that each program gives its shell tool in a hook
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+SEPARATORS = re.compile(r"[;&|\n]")  # they end a command, but not in a quoted text
 GIT = r"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*git" + OPTIONS
 # git takes each unique start of a long option. In a group of short ones, `n` counts only after options that take no value: `-mnew` is a message.
 SKIP_HOOKS = re.compile(rf"{GIT}\s+(?:[a-z-]+\b[^;&|\n]*\s--no-veri\w*|commit\b[^;&|\n]*\s-[aeiopqsvz]*n\w*(?=[\s;&|)]|$))", re.M)
@@ -30,14 +32,29 @@ PUBLISH = re.compile(rf"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*(?:git{OPTIONS}\s+pus
 LONGEST = 240  # seconds
 SLEEP = re.compile(r"(?:^|[;&|(]|\bdo\b|\bthen\b)\s*sleep\s+(\d+(?:\.\d+)?)([smhd]?)\b", re.M)
 
-MERGE = re.compile(r"\bgh\s+pr\s+(?:-\S+\s+\S+\s+)*merge\b|\bgh\s+api\b[^;&|\n]*(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
+ARGS = r"(?:[^;&|\n]|&(?=[\w.%\[\]-]+=))*"  # the words of one command. `&name=` is a part of an address, also with no quotes
+MERGE = re.compile(rf"\bgh\s+pr{OPTIONS}\s+merge\b|\bgh\s+api\b{ARGS}(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
+# `-i` takes no value, so it can stand in one group with a flag that writes: `-iXDELETE`
+API_WRITE = re.compile(rf"\bgh\s+api\b{ARGS}\s[\"']?(?:(?:-i*X|--method)[\"']?[\s=]*[\"']?(?!GET\b)\w+|-i*[fF]|--field|--raw-field|--input)")
+# each `gh` command that is not one of these reads
+GH_OTHER = re.compile(r"\bgh[ \t]+(?=[\w\"'$-])(?!(?:api|run[ \t]+(?:view|list|watch)|pr[ \t]+(?:view|checks|diff|list))(?![\w-]))")
 PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
 
 
+def unbroken(command):
+    """The command as the shell reads it: no heredoc, and a line that ends with a backslash continues on the next one."""
+    return HEREDOC.sub("", command).replace("\\\n", "")
+
+
+def found(pattern, command):
+    """True when pattern is in the command, also in a quoted text. The second search hides the ends of a command that a quoted text holds, for example `&` in an address."""
+    return bool(pattern.search(command) or pattern.search(QUOTED.sub(lambda q: SEPARATORS.sub("_", q[0]), command)))
+
+
 def merges(command):
-    """True when the command merges a PR, or pushes to main. A quoted text does not count for a push."""
-    command = HEREDOC.sub("", command)
-    return bool(MERGE.search(command) or PUSH_MAIN.search(QUOTED.sub("''", command)))
+    """True when the command merges a PR, also in a quoted text (`bash -c "..."`), or pushes to main. A quoted text does not count for a push."""
+    command = unbroken(command)
+    return found(MERGE, command) or bool(PUSH_MAIN.search(QUOTED.sub("''", command)))
 
 
 def publishes(command):
@@ -64,21 +81,33 @@ def main() -> int:
             return 2
         return 0
     command = data.get("tool_input", {}).get("command", "")
-    if agent == HOME and merges(command):
+    chat = agent == HOME or bool(os.environ.get("IRS_HOME_CHAT"))  # a chat of the app: the chat of a planning session has the role of its skill
+    if chat and merges(command):
         print("Only the owner merges. Tell the owner to press Merge on the card of the PR.", file=sys.stderr)
         return 2
-    if agent not in AGENTS and agent != HOME:
+    if agent not in AGENTS and not chat:
         return 0
+    if agent in AGENTS and merges(command):
+        print(f"{agent} never merges a PR and never pushes to main: only the owner merges.", file=sys.stderr)
+        return 2
+    if agent == "check-agent" and found(API_WRITE, unbroken(command)):
+        print(f"{agent} only reads with `gh api`.", file=sys.stderr)
+        return 2
+    if agent == "check-agent" and GH_OTHER.search(unbroken(command)):
+        print(f"{agent} only reads with `gh`: `gh run view`, `gh run list`, `gh pr view`, `gh pr checks`, `gh pr diff` and `gh api`.", file=sys.stderr)
+        return 2
     if skips_hooks(command):
         print(f"{agent} never skips a git hook. Commit with no `--no-verify` and no `-n`. The hook finds a problem -> correct it, or return `failing` with its message.", file=sys.stderr)
         return 2
     if agent == HOME and os.environ.get("IRS_NO_PUSH") and publishes(command):
         print("A work chat never pushes and never opens a PR. Start the build with `act.py build`: it does both after a clean review.", file=sys.stderr)
         return 2
-    if agent != HOME and sleeps_long(command):
+    if agent not in AGENTS:  # a chat: the owner reads it, and a planning session pushes its plan branch
+        return 0
+    if sleeps_long(command):
         print(f"{agent} never sleeps longer than {LONGEST} seconds in one command. Do other work of your task first. Nothing else to do -> wait again, at most {LONGEST} seconds each time.", file=sys.stderr)
         return 2
-    if agent != HOME and publishes(command):
+    if publishes(command):
         print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)
         return 2
     return 0
