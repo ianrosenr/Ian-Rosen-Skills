@@ -43,15 +43,20 @@ def clean(text):
     return pr_body.clean(text).replace(str(Path.home()), "~")
 
 
+def paragraph(text):
+    """The text of an agent as one line that starts no heading and no code block. So it cannot hide the lines of `## Reviews`."""
+    return re.sub(r"^[#`\s]+", "", " ".join(str(text).split()))
+
+
 def short(text):
     """The first 3 sentences, as one paragraph."""
-    return " ".join(re.split(r"(?<=[.!?])\s+", " ".join(text.split()))[:3])
+    return " ".join(re.split(r"(?<=[.!?])\s+", paragraph(text))[:3])
 
 
 def new(spec, summary, lines, proof):
     """The text of a new PR. proof: what pr_body.proof gives."""
     who = "A script decided that this change needs no review." if lines[0].startswith(UNREAD) else "Separate agents read this change before the push."
-    return clean("\n\n".join([f"## {SUMMARY}\n{summary}", f"## {WHY}\n{short(work_md.section(spec, 'Why'))}", f"## {REVIEWS}\n{who}\n" + "\n".join(lines), proof])) + "\n"
+    return clean("\n\n".join([f"## {SUMMARY}\n{paragraph(summary)}", f"## {WHY}\n{short(work_md.section(spec, 'Why'))}", f"## {REVIEWS}\n{who}\n" + "\n".join(lines), proof])) + "\n"
 
 
 def add(text, spec, summary, lines, proof):
@@ -62,7 +67,7 @@ def add(text, spec, summary, lines, proof):
     if old and unread_left(text) and not lines[0].startswith(UNREAD):  # work.py starts such a review at main
         lines = [*lines, READ_ALL]
     head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
-    text = add_to(text, head, clean(f"**Also in this PR: {name}.** {summary}"))
+    text = add_to(text, head, clean(f"**Also in this PR: {name}.** {paragraph(summary)}"))
     text = add_to(text, REVIEWS, clean(f"Also in this PR: {name}\n" + "\n".join(lines)))
     return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
 

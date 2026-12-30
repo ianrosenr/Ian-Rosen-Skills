@@ -4,6 +4,7 @@ home/actions.py  it merges and changes PRs
 home/pty_*  it runs the terminals of the owner
 home/plan_merge.py  it merges a PR with no owner
 home/plan_tick.py  it merges a PR with no owner
+home/question_sessions.py  it merges plan PRs with no owner, and starts agents
 home/terminals.py  it opens the terminals of the owner
 home/accounts.py  it signs in to the providers
 home/act.py  it sends the commands of the agents to the app

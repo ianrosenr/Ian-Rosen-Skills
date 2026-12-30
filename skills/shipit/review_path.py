@@ -35,6 +35,9 @@ SERVER_FOLDERS = {"server", "api", "functions"}
 # Code that only a server runs: a module of Node or of a database, a server directive, a server runtime or a route handler.
 SERVER_CODE = re.compile(r"""(\bfrom\s+|\bimport\s*\(?\s*|require\(\s*)["'](node:[\w/]+|(express|fastify|koa|hono|fs|net|dgram|tls|dns|os|http|http2|https|child_process|cluster|worker_threads|vm|pg|postgres|mysql2?|sqlite3|better-sqlite3|mongodb|mongoose|redis|ioredis|knex|sequelize|typeorm|drizzle-orm|@prisma/client|ws)(/[\w/-]+)?)["']"""
                          r"""|["']use server["']|\bDeno\.|\bBun\.|process\.(env(?!\.NODE_ENV)|argv|exit)|\bexport\s+(async\s+)?(function\s+|const\s+)(GET|POST|PUT|PATCH|DELETE)\b""")
+# A framework that runs components on the server. A component file then has no marker of server code.
+SERVER_FRAMEWORK = re.compile(r'''"(next|nuxt|astro|gatsby|@remix-run/[\w-]+|@sveltejs/kit|@react-router/(dev|node|serve)|@angular/ssr|@tanstack/react-start|@builder\.io/qwik-city|@solidjs/start)"\s*:''')
+ASYNC_COMPONENT = re.compile(r"\bexport\s+default\s+async\b")
 LIBRARY_FOLDERS = {"vendor", "node_modules", "third_party", "third-party"}
 LIBRARY_HEAD = re.compile(r"@license|@preserve|\bCopyright\b")
 # A login, a password, a key, a token, a cookie or another secret. `key` alone is a key of the keyboard or of a list, so it needs a word before it. `localStorage` is not here.
@@ -45,7 +48,10 @@ SECRETS = re.compile(r"(?i)log[-_ ]?(in(?!(fo(?-i:(?![a-z]))|put|dex))|on|out(?!
 PAGE_RISK = re.compile(r"""(?i:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|dangerouslySetInnerHTML|v-html|\{@html|document\.write|\beval\(|new\s+Function|postMessage|onmessage|addEventListener\(\s*["']message|"""
                        r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=)|"""
                        r"""\.href\s*=(?!=)|location\.(assign|replace)\(|\.html\(|createContextualFragment|setHTMLUnsafe|\|\s*safe\b|\{\{\{|<%-|autoescape\s+(false|off))"""
-                       r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
+                       r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)"""
+                       # an attribute that can be a link or a script (a name in a variable, a URL or `on...`), a URL of JSX in braces, and code from a text
+                       r"""|\bsetAttribute(NS)?\(\s*(?!["'`](?!on|href|src|action|formaction|xlink|data["'`])[\w-]+["'`]\s*,)"""
+                       r"""|(?<![\w$.-])(?i:href|src|action|formaction|xlinkhref)\s*=\s*\{|(?<![\w$])Function\s*\(""")
 HANDLER = re.compile(r"""<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=""")  # an event handler on the line of its tag
 SCRIPT_HANDLER = re.compile(HANDLER.pattern + r"(?!\s*\{)")
 PAGES = (".html", ".htm", ".svg")  # a tag can go over more than one line, and each value of a handler is a script
@@ -56,7 +62,10 @@ TEXT_HANDLER = re.compile(r"""(?<![\w$.?&-])(?i:on[a-z]+)(=(?![{=>])|\s*=\s*["'`
 # A template can also put data in the page with no escape in these forms. `{!!` is not in PAGE_RISK: `{!!open && x}` is usual in React.
 TEMPLATE_RISK = re.compile(r"\{!!|<%==|!\{|set:html|html_safe|\braw\b")
 SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
-                         r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)|"""
+                         r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b|"""
+                         # request forgery, other origins, certificates, signatures and escapes. A removed line counts too
+                         r"""csrf|xsrf|cors|allow_?origin|allow_?credentials|access-control|check_?hostname|cert_(none|optional)|unverified|insecureskipverify|rejectunauthorized|"""
+                         r"""hmac|compare_digest|timingsafeequal|signature|escape|sanitiz|content-security-policy|x-frame-options|samesite|httponly|allowed_hosts)|"""
                          # a command, data that becomes an object, an archive or a template that can run code
                          r"""yaml\.(unsafe_|full_)?load(_all)?\(|marshal\.loads?\(|Marshal\.load|unserialize\(|readObject\(|ObjectInputStream|jsonpickle|cPickle|\bdill\.|(joblib|torch)\.load\(|"""
                          r"""extractall\(|unpack_archive\(|zip\.OpenReader|tar\.NewReader|os\.(Create|WriteFile)\(|render_template_string|from_string\(|\bTemplate\(|Markup\(|template\.HTML\(|\|\s*safe\b|autoescape\s+(false|off)|"""
@@ -239,7 +248,11 @@ def frontend(wt, base, head, path, index):
         return False
     commit = head if git(wt, "ls-tree", "--name-only", head, "--", f":(top){path}") else base
     text = git(wt, "show", f"{commit}:{path}")
-    if SERVER_CODE.search(text) or LIBRARY_HEAD.search(text[:2000]):
+    if SERVER_CODE.search(text) or ASYNC_COMPONENT.search(text) or LIBRARY_HEAD.search(text[:2000]):
         return False
+    if p.suffix.lower() not in PAGES + (".css",):
+        packages = [f":(top){folder / 'package.json'}" for folder in p.parents]
+        if any(SERVER_FRAMEWORK.search(git(wt, "show", f"{commit}:{f}")) for f in git(wt, "ls-tree", "--name-only", "--full-tree", commit, "--", *packages).split("\n") if f):
+            return False
     beside = git(wt, "ls-tree", "--name-only", commit, "--", f":(top){p.parent}/").split("\n")  # a copied library has its license beside it: xterm-LICENSE.txt
     return not any((m := re.match(r"(.+)-LICENSE", PurePosixPath(f).name)) and (p.stem == m[1] or p.stem.startswith(f"{m[1]}-")) for f in beside)

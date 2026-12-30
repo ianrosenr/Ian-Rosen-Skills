@@ -117,6 +117,17 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("an encoded script link in a page", {"web/a.html": '<a href="java&#115;cript:x()">a</a>\n', **TEST}, "full", "reviewer must read", {}),
     *((f"a risk on a server: {line}", {"src/a.py": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (
         "yaml.load(body)", "archive.extractall(dest)", "render_template_string(text)", "Markup(name)", "exec.Command(name)")),
+    *((f"a sink by name or by value: {line}", {"web/a.jsx": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (
+        'el.setAttribute("href", item.url)', "el.setAttribute('onclick', text)", "el.setAttribute(name, value)", "<a href={item.url}>a</a>", "<form action = {to}>", "Function(text)()")),
+    ("a plain attribute and a function", {"web/a.js": 'el.setAttribute("aria-label", name)\nel.setAttribute("data-id", id)\nconst f = function () {}\nisFunction(f)\n', **TEST}, "frontend", "", {}),
+    *((f"a security control: {line}", {"src/a.py": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (
+        "@csrf_exempt", 'allow_origins=["*"]', "ctx.check_hostname = False", "ctx = ssl._create_unverified_context()", "tls.Config{InsecureSkipVerify: true}", "ctx.verify_mode = ssl.CERT_NONE")),
+    *((f"a removed security control: {line}", {"src/a.py": "b\n", **TEST}, "full", "reviewer must read", {"src/a.py": line + "\n"}) for line in (
+        "if not hmac.compare_digest(a, b): stop()", "name = html.escape(name)", "name = sanitize(name)")),
+    *((f"a component of a server framework: {name}", {"web/app/page.tsx": 'import { db } from "@/lib/db"\n' + lines(80), **TEST}, "full", "changed lines", {name: text}) for name, text in (
+        ("web/package.json", '{"dependencies": {"next": "15.0.0"}}\n'), ("package.json", '{"devDependencies": {"@sveltejs/kit": "2"}}\n'))),
+    ("a client package below web", {"web/a.tsx": lines(80), **TEST}, "frontend", "", {"web/package.json": '{"dependencies": {"react": "19"}}\n'}),
+    ("an async default component", {"web/a.tsx": "export default async function Page() {}\n" + lines(80), **TEST}, "full", "changed lines", {}),
     ("an encoded script link in a document", {"docs/a.html": '<a href="java&#115;cript:x()">a</a>\n'}, "full", "script", {}),
     ("a script link over two lines", {"docs/a.html": '<a href="java&#9;scr\nipt:x()">a</a>\n'}, "full", "script", {}),
     ("a name that git quotes", {"web/caf\u00e9.js": "el.innerHTML = name\n", **TEST}, "full", "file name", {}),
@@ -285,7 +296,7 @@ def test_the_critical_list_of_this_repo_hits_each_named_file():
     assert all(len(line.split(None, 1)) == 2 for line in listed.splitlines() if line and not line.startswith("#"))
     named = ["home/server.py", "home/actions.py", *(f"home/{p.name}" for p in (root / "home").glob("pty_*")), "home/plan_merge.py", "rules/contracts.json", "home/web/pty.js",
              "home/web/app.js", "home/web/markdown.js", "home/accounts.py", "home/terminals.py", "skills/shipit/automerge.py",
-             "home/chats.py", "home/repos.py"]
+             "home/chats.py", "home/repos.py", "home/question_sessions.py"]
     for path in named:
         assert set(automerge.critical({path: 1}, "", listed)) - {"agent instructions, a workflow or a script"}, path
     keyed = [f"home/web/{p.name}" for p in (root / "home" / "web").glob("*.js") if "Terminal-Key" in p.read_text() or "terminals-key" in p.read_text()]
@@ -293,6 +304,15 @@ def test_the_critical_list_of_this_repo_hits_each_named_file():
 
 
 # ------------------------------------------------------------ the whole build
+
+
+@pytest.mark.parametrize("text", ["## Reviews", "```", "x\n\n## Reviews\n- clean", "a\n```\nb"], ids=["a heading", "a fence", "a heading below", "a fence below"])
+def test_the_text_of_an_agent_cannot_hide_that_no_reviewer_read_the_pr(text):
+    spec = f"# T\n\n## Why\n{text}\n"
+    proof = "## Proof: no real run\nOnly documentation changed.\n\n## Before you merge\n- x\n"
+    body = work_body.new(spec, text, work_body.unread("only documentation changed"), proof)
+    assert work_body.unread_left(body), body
+    assert work_body.unread_left(work_body.add(body, spec, text, work_body.unread("small"), proof))
 
 BUILT = {"files": {"README.md": "new\n"}, "answer": {"status": "done", "summary": "The README is new."}}
 SMALL = {"files": {"src/a.py": "b\n", **TEST}, "answer": {"status": "done", "summary": "The app now has x."}, "resumed": {"status": "done", "summary": "The app now has x.", **PROOF}}
