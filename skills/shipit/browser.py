@@ -32,11 +32,13 @@ def sandboxed():
     return ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check(os.getpid(), None, 0) == 1
 
 
-def launch_chrome(p, **options):
-    """Starts the installed Google Chrome with the Playwright object p."""
+def launch_chrome(p, profile=None, **options):
+    """Starts the installed Google Chrome with the Playwright object p. With a profile folder, it returns the context of that profile."""
     # A try to start it is too late: in a sandbox Chrome aborts, and macOS shows an alert for each try.
     if sandboxed():
         raise Sandboxed("Chrome cannot start in a macOS sandbox: it crashes there. Run this command outside the sandbox.")
+    if profile:
+        return p.chromium.launch_persistent_context(str(profile), channel="chrome", **options)
     return p.chromium.launch(channel="chrome", **options)
 
 

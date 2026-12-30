@@ -2,7 +2,7 @@
 name: browser
 description: 'Does a browser task for the owner in Google Chrome: open a page, log in, fill a form, click through a site, read it or take a screenshot. Use it when the owner says "open a browser", "go to this site" or asks for any task on a web page. It runs headless, or in a window where the owner can do a step such as a login. args: "[task]"'
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Browser task
@@ -59,5 +59,8 @@ A pop-up window becomes the page of the commands. When it closes, the page befor
 
 ## Limits
 - A session with no command for 30 minutes closes by itself. A closed last window also ends it.
+- A command gets 30 seconds. `close` also works while another command hangs.
+- Chrome loads no page before a click (no prefetch and no prerender).
+- A host name with a letter such as `ß` needs its `xn--` form.
 - Downloads are off. A confirm box of a page gets the answer "cancel".
 - In a macOS sandbox no browser starts. The error says so: ask your program to run the commands outside the sandbox.

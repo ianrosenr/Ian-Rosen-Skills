@@ -1,12 +1,13 @@
 """The browser session of the skill `browser` (skills/browser/session.py). The tests with a browser start a real headless Chrome, and skip where it cannot run."""
 import asyncio
 import http.server
+import json
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -38,6 +39,43 @@ def test_no_site_and_no_pattern_is_refused(given):
         session.site(given)
 
 
+@pytest.mark.parametrize("given", ["stra\u00dfe.de", "fa\u00df.de", "https://stra\u00dfe.de/a"])
+def test_a_name_that_would_become_another_site_is_refused(given):
+    with pytest.raises(ValueError, match="xn--"):
+        session.site(given)
+    assert session.host_of(given) not in ("strasse.de", "fass.de")
+
+
+def answer(one, command):
+    """The reply of the session `one` to a command, with no socket."""
+    reader, writer = Mock(), Mock()
+    reader.readline = AsyncMock(return_value=json.dumps({"command": command, "args": []}).encode())
+    writer.drain = AsyncMock()
+
+    async def run():
+        await one.serve(reader, writer)
+
+    asyncio.run(run())
+    return json.loads(writer.write.call_args.args[0])
+
+
+def test_a_command_that_hangs_gets_a_time_limit(monkeypatch, tmp_path):
+    monkeypatch.setattr(session, "LIMIT", 0.05)
+    one = session.Session(["localhost"], False, tmp_path)
+    one.run = lambda *args: asyncio.sleep(60)
+    assert "did not end" in answer(one, "press")["error"]
+    assert not one.turn.locked()
+
+
+def test_a_reply_names_only_some_of_many_blocked_hosts(tmp_path):
+    one = session.Session(["localhost"], False, tmp_path)
+    for x in range(session.HOSTS + 5):
+        one.block(f"h{x}" + "x" * 500)
+        one.block("h0" + "x" * 500)
+    reply = answer(one, "close")
+    assert len(reply["blocked"]) == session.HOSTS and reply["more"] == 5 and max(map(len, reply["blocked"])) == 253
+
+
 def test_the_page_of_the_reviewer_still_opens_this_computer_only():
     assert browser.LOCAL_ONLY == "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"
 
@@ -57,7 +95,10 @@ class Pages(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", f"{other}/after-redirect")
             self.end_headers()
             return
-        body = {"/": f'<title>Start</title><input aria-label="Name"><button onclick="document.cookie=\'in=yes\';this.textContent=\'Saved\'">Save</button>'
+        rules = f'{{"prefetch":[{{"urls":["{other}/pf"],"eagerness":"immediate"}}],"prerender":[{{"urls":["{other}/pr"],"eagerness":"immediate"}}]}}'
+        body = {"/spec": f'<title>Spec</title><script type="speculationrules">{rules}</script><a href="{other}/pf">Prefetched</a><a href="{other}/pr">Prerendered</a>',
+                "/hang": "<title>Hang</title><script>onkeydown=()=>{fetch('/hanging');setTimeout(()=>{for(;;){}},50)}</script>",
+                "/": f'<title>Start</title><input aria-label="Name"><button onclick="document.cookie=\'in=yes\';this.textContent=\'Saved\'">Save</button>'
                      f'<a href="{other}/link">Away</a><a href="/redirect">Redirect</a><a href="{other}/popup" target="_blank">Popup</a>',
                 "/frames": f'<title>Frames</title><iframe src="{other}/frame"></iframe><iframe src="/redirect"></iframe><object data="{other}/object" type="text/html"></object>',
                 "/cookie": "<title>Cookie</title><p id=c></p><script>c.textContent='cookie:'+document.cookie</script>"}.get(self.path, "<title>Other</title>Other site").encode()
@@ -144,11 +185,33 @@ def test_the_session_stays_between_commands_and_other_sites_are_blocked_until_th
     assert command("shot", s, str(picture)).returncode == 0 and picture.read_bytes().startswith(b"\x89PNG")
 
 
+def test_chrome_loads_no_page_of_another_site_before_a_click(opened, server):
+    s = opened("localhost")
+    command("goto", s, f"http://localhost:{server.server_port}/spec")
+    for link in ("Prefetched", "Prerendered"):
+        assert "blocked: 127.0.0.1" in command("click", s, f'role=link[name="{link}"]').stdout, link
+        assert "title: Spec" in command("read", s).stdout, link
+    assert not {"/pf", "/pr"} & {path for _, path in server.seen}
+
+
+def test_close_ends_a_session_while_a_command_hangs(opened, server):
+    s = opened("localhost")
+    command("goto", s, f"http://localhost:{server.server_port}/hang")
+    hung = subprocess.Popen([sys.executable, str(ROOT / "skills" / "browser" / "session.py"), "press", s, "a"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        wait_for(lambda: any(path == "/hanging" for _, path in server.seen), "the page got no key")
+        assert command("close", s).returncode == 0
+        assert not Path(s).exists()
+        hung.communicate(timeout=30)
+    finally:
+        hung.kill()
+
+
 def test_close_deletes_the_profile_and_the_login(opened, server):
     s = opened("localhost")
     command("goto", s, f"http://localhost:{server.server_port}/")
     command("click", s, 'role=button[name="Save"]')
-    assert list((Path(s) / "tmp").glob("playwright*"))  # the profile is in the folder of the session
+    assert (Path(s) / "tmp" / "profile" / "Default").is_dir()  # the profile is in the folder of the session
     assert Path(s).stat().st_mode & 0o077 == 0  # no other user gets to the socket
     assert command("close", s).returncode == 0
     assert not Path(s).exists()
@@ -159,20 +222,24 @@ def test_close_deletes_the_profile_and_the_login(opened, server):
     assert "in=yes" not in command("read", new).stdout
 
 
-def test_the_close_of_the_last_window_ends_the_session(chrome):
+def test_the_close_of_the_last_window_ends_the_session(chrome, tmp_path):
     """No command closes a window, so this test runs the session in its own process, and closes the page as a person does."""
     from playwright.async_api import async_playwright
 
     async def run():
-        one = session.Session(["localhost"], visible=False)
+        one = session.Session(["localhost"], visible=False, profile=tmp_path / "profile")
         async with async_playwright() as p:
             await one.start(p)
+            cdp = await one.context.browser.new_browser_cdp_session()
+            pid = next(x["id"] for x in (await cdp.send("SystemInfo.getProcessInfo"))["processInfo"] if x["type"] == "browser")
+            words = subprocess.run(["ps", "-ww", "-o", "args=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout
+            assert "--headless" in words and "--no-sandbox" not in words  # pages from the internet
             popup = await one.context.new_page()
             await popup.close()
             assert not one.over.is_set()  # one window is still open
             await one.context.pages[0].close()
             await asyncio.wait_for(one.over.wait(), 30)
-            await one.chrome.close()
+            await one.context.close()
 
     asyncio.run(run())
 
