@@ -1,3 +1,3 @@
-# Made-up private keys in the tests of "Agent commands" (home/commands.py must hide them)
+# Made-up private keys in old tests, which only the git history has now
 tests/test_home.py:private-key:479
 tests/test_home.py:private-key:531

@@ -1,6 +1,6 @@
 """One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
 
-The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("command", {key, command}) ("command_end", {key, state, output, code, lost}: commands.py) ("ask", ask) ("ask_gone", id)
+The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("ask", ask) ("ask_gone", id)
 ("model", id of the model that answers) ("busy", bool) ("size", tokens that the model read) ("error", text) ("sign_in", "") ("closed", "").
 """
 
@@ -12,7 +12,6 @@ import threading
 import uuid
 from contextlib import suppress
 
-from commands import file_text
 from pictures import TYPES, as_text
 from programs import clean_env, find
 
@@ -29,30 +28,6 @@ def tool_line(name, given):
     return f"{name}: {' '.join(what.split())[:160]}" if what else name
 
 
-def command_end(result, meta, more):
-    """How a command ended. result: what the agent gets. meta: says why a command did not run. more: the output, or a text for an error."""
-    said = result.get("content")
-    said = said if isinstance(said, str) else "\n".join(p["text"] for p in said or [] if p.get("type") == "text")
-    if meta.get("call_ended") == "stopped_during_run":
-        return {"state": "stopped"}
-    if meta.get("non_execution_kind"):
-        return {"state": "refused", "output": said}
-    if result.get("is_error"):
-        code = re.match(r"Exit code (\d+)\n?", said)
-        return {"state": "failed", "output": said[code.end():] if code else said, "code": int(code[1]) if code else None}
-    code, lost = 0, 0
-    if isinstance(more, dict) and "stdout" in more:
-        code = 1 if more.get("returnCodeInterpretation") else 0  # set for an exit code 1 that is no error, for example grep with no match
-        long = file_text(more["persistedOutputPath"]) if more.get("persistedOutputPath") else None
-        if more.get("isImage"):
-            said = None
-        elif long and long[0]:
-            said, lost = long
-        else:
-            said = "\n".join(x for x in (more["stdout"], more.get("stderr")) if x)
-    return {"state": "ok", "output": said, "code": code, "lost": lost}
-
-
 class ClaudeClient:
     @staticmethod
     def new_session():
@@ -66,7 +41,6 @@ class ClaudeClient:
         self.on_event, self.asks, self.lock, self.closing, self.stderr = on_event, {}, threading.Lock(), False, ""
         self.changes = {}  # request -> where its answer goes
         self.background = []  # the commands that work while the agent goes on or waits
-        self.behind = set()  # the tool calls of the commands in the background: their output comes later
         self.ended = False  # a result ended the turn, and its "idle" state did not come yet
         command = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                    "--permission-mode", "auto", "--permission-prompt-tool", "stdio", *(["--resume", session] if resume else ["--session-id", session]), *args]
@@ -170,16 +144,6 @@ class ClaudeClient:
                 elif part.get("type") == "tool_use" and part.get("name") != "AskUserQuestion":
                     given = part.get("input") or {}
                     self.on_event("tool", tool_line(part.get("name", "tool"), given))
-                    if part["name"] == "Bash" and given.get("command"):
-                        self.on_event("command", {"key": part["id"], "command": given["command"]})
-        elif kind == "user":
-            self.results(m)
-        elif kind == "system" and m.get("subtype") == "task_notification" and m.get("tool_use_id") in self.behind:
-            self.behind.discard(m["tool_use_id"])
-            code = re.search(r"exit code (\d+)", m.get("summary", ""))
-            output, lost = (file_text(m["output_file"]) if m.get("output_file") else None) or (None, 0)
-            self.on_event("command_end", {"key": m["tool_use_id"], "state": {"completed": "ok", "failed": "failed"}.get(m.get("status"), "stopped"),
-                                          "output": output, "code": int(code[1]) if code else None, "lost": lost})
         elif kind == "control_request":
             self.request(m)
         elif kind == "control_response":
@@ -204,18 +168,6 @@ class ClaudeClient:
                 self.on_event("error", f"The turn ended early: {m.get('subtype')}")
             self.ended = True
             self.on_event("busy", False)
-
-    def results(self, m):
-        """The results of the tools. The chat knows which ones are commands."""
-        parts, metas, more = m.get("message", {}).get("content"), {x.get("id"): x for x in m.get("tool_result_meta") or []}, m.get("tool_use_result")
-        for part in parts if isinstance(parts, list) else []:
-            if part.get("type") != "tool_result":
-                continue
-            key = part.get("tool_use_id")
-            if isinstance(more, dict) and more.get("backgroundTaskId"):
-                self.behind.add(key)
-            else:
-                self.on_event("command_end", {"key": key, **command_end(part, metas.get(key, {}), more)})
 
     def request(self, m):
         r, ask = m.get("request", {}), m.get("request_id")

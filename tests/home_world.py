@@ -110,14 +110,6 @@ for line in sys.stdin:
             say({"type": "assistant", "message": {"model": model, "content": [{"type": "tool_use", "name": "Bash", "input": {"description": "Wait"}}]}})
         elif model == "claude-gone-1":
             end(is_error=True, result="There's an issue with the selected model (gone). It may not exist or you may not have access to it.")
-        elif "SHELL" in t:  # the messages of Claude Code 2.1.358
-            for n, (command, content, error, meta, more) in enumerate(json.loads(t.split("SHELL ")[1])):
-                say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"{len(t)}-{n}", "name": "Bash", "input": {"command": command}}]}})
-                if content is not None:
-                    say({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"{len(t)}-{n}", "content": content, "is_error": error}]}, "tool_result_meta": [{"id": f"{len(t)}-{n}", **meta}], "tool_use_result": more})
-                if isinstance(more, dict) and more.get("backgroundOutputPath"):
-                    say({"type": "system", "subtype": "task_notification", "tool_use_id": f"{len(t)}-{n}", "status": "failed", "output_file": more["backgroundOutputPath"], "summary": "Background command failed with exit code 3"})
-            end()
         elif t.startswith(("/irs:grill", "/irs:architecture")):
             text("This session is about **the search of the app**: what a person can find, and how.\n\nTell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'."); end()
         elif t.startswith("/irs:ready"):
@@ -186,12 +178,6 @@ for line in sys.stdin:
         elif compact(t, lambda x: item("completed", type="agentMessage", text=x), lambda: say({"method": "turn/completed", "params": {"turn": {"id": "tu-1", "error": None}}}),
                    lambda n: say({"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"last": {"inputTokens": n}}}}), lambda: item("started", type="commandExecution", id="c1", command="ls"), lambda: None):
             pass
-        elif "SHELL" in t:  # the messages of Codex 0.166.0
-            for n, more in enumerate(json.loads(t.split("SHELL ")[1])):
-                item = {"type": "commandExecution", "id": f"exec-{n}", "command": f"/bin/zsh -lc 'c{n}'", "status": "inProgress", "aggregatedOutput": None, "exitCode": None}
-                say({"method": "item/started", "params": {"item": item}})
-                if more:
-                    say({"method": "item/completed", "params": {"item": {**item, **more}}})
         elif "WAIT" in t:
             pass
         elif "BACKGROUND" in t:

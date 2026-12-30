@@ -7,14 +7,10 @@
 @property --card { syntax: "*"; inherits: false; }
 @property --right { syntax: "*"; inherits: false; }
 @property --bottom { syntax: "*"; inherits: false; }
-@property --split-right { syntax: "*"; inherits: false; }
-@property --split-bottom { syntax: "*"; inherits: false; }
 
 @media not all and (max-width: 720px) {
   #app { position: relative; grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr); }
   #pane { --card: inherit; }
-  #right { --split-right: inherit; }
-  #bottom { --split-bottom: inherit; }
   .card { --card: inherit; flex: 0 1000 var(--card, auto); min-height: max(40px, min(72px, var(--card, 72px))); max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
   #lead .log { min-height: 60px; }
@@ -31,8 +27,8 @@
 
   /* During a drag, the browser does not lay out the messages that are off the screen. They keep their last height.
      contain is always on: without it, the press of the button lays out each message again, and the page stops. */
-  .log > div > *, .term > div > article { contain: layout style; contain-intrinsic-size: auto 100px; }
-  html[data-drag] .log > div > *, html[data-drag] .term > div > article { content-visibility: auto; }
+  .log > div > * { contain: layout style; contain-intrinsic-size: auto 100px; }
+  html[data-drag] .log > div > * { content-visibility: auto; }
 
   .border { display: block; z-index: 2; touch-action: none; }
   .border::after { content: ""; position: absolute; }

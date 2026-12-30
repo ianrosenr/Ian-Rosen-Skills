@@ -113,7 +113,6 @@ class LimitWait:
                 live = chats.live.get(chat)
                 if live and live["deaf"]:
                     chats.live.pop(chat).pop("client").close()
-                    chats.stop_commands(chat)
                     live = None
                 live = live or chats.open(chat)
                 carry = chats.earlier(chat, sent[0][0] if again else None) if chats.all[chat].get("carry") else ""
