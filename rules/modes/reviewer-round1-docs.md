@@ -15,7 +15,7 @@ The prompt gives each path and value.
 - `R`: the run folder. `out`: the file in R where your JSON goes.
 
 The prompt holds `spec`, `rules` and `input` whole. Do not open their files.
-A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run each lint, format and typecheck command of `.github/workflows/`, and the tests of the changed code, one time each, quietly. Do not run a full test suite that a workflow runs on each PR. No workflow runs `test_cmd` on a PR -> run `test_cmd` one time. `truth.py` says `not run` -> skip it.
+{{reviewer-input-missing}}
 
 {{text-of-others}}
 
@@ -27,12 +27,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 - The diff: `git diff <base>...HEAD -- . ':!*.svg' ':!*.lock' ':!*lock.json' ':!*lock.yaml'`. Skip generated files (svg, lock files).
 - For each changed statement of fact (a command, path, name, number, limit, step, what a test proves): open its source in the repo and compare. List each source in `read`.
 - Open a file of `touch` or `read` only for the part that the change depends on. Read a whole file only when the change depends on a rule that spans the file.
-- Do not open plan.md. The spec has the purpose, and `Out of scope` names the later item that owns a gap (`(T-n does it)`). The spec does not say who owns a gap -> search only that item: `git grep -n "T-<n>" -- plan.md`.
-- A decision row in the spec is the rule. Open an ADR only when `read` names it, for a reason or for its `Rules in force` list.
-- Do not read `page-instructions.md` or `page-update.md`, also when `read` lists one: they hold the rules of the writer, and most of them are style.
-- Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. A long diff or many files -> two Bash calls in the same reply.
-- One job, one Bash call. Each model call reads the whole conversation again.
-  - Run all the caller greps in one call. Never use one call per command.
+{{reviewer-read-rules}}
 
 {{reviewer-findings}}
 
@@ -52,14 +47,7 @@ After a text fix there is no round 2. Report each docs finding now.
 - Only `touch` files changed. These are also in scope: the folder README.md, the Layout part of AGENTS.md, `docs/architecture/`, each sentence that the change made false, a test file that `## Tests` names, a lock file that a tool wrote, and a file that a comment of the owner needs. Nothing out of scope.
 - The diff obeys each rule of the `rules` file that applies to it. A break -> finding (rule: the text of the project rule). A style rule for text is not such a rule: see Docs.
 
-### Docs
-Be lax here: the owner wants code problems to stop a PR, not text. "Docs" is text for people: READMEs, `docs/`, ADRs, plan.md and code comments. Text that the app shows or loads (a page of the app, a prompt, a template) is not docs: it is code.
-
-{{docs-table}}
-
-- Report only what the table calls a finding. This is also true when a Done-when item or a project rule asks for the text.
-- Check each changed statement of fact against its source in the repo (the code, a config file, a test), not against the words of the implementer.
-- Architecture page rule (owner): the implementer decides if a change needs a page update. A page that only lacks the change is not a finding.
+{{reviewer-docs}}
 - A Done-when item of an architecture page can ask for style (a glossary, an analogy, a term at first use). A miss there is "each other one" in the table: do not report it.
 - A diagram: `truth.py` checks that the `.svg` was built again. Do not check the picture.
 

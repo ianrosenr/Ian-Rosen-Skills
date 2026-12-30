@@ -1,0 +1,6 @@
+- Do not open plan.md. The spec has the purpose, and `Out of scope` names the later item that owns a gap (`(T-n does it)`). The spec does not say who owns a gap -> search only that item: `git grep -n "T-<n>" -- plan.md`.
+- A decision row in the spec is the rule. Open an ADR only when `read` names it, for a reason or for its `Rules in force` list.
+- Do not read `page-instructions.md` or `page-update.md`, also when `read` lists one: they hold the rules of the writer, and most of them are style.
+- Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. A long diff or many files -> two Bash calls in the same reply.
+- One job, one Bash call. Each model call reads the whole conversation again.
+  - Run all the caller greps in one call. Never use one call per command.
