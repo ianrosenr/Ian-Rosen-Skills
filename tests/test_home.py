@@ -22,6 +22,7 @@ from home_world import PR, RESULT, URL, World
 import accounts  # noqa: E402
 import actions  # noqa: E402
 import auto_start  # noqa: E402
+import run_record  # noqa: E402
 import claude_client  # noqa: E402
 import contracts  # noqa: E402
 import drafts  # noqa: E402
@@ -2649,6 +2650,128 @@ def test_the_answers_of_the_owner_start_the_build(auto, h, w):
     repo, look = h.repos["app"], h.state[0]
     assert h.auto.items(repo, look, {"app:T-2:questions"}) == []  # the chat still writes
     assert auto() == 1
+
+
+def failed_build(w, state, old_form=False):
+    """A build of T-4 that ended with a result that only the owner can change. Return its plan file."""
+    wt, run = w.root / "app-worktrees" / "T-4", w.app / ".git" / "shipit" / "T-4"
+    wt.mkdir(parents=True)
+    run.mkdir(parents=True)
+    before = "# T-4\n\n## Questions\nnone\n"
+    plan = before.replace("\n", "\nissue: #7\n", 1)  # the build puts this line in
+    (wt / "IMPLEMENTME.md").write_text(plan)
+    (run / "IMPLEMENTME.md").write_text(plan)
+    saved = {"plan": run_record.plan_hash(before), **({} if old_form else {"settled": run_record.plan_hash(plan)})}
+    (run / "state.json").write_text(json.dumps(saved))
+    (run / "result.json").write_text(json.dumps({"state": state}))
+    (run / "report.md").write_text("stopped")
+    w.set_result({**RESULT, "items": [{"item": "T-4", "state": state, "detail": "x"}]})
+    return wt / "IMPLEMENTME.md"
+
+
+def add_to(plan, text):
+    """Put a line in the plan, above its questions."""
+    plan.write_text(plan.read_text().replace("## Questions", f"{text}\n## Questions"))
+
+
+def only(w, *items):
+    text = home_world.PLAN
+    for tid in {"T-1", "T-2", "T-3", "T-4"} - set(items):
+        text = text.replace(f"- [ ] {tid}", f"- [x] {tid}")
+    (w.app / "plan.md").write_text(text)
+    commit(w)
+
+
+@pytest.mark.parametrize("state, old_form", [("not clean", False), ("andon", False), ("failing", True)])
+def test_a_corrected_plan_starts_the_failed_item_one_time(auto, h, w, state, old_form):
+    only(w, "T-4")
+    plan = failed_build(w, state, old_form)
+    assert auto() == 0  # the same plan as the failed build, also with the `issue:` line of that build
+    add_to(plan, "It adds x in red.")
+    plan.write_text(plan.read_text().replace("\nnone\n", "\n- Which red?\n"))
+    assert auto() == 0  # open questions
+    plan.write_text(plan.read_text().replace("- Which red?", "none"))
+    repo, look = h.repos["app"], h.state[0]
+    for chat in ("app:T-4", "app:T-4:questions"):
+        assert h.auto.items(repo, look, {chat}) == []  # a chat of the item works
+    assert h.auto.items(repo, look, {"app:T-40"}) == ["T-4"]
+    assert auto() == 1 and auto() == 1  # the run did not build it: no second start
+    h.auto = auto_start.AutoStart(h.auto.file)  # a restart of the app
+    assert auto() == 1
+    add_to(plan, "And in blue.")
+    assert auto() == 2
+
+
+def test_a_corrected_plan_of_an_item_on_an_open_pr_starts(auto, h, w):
+    text = home_world.PLAN.replace("- [ ] T-4: Search | done: finds (after: none)", "- [ ] T-4: Search | done: finds (after: T-1)")
+    (w.app / "plan.md").write_text(text.replace("- [ ] T-2", "- [x] T-2").replace("- [ ] T-3", "- [x] T-3"))
+    commit(w)
+    plan = failed_build(w, "andon")
+    assert auto() == 0
+    add_to(plan, "More.")
+    assert auto() == 1
+
+
+def test_a_plan_that_is_corrected_during_a_run_starts_after_that_run(auto, h, w, tmp_path):
+    only(w, "T-2", "T-4")
+    plan = failed_build(w, "failing")
+    gate = tmp_path / "gate"
+    gate.touch()
+    (tmp_path / "ship.py").write_text(f"import os, time\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nwhile os.path.exists({str(gate)!r}): time.sleep(0.02)\n")
+    for _ in range(2):
+        h.look()
+        h.start_builds()
+    until(lambda: (tmp_path / "starts").exists() and h.runs.active())  # the run of T-2
+    add_to(plan, "More.")
+    for _ in range(2):
+        h.look()
+        h.start_builds()
+    assert (tmp_path / "starts").read_text() == "x"
+    gate.unlink()
+    until(lambda: not h.runs.active())
+    assert auto() == 2 and auto() == 2
+
+
+def test_a_working_chat_of_a_corrected_item_does_not_repeat_the_start(auto, h, w, tmp_path):
+    only(w, "T-2", "T-4")
+    add_to(failed_build(w, "failing"), "More.")
+    (tmp_path / "ship.py").write_text(f"import os\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'chats')!r}, 'a').write(open(os.environ['IRS_CHATS_FILE']).read() + ';')")
+    chat = h.chats.add("app:T-4", "Search", w.app, repo="app", item="T-4")
+
+    def rest():
+        h.post("interrupt", {"chat": chat})
+        until(lambda: not h.chats.about(chat)["busy"])
+
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert [auto(), auto(), auto()] == [1, 1, 1]  # T-2 starts one time: the run did not build it
+    assert "press Build" in h.state[0]["hold"]
+    assert json.loads((tmp_path / "chats").read_text().removesuffix(";")) == {"items": ["T-4"]}  # that run leaves T-4 out
+    rest()
+    assert auto() == 2 and auto() == 2
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert auto() == 2  # the same corrected plan had its start
+    rest()
+    assert auto() == 2
+
+
+def test_a_run_that_goes_learns_which_chats_work(auto, h, w, tmp_path):
+    only(w, "T-2", "T-4")
+    gate = tmp_path / "gate"
+    gate.touch()
+    (tmp_path / "ship.py").write_text(f"import os, time\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'file')!r}, 'w').write(os.environ['IRS_CHATS_FILE'])\nwhile os.path.exists({str(gate)!r}): time.sleep(0.02)\n")
+    chat = h.chats.add("app:T-4", "Search", w.app, repo="app", item="T-4")
+    for _ in range(2):
+        h.look()
+        h.start_builds()
+    until(lambda: (tmp_path / "file").exists() and (tmp_path / "file").read_text())
+    chats = Path((tmp_path / "file").read_text())
+    assert json.loads(chats.read_text()) == {"items": []}
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert json.loads(chats.read_text()) == {"items": ["T-4"]}  # at once, with no look of the app
+    h.post("interrupt", {"chat": chat})
+    until(lambda: json.loads(chats.read_text()) == {"items": []})
+    gate.unlink()
+    until(lambda: not h.runs.active())
 
 
 @pytest.mark.parametrize("why", ["stop", "approve", "closed", "github", "full", "tick"])
