@@ -71,7 +71,7 @@ def merge(pr, cwd=None, timeout=570, stay_on_main=False):
     if common and (read_json(state_file(Path(cwd or ".") / common, number, "checks")) or {}).get("unreviewed"):
         return False, f"#{number}: an agent corrected a failed check of it, and no reviewer read the result"
     state, failed = wait_checks(number, cwd, timeout)
-    if state in ("failed", "pending"):
+    if state in ("failed", "pending", "conflict"):
         return False, f"#{number}: {line(state, failed, timeout)}"
     try:
         drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft

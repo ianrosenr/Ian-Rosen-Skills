@@ -393,7 +393,7 @@ The app corrects it by itself, except in a repo that it [only looks at](#a-repo-
 - **The same limits as for a conflict:** only your own PRs to main from your own repo, one correction agent in a repo, **Stop** turns it off, and at most $4 for each try. A usage limit is no try: the app tries again after the limit. A PR with a conflict gets the conflict correction first.
 - **Draft gate:** some repos run no tests for a draft, and a check fails only to say so. Its failed step has the name `Draft PR - tests not run`. When all other checks passed, the app marks the PR of shipit ready, and starts no agent. The PR counts as passed only after the new run of that check passes.
 
-A run of shipit, comment mode, `/irs:quick` and the small PR of a checked task still wait for the checks: each needs the result to merge or to set the state of an item.
+A run of shipit, comment mode, `/irs:quick` and the small PR of a checked task still wait for the checks: each needs the result to merge or to set the state of an item. If GitHub reports a conflict twice in a row and no checks have started, the wait ends early. The result is not a pass.
 
 ## How the app keeps plan.md right
 `plan.md` on the main branch of GitHub says what shipit builds. A wrong box there makes shipit build an item again, or wait for no reason.

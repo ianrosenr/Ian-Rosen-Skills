@@ -129,6 +129,8 @@ def next_step(r):
         if r["checks"].startswith("checks: failed"):
             return (f"Open the link of the failed check. Run it again (`gh run rerun <run id> --failed`). It passes -> the test is flaky: merge, and fix the test in its own PR. "
                     f"It fails again -> name the failure in a review comment on the PR, then `/irs:shipit {r['pr']}`.")
+        if r["checks"].startswith("checks: not started"):
+            return f"Merge main into the branch of PR #{r['pr']} and push it: GitHub starts no checks before that. shipit home does this by itself. Then review the PR on GitHub."
         first = "No test checks this change: read the diff yourself before you merge. " if r["checks"].startswith("checks: none") else ""
         return f"{first}Review PR #{r['pr']} on GitHub. You have comments -> `/irs:shipit {r['pr']}`. You merged it -> `/irs:shipit` for the next items."
     return {
