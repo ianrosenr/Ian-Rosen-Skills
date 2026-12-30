@@ -13,6 +13,7 @@ import owner_guides
 import stored_check
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
+from checks import rollup_state
 from plan_md import find_wave, parse_plan
 from run_lock import lock_path
 from run_record import read_json
@@ -63,13 +64,7 @@ def open_prs(repo):
 
 def checks(pr):
     """The checks of a PR in one word: passed, running, failed or none."""
-    rows = pr.get("statusCheckRollup") or []
-    said = {str(c.get("conclusion") or c.get("state") or "").upper() for c in rows}
-    if said & {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}:
-        return "failed"
-    if any(c.get("status") not in (None, "COMPLETED") or str(c.get("state") or "").upper() in ("PENDING", "EXPECTED") for c in rows):
-        return "running"
-    return "passed" if rows else "none"
+    return rollup_state(pr.get("statusCheckRollup"))
 
 
 def running(repo):

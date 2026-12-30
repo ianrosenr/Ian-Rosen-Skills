@@ -3,6 +3,7 @@
 import json
 
 import automerge
+import drafts
 from failure_report import fact
 from plan_md import plan_checks
 from run_record import result
@@ -54,6 +55,11 @@ class ItemPrs:
         ci = automerge.ci_state(facts["statusCheckRollup"])
         if facts["headRefOid"] != head or ci == "pending" or facts["mergeStateStatus"] == "UNKNOWN":
             return None, "", False, True  # not known yet: the next look asks again
+        if facts["isDraft"] and drafts.can_promote(self.top, self.common, int(number), facts):
+            # The checks ended after the start of this look, or `gh pr ready` failed: the next look marks it ready. 3 times at most.
+            self.refused[tid] = [x for x in self.refused.get(tid, []) if x == ("ready", head)] + [("ready", head)]
+            if len(self.refused[tid]) < 3:
+                return None, "shipit marks it ready at the next look", False, True
         before, after = (run("git", "show", f"{ref}:plan.md", cwd=self.top) for ref in ("origin/main", head))
         checked = plan_checks(before, after)
         report = run_dir / "report.md"  # a build from before result.json has only its report

@@ -180,7 +180,7 @@ def test_two_prs_with_no_item_have_their_own_chat_done_and_merge(h, w, monkeypat
     h.post("send", {"chat": two, "text": "hi"})
     until(lambda: said(h, two))
     h.post("done", {"card": "app:pr-20"})
-    assert "app:pr-20" not in cards(h) and "app:pr-21" in cards(h) and one not in h.chats.all and two in h.chats.all
+    assert "app:pr-20" in lists(h)["PRs"] and one not in h.chats.all and two in h.chats.all  # a ready PR stays
     h.post("merge", {"card": "app:pr-21", "sha": "sha21"})
     assert [c[2] for c in w.calls("gh") if "merge" in c] == ["21"] and not h.ticks
 
@@ -1008,10 +1008,10 @@ def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path
 
 
 def test_the_owner_puts_an_item_back(h):
-    h.post("done", {"card": "app:T-1"})
-    assert "app:T-1" not in cards(h) and not h.ticks  # a PR changes no plan
-    h.post("not_done", {"card": "app:T-1"})
-    assert "app:T-1" in cards(h)
+    h.post("done", {"card": "app:T-2"})
+    assert "app:T-2" not in cards(h) and not h.ticks  # an item that is not a task of the owner changes no plan
+    h.post("not_done", {"card": "app:T-2"})
+    assert "app:T-2" in cards(h)
 
 
 def test_a_chat_can_finish_an_owner_task_and_nothing_else(h, monkeypatch):

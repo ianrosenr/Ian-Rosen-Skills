@@ -212,11 +212,11 @@ An item leaves the list by itself:
 | A task that only you can do | Its box is checked (`- [x]`) in `plan.md` on the main branch. **Done** does that for you |
 | Questions, or a build that stopped | The next run of shipit does not need you for it |
 
-To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat**.
+To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat**. A PR that is not a draft is the exception: **Done** wipes its chats, and the PR stays on the list.
 - Its chats close and leave the window. Their old messages stay in a file in `~/.claude/shipit/home/chats/`.
 - A task that only you can do: the app also checks its box in `plan.md`. It opens a small PR that changes only that, waits for the checks, and merges it. You approve nothing. It cannot merge -> the item comes back, and the lead chat gives the reason.
 - You can also say "this is done" in the chat of the task or in the lead chat. The agent then starts the same step, and the chat stays.
-- A PR stays open. A PR or a question comes back when a newer run still needs you.
+- A PR stays open. A draft PR or a question comes back when a newer run still needs you.
 - A mistake? Press the item under "Checked off by you" to put it back. Its chat starts from zero.
 
 ## When a build starts by itself

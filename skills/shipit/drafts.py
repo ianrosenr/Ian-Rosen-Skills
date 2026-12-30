@@ -4,7 +4,8 @@ A PR is managed when it has a record `<common git dir>/shipit/drafts/<number>.js
 - branch: the branch of the PR.
 - approved: the newest commit that shipit pushed with a review.
 - due: true until shipit saw the PR ready for that commit. It is one time, so a PR that the owner sets back to draft stays a draft.
-- next: the commit that shipit pushes now, when it gets the approval.
+- next: the commit that shipit pushes, when it gets the approval. It stays until GitHub has that commit, also when the run stopped.
+- hold: the owner set the PR back to draft, and the push of `next` only merges main. That push gives no new permission to mark it ready.
 """
 
 import fcntl
@@ -14,7 +15,7 @@ import subprocess
 from contextlib import contextmanager
 
 import automerge
-from checks import runs_on_pr
+from checks import rollup_state, runs_on_pr
 from run_record import read_json, write_json
 from shell import Stop, run
 
@@ -64,12 +65,27 @@ def register(common, number, branch, commit):
             save(common, number, branch=branch, approved=commit, due=True, next="")
 
 
+def arrived(common, number, commit):
+    """GitHub has `commit`. It is the one that shipit pushed -> give it the approval. Call it inside lock()."""
+    held = record(common, number)
+    if held.get("next") == commit:
+        save(common, number, approved=commit, due=not held.get("hold"), next="")
+
+
 def pushed(common, branch, commit):
     """Give the approval to the commit that is on GitHub now."""
     for number in of_branch(common, branch):
         with lock(common, number):
-            if record(common, number).get("next") == commit:
-                save(common, number, approved=commit, due=True, next="")
+            arrived(common, number, commit)
+
+
+def same_work(top, held, head):
+    """True when `head` is the approved commit, or that commit merged with main and no other change (the button "Update branch" of GitHub)."""
+    if head == held["approved"]:
+        return True
+    run("git", "fetch", "-q", "--no-write-fetch-head", "origin", "main", held["branch"], cwd=top, check=False)  # git may not have a commit of GitHub
+    main = automerge.git(top, "merge-base", "origin/main", head)  # the newest main that `head` has: main can move after that merge
+    return bool(main) and automerge.same_code(top, held["approved"], head, main.strip())
 
 
 @contextmanager
@@ -84,29 +100,32 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
         number = found["number"]
         with lock(common, number):
             held = record(common, number)
-            save(common, number, due=False, next=commit if merged_into in (None, held["approved"]) else "")
+            approved = merged_into is None or same_work(top, held, merged_into)
+            # A draft with no permission and no push on the way: the owner set it back. A merge of main is no new work.
+            hold = merged_into is not None and found["isDraft"] and not held["due"] and bool(held.get("hold") or not held["next"])
+            save(common, number, due=False, next=commit if approved else "", hold=hold)
             if not found["isDraft"]:
                 try:
                     run("gh", "pr", "ready", str(number), "--undo", cwd=top)
                 except Stop as e:
                     if not REFUSED.search(str(e)):
-                        save(common, number, due=held["due"])
+                        save(common, number, **held)
                         raise
                     note(f"GitHub refuses a draft PR in this repo, so PR {number} stays ready during the push")
     try:
         yield
     except BaseException:
-        if held:  # nothing changed on GitHub: a PR that was ready becomes ready again
+        if held:  # a PR that was ready becomes ready again. `next` stays: GitHub can have the push, also after a Stop or a lost connection
             with lock(common, found["number"]):
-                save(common, found["number"], due=held["due"] or not found["isDraft"], next="")
+                save(common, found["number"], due=held["due"] or not found["isDraft"])
         raise
     pushed(common, branch, commit)
 
 
 def passed(top, pr):
     """True when the checks of the head of the PR pass, or the repo has no CI."""
-    if pr["statusCheckRollup"]:
-        return automerge.ci_state(pr["statusCheckRollup"]) == "pass"
+    if (state := rollup_state(pr["statusCheckRollup"])) != "none":
+        return state == "passed"
     head = pr["headRefOid"]
     names = automerge.git(top, "ls-tree", "--name-only", head, ".github/workflows/")
     if names is None:
@@ -114,28 +133,36 @@ def passed(top, pr):
     return not any(runs_on_pr(automerge.git(top, "show", f"{head}:{n}") or "on: push") for n in names.splitlines() if n.endswith((".yml", ".yaml")))
 
 
+def can_promote(top, common, number, pr):
+    """True when shipit can mark this draft ready now. pr: {headRefOid, statusCheckRollup} of `gh pr view`."""
+    held = record(common, number)
+    return bool(held and held["due"]) and same_work(top, held, pr["headRefOid"]) and passed(top, pr)
+
+
 def promote(top, common, number):
-    """Mark a managed PR ready when its approved commit is its head and the checks pass. Return True when this call did it."""
-    if not (record(common, number) or {}).get("due"):
+    """Mark a managed PR ready when its head has the approved work and the checks pass. Return True when this call did it."""
+    held = record(common, number) or {}
+    if not (held.get("due") or held.get("next")):
         return False
     with lock(common, number):
-        held = record(common, number)
-        if not held["due"]:
-            return False
         pr = json.loads(run("gh", "pr", "view", str(number), "--json", "state,isDraft,headRefOid,statusCheckRollup", cwd=top))
-        if pr["state"] != "OPEN" or pr["headRefOid"] != held["approved"] or pr["isDraft"] and not passed(top, pr):
+        if pr["state"] != "OPEN":
+            return False
+        arrived(common, number, pr["headRefOid"])  # of a push after which the run stopped
+        held = record(common, number)
+        if not held["due"] or not same_work(top, held, pr["headRefOid"]) or pr["isDraft"] and not passed(top, pr):
             return False
         if pr["isDraft"]:
             run("gh", "pr", "ready", str(number), cwd=top)
-        save(common, number, due=False)
+        save(common, number, approved=pr["headRefOid"], due=False)
         return pr["isDraft"]
 
 
-def promote_all(top, common, prs):
+def promote_all(top, common, prs, note=print):
     """promote() for each PR of a list of open PRs, and correct isDraft in the list. A PR that fails now gets the next look."""
     for p in prs:
         try:
             if promote(top, common, p["number"]):
                 p["isDraft"] = False
         except (Stop, OSError, ValueError, subprocess.TimeoutExpired) as e:
-            print(f"PR {p['number']}: not marked ready: {e}", flush=True)
+            note(f"PR {p['number']}: not marked ready: {e}")

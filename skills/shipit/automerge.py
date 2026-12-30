@@ -110,11 +110,11 @@ def ci_state(checks):
     return "pass" if "SUCCESS" in results and all(r in ("SUCCESS", "NEUTRAL", "SKIPPED") for r in results) else "pending"
 
 
-def same_code(cwd, seen, head):
+def same_code(cwd, seen, head, main="origin/main"):
     """True when `head` is the reviewed commit `seen` merged with main, with no other change. It compares whole files, so a moved line counts."""
     if git(cwd, "merge-base", "--is-ancestor", seen, head) is None:
         return False
-    r = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "origin/main", seen], cwd=cwd, capture_output=True)
+    r = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", main, seen], cwd=cwd, capture_output=True)
     tree, *conflicts = r.stdout.decode(errors="replace").strip("\0").split("\0")
     if r.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40,64}", tree) or set(conflicts) - set(NOT_REVIEWED):
         return False  # a conflict in a code file: a person solved it, and no reviewer read the result

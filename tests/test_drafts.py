@@ -12,6 +12,7 @@ from test_work import TASK, Chat
 sys.path.insert(0, str(SHIPIT))
 import drafts  # noqa: E402
 import worktrees  # noqa: E402
+from shell import Stop  # noqa: E402
 
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
 
@@ -125,6 +126,84 @@ def test_a_push_that_fails_leaves_the_pr_as_it_was(tmp_path, monkeypatch):
         raise RuntimeError("GitHub did not take it")
     look(w)
     assert not w.pr()["isDraft"] and drafts.record(common(w), 20)["approved"] == old
+
+
+def run_of(conclusion, start, end):
+    return {"name": "proof", "workflowName": "proof", "conclusion": conclusion, "startedAt": f"2026-12-29T10:{start}:00Z", "completedAt": f"2026-12-29T10:{end}:00Z"}
+
+
+@pytest.mark.parametrize("runs, ok", [
+    ([run_of("CANCELLED", "00", "02"), run_of("SUCCESS", "01", "03")], True),  # cancel-in-progress
+    ([run_of("FAILURE", "00", "01"), run_of("SUCCESS", "02", "03")], True),  # it ran again
+    ([run_of("SUCCESS", "00", "01"), run_of("FAILURE", "02", "03")], False),
+    ([run_of("FAILURE", "00", "03"), run_of("SKIPPED", "01", "02")], False),  # two runs at the same time: push and pull_request
+    ([run_of("SKIPPED", "00", "01")], True),
+])
+def test_only_the_newest_run_of_a_check_counts_and_a_skipped_check_passes(tmp_path, runs, ok):
+    assert drafts.passed(tmp_path, {"statusCheckRollup": runs, "headRefOid": "a" * 40}) is ok
+
+
+def merge_on_github(w, extra=None):
+    """The owner merges main in the branch, and pushes it without shipit. extra: a file that the same commit changes."""
+    w.git("checkout", "-q", "t-1-x")
+    w.git("merge", "-q", "--no-commit", "--no-ff", "main")
+    if extra:
+        (w.app / extra).write_text("other\n")
+        w.git("add", extra)
+    w.git("commit", "-q", "-m", "Merge main")
+    w.git("push", "-q", "origin", "t-1-x")
+
+
+@pytest.mark.parametrize("extra", [None, "src/a.py"])
+def test_a_merge_of_main_by_the_owner_keeps_the_review_only_with_no_other_change(tmp_path, monkeypatch, extra):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    open_pr(w)
+    w.gh(prs=[{**w.pr(), "isDraft": True}], ci="pass")
+    drafts.save(common(w), 20, due=True)
+    move_main(w)
+    merge_on_github(w, extra)
+    move_main_again(w)  # main moves after that merge
+    look(w)
+    assert w.pr()["isDraft"] is bool(extra)
+
+
+def move_main_again(w):
+    w.git("checkout", "-q", "main")
+    (w.app / "README.md").write_text("main moved again\n")
+    w.git("commit", "-q", "-am", "main again")
+    w.git("push", "-q", "origin", "main")
+
+
+def test_a_merge_of_main_keeps_the_draft_that_the_owner_set(tmp_path, monkeypatch):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    open_pr(w)
+    w.gh(prs=[{**w.pr(), "isDraft": True}], ci="pass")
+    move_main(w)
+    assert worktrees.update_branch(w.app, tmp_path / "app-worktrees" / "update-T-1", "t-1-x") is None
+    look(w)
+    assert w.pr()["isDraft"] and not state(w)
+    assert drafts.record(common(w), 20)["approved"] == w.git("rev-parse", "t-1-x", cwd=w.tmp / "app.git")  # a later change keeps its review
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, Stop])
+@pytest.mark.parametrize("retry", [True, False])
+def test_a_run_that_stops_after_github_took_the_push_still_marks_the_pr_ready(tmp_path, monkeypatch, stop, retry):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    open_pr(w)
+    (w.app / "src" / "a.py").write_text("new\n")
+    w.git("commit", "-q", "-am", "new")
+    new = w.git("rev-parse", "HEAD")
+    with pytest.raises(stop), drafts.pushing(w.app, common(w), "t-1-x", new):
+        w.git("push", "-q", "origin", "t-1-x")
+        raise stop("stopped")
+    if retry:
+        drafts.pushed(common(w), "t-1-x", new)  # build.py finds the commit on GitHub
+    w.gh(ci="pass")
+    look(w)
+    assert not w.pr()["isDraft"] and drafts.record(common(w), 20)["approved"] == new
 
 
 def test_a_pr_that_shipit_did_not_make_is_never_touched(tmp_path, monkeypatch):
