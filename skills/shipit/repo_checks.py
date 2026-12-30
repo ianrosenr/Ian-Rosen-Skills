@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from shell import run
+from testing import record
 
 TIMEOUT = 900  # seconds for one command
 LAST = 40  # lines of a check that failed
@@ -39,7 +40,7 @@ def results(wt, test_cmd, env, codes=None):
     for folder, command in commands(text, test_cmd):
         name = f"`{command}`" + (f" in `{folder}`" if folder != "." else "")
         try:
-            r = subprocess.run(["bash", "-c", command], cwd=Path(wt) / folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+            r = record.run(command, wt, env, TIMEOUT, "check before a review", folder)
         except (OSError, subprocess.TimeoutExpired) as e:
             out.append(f"- {name}: not run ({type(e).__name__})")
             if codes is not None:

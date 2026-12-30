@@ -401,3 +401,12 @@ The model of each step, the cache settings and the measurements behind them are 
 | "A wave already runs for <owner/repo>" | Another run of this GitHub repo, or a session of it, still goes. It can be in a second clone. | Wait until it ends. The message gives the folder, the start time, and the progress and stop commands. |
 | `wave: paused` in `wave.log` | The script could not read GitHub or `main`, or it found an error. After 10 errors of its own in sequence it stops. | It tries again every 30 seconds. The line gives the cause. No answer after 120 seconds: look for a Keychain window that asks for your password. |
 | "This is a worktree" | You ran `/irs:shipit` with no IMPLEMENTME.md in a `<repo>-worktrees/T-<n>` folder. | Run it in your repo's main folder. |
+
+## The record of the checks
+
+Before each review, shipit runs the checks of the repo. It can record each run: time, CPU time, memory of the largest process, workers, result, and a content key. Two runs with one key had the same files, command, tools and variables. The record only measures: each check still runs.
+
+- Turn it on in a repo: `echo measure > .git/irs-test-mode`. Turn it off: delete that file. It is off when there is no file.
+- See the numbers of the last 7 days: `python3 skills/shipit/testing/report.py 7`.
+- The record is `~/.config/shipit/tests/runs.db`, one file for all repos of this Mac. It keeps no output and no variable.
+- The record fails -> the check still runs, and its result stays the same.
