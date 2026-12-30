@@ -164,11 +164,27 @@ def test_a_change_after_the_pr_gets_the_same_review_and_goes_on_the_pr(chat):
     review = c.calls()[-1]["prompt"]
     assert f"base: {first}" in review and "- src/b.py" in review and "- src/a.py" not in review and len(c.security_calls()) == 2
     body, = [p["body"] for p in c.gh()["prs"]]
-    assert "**Later change: Also b.** It also has b." in body and "Later change: Also b\n- Review 1: clean" in body and body.index("I ran a.") < body.index("### Later change: Also b\n\nI ran b.")
+    assert "**Also in this PR: Also b.** It also has b." in body and "Also in this PR: Also b\n- Review 1: clean" in body and body.index("I ran a.") < body.index("### Also in this PR: Also b\n\nI ran b.")
     assert "## Before you merge\n- Nothing is deleted.\n- b has no limit." in body and body.count("## Proof") == 1
     c.cfg({"impl-1": {"files": {"src/c.py": "c\n"}}, "review-1": found(BUG), "impl-2": {"fail": True}})
     before = c.pushed()
     assert c.work()["state"] == "failed" and c.pushed() == before
+
+
+def test_an_open_pr_with_the_old_label_keeps_its_text_and_gets_the_new_label(chat):
+    c = chat({"impl-1": CODE, "review-1": CLEAN})
+    c.work()
+    added = {"files": {"src/b.py": "b\n"}, "answer": {"status": "done", "summary": "It also has b."}}
+    c.cfg({"impl-1": added, "review-1": CLEAN})
+    c.work(TASK.replace("# The app says x", "# Also b"))
+    old = c.pr()["body"].replace("Also in this PR:", "Later change:")
+    c.gh(prs=[{**c.pr(), "body": old}])
+    c.cfg({"impl-1": {"files": {"src/c.py": "c\n"}, "answer": {"status": "done", "summary": "It also has c."}}, "review-1": CLEAN})
+    assert c.work(TASK.replace("# The app says x", "# Also c"))["state"] == "pr"
+    body = c.pr()["body"]
+    rest = iter(body.splitlines())
+    assert old.count("Later change: Also b") == 3 and all(line in rest for line in old.splitlines())  # each earlier line, in its order
+    assert "**Also in this PR: Also c.** It also has c." in body and "Also in this PR: Also c\n- Review 1: clean" in body and "### Also in this PR: Also c\n\n" in body
 
 
 def test_a_new_chat_corrects_an_open_pr(chat):
@@ -329,7 +345,7 @@ def test_a_repo_whose_main_has_another_name_and_no_github(chat):
 def test_a_later_change_with_no_proof_says_so():
     first = work_body.new(TASK, "s", ["- a"], pr_body.proof(RAN, True))
     after = work_body.add(first, TASK, "s2", ["- b"], pr_body.proof({}, True))
-    assert f"## Proof: a real run\nran\n\n```\n$ c\no\n```\n\n### Later change: The app says x\n\n{pr_body.NO_REASON}\n\n## Before you merge\n- one\n" in after
+    assert f"## Proof: a real run\nran\n\n```\n$ c\no\n```\n\n### Also in this PR: The app says x\n\n{pr_body.NO_REASON}\n\n## Before you merge\n- one\n" in after
 
 
 def test_a_later_change_updates_a_pr_in_the_old_form():
