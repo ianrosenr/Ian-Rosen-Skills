@@ -1,5 +1,5 @@
 """The planning sessions of shipit home: the next grill, architecture or ready session of each repo, in its own chat. The rules are the ones of ahead.py.
-The owner starts grill and architecture. Ready starts by itself, one time for each step.
+The owner starts grill and architecture. Ready starts by itself, one time for each step, but not after Stop.
 
 A step is (chunk, next session). The chat of a step has it in `step` until plan.md moves to another step, and then it is a normal chat.
 """
@@ -91,6 +91,8 @@ class Sessions:
                 raise ValueError("This session does not wait any more")
             if found["chat"]:
                 return found["chat"]
+            if repo.name in self.running:  # the merge of a plan PR removes its branch before main has the new plan
+                raise ValueError(f"shipit gets the newest main of {repo.name}. Press again in a moment.")
             if not ahead.on_main(repo.folder):  # each skill starts with `git checkout main`
                 raise ValueError(f"The folder of {repo.name} is not on the branch main. The app does not take you off your branch. Switch to main, then press again.")
             if not self.hold(repo):
@@ -120,6 +122,8 @@ class Sessions:
     def start_ready(self, repo):
         """Start the ready session of the row with no click. Return the new chat, or None. Grill and architecture wait for the owner."""
         with self.lock:
+            if repo.name in self.running or (repo.common / "shipit" / "wave-stop").exists():  # a merge of a plan PR, or the Stop of the owner
+                return None
             found = self.show(repo)
             if not found or found["next"] != "ready" or found["chat"] or self.ready.get(repo.name) == found["n"]:
                 return None

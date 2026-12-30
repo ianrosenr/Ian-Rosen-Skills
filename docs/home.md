@@ -55,6 +55,8 @@ A grill and an architecture session first say what the session is about, and ask
 - The check mark runs the session in a new chat, which opens. The row then leads to that chat, and the chat shows in no other part of the list. A second press or a reload starts no second session.
 - Ready runs in a new chat that does not open by itself. Its row under "Ready checks" shows when it asks you. It never marks the chunk ready without your yes.
 - The app starts ready one time for each step, also after a restart of the app. You pressed **End chat** -> the row has a check mark, and only you start it again. A start fails -> the lead chat gives the reason, and the row has a check mark.
+- You pressed **Stop** in the repo -> the app does not start ready. The row keeps its check mark. **Build** turns the automatic start on again.
+- While the app merges a plan PR of the repo, no session starts there.
 - The session is finished when the plan moves to another step, not when the agent ends a turn. The old chat is then a normal chat. The next session shows as a new row. While the main folder is on another branch, a started session stays.
 - While the chat of a session works or asks you, the repo gets no new row.
 - The main folder is on another branch than `main` -> no session starts. Each of these sessions begins on `main`, and the app does not take you off your branch.

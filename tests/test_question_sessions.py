@@ -2,6 +2,7 @@
 import json
 import subprocess
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -329,6 +330,65 @@ def test_ready_starts_one_time_for_a_step(h, w):
     h.look()
     h.start_ready()
     assert not ready_chats(h) and plan(w, h, DONE)["chat"] == ""
+
+
+def test_the_loop_of_the_app_starts_ready(h, w, monkeypatch):
+    end = threading.Event()
+
+    def wait(_):
+        if end.wait(0.01):
+            raise SystemExit  # ends the thread of the loop
+
+    plan(w, h, DONE)
+    monkeypatch.setattr(h.wake, "wait", wait)
+
+    def run():
+        with suppress(SystemExit):
+            h.watch()
+
+    loop = threading.Thread(target=run, daemon=True)
+    loop.start()
+    try:
+        until(lambda: ready_chats(h))
+    finally:
+        end.set()
+        loop.join(10)
+    rests(h, ready_chats(h)[0])
+
+
+def test_stop_in_a_repo_stops_the_automatic_ready(h, w):
+    row = plan(w, h, DONE)
+    h.post("stop_run", {"repo": "app"})
+    h.start_ready()
+    assert not w.calls("claude") and plan(w, h, DONE)["chat"] == ""
+    (h.repos["app"].common / "shipit" / "wave-stop").unlink()  # as Build does
+    h.start_ready()
+    rests(h, ready_chats(h)[0])
+    assert row["next"] == "ready"
+
+
+def test_no_session_starts_while_the_app_merges_the_plan(h, w, tmp_path, monkeypatch):
+    hub, gone, end = with_plan_branch(w, tmp_path, h), threading.Event(), threading.Event()
+
+    def merge(n, cwd, head):  # as `gh pr merge --delete-branch`: the branch goes before main has the new plan
+        git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")
+        git(w.app, "branch", "-qD", "plan-chunk-2")
+        gone.set()
+        end.wait(10)
+        return True, "#9"
+
+    monkeypatch.setattr(ahead.plan_pr, "merge_chunk", merge)
+    h.sessions.follow(h.repos["app"], False)
+    try:
+        assert gone.wait(10)
+        row = plan(w, h, DONE)
+        h.start_ready()
+        with pytest.raises(ValueError, match="newest main"):
+            click(h, row)
+        assert not w.calls("claude")
+    finally:
+        end.set()
+        until(lambda: not h.sessions.running)
 
 
 def test_ready_starts_again_when_the_step_comes_back(h, w):
