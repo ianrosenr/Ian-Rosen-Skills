@@ -112,6 +112,11 @@ def main(folder):
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     builds.SCRIPT = folder / "world" / "bin" / "work.py"
     (folder / "home").mkdir()
+    reading = w.root / "reading"  # a repo with no plan.md: the app only looks at it
+    for args in (["init", "-q", "-b", "main", str(reading)], ["-C", str(reading), "remote", "add", "origin", "https://github.com/me/reading.git"]):
+        subprocess.run(["git", *args], check=True)
+    pr = {**home_world.PR, "number": 3, "title": "Add the list of books", "url": "https://github.com/me/reading/pull/3", "headRefName": "books", "mergeable": "CONFLICTING"}
+    app.repos.open_prs = lambda name, real=app.repos.open_prs: [pr] if name == "me/reading" else real(name)  # the false gh has one list for each repo
     item = w.app / ".git" / "shipit" / "T-4"  # the major steps on the page of an item
     item.mkdir(parents=True, exist_ok=True)
     now = time.time()
@@ -123,7 +128,7 @@ def main(folder):
     (item / "review-1.json").write_text('{"verdict": "findings"}')
     for name, ago in (("impl-1.json", 520), ("review-1.json", 320)):
         os.utime(item / name, (now - ago,) * 2)
-    home = app.Home(folder / "home", w.root, app.page.PORT)
+    home = app.Home(folder / "home", w.root, app.page.PORT, folder / "home" / "repos.txt")
     home.page = app.page.URL
     for r in home.repos.values():
         r.refresh()
