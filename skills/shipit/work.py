@@ -170,14 +170,17 @@ class WorkBuild(Build):
             path, why = review_path.FULL, "a review of this build started already"
         else:
             label, _ = rounds.implement("impl-1")
+            checked = self.head()  # no other commit can go out with no review
             path, why = review_path.decide(self.wt, self.place, spec, self.state["base"], self.state["main"], self.state["push"], self.repo, self.find_pr)
             if path != review_path.FULL and any(builder_proof.security_note(d) for _, d in self.implementations()):
                 path, why = review_path.FULL, "the builder gave a security note"
             if path in (review_path.FRONTEND, review_path.SMALL) and (wrong := self.ask_proof(label, spec, path, why)):
                 path, why = review_path.FULL, wrong
+            if path != review_path.FULL and self.head() != checked:
+                path, why = review_path.FULL, "the commit changed after the script checked it"
         if self.git("status", "--porcelain", "--untracked-files=no"):  # also of a question that a stop cut off
             self.put_aside()
-        chosen = {"path": path, "reason": why, "commit": self.head(), "label": label}
+        chosen = {"path": path, "reason": why, "commit": self.head() if path == review_path.FULL else checked, "label": label}
         if path != review_path.FULL or not self.agents.stopping():  # a build that stops here decides again when it goes on
             self.state.save(path=chosen)
             self.record(chosen["commit"])

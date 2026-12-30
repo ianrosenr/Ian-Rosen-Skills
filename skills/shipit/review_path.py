@@ -4,6 +4,7 @@
 Each doubt, unknown value or failed command gives `full`.
 """
 
+import html
 import re
 from pathlib import PurePosixPath
 
@@ -39,12 +40,21 @@ SECRETS = re.compile(r"(?i)log[-_ ]?(in(?!(fo(?-i:(?![a-z]))|put|dex))|on|out(?!
                      r"credential|jwt|session[-_]?id|(api|priv(ate)?|master|access|client|signing|ssh|encryption|decryption|terminals?|pty|app|chat)[-_]?key|bearer")
 # Changed lines that no reviewer must miss, by the kind of the file. A hit gives the full review.
 PAGE_RISK = re.compile(r"""(?i:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|dangerouslySetInnerHTML|v-html|\{@html|document\.write|\beval\(|new\s+Function|postMessage|onmessage|addEventListener\(\s*["']message|"""
-                       r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=))"""
+                       r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=)|"""
+                       r"""\.href\s*=(?!=)|location\.(assign|replace)\(|\.html\(|createContextualFragment|setHTMLUnsafe|\|\s*safe\b|\{\{\{|<%-|autoescape\s+(false|off))"""
                        r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
 HANDLER = re.compile(r"""<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=""")  # an event handler on the line of its tag
 SCRIPT_HANDLER = re.compile(HANDLER.pattern + r"(?!\s*\{)")
+PAGES = (".html", ".htm", ".svg")  # a tag can go over more than one line, and each value of a handler is a script
+PAGE_HANDLER = re.compile(r"(?<![\w$.?&-])(?i:on[a-z]+)\s*=")
+# A text in a script file, on a line with no tag. With no space at `=` it is an attribute, not a line of the code.
+TEXT_HANDLER = re.compile(r"(?<![\w$.?&-])(?i:on[a-z]+)=(?![{=>])")
 SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
-                         r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)""")
+                         r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)|"""
+                         # a command, data that becomes an object, an archive or a template that can run code
+                         r"""yaml\.(unsafe_|full_)?load(_all)?\(|marshal\.loads?\(|Marshal\.load|unserialize\(|readObject\(|ObjectInputStream|jsonpickle|cPickle|\bdill\.|(joblib|torch)\.load\(|"""
+                         r"""extractall\(|unpack_archive\(|zip\.OpenReader|tar\.NewReader|os\.(Create|WriteFile)\(|render_template_string|from_string\(|\bTemplate\(|Markup\(|template\.HTML\(|\|\s*safe\b|autoescape\s+(false|off)|"""
+                         r"""exec\.Command|\b(system|popen|spawn|spawnSync|execFile|execSync|execFileSync|shell_exec|passthru|instance_eval|class_eval)\(|vm\.runIn|ProcessBuilder|Runtime\.getRuntime|Command::new""")
 TEST_RISK = re.compile(r"""urlopen\(|\brequests\.\w+\(|\bhttpx\.|\bsocket\.|\bfetch\(|XMLHttpRequest|new\s+WebSocket""")
 TEST_RULES = ("data deletion", "security setting")  # the rules of automerge.LINES that also count in a test file: a test runs on a computer
 # A file below docs/ that a browser opens can run a script, or load one.
@@ -95,7 +105,7 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
     if where := next((path for path, line in changed_lines(patch, files) if line.startswith("+") and SECRET.search(line[1:])), ""):
         return FULL, f"the change touches a login, a key, a token or another secret ({where})"
     others = [f for f in files if not automerge.PLAIN.match(f)]
-    if where := next((f for f in files if f not in others and f.endswith((".html", ".svg")) and ACTIVE.search(text_of(wt, base, head, f))), ""):
+    if where := next((f for f in files if f not in others and f.endswith((".html", ".svg")) and active(text_of(wt, base, head, f))), ""):
         return FULL, f"a document can run or load a script ({where})"
     if not others:
         if problem := check(wt, needed=False):
@@ -107,7 +117,8 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
     index = bool(git(wt, "ls-tree", "--name-only", main, "--", "index.html"))
     product = [f for f in others if f not in tests]
     lines = sum(files[f] for f in product)
-    if product and all(frontend(wt, base, head, f, index) for f in product):
+    browser_only = {f for f in product if frontend(wt, base, head, f, index)}
+    if product and len(browser_only) == len(product):
         path, why = FRONTEND, "only frontend files, documentation and tests changed"
     elif lines >= LIMIT_LINES:
         return FULL, f"the change is not only frontend, and it has {lines} changed lines without documentation and tests (a small change has fewer than {LIMIT_LINES})"
@@ -115,7 +126,7 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
         return FULL, f"the change is not only frontend, and main has no {automerge.LIST}"
     else:
         path, why = SMALL, f"the change is small: {lines} changed lines without documentation and tests (the limit is {LIMIT_LINES})"
-    if where := risk(patch, files, others):
+    if where := risk(patch, files, others, browser_only):
         return FULL, f"the change has a line that a reviewer must read ({where})"
     code = any(not automerge.TEXT.search(f) for f in files)
     if code and not any(git(wt, "ls-tree", "--name-only", head, "--", f":(top){f}") for f in tests):
@@ -147,6 +158,12 @@ def secret(files, patch):
     return next((path for path, line in changed_lines(patch, files) if not automerge.PLAIN.match(path) and (SECRETS.search(line[1:]) or SECRET.search(line[1:]))), "")
 
 
+def active(text):
+    """True when a browser can run or load a script from this document. It reads an entity as its character, and it skips a line end in a URL."""
+    plain = html.unescape(text)
+    return bool(ACTIVE.search(text) or ACTIVE.search(plain)) or "javascript:" in re.sub(r"[\x00-\x1f]", "", plain).lower()
+
+
 def headers(files):
     """{the line that starts the diff of a file: the file}. A name can hold ` b/`, so the line is not split."""
     return {f"diff --git a/{f} b/{f}": f for f in files}
@@ -164,18 +181,28 @@ def changed_lines(patch, files):
             yield path, line
 
 
-def risk(patch, files, others):
-    """The first file of `others` with a changed line that needs a reviewer, or ""."""
+def risk(patch, files, others, browser_only):
+    """The first file of `others` with a changed line that needs a reviewer, or "". browser_only: the files that only a browser runs."""
     for path, line in changed_lines(patch, files):
         if path not in others or automerge.TEXT.search(path):
             continue
+        name, texts = path.lower(), [line[1:]]
         if automerge.TEST.search(path):
             patterns = [TEST_RISK, *(re.compile(automerge.LINES[rule]) for rule in TEST_RULES)]
-        elif path.lower().endswith(BROWSER):
-            patterns = [PAGE_RISK, SCRIPT_HANDLER if path.lower().endswith(SCRIPTS) else HANDLER]
+        elif name.endswith(BROWSER):
+            patterns = [PAGE_RISK]
+            if name.endswith(PAGES):
+                patterns.append(PAGE_HANDLER)
+                texts.append(html.unescape(line[1:]))
+            elif name.endswith(SCRIPTS):
+                patterns += [SCRIPT_HANDLER, TEXT_HANDLER]
+            else:
+                patterns.append(HANDLER)
+            if path not in browser_only:  # a server can run it
+                patterns.append(SERVER_RISK)
         else:
             patterns = [SERVER_RISK]
-        if any(p.search(line[1:]) for p in patterns):
+        if any(p.search(text) for p in patterns for text in texts):
             return path
     return ""
 

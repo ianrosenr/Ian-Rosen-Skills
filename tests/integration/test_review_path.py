@@ -96,6 +96,20 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("an event handler as text in a script", {"web/a.jsx": "const s = '<svg/onload=x()>'\n", **TEST}, "full", "reviewer must read", {}),
     ("a text handler after a React handler", {"web/a.js": "const s = '<a onClick={a} onload=x()>'\n", **TEST}, "full", "reviewer must read", {}),
     ("a brace value in a page is a script", {"web/a.html": "<body onload={x()}>\n", **TEST}, "full", "reviewer must read", {}),
+    ("a text handler on its own line with no quote", {"web/a.html": "<img src=x\n  onerror=x()>\n", **TEST}, "full", "reviewer must read", {}),
+    ("a text handler with spaces at the sign", {"web/a.svg": '<svg\n  onload = "x()"\n></svg>\n', **TEST}, "full", "reviewer must read", {}),
+    ("a text handler in a template string", {"web/a.js": "const s = `<img src=x\n  onerror=x()>`\n", **TEST}, "full", "reviewer must read", {}),
+    ("a default of a handler property", {"web/a.jsx": "function A({\n  onClose = () => {},\n}) {}\n", **TEST}, "frontend", "", {}),
+    ("a redirect in a small server script", {"src/a.ts": "res.redirect(to)\n", **TEST}, "full", "reviewer must read", {}),
+    ("a removed role check in a server script", {"src/a.js": "b\n", **TEST}, "full", "reviewer must read", {"src/a.js": "if (user.role !== 'a') stop()\n"}),
+    *((f"a script sink: {line}", {"web/a.js": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (
+        "a.href = item.url", "location.assign(url)", "location.replace(url)", "$(el).html(name)", "r.createContextualFragment(name)", "el.setHTMLUnsafe(name)")),
+    ("a filter with no escape in a page", {"web/a.html": "<p>{{ name|safe }}</p>\n", **TEST}, "full", "reviewer must read", {}),
+    ("an encoded script link in a page", {"web/a.html": '<a href="java&#115;cript:x()">a</a>\n', **TEST}, "full", "reviewer must read", {}),
+    *((f"a risk on a server: {line}", {"src/a.py": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (
+        "yaml.load(body)", "archive.extractall(dest)", "render_template_string(text)", "Markup(name)", "exec.Command(name)")),
+    ("an encoded script link in a document", {"docs/a.html": '<a href="java&#115;cript:x()">a</a>\n'}, "full", "script", {}),
+    ("a script link over two lines", {"docs/a.html": '<a href="java&#9;scr\nipt:x()">a</a>\n'}, "full", "script", {}),
     ("a name that git quotes", {"web/caf\u00e9.js": "el.innerHTML = name\n", **TEST}, "full", "file name", {}),
     ("a name that git quotes, in a test", {"web/a.js": "b\n", "tests/test_\u00e9.py": "urlopen(x)\n"}, "full", "file name", {}),
     ("a name with the text of a diff line", {"web/x b/y.js": "el.innerHTML = name\n", **TEST}, "full", "reviewer must read", {}),
@@ -212,6 +226,25 @@ def test_a_command_that_fails_at_the_question_gives_a_reason(tmp_path):
 
     build = SimpleNamespace(run_dir=tmp_path, wt=tmp_path / "app", agents=SimpleNamespace(ask=ask))
     assert "a command failed" in work.WorkBuild.ask_proof(build, "impl-1", TASK, "small", "why")
+
+
+def test_a_commit_after_the_decision_gets_the_full_review(tmp_path):
+    app, base = repo(tmp_path, files={"src/a.py": "b\n", **TEST})
+    saved = {}
+
+    class State(dict):
+        def save(self, **more):
+            saved.update(more)
+
+    def ask_proof(*args):  # a process that the builder left, between the decision and the question
+        git(app, "commit", "-q", "--allow-empty", "-m", "late")
+        return ""
+
+    build = SimpleNamespace(state=State(agents={}, base=base, main="main", push="work-x-1"), wt=app, place=tmp_path / "place", repo="me/app", find_pr=lambda push: None,
+                            implementations=lambda: [], ask_proof=ask_proof, head=lambda: git(app, "rev-parse", "HEAD"), git=lambda *a, **k: git(app, *a),
+                            record=lambda commit: None, log=lambda line: None, agents=SimpleNamespace(stopping=lambda: False))
+    chosen = work.WorkBuild.choose(build, SimpleNamespace(implement=lambda label: (label, None)), TASK)
+    assert chosen["path"] == "full" and "after the script checked it" in chosen["reason"] and saved["path"] == chosen
 
 
 def test_a_security_note_on_a_document_change_gets_the_full_review(tmp_path):
