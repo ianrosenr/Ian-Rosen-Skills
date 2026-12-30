@@ -90,7 +90,7 @@ Give `head` (`git rev-parse HEAD`) and `owner_review`. The owner said: a change 
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"verdict":"<verdict>","findings":<count>,"file":"<out>"}`. shipit reads the file.
 ```json
 {"verdict":"clean|findings|andon",
- "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"..."}],
+ "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
  "andon":{"question":"...","why_blocking":"..."},
  "real_run":{"did":"<what was real>","steps":[{"step":"...","result":"..."}],"command":"...","output":"...","example":"...","screenshot":"<R>/proof-1.png","why":"<why no picture>","none":"<only with no real run: why>"},
  "before_you_merge":["<a migration, deletion, known limit, or what the real run did not cover>"],
