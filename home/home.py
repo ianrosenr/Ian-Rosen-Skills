@@ -28,6 +28,7 @@ import actions  # noqa: E402
 import merge_order  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
+import plan_merge  # noqa: E402
 import plan_hand  # noqa: E402
 import plan_tick  # noqa: E402
 import providers  # noqa: E402
@@ -78,6 +79,7 @@ class Home:
         self.models = Models(folder, lambda: self.windows.tell({"type": "models", "models": self.all_models()}))
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
+        self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         act = HERE / "act.py"
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
@@ -100,6 +102,7 @@ class Home:
         looks = repos.join_prs([r.look() for r in all_repos], all_repos)
         order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        self.merges.show(looks, all_repos, set(self.ticks))
         merge_order.apply(looks, order)
         looks = [self.checked.split(x) for x in looks]
         for look in looks:
@@ -229,7 +232,7 @@ class Home:
 
     def quiet(self):
         """True when nothing breaks if the app starts again."""
-        return not self.runs.active() and not self.conflicts.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
+        return not self.runs.active() and not self.conflicts.active() and not self.merges.active() and not self.ticks and not any(c["busy"] or c["asks"] for c in self.chats.list())
 
     # ------------------------------------------------------------ the logins
 
@@ -395,7 +398,7 @@ class Home:
     def tick(self, c):
         """Make sure that plan.md on main has the item checked. It can take minutes, because the checks of the PR run first."""
         if self.item_id(c) in self.ticks:
-            raise ValueError("The app already checks this task in plan.md")
+            raise ValueError("The app already checks this item in plan.md")
         self.ticks.add(self.item_id(c))
         threading.Thread(target=self.finish_tick, args=(c,), daemon=True).start()
 
@@ -611,11 +614,12 @@ class Home:
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."
         if do == "done":
-            c = self.find_card(words[0])
-            if c["state"] != "owner task":
-                raise ValueError("This item is not a task of the owner. shipit checks it in plan.md with its PR")
+            c = next((c for r in self.state for c in r["cards"] if c["id"] == words[0]), None)
+            if not c or c["state"] != "owner task":
+                repo, _, item = words[0].partition(":")
+                c = self.repos[self.known(repo)].merged_item(c["item"] if c else item)
             self.tick(c)
-            return "The app checks the task in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
+            return "The app checks the item in plan.md with a small PR, and merges it when its checks pass. Then the item leaves the list. A problem shows in the lead chat."
         if do == "new":
             return f"The chat {self.work(*words)} works now. It shows in the list on the left of the window, and does not open by itself."
         if do == "note":
@@ -626,7 +630,7 @@ class Home:
             if words[0] != caller:
                 raise ValueError("A chat starts only its own build. To ask a work chat for a build, the lead agent uses `act.py tell`.")
             self.builds.start(words[0], words[1] if do == "build" else None)
-            return "The build started. The chat shows each step. End your turn now: the app sends you a message when the build ends."
+            return "The build started. The chat shows the step of the build in one line. End your turn now: the app sends you a message when the build ends."
         if do == "chats":
             return "\n".join(f"{c['id']}: {c['title']}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":

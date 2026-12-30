@@ -70,6 +70,10 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with your tool that 
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
 - After the write, run the command `check` of the input in your folder, in one shell call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with your tool that edits a file and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
 
+{{test-mix}}
+- Tests gets a line `- integration:` for each integration test, or one line `- integration: none: <why>`. `plan_check.py` looks for it.
+- The repo has no integration test yet -> this item adds the first one and its setup: a fixture that starts the app with temporary storage. Put `tests/integration/conftest.py` in `touch`. The lines of this setup do not count for the size of the item.
+
 ## Special items
 Use a line only when the item is of that kind.
 - The item makes a top-level folder -> `touch` gets its `README.md` and `AGENTS.md` (the Layout line).

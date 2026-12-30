@@ -1,4 +1,4 @@
-"""Checks a finished owner task in plan.md on GitHub: a small PR that changes only that, merged when its checks pass.
+"""Checks a finished item in plan.md on GitHub: a small PR that changes only that, merged when its checks pass.
 
 Owner, 2026-12-27: "merges that just change the plan are always allowed to go without my approval".
 The merge is the one of shipit (plan_pr.py): it never uses --admin, and the file `.git/irs-owner-merges` turns it off.
@@ -48,7 +48,7 @@ def new_pr(top, tid):
             run("git", "push", "-q", "--force", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)  # only this file makes this branch
     finally:
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
-    text = f"The owner did {tid} and pressed Done in shipit home, or told a chat that it is done. This PR only checks its box in plan.md. The app merges it when its checks pass."
+    text = f"{tid} is done: its PR is merged, or the owner did it. This PR only checks its box in plan.md. The app merges it when its checks pass."
     url = drafts.create(top, ["--head", branch, "--base", "main", "--title", f"Plan: {tid} done", "--body", text], print).splitlines()[-1]
     number = int(url.rsplit("/", 1)[-1])
     drafts.register(common_dir(top), number, branch, sha)

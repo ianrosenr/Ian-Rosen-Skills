@@ -301,6 +301,30 @@ An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<r
 
 The run saves its report in the private repo `shipit-reports`. A build of a work chat of [shipit home](home.md) saves a work report there too. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
 
+## Unit tests and integration tests
+
+A unit test checks one function. An integration test starts the app and uses it as a user does, with its real storage.
+An end-to-end test uses the whole app, for example in a browser. Only the most important paths get one.
+
+Each item that changes what a user can do gets at least one integration test. The rules are in `rules/parts/test-mix.md`. They follow the [testing trophy](https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications): write tests, not too many, mostly integration tests.
+
+shipit records how useful each kind is. For each test that fails, the implementer gives one value:
+
+| Value | Meaning |
+|---|---|
+| `real bug` | The code was wrong. The test was useful. |
+| `old test` | The code was right. The test expected the old behavior, or the inside of the code. |
+| `test fault` | The test or its setup was wrong from the start. |
+| `flaky` | The test failed and passed with no change. |
+
+The first fail of a new test, before its code exists, does not count. For each bug that only a review found, the reviewer gives the kind of test that would show it.
+
+- One item: `### Value of the tests` in its report.
+- One chunk: the same heading in the chunk report, as a table.
+- The whole repo: run `python3 <skills repo>/skills/shipit/test_value.py` in the repo.
+
+The script compares the two kinds only after 10 failures of each. An agent gives these values, so read some causes yourself before you change the balance.
+
 ## Settings
 
 A command with only settings changes them and builds nothing. To build, run `/irs:shipit` with no setting.

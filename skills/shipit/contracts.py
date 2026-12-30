@@ -16,10 +16,11 @@ OLD_NAMES = {"claude_args": "args", "USER_FILE": "USER_FILE", "USER_RULES": "USE
 
 
 def session_env(mode, provider=None):
-    """The environment of a session. The hooks read IRS_ROLE, IRS_NO_PUSH and IRS_NO_EDIT. provider: the one that runs the session, when it is not the chosen one."""
+    """The environment of a session. The hooks read IRS_ROLE, IRS_NO_PUSH and IRS_NO_EDIT. browser.py reads IRS_UNATTENDED: no owner is in the session. provider: the one that runs the session, when it is not the chosen one."""
     c = MODES[mode]
     return {**os.environ, "IRS_ROLE": c["role"], **providers.adapter(provider).env(mode), **(NO_PUSH_ENV if c["start"] == "headless" or c.get("never_pushes") else {}),
-            **({"IRS_NO_EDIT": "1"} if c.get("never_edits") else {})}
+            **({"IRS_NO_EDIT": "1"} if c.get("never_edits") else {}),
+            **({"IRS_UNATTENDED": "1"} if c["start"] == "headless" else {})}
 
 
 def rules_text(mode, added=()):
