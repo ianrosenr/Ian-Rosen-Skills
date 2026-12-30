@@ -77,6 +77,7 @@ def window(h, chrome):
     x = Window(context.new_page())
     x.page.goto(h.enter())
     x.page.locator("#rail button.row").first.wait_for()
+    x.page.locator("#lead .head select").wait_for()  # the page has the lead chat: it loses a message that comes while it loads
     yield x
     context.close()
     assert not x.errors  # also: no error of the page policy
@@ -521,7 +522,7 @@ def test_a_group_taller_than_the_window_scrolls_inside_and_its_border_does_not_j
     list_with_groups(h, w, window)
     window.page.set_viewport_size({"width": 1400, "height": 300})
     chats = group(window, "Chats")
-    assert chats.evaluate("g => g.scrollHeight > g.clientHeight")
+    until(lambda: chats.evaluate("g => g.scrollHeight > g.clientHeight"))  # the page draws the new size a moment later
     tall = chats.bounding_box()["height"]
     assert close(tall, 260)
     window.page.locator("#rail").evaluate("x => { x.scrollTop = x.scrollHeight; }")
@@ -574,7 +575,7 @@ def test_a_redraw_of_the_list_keeps_the_sizes_the_scroll_and_the_focus(h, w, win
     border.press("ArrowDown")
     assert close(chats.bounding_box()["height"], 115)
     window.page.reload()
-    until(lambda: close(chats.bounding_box()["height"], 115))
+    until(lambda: (box := chats.bounding_box()) and close(box["height"], 115))  # no box before the list is drawn
     window.page.set_viewport_size({"width": 600, "height": 800})
     window.page.locator("#tabs button").first.click()
     assert chats.bounding_box()["height"] > 200 and window.page.get_by_role("separator").count() == 0
@@ -710,4 +711,11 @@ def test_a_status_message_does_not_put_compact_and_terminal_on_two_rows(h, windo
     h.post("send", {"chat": item_chat(h), "text": "ASK"})
     window.open()
     window.page.locator("#pane .head").get_by_text("Answer the question first").wait_for()
+    # The fonts of each system have their own widths. So find the first width with room for one row without the message.
+    hidden = window.page.add_style_tag(content="#pane .why { display: none }")
+    for width in range(1400, 1800, 20):
+        window.page.set_viewport_size({"width": width, "height": 900})
+        if window.page.evaluate(BAR, "#pane")["row"] == [True, True]:
+            break
+    hidden.evaluate("x => x.remove()")
     assert window.page.evaluate(BAR, "#pane")["row"] == [True, True]

@@ -87,7 +87,9 @@ def test_the_login_shell_runs_in_the_folder_with_a_new_environment(ts, tmp_path,
     type_in(ts, key, "env; pwd; echo login=$options[login] 0=$0; echo done-$((1+1))\r")
     until(lambda: "done-2" in output(ts, key))
     text = output(ts, key)
-    assert str(tmp_path.resolve()) in text and "TERM=xterm-256color" in text and "LANG=en_US.UTF-8" in text
+    assert str(tmp_path.resolve()) in text and "TERM=xterm-256color" in text
+    # Ubuntu without the locale en_US: its login profile sets C.UTF-8
+    assert "LANG=en_US.UTF-8" in text or (sys.platform == "linux" and "LANG=C.UTF-8" in text)
     assert "secret-value" not in text and "IRS_" not in text
     if pty_session.login_shell().endswith("zsh"):
         assert "login=on" in text
@@ -143,7 +145,7 @@ runpy.run_path({str(pty_session.GUARD)!r}, run_name="__main__")
     monkeypatch.setattr(pty_session, "GUARD", fake)
     ts = Terminals(lambda list_: None)
     key = ts.open(tmp_path, "app")
-    until(lambda: "% " in output(ts, key))
+    ready(ts, key)
     type_in(ts, key, STUBBORN.format(tmp_path / "back") + " &\r" + STUBBORN.format(tmp_path / "front") + "\r")
     pids = [ts.get(key).pid, pid_in(tmp_path / "back"), pid_in(tmp_path / "front")]
     ts.close(key)
@@ -212,12 +214,14 @@ time.sleep(60)
     until(lambda: not any(alive(p) for p in pids))
 
 
-def test_the_pid_of_an_ended_shell_stays_taken_until_close(ts, tmp_path):
+@pytest.mark.parametrize("command", [None, ["/bin/sh", "-c", "exit 0"]], ids=["typed exit", "ends at once"])
+def test_the_pid_of_an_ended_shell_stays_taken_until_close(ts, tmp_path, command):
     """So Close ends no other program that got the same pid."""
-    key = ts.open(tmp_path, "app")
-    ready(ts, key)
+    key = ts.open(tmp_path, "app", command=command)
     shell = ts.get(key).pid
-    type_in(ts, key, "exit\r")
+    if command is None:
+        ready(ts, key)
+        type_in(ts, key, "exit\r")
     until(lambda: ts.list()[0]["ended"])
     stat = ["/bin/ps", "-o", "stat=", "-p", str(shell)]
     assert subprocess.run(stat, capture_output=True, text=True).stdout.startswith("Z") and not ts.busy()
@@ -245,6 +249,32 @@ def test_output_that_a_window_got_before_is_marked_old(ts, tmp_path):
     new = next(stream)
     assert not new["old"] and b"second" in base64.b64decode(new["data"])
     assert next(ts.stream(f"{key}:{new['at']}", quiet=0.1)) is None
+
+
+def events(h, headers):
+    """A window on the stream of the terminals. Gives the response and its events."""
+    conn = http.client.HTTPConnection(h.url.removeprefix("http://"), timeout=10)
+    conn.request("GET", "/api/terminal_stream?at=", headers=headers)
+    r = conn.getresponse()
+    return r, (json.loads(line[6:]) for line in iter(r.readline, b"") if line.startswith(b"data: "))
+
+
+def test_a_window_that_closed_does_not_make_new_output_old(h, home):
+    """A page drops the keys that come while it writes old output."""
+    headers = login(h)
+    try:
+        key = h.post("terminal_open", {"repo": "app", "cols": 80, "rows": 24})["id"]
+        ready(h.terminals, key)
+        closed, parts = events(h, headers)
+        next(parts)
+        closed.close()  # for example a reload of the page
+        type_in(h.terminals, key, "echo new-$((1+1))\r")
+        until(lambda: "new-2\r" in output(h.terminals, key))
+        window, parts = events(h, headers)
+        assert not next(p for p in parts if b"new-2\r" in base64.b64decode(p["data"]))["old"]
+        window.close()
+    finally:
+        h.terminals.stop()
 
 
 # ---------------------------------------------------------------- the routes
@@ -367,9 +397,11 @@ def window(chrome, h, home):
     x.h, x.asked = h, []
     h.allow_terminal = lambda code: x.asked.append(1) or True  # no real dialog in a test
     page.goto(h.enter())
-    page.get_by_role("button", name="Terminal", exact=True).click()
+    with page.expect_response("**/api/terminal_resize"):  # the page sends it after it drew the first output
+        page.get_by_role("button", name="Terminal", exact=True).click()
     x.key = until(lambda: h.terminals.list())[0]["id"]
     ready(h.terminals, x.key)
+    until(lambda: re.search("[%$]", screen(x)))  # the stream of the page is open, so no first request of it comes late
     assert x.asked == [1]  # one question, and no second click
     yield x
     context.close()
@@ -426,19 +458,23 @@ def test_the_owner_types_and_sees_colors_and_keys_work(window, tmp_path):
     assert not x.errors, x.errors
 
 
+# The keys that copy and paste in a browser: a Mac and Linux differ.
+COPY, PASTE = ("Meta+c", "Meta+v") if sys.platform == "darwin" else ("Control+Insert", "Shift+Insert")
+
+
 def test_copy_and_paste_and_a_large_paste(window, tmp_path):
     x, p = window, window.page
     run(x, "echo copy-this-word", "copy-this-word")
     row = p.locator("#dock .xterm-rows > div", has_text=re.compile("^copy-this-word")).first.bounding_box()
     p.mouse.dblclick(row["x"] + 20, row["y"] + row["height"] / 2)
-    p.keyboard.press("Meta+c")
+    p.keyboard.press(COPY)
     until(lambda: "copy" in p.evaluate("navigator.clipboard.readText()"))
     text = "".join(f"line {n} äöü€\n" for n in range(20000))  # more than one request can hold
     out = tmp_path / "pasted"
     run(x, f"stty -echo; cat > {out}; echo cat-$((3+3))", "cat >")
     until(x.h.terminals.busy)
     p.evaluate("t => navigator.clipboard.writeText(t)", text)
-    p.keyboard.press("Meta+v")
+    p.keyboard.press(PASTE)
     until(lambda: out.exists() and out.stat().st_size >= len(text.encode()), 30)
     p.keyboard.press("Control+d")
     until(lambda: "cat-6" in screen(x))
@@ -600,7 +636,8 @@ def test_a_reload_keeps_the_screen_of_a_terminal_that_is_not_selected(window):
     p.get_by_role("button", name="Move to the bottom").click()
     until(lambda: size(x)[0] > 120)
     p.locator("#dock .screen:visible").click()
-    run(x, "for i in $(seq 100 160); do printf '%s %0110d END\\n' $i 0; done | less", ":")
+    run(x, "for i in $(seq 100 160); do printf '%s %0110d END\\n' $i 0; done | less", "100 000")
+    until(lambda: screen(x).rstrip().endswith(":"))  # the prompt of less. The prompt of bash has a ":" too
     before = screen(x)
     p.get_by_role("button", name="Terminal", exact=True).click()
     until(lambda: len(x.h.terminals.list()) == 2)
@@ -618,6 +655,7 @@ def test_a_browser_from_before_the_terminals_asks_the_owner_again(window):
     x.asked.clear()
     p.reload()
     p.get_by_role("button", name="Show terminals (1)").click()
+    until(lambda: re.search("[%$]", screen(x)))  # a click before xterm.js draws takes the focus away from it
     p.locator("#dock .screen:visible").click()
     run(x, "echo back-$((4+4))", "back-8")
     assert x.asked == [1] and not x.errors, x.errors
@@ -683,8 +721,8 @@ def test_no_in_the_dialog_asks_one_time(window):
 def test_the_key_does_not_go_to_a_program_that_cannot_prove_it_is_the_app(window):
     p = window.page
     sent = []
-    p.on("request", lambda r: sent.append(r.url) if "x-terminal-key" in r.headers else None)
     p.route("**/api/peer*", lambda route: route.fulfill(json={"proof": "0" * 64}))
+    p.on("request", lambda r: sent.append(r.url) if "x-terminal-key" in r.headers else None)  # only after the false app is there
     p.locator("#dock .screen:visible").click()
     p.keyboard.type("x")
     until(lambda: "The app does not answer" in p.locator("#toast").inner_text())

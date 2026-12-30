@@ -40,16 +40,18 @@ def start(program, argv, close):
 
 
 def watch(child):
-    """A queue with an event when the program ends, or None when it ended already.
+    """A function that says if the program ended.
 
-    It does not reap the program. So macOS gives the pid to no other program while the guard runs, and end_all() ends only this terminal.
+    It does not reap the program. So the system gives the pid to no other program while the guard runs, and end_all() ends only this terminal.
     """
-    queue = select.kqueue()
+    if not hasattr(select, "kqueue"):  # Linux
+        return lambda: os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+    queue = select.kqueue()  # macOS has os.waitid only from Python 3.13
     try:
         queue.control([select.kevent(child, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 0)
     except ProcessLookupError:
-        return None
-    return queue
+        return lambda: True
+    return lambda: bool(queue.control(None, 1, 0))
 
 
 def main(lifeline, report, program, *argv):
@@ -60,9 +62,9 @@ def main(lifeline, report, program, *argv):
     for sign in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(sign, signal.SIG_IGN)
     tell(report, f"{child}\n".encode())
-    exit_, ended = watch(child), False
+    exited, ended = watch(child), False
     while not select.select([lifeline], [], [], 0.2)[0]:
-        if not ended and (exit_ is None or exit_.control(None, 1, 0)):
+        if not ended and exited():
             ended = True
             tell(report, b"ended\n")
     end_all(child)

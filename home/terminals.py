@@ -79,14 +79,17 @@ class Terminals:
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
             return True
 
-    def stream(self, at, quiet=15):
-        """The output of all terminals for one window, without end. at: "id:position,..." of what the window has. None: no news for `quiet` seconds."""
+    def stream(self, at, quiet=15, gone=lambda: False):
+        """The output of all terminals for one window, until gone() says that it closed. at: "id:position,..." of what the window has.
+        None: no news for `quiet` seconds. A closed window must take no output: the next window would get it as old output, and drop keys."""
         at = {key: int(position) for key, _, position in (x.partition(":") for x in at.split(",") if x)}
         while True:
             with self.changed:
-                events = self.news(at)
+                events = [] if gone() else self.news(at)
                 if not events:
                     self.changed.wait(quiet)
+                    if gone():
+                        return
                     events = self.news(at)
             if not events:
                 yield None

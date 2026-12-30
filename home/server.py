@@ -18,6 +18,8 @@ import json
 import queue
 import re
 import secrets
+import select
+import socket
 import threading
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -278,8 +280,11 @@ def make_server(home, port=0):
         def terminal_stream(self, query):
             """The output of all terminals, on one connection of the window. It has no queue, so a flood cuts nothing off."""
             self.connection.settimeout(60)  # a window that reads nothing does not hold this thread for all time
+            def gone():  # an open window sends nothing more, so input that can be read and is empty is its end
+                return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+
             try:
-                stream = home.terminals.stream(query.get("at", ""))
+                stream = home.terminals.stream(query.get("at", ""), gone=gone)
                 self.stream_head()
                 for event in stream:
                     self.wfile.write(b": alive\n\n" if event is None else f"data: {json.dumps(event)}\n\n".encode())
