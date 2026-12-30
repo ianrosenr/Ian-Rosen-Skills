@@ -52,7 +52,7 @@ MODELS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "gone": "cla
 real = lambda m: MODELS.get(m, m)
 model = real(sys.argv[sys.argv.index("--model") + 1]) if "--model" in sys.argv else ""
 with open(os.environ["LOG"], "a") as f:
-    f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
+    f.write(json.dumps({"claude": sys.argv[1:], "role": os.environ.get("IRS_ROLE"), "app_chat": os.environ.get("IRS_HOME_CHAT"), "key": os.environ.get("ANTHROPIC_API_KEY"), "cwd": os.getcwd()}) + "\n")
 def text(t):
     for part in (t[:3], t[3:]):
         say({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": part}}})

@@ -14,6 +14,7 @@ from test_home import git, h, lists, needs_node, on_github, said, until, w  # no
 
 import actions  # noqa: E402
 import ahead  # noqa: E402
+import holds  # noqa: E402
 import providers  # noqa: E402
 import question_sessions  # noqa: E402
 import session_rules  # noqa: E402
@@ -43,6 +44,7 @@ def test_a_session_waits_for_the_click_and_a_second_click_starts_no_second_one(h
     rests(h, chat)
     call = w.calls("claude")[0]
     assert said(h, chat, "owner") == ["/irs:grill chunk 2"] and call["role"] == "grill" and call["cwd"] == str(w.app)
+    assert call["app_chat"] == "1"  # hooks/agent_guard.py blocks a merge there
     assert call["claude"][call["claude"].index("--model") + 1] == "opus" and "--append-system-prompt-file" not in call["claude"]
     assert click(h, row) == chat and len(said(h, chat, "owner")) == 1 and required_plan(w, h, PLAN)["chat"] == chat
     h.post("remove", {"chat": chat})
@@ -112,6 +114,28 @@ def test_one_merge_for_each_branch_head_and_a_merge_of_the_owner_counts(h: Home,
     git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")  # the owner merges it
     follow(h, fresh=True)
     assert tries == [2] and required_plan(w, h, (w.app / "plan.md").read_text())["n"] == 3
+
+
+def test_a_held_plan_pr_is_merged_only_after_its_hold_ends(h: Home, w, tmp_path, monkeypatch):
+    hub, gh_calls = with_plan_branch(w, tmp_path, h), []
+    pr = {"number": 9, "headRefOid": git(w.app, "rev-parse", "plan-chunk-2").strip(), "files": [{"path": "plan.md"}]}
+
+    def gh(cwd, *args):
+        gh_calls.append(args)
+        git(w.app, "push", "-q", str(hub), "plan-chunk-2:main")
+        return 0, ""
+
+    monkeypatch.setattr(ahead.plan_pr, "find", lambda *_: (pr, ""))
+    monkeypatch.setattr(ahead.plan_pr, "wait_checks", lambda *_: ("passed", []))
+    monkeypatch.setattr(ahead.plan_pr, "gh", gh)
+    holds.save(h.repos["app"].common, [{"pr": 9, "reason": "It uses the old decision"}])
+    follow(h)
+    follow(h, fresh=True)
+    notes = [e["text"] for e in h.chats.entries("lead") if "It uses the old decision" in e["text"]]
+    assert not gh_calls and len(notes) == 1 and "Do not merge it" in notes[0] and "on GitHub" not in notes[0]
+    holds.save(h.repos["app"].common, [])
+    follow(h)
+    assert [c[:3] for c in gh_calls] == [("pr", "merge", "9")] and required_plan(w, h, (w.app / "plan.md").read_text())["n"] == 3
 
 
 def test_a_problem_with_main_is_told_one_time_and_the_merge_comes_after_it(h: Home, w, tmp_path, monkeypatch):

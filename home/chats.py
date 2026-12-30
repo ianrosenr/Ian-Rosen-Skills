@@ -400,7 +400,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             rules += f"The browser skill: {BROWSER_SKILL}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
-        env = {**session_env(c["mode"], c["provider"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}
+        env = {**session_env(c["mode"], c["provider"]), **self.env, "IRS_HOME_CHAT": "1",  # hooks/agent_guard.py: no chat of the app merges
+               **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}
         if c["provider"] == "codex":
             return CodexClient(c["cwd"], rules, None if fresh else c["session"] or None, on_event, on_session, choice=c.get("model") or self.default(chat), tools=tools, env=env)
         file, session = self.folder / f"{self.path(chat).stem}-rules.md" if rules else None, str(uuid.uuid4()) if fresh else c["session"]

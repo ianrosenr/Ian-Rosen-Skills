@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import IO
 
 import ahead
+import holds
 from chats import LEAD, Chats
 from contracts import MODES
 from plan_md import parse_plan
@@ -30,6 +31,7 @@ class Sessions:
         self.ready: dict[str, int] = {repo: n for repo, n in (read_json(file) or {}).items() if isinstance(n, int)}
         self.lock = threading.RLock()
         self.tried: dict[str, str] = {}  # repo -> the branch head of the last merge
+        self.on_hold: dict[str, int] = {}  # repo -> the plan PR that the last merge found on hold
         self.running: set[str] = set()  # the repos that update main now
         self.stuck: dict[str, str] = {}  # repo -> the problem with its main that the owner got
         self.locks: dict[str, IO[str]] = {}  # repo -> the open lock file of ahead.py, while the app has a session or a merge there
@@ -155,6 +157,10 @@ class Sessions:
         if waits is None and not stale and repo.name not in self.stuck or not ahead.on_main(repo.folder):
             return
         head = git(repo.folder, "rev-parse", f"plan-chunk-{waits}") if waits is not None else ""
+        number = self.on_hold.get(repo.name)
+        if head and number and not holds.find(repo.common, number=number, branch=f"plan-chunk-{waits}"):  # the hold ended
+            del self.on_hold[repo.name]
+            self.tried.pop(repo.name, None)
         merge = bool(head) and self.tried.get(repo.name) != head
         if (not merge or repo.name in self.stuck) and not fresh:  # a problem with main: try again only at a refresh
             return
@@ -183,7 +189,10 @@ class Sessions:
                 self.stuck[repo.name] = problem
                 return
             self.stuck.pop(repo.name, None)
-            if why:  # one time for each head: only a merge gives it
+            if ": on hold: " in why:
+                self.on_hold[repo.name] = int(why[1:why.index(":")])  # why starts with `#<number>:`
+                self.chats.entry(LEAD, "note", f"shipit does not merge the plan PR of chunk {n} of {repo.name}: {why}. Do not merge it. shipit tries again after the hold ends.")
+            elif why:  # one time for each head: only a merge gives it
                 self.chats.entry(LEAD, "note", f"Merge the plan PR of chunk {n} of {repo.name} on GitHub. shipit did not merge it: {why}. "
                                               f"You closed that PR, and you do not want its answers -> run `git branch -D plan-chunk-{n}` in {repo.folder}.")
         finally:

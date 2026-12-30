@@ -1,0 +1,3 @@
+from pathlib import Path
+
+def find(common: Path, *, number: int = ..., branch: str = ..., item: str = ..., fork: bool = ...) -> dict[str, object] | None: ...
