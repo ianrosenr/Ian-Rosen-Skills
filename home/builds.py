@@ -187,19 +187,24 @@ class Builds:
             try:
                 self.chats.send(chat, said, "event", facts)
             except ValueError as e:  # for example, the program is not there
-                self.chats.update(chat, facts=facts)
+                self.chats.hold_back(chat, facts)
                 self.chats.entry(chat, "note", f"{said.removeprefix('[shipit] ')} The agent of this chat did not get it: {e}")
         self.chats.tell_about(chat)
         self.ended()
 
     def context(self, chat):
-        """What the agent of the chat must know with the next message of the owner."""
+        """What the agent of the chat must know with its next message, and the mark of it for given()."""
         c = self.chats.all.get(chat, {})
-        if build := c.get("build"):
-            return f"<build>\nA build runs now. {inside(build['step'])}\n</build>"
-        return c.get("facts", "")
+        build, unsent = c.get("build"), c.get("unsent", [])
+        facts = f"<build>\nA build runs now. {inside(build['step'])}\n</build>" if build else c.get("facts", "")
+        return "\n\n".join(x for x in (facts, *(u["text"] for u in unsent)) if x), (facts, [u["id"] for u in unsent])
 
-    def given(self, chat, context):
-        """The agent got the context, so the next message does not give it again."""
-        if context and self.chats.all[chat].get("facts") == context:
-            self.chats.update(chat, facts="")
+    def given(self, chat, mark):
+        """The agent got the context, so the next message does not give it again. What came after context() stays."""
+        facts, ids = mark
+        with self.chats.lock:
+            c = self.chats.all[chat]
+            if facts and c.get("facts") == facts:
+                self.chats.update(chat, facts="")
+            if ids:
+                self.chats.update(chat, unsent=[u for u in c.get("unsent", []) if u["id"] not in ids])

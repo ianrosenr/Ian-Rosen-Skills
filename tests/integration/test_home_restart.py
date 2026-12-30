@@ -203,6 +203,29 @@ def test_a_queued_message_of_the_app_that_fails_waits_for_the_next_message(h, tm
     assert all(x in said(h, chat)[0] for x in ("<build>FACTS</build>", "The build is ready.", "and now"))
 
 
+def test_a_failed_message_is_not_lost_while_a_build_runs(h, tmp_path):
+    chat = h.chats.add("app:gone", "Gone", tmp_path / "gone", repo="app")  # no folder: the program cannot start
+    h.versions.pending = "new"
+    h.tell(chat, "PLEASE USE PORT 5")
+    h.versions.pending = ""
+    h.chats.update(chat, build={"step": "building"})
+    h.chats.flush()
+    h.chats.update(chat, cwd=str(h.root))
+    h.post("send", {"chat": chat, "text": "during"})
+    until(lambda: said(h, chat))
+    idle(h, chat)
+    assert all(x in said(h, chat)[-1] for x in ("A build runs now", "PLEASE USE PORT 5", "during"))
+
+    h.chats.hold_back(chat, "SECOND")
+    h.builds.tell(chat, {"state": "failed", "reason": "no"}, hold=True)  # the end of the build replaces its facts
+    h.post("send", {"chat": chat, "text": "after"})
+    until(lambda: len(said(h, chat)) == 2)
+    idle(h, chat)
+    assert all(x in said(h, chat)[-1] for x in ("<build>", "SECOND", "after")) and "PORT 5" not in said(h, chat)[-1]
+    h.post("send", {"chat": chat, "text": "last"})
+    until(lambda: said(h, chat)[-1] == "You said: last")  # each one goes one time
+
+
 def test_a_crash_between_the_queue_and_the_record_loses_no_message(h, w, tmp_path):
     chat = new_chat(h, "hi")
     idle(h, chat)

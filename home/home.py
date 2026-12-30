@@ -434,10 +434,10 @@ class Home:
     def do_send(self, data):
         text, images = data["text"].strip(), pictures.read(data.get("images", []))
         if text or images:
-            facts = self.builds.context(data["chat"])  # the lead chat has no build: only the facts of a message that did not arrive
+            facts, mark = self.builds.context(data["chat"])  # the lead chat has no build: only the facts of a message that did not arrive
             context = "\n\n".join(x for x in (self.context(), facts) if x) if data["chat"] == LEAD else facts
             self.chats.send(data["chat"], text, context=context, images=images, typed=True)
-            self.builds.given(data["chat"], facts)  # not before: send() fails when the program is not there
+            self.builds.given(data["chat"], mark)  # not before: send() fails when the program is not there
 
     def do_model(self, data):
         """The owner selects the model of one chat. "": the default."""
@@ -565,9 +565,9 @@ class Home:
     def tell(self, chat, text):
         """The lead agent writes in a separate chat for the owner."""
         self.check_message(chat, text)
-        context = self.builds.context(chat)
+        context, mark = self.builds.context(chat)
         before = self.chats.send(chat, text.strip(), "lead", f"{FROM_LEAD}\n\n{context}" if context else FROM_LEAD)
-        self.builds.given(chat, context)
+        self.builds.given(chat, mark)
         return TOLD[before]
 
     def check_message(self, chat, text=None):

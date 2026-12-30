@@ -83,6 +83,11 @@ class Chats:
             self.all[chat].update(facts)
             self.save()
 
+    def hold_back(self, chat, text):
+        """A message that did not reach its agent. It goes with the next message, also after a build (builds.py: context)."""
+        with self.lock:
+            self.update(chat, unsent=[*self.all[chat].get("unsent", []), {"id": str(uuid.uuid4()), "text": text}])
+
     def save(self):
         part = self.file.with_suffix(".part")
         part.write_text(json.dumps(self.all, indent=1))
@@ -413,7 +418,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                     mine = run[0]["role"] == "owner"
                     kept = "\n\n".join(x.get("context", "") if mine else x["text"] for x in run).strip()
                     if kept and chat in self.all:
-                        self.update(chat, facts="\n\n".join(x for x in (self.all[chat].get("facts"), kept) if x))
+                        self.hold_back(chat, kept)
                     self.entry(chat, "note", f"The agent did not get your message: {e}. Send it again." if mine else f"The agent did not get a message of the app: {e}. It gets it with your next message.")
                 self.outbox.remove(run)
                 self.tell_about(chat)

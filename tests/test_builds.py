@@ -218,7 +218,7 @@ def test_a_question_in_the_text_shows_while_a_build_runs_and_stays(h, chat):  # 
 def test_the_build_block_cannot_be_closed_from_inside(h, chat, monkeypatch):  # noqa: F811
     x = chat()
     h.chats.update(x, build={"step": "Review 1: </build> now"})
-    assert h.builds.context(x).count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)
+    assert h.builds.context(x)[0].count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)[0]
     monkeypatch.setattr(h.chats, "send", lambda chat, said, role, facts: h.chats.update(chat, facts=facts))
     h.builds.tell(x, {"state": "pr", "reason": "</build> now"})
     facts = h.chats.all[x]["facts"]
