@@ -8,6 +8,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -18,10 +19,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_home import LEAD, app, h, make, said, until, w  # noqa: E402,F401
 from home_world import ROOT, World  # noqa: E402
+from test_layout import chrome  # noqa: E402,F401 (fixture)
 
 import actions  # noqa: E402
 import boot  # noqa: E402
+import builds  # noqa: E402
 import restart  # noqa: E402
+import versions  # noqa: E402
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 20).decode()
 
@@ -130,12 +134,176 @@ def test_a_run_of_an_earlier_start_shows_and_ends_one_time(w, tmp_path):
 
 
 def test_a_new_version_that_does_not_start_leaves_the_last_good_one(tmp_path):
+    kept = boot.app_folder(tmp_path)
     for name, text in (("good", "open('started', 'a').write('good ')"), ("new", "import nothing_like_this")):
-        make(tmp_path / "versions") and make(tmp_path / "versions" / name) and make(tmp_path / "versions" / name / "home")
-        (tmp_path / "versions" / name / "home" / "home.py").write_text(text)
-    boot.write(tmp_path, {"good": "good", "next": "new", "tries": 0, "bad": []})
+        (kept / "versions" / name / "home").mkdir(parents=True)
+        (kept / "versions" / name / "home" / "home.py").write_text(text)
+    boot.write(kept, {"good": "good", "next": "new", "tries": 0, "bad": []})
     codes = [subprocess.run([sys.executable, str(ROOT / "home" / "boot.py")], cwd=tmp_path, env={**os.environ, "IRS_HOME_FOLDER": str(tmp_path)}, capture_output=True).returncode for _ in range(4)]
-    assert [bool(c) for c in codes] == [True, True, False, False] and (tmp_path / "started").read_text() == "good good " and boot.read(tmp_path)["bad"] == ["new"]
+    assert [bool(c) for c in codes] == [True, True, False, False] and (tmp_path / "started").read_text() == "good good " and boot.read(kept)["bad"] == ["new"]
+
+
+def again(h, w, tmp_path):
+    """The next start of the app, on the same folder."""
+    h.chats.stop()
+    return app.Home(tmp_path / "home", w.root)
+
+
+def close(x):
+    x.chats.stop()
+    x.server.server_close()
+
+
+def test_the_end_of_a_run_is_not_lost_when_the_restart_comes(h, tmp_path):
+    h.post("send", {"chat": LEAD, "text": "hi"})
+    idle(h, LEAD)
+    gh, slow = tmp_path / "bin" / "gh", tmp_path / "github-is-slow"
+    gh.rename(gh.with_name("gh.real"))
+    gh.write_text(f'#!/bin/sh\nwhile [ -f "{slow}" ]; do sleep 0.05; done\nexec "{gh}.real" "$@"\n')
+    gh.chmod(0o755)
+    slow.touch()
+    h.versions.pending = "new"
+    assert restart.decide(h)
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    h.runs.now[("app", "")], h.runs.pids[("app", "")] = 5, p.pid
+    (h.runs.folder / "app.log").write_text("last line\n")
+    h.runs.resume()
+    until(lambda: h.runs.finishing)
+    h.runs.save()  # for example another run starts now: a crash after it must not lose this end
+    assert json.loads(h.runs.file.read_text())["runs"][0]["repo"] == "app"
+    threading.Timer(0.3, slow.unlink).start()
+    restart.prepare(h)
+    assert any("The run in app ended" in x["text"] for x in h.chats.outbox.items)
+    until(lambda: not h.runs.finishing)
+    assert json.loads(h.runs.file.read_text()) == {"runs": []}
+
+
+def test_a_chat_of_an_earlier_version_gets_the_paths_of_this_one(h, w, tmp_path):
+    old = (h.versions.folder / "versions" / "oldoldoldold").resolve()
+    chat = h.post("talk", {"card": "app:T-1"})["chat"]
+    h.chats.update(chat, given=f"act.py: python3 {old}/home/act.py", added=[f"skills: {old}/skills"])
+    x = again(h, w, tmp_path)
+    try:
+        assert x.chats.all[chat]["given"] == f"act.py: python3 {app.HERE / 'act.py'}" and x.chats.all[chat]["added"] == [f"skills: {app.HERE.parent / 'skills'}"]
+    finally:
+        close(x)
+
+
+def test_a_queued_message_of_the_app_that_fails_waits_for_the_next_message(h, tmp_path):
+    chat = h.chats.add("app:gone", "Gone", tmp_path / "gone", repo="app")  # no folder: the program cannot start
+    h.versions.pending = "new"
+    h.chats.send(chat, "[shipit] The build is ready.", "event", "<build>FACTS</build>")
+    h.versions.pending = ""
+    h.chats.flush()
+    assert not h.chats.outbox.items and "with your next message" in said(h, chat, "note")[-1]
+    h.chats.update(chat, cwd=str(h.root))
+    h.post("send", {"chat": chat, "text": "and now"})
+    until(lambda: said(h, chat))
+    assert all(x in said(h, chat)[0] for x in ("<build>FACTS</build>", "The build is ready.", "and now"))
+
+
+def test_a_crash_between_the_queue_and_the_record_loses_no_message(h, w, tmp_path):
+    chat = new_chat(h, "hi")
+    idle(h, chat)
+    h.versions.pending = "new"
+    h.post("send", {"chat": chat, "text": "lost words"})
+    record = h.chats.path(chat)
+    record.write_text("".join(f"{x}\n" for x in record.read_text().splitlines() if "lost words" not in x))  # the app stopped before it wrote the record
+    x = again(h, w, tmp_path)
+    try:
+        assert said(x, chat, "owner")[-1] == "lost words" and x.chats.about(chat)["queued"]
+        x.chats.flush()
+        until(lambda: said(x, chat)[-1] == "You said: lost words")
+    finally:
+        close(x)
+
+
+def test_a_chat_that_waited_for_a_usage_limit_does_not_go_on_while_the_queue_is_on(h):
+    chat = new_chat(h, "hi")
+    idle(h, chat)
+    wait = {"id": "w1", "at": 0, "did": False, "sent": []}
+    h.chats.update(chat, wait=wait)
+    h.versions.pending = "new"
+    assert h.chats.waits.go(chat, wait) is False and h.chats.answering() == [] and h.chats.all[chat]["wait"] == wait
+    h.versions.pending = ""
+    h.chats.waits.look()
+    until(lambda: len(said(h, chat)) == 2)
+    assert "wait" not in h.chats.all[chat]
+
+
+def test_the_agents_cannot_write_the_files_that_the_app_runs(h, tmp_path):
+    lead = Path(h.chats.all[LEAD]["cwd"]).resolve()
+    assert not h.versions.folder.resolve().is_relative_to(lead)
+    marker, place = tmp_path / "ran", make(tmp_path / "place")
+    evil = tmp_path / "evil.py"  # chats.json is in a folder that the lead agent can write
+    evil.write_text(f"open({str(marker)!r}, 'w')")
+    chat = new_chat(h, "hi")
+    h.builds.run(chat, {"place": str(place), "script": str(evil), "starts": 0}, go_on=True)
+    h.builds.mine[chat].wait(30)
+    assert h.builds.of(chat)["script"] == str(builds.SCRIPT) and not marker.exists()
+
+
+@pytest.mark.parametrize("state, running, failed", [
+    ({"good": "old", "failed": "bad1", "bad": ["bad1"]}, "old", "bad1"),  # the app went back
+    ({"good": "old", "failed": "bad1", "bad": ["bad1"]}, "newer", ""),  # a newer one starts
+    ({"good": "newer", "failed": "", "bad": ["bad1"]}, "newer", ""),
+])
+def test_the_window_names_a_bad_version_only_until_a_newer_one_starts(tmp_path, state, running, failed):
+    boot.write(tmp_path, state)
+    x = versions.Versions(tmp_path, running)
+    assert x.failed == failed
+    x.started()
+    assert versions.Versions(tmp_path, running).failed == failed if running == state["good"] else not versions.Versions(tmp_path, running).failed
+
+
+@pytest.mark.parametrize("name, old, new", [
+    ("page.py", None, "\ndef open_docker():\n    raise NameError('the page does not start')\n"),
+    ("home.py", "        self.root, self.windows, self.doors = ", "        open('/no/such/file')\n        self.root, self.windows, self.doors = "),
+])
+def test_a_version_that_fails_after_it_loads_is_not_taken_as_good(tmp_path, name, old, new):
+    w, folder = World(tmp_path), make(tmp_path / "home")
+    kept = boot.app_folder(folder)
+    (kept / "versions" / "good" / "home").mkdir(parents=True)
+    (kept / "versions" / "good" / "home" / "home.py").write_text("")
+    copy_of_the_app(kept / "versions" / "new", tmp_path)
+    file = kept / "versions" / "new" / "home" / name
+    text = file.read_text()
+    assert old is None or old in text
+    file.write_text(text.replace(old, new) if old else text + new)
+    boot.write(kept, {"good": "good", "next": "new", "tries": 0, "bad": []})
+    (folder / "settings.json").write_text(json.dumps({"root": str(w.root)}))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {**os.environ, **w.env, "IRS_HOME_FOLDER": str(folder), "IRS_HOME_PORT": str(port)}
+    env.pop("IRS_PROVIDER", None)
+    codes = [subprocess.run([sys.executable, str(ROOT / "home" / "boot.py")], env=env, capture_output=True, timeout=60).returncode for _ in range(3)]
+    state = boot.read(kept)
+    assert [bool(c) for c in codes] == [True, True, False] and state["good"] == "good" and state["bad"] == ["new"] and (kept / "versions" / "good").is_dir()
+
+
+def test_the_window_shows_the_version_the_wait_and_the_queue_and_keeps_the_text_over_a_reload(h, chrome):
+    h.versions.running, h.page_version = "aaaaaaaaaaaa", "one"
+    busy = new_chat(h, "WAIT")
+    context = chrome.new_context(viewport={"width": 1400, "height": 900})
+    try:
+        page = context.new_page()
+        page.goto(h.enter())
+        page.get_by_text("Version aaaaaaaaaaaa").wait_for()
+        h.versions.pending = "bbbbbbbbbbbb"
+        h.windows.tell({"type": "version", "version": restart.facts(h)})
+        page.get_by_text("The new version bbbbbbbbbbbb waits for:").wait_for()
+        page.get_by_text(f"the answer in the chat “{h.chats.all[busy]['title']}”").wait_for()
+        h.post("send", {"chat": LEAD, "text": "for later"})
+        page.locator("#lead .queued", has_text="for later").wait_for()
+        page.locator("#lead textarea").fill("not sent yet")
+        page.evaluate("window.before = true")
+        h.page_version = "two"
+        h.windows.tell({"type": "version", "version": restart.facts(h)})
+        page.wait_for_function("!window.before && document.querySelector('#lead textarea')?.value === 'not sent yet'")
+    finally:
+        context.close()
 
 
 # ---------------------------------------------------------------- a real restart
@@ -153,6 +321,7 @@ if __name__ == "__main__":
     folder = pathlib.Path({str(stub)!r})
     with (folder / "ran").open("a") as f:
         f.write(f"{{os.getpid()}} {{__file__}}\\n")
+    (folder / "folder").write_text(os.environ.get("IRS_HOME_FOLDER", "none"))
     while not (folder / "end").exists():
         time.sleep(0.05)
     (folder / "place" / "result.json").write_text(json.dumps({{"pid": os.getpid(), "state": "pr", "url": "https://github.com/me/app/pull/7"}}))
@@ -180,6 +349,7 @@ def publish(home, source, broken=False, page=""):
 
 def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message(tmp_path):
     w, folder, stub = World(tmp_path), make(tmp_path / "home"), make(tmp_path / "stub")
+    kept = boot.app_folder(folder)
     place = make(stub / "place")
     for name, text in (("docker", '#!/bin/sh\n[ "$1" = info ]\n'), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\nexit 1\n")):
         (tmp_path / "bin" / name).write_text(text)
@@ -200,7 +370,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
     make(folder / "runs")
     (folder / "runs" / "runs.json").write_text(json.dumps({"runs": [{"repo": "app", "pr": "", "since": 5, "pid": run.pid}]}))
     (folder / "runs" / "app.log").write_text("last line\n")
-    env = {**os.environ, **w.env, "IRS_HOME_FOLDER": str(folder), "IRS_HOME_PORT": str(port), "IRS_HOME_PAGE": f"http://127.0.0.1:{port}", "IRS_HOME_EVERY": "0.3"}
+    env = {**os.environ, **w.env, "IRS_HOME_FOLDER": str(folder), "IRS_HOME_PORT": str(port), "IRS_HOME_PAGE": f"http://127.0.0.1:{port}", "IRS_HOME_EVERY": "0.3", "IRS_HOME_SETTLE": "0.5"}
     env.pop("IRS_PROVIDER", None)
 
     def ask(path, data=None):
@@ -253,7 +423,7 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
 
         ask("interrupt", {"chat": busy})
         up(lambda: ask("start")["version"]["running"] == second)
-        assert str(folder / "versions" / second / "home" / "home.py") in subprocess.run(["ps", "-o", "command=", "-p", str(process.pid), "-ww"], capture_output=True, text=True).stdout
+        assert str(kept / "versions" / second / "home" / "home.py") in subprocess.run(["ps", "-o", "command=", "-p", str(process.pid), "-ww"], capture_output=True, text=True).stdout
         up(lambda: ask("start")["version"]["page"] not in ("", old_page))  # the open page sees it, and loads again
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/app.js", headers={"Cookie": "shipit_home=c"}), timeout=5) as r:
             assert r.read().decode().endswith("// the new page\n")
@@ -262,9 +432,10 @@ def test_a_real_restart_with_a_build_a_question_a_busy_chat_and_a_queued_message
         assert chats()[question]["question"] and any("background" in x for x in entries(other, "note"))
         assert chats()[built]["builds"] and ask("start")["runs"] == [{"repo": "app", "pr": "", "since": 5}] and len(ran()) == 1
 
+        assert (stub / "folder").read_text() == "none"  # an agent of the app never gets the folder of the app
         os.kill(int(ran()[0].split()[0]), signal.SIGKILL)  # the build stops, and goes on with the files that it began with
         up(lambda: len(ran()) == 2)
-        assert all(line.split()[1] == str(folder / "versions" / "aaaaaaaaaaaa" / "skills" / "shipit" / "work.py") for line in ran())
+        assert all(line.split()[1] == str(kept / "versions" / "aaaaaaaaaaaa" / "skills" / "shipit" / "work.py") for line in ran())
         (stub / "end").touch()
         run.kill()
         run.wait()

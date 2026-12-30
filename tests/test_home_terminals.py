@@ -22,6 +22,7 @@ from test_layout import Window, chrome  # noqa: F401 (fixture)
 import pty_modes  # noqa: E402
 import pty_processes  # noqa: E402
 import pty_session  # noqa: E402
+import restart  # noqa: E402
 import server  # noqa: E402
 import terminals  # noqa: E402
 from chats import LEAD  # noqa: E402
@@ -53,7 +54,7 @@ def output(t, key):
 def ready(t, key):
     """The shell reads its input now."""
     until(lambda: "% " in output(t, key) or "$ " in output(t, key))
-    until(lambda: not t.busy())
+    until(lambda: not t.running())
 
 
 def type_in(t, key, text):
@@ -76,7 +77,7 @@ STUBBORN = "sh -c 'trap \"\" HUP; echo $$ > {}; while :; do sleep 1; done'"
 def test_a_given_command_runs_in_a_given_folder(ts, tmp_path):
     key = ts.open(tmp_path, "app", command=["/bin/sh", "-c", "pwd; echo end-of-$((1+1)); sleep 30"])
     until(lambda: "end-of-2" in output(ts, key))
-    assert str(tmp_path.resolve()) in output(ts, key) and ts.busy()
+    assert str(tmp_path.resolve()) in output(ts, key) and ts.running()
 
 
 def test_the_login_shell_runs_in_the_folder_with_a_new_environment(ts, tmp_path, monkeypatch):
@@ -109,9 +110,9 @@ def test_ctrl_c_and_a_new_size_reach_the_program(ts, tmp_path):
     key = ts.open(tmp_path, "app", 100, 30)
     ready(ts, key)
     type_in(ts, key, "stty size; sleep 60\r")
-    until(lambda: "30 100" in output(ts, key) and ts.busy())
+    until(lambda: "30 100" in output(ts, key) and ts.running())
     type_in(ts, key, "\x03")
-    until(lambda: not ts.busy())
+    until(lambda: not ts.running())
     ts.get(key).resize(132, 41)
     type_in(ts, key, "stty size\r")
     until(lambda: "41 132" in output(ts, key))
@@ -156,11 +157,11 @@ runpy.run_path({str(pty_session.GUARD)!r}, run_name="__main__")
 def test_a_program_besides_the_shell_is_busy(ts, tmp_path, command):
     key = ts.open(tmp_path, "app")
     ready(ts, key)
-    assert not ts.busy()
+    assert not ts.running()
     type_in(ts, key, command + "\r")
-    until(ts.busy)
+    until(ts.running)
     time.sleep(0.5)
-    assert ts.busy()
+    assert ts.running()
 
 
 def test_a_job_that_stays_after_the_shell_ended_is_busy_until_close(ts, tmp_path):
@@ -171,7 +172,7 @@ def test_a_job_that_stays_after_the_shell_ended_is_busy_until_close(ts, tmp_path
     type_in(ts, key, "exit\r")
     type_in(ts, key, "exit\r")  # zsh asks one time when jobs run
     until(lambda: ts.list()[0]["ended"])
-    assert ts.busy() and alive(job)
+    assert ts.running() and alive(job)
     ts.close(key)
     assert not alive(job)
 
@@ -179,20 +180,20 @@ def test_a_job_that_stays_after_the_shell_ended_is_busy_until_close(ts, tmp_path
 def test_not_known_counts_as_busy(ts, tmp_path, monkeypatch):
     ready(ts, ts.open(tmp_path, "app"))
     monkeypatch.setattr(pty_processes, "PS", str(tmp_path / "no-ps"))
-    assert ts.busy()
+    assert ts.running()
 
 
 def test_an_idle_terminal_lets_the_app_restart_and_a_background_job_does_not(h, home):
-    assert h.quiet()
+    assert not restart.waits(h)
     key = h.post("terminal_open", {"repo": "app", "cols": 80, "rows": 24})["id"]
     try:
         ready(h.terminals, key)
-        assert h.quiet()
+        assert not restart.waits(h)
         h.post("terminal_input", {"id": key, "data": "sleep 60 &\r"})
-        until(lambda: not h.quiet())
+        until(lambda: restart.waits(h))
     finally:
         h.terminals.stop()
-    assert h.quiet() and h.terminals.list() == []
+    assert not restart.waits(h) and h.terminals.list() == []
 
 
 @pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGTERM])
@@ -224,7 +225,7 @@ def test_the_pid_of_an_ended_shell_stays_taken_until_close(ts, tmp_path, command
         type_in(ts, key, "exit\r")
     until(lambda: ts.list()[0]["ended"])
     stat = ["/bin/ps", "-o", "stat=", "-p", str(shell)]
-    assert subprocess.run(stat, capture_output=True, text=True).stdout.startswith("Z") and not ts.busy()
+    assert subprocess.run(stat, capture_output=True, text=True).stdout.startswith("Z") and not ts.running()
     ts.close(key)
     until(lambda: not subprocess.run(stat, capture_output=True, text=True).stdout.strip())
 
@@ -436,25 +437,25 @@ def test_the_owner_types_and_sees_colors_and_keys_work(window, tmp_path):
     until(lambda: screen(x).count("arrows-2") >= 2)
     p.keyboard.type("sleep 60")
     p.keyboard.press("Enter")
-    until(x.h.terminals.busy)
+    until(x.h.terminals.running)
     p.keyboard.press("Control+c")
-    until(lambda: not x.h.terminals.busy())
+    until(lambda: not x.h.terminals.running())
     p.locator("#rail").get_by_role("button", name="Login page").first.click()  # an open item: Escape closes it, but not from the terminal
     p.locator("#dock .screen:visible").click()
     p.keyboard.type("cat -v")
     p.keyboard.press("Enter")
-    until(x.h.terminals.busy)
+    until(x.h.terminals.running)
     p.keyboard.press("Escape")
     p.keyboard.press("Enter")
     until(lambda: "^[" in screen(x))
     assert p.locator("#pane").is_visible()
     p.keyboard.press("Control+d")
-    until(lambda: not x.h.terminals.busy())
+    until(lambda: not x.h.terminals.running())
     run(x, "seq 1 500 | less", ":")
     p.keyboard.press("G")
     until(lambda: "500" in screen(x) and "(END)" in screen(x))
     p.keyboard.press("q")
-    until(lambda: not x.h.terminals.busy())
+    until(lambda: not x.h.terminals.running())
     assert not x.errors, x.errors
 
 
@@ -472,7 +473,7 @@ def test_copy_and_paste_and_a_large_paste(window, tmp_path):
     text = "".join(f"line {n} äöü€\n" for n in range(20000))  # more than one request can hold
     out = tmp_path / "pasted"
     run(x, f"stty -echo; cat > {out}; echo cat-$((3+3))", "cat >")
-    until(x.h.terminals.busy)
+    until(x.h.terminals.running)
     p.evaluate("t => navigator.clipboard.writeText(t)", text)
     p.keyboard.press(PASTE)
     until(lambda: out.exists() and out.stat().st_size >= len(text.encode()), 30)
@@ -578,7 +579,7 @@ def test_the_place_follows_what_is_open_until_the_owner_moves_the_pane(window):
     run(x, "sleep 60 & echo started-$((1+1))", "started-2")
     p.locator("#rail").get_by_role("button", name="Login page").first.click()
     until(lambda: place(p, "#dock") == "bottom")
-    assert p.locator("#dock").is_visible() and x.h.terminals.busy()
+    assert p.locator("#dock").is_visible() and x.h.terminals.running()
     for chat in ("#lead", "#pane"):  # nothing between the messages and the message box
         assert p.locator(chat).evaluate("e => e.querySelector('.log').nextElementSibling.className") == "write"
     head = p.locator("#dock .head h2")
@@ -658,9 +659,9 @@ with open({str(tmp_path / 'answers')!r}, "ab", buffering=0) as f:
     p.reload()  # the panel opens again by itself
     until(lambda: "asked" in screen(x))
     time.sleep(1)
-    assert answers.read_bytes() == before and x.h.terminals.busy()
+    assert answers.read_bytes() == before and x.h.terminals.running()
     p.close()
-    assert x.h.terminals.busy()  # a closed window stops no program
+    assert x.h.terminals.running()  # a closed window stops no program
 
 
 def test_a_reload_keeps_the_screen_of_a_terminal_that_is_not_selected(window):

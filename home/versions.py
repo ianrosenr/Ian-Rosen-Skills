@@ -36,8 +36,9 @@ class Versions:
 
     def __init__(self, folder, running, changed=lambda: None):
         self.folder, self.running, self.changed, self.pending = Path(folder), running, changed, ""
-        bad = boot.read(self.folder)["bad"]
-        self.failed = bad[-1] if bad else ""  # the newest version that does not start
+        state = boot.read(self.folder)
+        # the newest version that does not start. A version that is not the good one is newer than it
+        self.failed = state["failed"] if state["failed"] in state["bad"] and self.running == state["good"] else ""
 
     def follow(self):
         """Runs in a thread, until the app ends."""
@@ -50,6 +51,7 @@ class Versions:
 
     def check(self):
         """Get the newest skills with the update step of shipit. A new version that can start waits in `pending`."""
+        (self.folder / "versions").mkdir(mode=0o700, parents=True, exist_ok=True)
         source = roles.update_plugin(self.folder)
         if not source:  # no network
             return
@@ -57,14 +59,15 @@ class Versions:
         state = boot.read(self.folder)
         if name == self.running:
             self.pending, self.failed = "", ""
+            if state["failed"]:
+                boot.write(self.folder, {**state, "failed": ""})
         elif name in state["bad"]:
             self.pending, self.failed = "", name
         elif name != self.pending:
-            (self.folder / "versions").mkdir(exist_ok=True)
             boot.copy(self.folder, source)
             if wrong := problem(self.folder / "versions" / name):
                 print(f"The new version {name} does not start: {wrong}", flush=True)
-                boot.write(self.folder, {**boot.read(self.folder), "bad": [*state["bad"], name]})
+                boot.write(self.folder, {**boot.read(self.folder), "bad": [*state["bad"], name], "failed": name})
                 self.pending, self.failed = "", name
             else:
                 self.pending, self.failed = name, ""
@@ -73,7 +76,7 @@ class Versions:
 
     def offer(self, source):
         """The next start of boot.py tries the version of this folder. The owner typed `irs home`."""
-        (self.folder / "versions").mkdir(parents=True, exist_ok=True)
+        (self.folder / "versions").mkdir(mode=0o700, parents=True, exist_ok=True)
         name, state = boot.copy(self.folder, source), boot.read(self.folder)
         boot.write(self.folder, {**state, "next": "" if name == state["good"] else name, "tries": 0, "bad": [x for x in state["bad"] if x != name]})
 
@@ -85,10 +88,11 @@ class Versions:
     def started(self):
         """This version started correctly. It is the one to go back to."""
         state = boot.read(self.folder)
-        boot.write(self.folder, {**state, "good": self.running, "next": "" if state["next"] == self.running else state["next"], "tries": 0})
+        failed = state["failed"] if self.running == state["good"] else ""  # a newer version started
+        boot.write(self.folder, {**state, "good": self.running, "next": "" if state["next"] == self.running else state["next"], "tries": 0, "failed": failed})
         self.keep_boot()
-        if service.FILE.exists() and self.folder == Path.home() / ".claude" / "shipit" / "home":
-            service.write(self.folder / "boot.py", self.folder / "home.log")  # an older install starts roles.py. From the next login it starts boot.py
+        if service.FILE.exists() and self.folder == boot.app_folder(Path.home() / ".claude" / "shipit" / "home"):
+            service.write(self.folder / "boot.py", Path.home() / ".claude" / "shipit" / "home" / "home.log")  # an older install starts roles.py. From the next login it starts boot.py
 
     def keep_boot(self):
         """The copy of boot.py that launchd and a restart run. It is the one of this version, which starts."""

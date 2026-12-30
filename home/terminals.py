@@ -67,10 +67,6 @@ class Terminals:
             for thread in closing:
                 thread.join()
 
-    def busy(self):
-        """True when a terminal has a live process besides its shell. Not known -> True."""
-        return bool(self.running())
-
     def running(self):
         """The titles of the terminals that have a live process besides their shell. Not known -> all of them."""
         with self.changed:

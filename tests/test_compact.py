@@ -9,6 +9,7 @@ from chats import LEAD  # noqa: E402
 from codex_client import WORKS, CodexClient  # noqa: E402
 
 import compact  # noqa: E402
+import restart  # noqa: E402
 
 BOTH = pytest.mark.parametrize("provider", ["claude", "codex"])
 
@@ -99,7 +100,7 @@ def test_a_message_waits_for_the_end_and_a_second_press_starts_nothing(h, w, mon
     monkeypatch.setenv("COMPACT", "wait")
     h.post("compact", {"chat": chat})
     about = h.chats.about(chat)
-    assert about["busy"] and about["compacts"] and not h.quiet()  # the app does not start again now
+    assert about["busy"] and about["compacts"] and restart.waits(h)  # the app does not start again now
     with pytest.raises(ValueError, match="compacted now"):
         h.post("compact", {"chat": chat})
     h.post("send", {"chat": chat, "text": "later"})

@@ -197,10 +197,6 @@ class Conflicts:
                 write_json(file, {**state, "answers": [*state.get("answers", []), {"question": state.get("text", ""), "answer": text}]})
             self.start(repo, number)
 
-    def active(self):
-        with self.lock:
-            return bool(self.now)
-
     def starting(self):
         """True when a correction did not yet write that it works. A restart before that could start it two times."""
         with self.lock:

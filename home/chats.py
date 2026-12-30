@@ -58,6 +58,9 @@ class Chats:
         self.outbox = Outbox(self.folder / "queue.json")
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf, sent, did}. sent: the messages of the turn that runs. did: that turn gave a text or used a tool. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
         self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
+        for item in self.outbox.items:  # the app stopped between the queue and the record of the chat
+            if "said" in item and item["chat"] in self.all and not (self.path(item["chat"]).exists() and item["entry"] in self.path(item["chat"]).read_text()):
+                self.entry(item["chat"], item["role"], images=item["images"], id=item["entry"], **item["said"])
         for item in self.outbox.cut_off():
             if item["chat"] in self.all:
                 self.entry(item["chat"], "note", f"The app stopped while it gave a message to the agent. It is possible that the agent did not get it. Send it again if no answer comes: {item['text'][-200:]}")
@@ -326,8 +329,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             queued = self.gate() or self.outbox.has(chat)  # a new message never passes one that waits
             if queued:
                 files = pictures.save(self.images(chat), images) if images else []
-                entry = self.entry(chat, role, text, [f.name for f in files], **more)
-                self.outbox.add(chat, role, "\n\n".join(x for x in (context, text) if x), entry, [f.name for f in files])
+                entry, names = str(uuid.uuid4()), [f.name for f in files]
+                self.outbox.add(chat, role, "\n\n".join(x for x in (context, text) if x), entry, names, context, {"text": text, **more})  # first: a crash keeps it
+                self.entry(chat, role, text, names, id=entry, **more)
             else:
                 live = self.ready(chat)
                 before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
@@ -405,7 +409,12 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                     if message:
                         self.hand(chat, live, *message)
                 except (ValueError, OSError) as e:
-                    self.entry(chat, "note", f"The agent did not get your message: {e}. Send it again.")
+                    # the owner can send his own words again. The facts, and a message of the app, wait in the chat for the next message
+                    mine = run[0]["role"] == "owner"
+                    kept = "\n\n".join(x.get("context", "") if mine else x["text"] for x in run).strip()
+                    if kept and chat in self.all:
+                        self.update(chat, facts="\n\n".join(x for x in (self.all[chat].get("facts"), kept) if x))
+                    self.entry(chat, "note", f"The agent did not get your message: {e}. Send it again." if mine else f"The agent did not get a message of the app: {e}. It gets it with your next message.")
                 self.outbox.remove(run)
                 self.tell_about(chat)
         finally:

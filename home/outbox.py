@@ -1,6 +1,6 @@
 """The messages that wait for the restart of the app. A file keeps them, so no message gets lost, also after a crash.
 
-One item: {chat, role, text (all that the agent gets), entry (its id in the chat), images (names of files), sending}.
+One item: {chat, role, text (all that the agent gets), entry (its id in the chat), images (names of files), context (the facts in text), said (the entry), sending}.
 An item gets `sending` before the program gets it and goes away after that. So a crash in between never sends it two times.
 """
 
@@ -18,9 +18,10 @@ class Outbox:
     def save(self):
         write_json(self.file, {"items": self.items})
 
-    def add(self, chat, role, text, entry, images):
+    def add(self, chat, role, text, entry, images, context="", said=None):
+        """said: what the record of the chat shows. It comes back from here when a crash came before the record got it."""
         with self.lock:
-            self.items.append({"chat": chat, "role": role, "text": text, "entry": entry, "images": images})
+            self.items.append({"chat": chat, "role": role, "text": text, "entry": entry, "images": images, "context": context, **({"said": said} if said else {})})
             self.save()
 
     def has(self, chat):

@@ -54,7 +54,7 @@ def prepare(home):
     """The restart comes: wait for the last requests, and write what the restart ends."""
     home.builds.lock.acquire(timeout=30)  # never released: no build changes its record from here
     end = time.monotonic() + 30
-    while home.posts and time.monotonic() < end:  # a message that goes into the queue now
+    while (home.posts or home.events_pending or home.runs.finishing) and time.monotonic() < end:  # a message that goes into the queue now
         time.sleep(0.05)
     for chat in home.chats.background():
         home.chats.entry(chat, "note", ENDED)

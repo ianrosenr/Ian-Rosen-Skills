@@ -50,7 +50,9 @@ def limit_wait(result):
 
 
 class Builds:
-    def __init__(self, chats, ended=lambda: None):
+    def __init__(self, chats, ended=lambda: None, kept=SCRIPT.parent):
+        """kept: the folder with the copies of the versions."""
+        self.kept = Path(kept)
         self.chats, self.ended, self.mine, self.lock = chats, ended, {}, threading.RLock()  # mine: chat -> the process, when this app started it
         self.stopping = 0  # the stops that did not end yet
 
@@ -81,7 +83,8 @@ class Builds:
     def run(self, chat, build, go_on):
         env = {k: v for k, v in clean_env().items() if k not in ("IRS_ROLE", "TERM_PROGRAM")}
         script = build.get("script", "")
-        if not Path(script).is_file():
+        # chats.json is in a folder that the lead agent can write: run only a copy that the app keeps
+        if not (Path(script).is_file() and Path(script).resolve().is_relative_to(self.kept.resolve())):
             script = str(SCRIPT)  # a new build. It keeps the files of this version until its end
         with (Path(build["place"]) / "output.log").open("a") as out:
             p = subprocess.Popen([sys.executable, script, *(["--continue"] if go_on else [])], cwd=self.chats.all[chat]["cwd"], env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)

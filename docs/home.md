@@ -258,12 +258,15 @@ Builds, runs of shipit, corrections of conflicts and a question in the text of a
 - The open page connects again, and loads again when its files changed. Text that you typed and did not send stays. An image that you did not send does not stay.
 - Then the queue goes out in its order, with its images. A hold starts before the restart -> the queue goes out at once.
 - The app stopped while it gave a message to an agent -> it does not send that message again. A note in the chat shows the message.
+- An agent does not get a queued message -> a note in the chat says so. Send your own message again. A message of the app waits for your next message in that chat.
 - Builds, runs and corrections of conflicts go on, and show under "Working". For a run that started before the restart, the app does not know the exit code.
 - A command that worked in the background of a chat ends. A note in the chat says so.
 
 **A version that does not start:** before the restart, the app loads each of its Python files. An error there -> the app stays on its version, and the window says so. A version that loads and then stops at its start gets two starts. Then the app starts the last version that started correctly.
 
-Each version is a copy in `~/.claude/shipit/home/versions/`. `home/boot.py` starts one of them. The app deletes a copy when nothing uses it.
+A version counts as one that starts correctly after its page started and it answered for 30 seconds. Only then the app deletes the older copies. The window names a bad version until a newer one starts correctly.
+
+Each version is a copy in `~/.claude/shipit/home-app/versions/`. `home/boot.py` starts one of them. The app deletes a copy when nothing uses it. This folder is not the folder of a chat, so the sandbox of an agent cannot write what the app runs.
 
 ## How "Waiting on you" works
 The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.
@@ -489,7 +492,7 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 | The build of a work chat: its instructions, steps and results | `.git/shipit/work/<name of the folder of the chat>/` in the repo |
 | The facts of the last run that the app reads | `.git/shipit/wave-result.json` in each repo |
 | Log of the app | `~/.claude/shipit/home/home.log` |
-| The versions of the app: the copies, which one starts, and the start script | `~/.claude/shipit/home/versions/`, `version.json` and `boot.py` |
+| The versions of the app: the copies, which one starts, and the start script | `~/.claude/shipit/home-app/`: `versions/`, `version.json` and `boot.py` |
 | The messages that wait for a restart | `~/.claude/shipit/home/chats/queue.json` |
 | The start at the login | `~/Library/LaunchAgents/com.irskills.shipit-home.plist` |
 | Code | `home/`. The list after this table says what each file does |

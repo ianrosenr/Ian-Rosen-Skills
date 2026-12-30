@@ -42,12 +42,14 @@ class Runs:
         self.folder, self.ended, self.now, self.lock = Path(folder), ended, {}, threading.Lock()
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.file, self.finishing = self.folder / "runs.json", 0
+        self.ending = []  # the records of runs that ended, while the app did not tell their end yet
         kept = (read_json(self.file) or {}).get("runs", [])
         self.pids = {(x["repo"], x["pr"]): x["pid"] for x in kept}
         self.now = {(x["repo"], x["pr"]): x["since"] for x in kept}
 
     def save(self):
-        write_json(self.file, {"runs": [{"repo": name, "pr": pr, "since": since, "pid": self.pids[(name, pr)]} for (name, pr), since in self.now.items()]})
+        now = [{"repo": name, "pr": pr, "since": since, "pid": self.pids[(name, pr)]} for (name, pr), since in self.now.items()]
+        write_json(self.file, {"runs": [*self.ending, *now]})
 
     def log(self, key):
         return self.folder / f"{key[0]}{f'-pr-{key[1]}' if key[1] else ''}.log"
@@ -73,12 +75,14 @@ class Runs:
     def follow(self, key, p):
         code = p.wait() if p else wait(self.pids[key])
         with self.lock:
-            self.now.pop(key, None)
+            record = {"repo": key[0], "pr": key[1], "since": self.now.pop(key, 0), "pid": self.pids[key]}
+            self.ending.append(record)
             self.finishing += 1
         try:
             self.ended(*key, code, "\n".join(self.log(key).read_text(errors="replace").strip().splitlines()[-25:]))
         finally:
             with self.lock:
+                self.ending.remove(record)
                 self.save()  # after the message: the record goes when the app told the end
                 self.finishing -= 1
 
