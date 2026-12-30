@@ -56,7 +56,7 @@ def git(folder, *args):
 
 class World:
     def __init__(self, tmp, monkeypatch):
-        self.tmp, self.hub, self.app = tmp, tmp / "hub.git", tmp / "w" / "app"
+        self.tmp, self.hub, self.app = tmp, tmp / "github.com" / "me" / "app.git", tmp / "w" / "app"
         self.app.parent.mkdir()
         self.set, self.pr = monkeypatch.setenv, {}
         for name, text in (("gh", GH), ("claude", CLAUDE), ("caffeinate", "#!/bin/sh\n")):
@@ -67,9 +67,9 @@ class World:
                      "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}.items():
             self.set(k, v)
         monkeypatch.setattr(conflicts, "CALM", 0)
-        monkeypatch.setattr(repos, "github_name", lambda folder: "me/app")
+        self.hub.parent.mkdir(parents=True)
         git(tmp, "init", "-q", "--bare", "-b", "main", str(self.hub))
-        git(tmp, "clone", "-q", str(self.hub), str(self.app))
+        git(tmp, "clone", "-q", self.hub.as_uri(), str(self.app))
         git(self.app, "checkout", "-qB", "main")
         self.commit({"README.md": "top\n", "a.py": "LIMIT = 1\n"})
         git(self.app, "pull", "-q", "origin", "main")
@@ -206,8 +206,9 @@ def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
     plan.mkdir()
     git(plan, "init", "-q", "-b", "main")
     (plan / "plan.md").write_text("# Plan\n")
+    git(plan, "remote", "add", "origin", (w.hub.parent / "plan.git").as_uri())
     repo = repos.Repo(plan)
-    repo.github = "me/plan"
+    assert repo.github == "me/plan" and h.repos["app"].github == "me/app"
     h.repos["plan"] = repo
     result = repo.common / "shipit" / "wave-result.json"
     result.parent.mkdir()
