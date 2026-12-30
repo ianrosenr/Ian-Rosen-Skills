@@ -496,10 +496,15 @@ def list_with_groups(h, w, window):
     window.page.reload()
     window.page.locator("#rail .usage h2").first.wait_for()
     window.page.locator('#rail [data-group="Chats"]').wait_for()
+    window.page.locator("#lead .head select").wait_for()  # the last part of the first draw: the list can draw before it
 
 
 def group(window, name):
     return window.page.locator(f'#rail [data-group="{name}"]')
+
+
+def box(part):
+    return until(part.bounding_box)  # no box when the list draws again during the measure
 
 
 def drag_group(window, name, by):
@@ -551,18 +556,18 @@ def test_a_group_taller_than_the_window_scrolls_inside_and_its_border_does_not_j
     window.page.set_viewport_size({"width": 1400, "height": 300})
     chats = group(window, "Chats")
     until(lambda: chats.evaluate("g => g.scrollHeight > g.clientHeight"))  # the page draws the new size a moment later
-    tall = chats.bounding_box()["height"]
+    tall = box(chats)["height"]
     assert close(tall, 260)
     window.page.locator("#rail").evaluate("x => { x.scrollTop = x.scrollHeight; }")
     border = window.page.get_by_role("separator", name=GROUPS["Chats"])
-    start = border.bounding_box()["y"]
+    start = box(border)["y"]
     by = 5 if how == "drag" else 16
     if how == "drag":
         drag_group(window, "Chats", -by)
     else:
         border.press("ArrowUp")
-    assert close(chats.bounding_box()["height"], tall - by)
-    assert close(border.bounding_box()["y"], start - by)
+    assert close(box(chats)["height"], tall - by)
+    assert close(box(border)["y"], start - by)
 
 
 @pytest.mark.parametrize("width, high", [(1000, 600), (900, 500), (1400, 500)])
@@ -655,16 +660,17 @@ BAR = """(part) => {
 
 def open_chat(h, window, kind):
     if kind == "lead":
-        return "lead", "#lead"
-    if kind == "item":
+        chat = "lead"
+    elif kind == "item":
         chat = item_chat(h)
         window.open()
     else:
         chat = h.post("new", {"repo": "app", "provider": "claude"})["chat"]
         window.page.reload()
         window.page.locator("#rail button.row", has_text=h.chats.about(chat)["title"]).first.click()
-    window.page.locator("#pane .head select").wait_for()
-    return chat, "#pane"
+    part = "#lead" if kind == "lead" else "#pane"
+    window.page.locator(f"{part} .head select").wait_for()
+    return chat, part
 
 
 @pytest.mark.parametrize("kind", ["lead", "item", "work"])
