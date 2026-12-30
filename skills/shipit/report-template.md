@@ -29,6 +29,9 @@
 - Owner steps (the owner had to act during the run): <count; each in one line, or none>.
 - Found outside this task (`notes` of the planner, the implementer and the reviewer): <count; each in one line with `file:line`, or none>.
 
+### Value of the tests
+<One line for each test that failed: `- <unit | integration> | <real bug | old test | test fault | flaky> | <test> | <cause>`. Then one line for each bug that only a review found: `- missed bug <id> | would show it: <unit | integration | none>`. Or none.>
+
 ## Steps
 <One numbered line per step: what ran, the outcome, the evidence (commit sha, file in R, command output line).>
 

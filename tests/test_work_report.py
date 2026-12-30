@@ -211,3 +211,15 @@ def test_a_note_while_a_build_is_not_at_its_end_waits_for_that_build(chat):
 def test_a_note_with_no_line_is_refused(tmp_path):
     with pytest.raises(ValueError):
         work_report.note(tmp_path, " \n- \n")
+
+
+def test_a_test_failure_shows_and_its_text_goes_out_with_a_security_finding(chat, tmp_path):
+    failed = [{"test": "tests/integration/test_a.py::test_SECRETNAME", "value": "real bug", "why": "SECRETCAUSE"}]
+    code = {**CODE, "answer": {**CODE["answer"], "test_failures": failed}}
+    for name, more, shows in (("open", {}, True), ("hidden", {"security-1": SECURITY, "impl-2": FIX, "review-2": CLEAN}, False)):
+        (tmp_path / name).mkdir()
+        c = Reports(tmp_path / name, {"impl-1": code, "review-1": CLEAN, **more})
+        assert c.work()["state"] == "pr", c.out
+        value = part(c.report(), "Outcome").split("### Value of the tests\n")[1]
+        assert value.startswith("- integration | real bug | ") and ("SECRETNAME" in value and "SECRETCAUSE" in value) == shows
+        assert shows or "SECRET" not in c.report()
