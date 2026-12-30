@@ -37,11 +37,11 @@ A repo with a `plan.md` works fully, also when the running app finds it.
 ## The window
 | Part | What it does |
 |---|---|
-| List on the left | **[Terminal](#terminals)** at its top. Then how much of your plans is used, the provider of the agents, what waits for you (also the [planning sessions](#planning-sessions)), what works, what can start, your chats, your repos with **Chat**, **Build** and **Stop**, and **Add repo** |
+| List on the left | How much of your plans is used, the provider of the agents, what waits for you (also the [planning sessions](#planning-sessions)), what works, what can start, your chats, your repos with **Chat**, **Build** and **Stop**, and **Add repo** |
 | Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
-The top bar of each chat has its program, its model, **Compact** (make the context smaller) and **Agent commands**. In a narrow panel these go below the title, and wrap. An item with no chat yet has **Talk with** above its text box.
+The top bar of each chat has its program, its model and **Compact** (make the context smaller). The lead chat also has **[Clear context](#clear-context)** and, at the right end, **[Terminal](#terminals)**. In a narrow panel these go below the title, and wrap. The chat on the right always has them below its title: the program and the model in one row, then **Compact** and the other buttons. That chat opens 520px wide when the window has room. An item with no chat yet has **Talk with** above its text box.
 
 To change the size of a section, drag its border. The border shows when the pointer is on it:
 | Border | Smallest size |
@@ -99,16 +99,14 @@ A grill and an architecture session first say what the session is about, and ask
 - The app starts builds by itself ([when](#when-a-build-starts-by-itself)). A session does not start one.
 
 ## Terminals
-A terminal is your own shell in the window, for example to run a command that an agent gives you. Press **Terminal**, at the top of the list on the left. A small window also has it in its bar at the bottom. It opens a new login shell with the cursor in it, and it belongs to no chat. It is a real terminal (a pty): colors, `Ctrl+C`, arrow keys, `less` and `claude` work. Copy with `Cmd+C` and paste with `Cmd+V`.
+A terminal is your own shell in the window, for example to run a command that an agent gives you. Press **Terminal**, at the right end of the top bar of the lead chat. A small window (720px or less) also has it in its bar at the bottom. It opens a new login shell with the cursor in it, and it belongs to no chat. It is a real terminal (a pty): colors, `Ctrl+C`, arrow keys, `less` and `claude` work. Copy with `Cmd+C` and paste with `Cmd+V`.
 
 The shell starts in the repo of the item or chat that is open on the right. None is open -> it starts in the folder with your repos.
 
-"Terminal" is not **[Agent commands](#agent-commands)**: that pane only shows what an agent ran.
-
 - **More than one:** press **Terminal** again. Change between them with the list in the title bar of the pane. **Hide** takes the pane off the screen, and **Show terminals** at the top of the list on the left brings it back.
-- **Place:** "Terminal" and "Agent commands" are each a pane. With nothing open on the right, a pane is a column at the right edge, beside the lead agent. You open an item or a chat -> the pane moves to the bottom of the window, and its program goes on.
-- **Move a pane:** drag its title bar to the right edge or to the bottom edge. A colored area shows the target, and `Esc` stops the drag. The arrow button in the title bar does the same. After that, the pane stays where you put it.
-- **Size:** drag the border at the inner edge of a pane, or the border between two panes in one place. The program gets the new size. A new shell starts with the size of its pane. Place and size stay after a reload.
+- **Place:** the terminal is a pane. With nothing open on the right, the pane is a column at the right edge, beside the lead agent. You open an item or a chat -> the pane moves to the bottom of the window, and its program goes on.
+- **Move the pane:** drag its title bar to the right edge or to the bottom edge. A colored area shows the target, and `Esc` stops the drag. The arrow button in the title bar does the same. After that, the pane stays where you put it.
+- **Size:** drag the border at the inner edge of the pane. The program gets the new size. A new shell starts with the size of its pane. Place and size stay after a reload.
 - **Small window:** at 1080px or less you cannot move a pane. It is at the bottom. Above 720px you can still drag its borders.
 - **Reload or close the window:** the programs go on. The pane shows each terminal again with its recent output. It draws each part of that output at the size that the pty had then, and then fits the pane. The pane does the same with output that came while it was hidden or its browser tab was in the background.
 - **What ends a terminal:** **Close terminal**, then **Yes, end its programs**. Also `irs home stop`, a restart of your Mac, and a stop or a crash of the app. The end is for the shell and each program that it started, also a background job and a program that ignores SIGHUP (the signal of a closed terminal). A program that leaves the session by itself, as a server that makes itself a daemon does, can go on.
@@ -136,17 +134,6 @@ These parts are new in the app, or different from shipit:
 | Old output is marked | The page can answer a question of a program to the terminal. For output that shows a second time, no answer goes to the shell |
 | xterm.js in `home/web/` (`xterm-files.md` has the versions and hashes) | It draws the terminal. The page loads nothing from another server |
 | `style-src-elem 'self' 'unsafe-inline'` in the Content-Security-Policy | xterm.js writes style elements. Scripts still come only from the app |
-
-## Agent commands
-Press **Agent commands** at the top of a chat to see each shell command of its agent, with its output. It opens a pane with the same place rules as a [terminal](#terminals), and both can be open. The pane shows one chat at a time: the button of another chat changes it. Press the button again, or **Close**, to close the pane. It works in each chat, with Claude and with Codex.
-- You only watch: there is no input line. Ask in the chat for a command. The agent runs it, and the same checks as before apply.
-- Each command shows its state: works, succeeded, failed (with its exit code), refused (with the reason, when there is one) or stopped. The output shows when the command ends.
-- A command shows each control character as its code, for example `\r` or `\x1b`. The pane removes color codes only from an output.
-- A command can succeed with exit code 1, for example `grep` with no match. The pane then shows the code.
-- The pane shows the newest 100 commands. Of an output or a command with more than 20,000 characters, it shows the first 5,000 and the last 15,000, and says how many are cut.
-- Text that looks like a password or a key shows as `(hidden)`. This can miss one, for example a password alone on a line. It can also hide normal text, for example the value after `token =`.
-- **Clear context**, **End chat** and **Done** delete the commands that the app kept. The start of a command can still be in the old messages. Claude Code and Codex also keep their own records, with the output (`~/.claude/projects/`, `~/.codex/sessions/`). The app does not change those.
-- Not in the pane: commands from before this version, and commands of a helper that a Claude agent starts.
 
 ## How much of your plans is used
 The top left corner shows each limit of each provider that you are signed in to: how much is used in percent, and when the limit starts again. Each limit is a small runner game. The bird runs to the cactus, and the cactus is 100 %.
@@ -548,7 +535,7 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 |---|---|
 | Chats and their messages | `~/.claude/shipit/home/chats/`. **End chat** takes a chat off the list, and its messages stay there |
 | The images that you sent | `~/.claude/shipit/home/chats/images/`, one folder for each chat |
-| The commands of a chat, for **Agent commands** | `~/.claude/shipit/home/chats/<chat>.commands`. The app deletes the file with **Clear context**, **End chat** and **Done** |
+| An old `<chat>.commands` file, with command output that an earlier version kept | `~/.claude/shipit/home/chats/`. The app deletes it with **Clear context**, **End chat** and **Done** |
 | The items that you checked off | `~/.claude/shipit/home/checked.json` |
 | The last automatic start of each repo | `~/.claude/shipit/home/auto-start.json` |
 | How the last correction of a conflict ended | `.git/shipit/conflicts/<PR>.json` in each repo. Its output: `~/.claude/shipit/home/conflicts/` |
@@ -584,7 +571,6 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `checked.py`: the items that you checked off
 - `claude_client.py`
 - `codex_client.py`
-- `commands.py`: the commands for **Agent commands**
 - `compact.py`: the summary for **Compact**
 - `conflicts.py`: when a conflict is corrected; `skills/shipit/conflict_pr.py` does it
 - `corrections.py`: what the corrections of conflicts and of failed checks share

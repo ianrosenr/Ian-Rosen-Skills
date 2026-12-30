@@ -103,11 +103,11 @@ def test_a_queued_compaction_lets_a_build_go_on_and_the_chat_gets_its_result(h, 
     monkeypatch.setattr(h.chats, "compacted", lambda *a: held.append(a))  # the compaction does not end before the build
     h.post("compact", {"chat": x})  # just after a turn: it waits for the pause
     about = h.chats.about(x)
-    assert about["queued"] and about["builds"] and not about["compacts"]
+    assert about["compact_queued"] and about["builds"] and not about["compacts"]
     h.chats.calm[x] -= 3  # the pause holds
     h.chats.look_queued()
     about = h.chats.about(x)
-    assert about["compacts"] and about["builds"] and not about["queued"]
+    assert about["compacts"] and about["builds"] and not about["compact_queued"]
     until(lambda: held)
     assert h.builds.of(x)  # the build goes on
     (chat.folder / "release").touch()

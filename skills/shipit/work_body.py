@@ -44,8 +44,8 @@ def add(text, spec, summary, lines, proof):
     name = work_md.title(spec)
     text = text.replace("\r\n", "\n")
     head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
-    text = add_to(text, head, clean(f"**Later change: {name}.** {summary}"))
-    text = add_to(text, REVIEWS, clean(f"Later change: {name}\n" + "\n".join(lines)))
+    text = add_to(text, head, clean(f"**Also in this PR: {name}.** {summary}"))
+    text = add_to(text, REVIEWS, clean(f"Also in this PR: {name}\n" + "\n".join(lines)))
     return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
 
 
@@ -58,7 +58,7 @@ def joined(old, proof, name):
     if new[2].startswith(pr_body.ONLY_DOCS):  # only documents changed: the older proof stays
         body = old[2]
     else:
-        body = f"{old[2]}\n\n### Later change: {name}\n\n{new[2]}"
+        body = f"{old[2]}\n\n### Also in this PR: {name}\n\n{new[2]}"
     notes = pr_body.part(proof, pr_body.BEFORE)
     return "\n".join([pr_body.REAL if ran else pr_body.NOT_REAL, body, "", f"## {pr_body.BEFORE}", notes[2] if notes else ""])
 

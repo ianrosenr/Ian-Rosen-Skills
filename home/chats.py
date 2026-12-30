@@ -12,7 +12,6 @@ import pictures
 from outbox import Outbox
 from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
-from commands import Commands
 from compact import Compaction, owner_words
 import providers
 from chosen import Chosen
@@ -61,7 +60,6 @@ class Chats:
             self.all = json.loads(self.file.read_text())
         except (OSError, ValueError):
             self.all = {}
-        self.commands = Commands(self.folder)
         self.waits = LimitWait(self)
         self.gate, self.closing, self.flushing = lambda: False, False, threading.Lock()  # gate: True -> a new message waits in the queue (restart.py). closing: the app starts again now
         self.outbox = Outbox(self.folder / "queue.json")
@@ -139,7 +137,7 @@ class Chats:
             return [self.about(c) for c in self.all]
 
     def remove(self, chat, wipe=False):
-        """Take a chat off the list, and delete its images. Its messages stay in the folder, its commands do not. wipe: a new chat with this id does not show them."""
+        """Take a chat off the list, and delete its images. Its messages stay in the folder. wipe: a new chat with this id does not show them."""
         if chat == LEAD:
             raise ValueError("The lead chat stays")
         with self.lock:
@@ -150,7 +148,7 @@ class Chats:
             self.save()
             self.outbox.drop(chat)
             pictures.delete(self.images(chat))
-            self.commands.remove(self.path(chat).stem)
+            self.delete_commands(chat)
             if wipe:
                 self.put_away(chat)
         if live:
@@ -163,6 +161,10 @@ class Chats:
         if self.path(chat).exists():
             self.path(chat).rename(self.folder / f"{self.path(chat).stem}-{time.time_ns()}.jsonl")
 
+    def delete_commands(self, chat):
+        """An earlier version kept the output of the commands of a chat in this file. It can hold a secret, so it goes away with the chat."""
+        self.path(chat).with_suffix(".commands").unlink(missing_ok=True)
+
     def clear(self, chat):
         """Start the conversation of a chat from zero."""
         with self.lock:
@@ -173,7 +175,7 @@ class Chats:
             self.outbox.drop(chat)
             self.put_away(chat)
             pictures.delete(self.images(chat))
-            self.commands.remove(self.path(chat).stem)
+            self.delete_commands(chat)
             self.update(chat, session=CLIENTS[self.all[chat]["provider"]].new_session(), started=False, carry=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
@@ -199,7 +201,6 @@ class Chats:
                 self.entry(chat, "event", why or f"This chat uses {NAMES[provider]} from now on. {MOVED} with your next message.")
         if live:
             live["client"].close()
-            self.stop_commands(chat)
         self.tell_about(chat)
         self.chosen.changed()  # the window also shows the provider of the lead chat next to the choice
         return True
@@ -368,15 +369,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         self.changed({"type": "entry", "chat": chat, "entry": data})
         return data["id"]
 
-    def ran(self, chat):
-        """The commands of the agent, for "Agent commands"."""
-        with self.lock:
-            return self.commands.list(self.path(chat).stem)
-
-    def command(self, chat, data):
-        if data:
-            self.changed({"type": "command", "chat": chat, "command": data})
-
     # ------------------------------------------------------------ the conversation
 
     def send(self, chat, text, role="owner", context="", images=(), **more):
@@ -414,7 +406,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
                 self.live.pop(chat)
                 live["client"].close()
-                self.stop_commands(chat)
                 live = None
             why, new = (None, None) if live and (live["busy"] or live["asks"] or live.get("sending")) else self.full_why(chat)
             if new:
@@ -587,10 +578,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if (data, late) != (live["model"], live["late"]):
                 live["model"], live["late"] = data, late
                 self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
-        elif kind == "command":
-            self.command(chat, self.commands.start(self.path(chat).stem, **data))
-        elif kind == "command_end":
-            self.command(chat, self.commands.end(self.path(chat).stem, **data))
         elif kind == "busy":
             self.busy(chat, data)
         elif kind == "background_end":
@@ -616,17 +603,11 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         elif kind == "closed":
             with self.lock:
                 self.live.pop(chat, None)
-            self.stop_commands(chat)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def limit(self, chat, text):
         """True when a text of the program is the error of a usage limit. The adapter of each provider knows the error of its program."""
         return bool(providers.adapter(self.all[chat]["provider"]).USAGE_LIMIT.search(text))
-
-    def stop_commands(self, chat):
-        """The program of the chat ends, and its commands end with it."""
-        for data in self.commands.close(self.path(chat).stem):
-            self.command(chat, data)
 
     def answer(self, chat, ask, reply):
         live = self.live.get(chat)
@@ -655,8 +636,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         with self.lock:
             old = [c for c, x in self.live.items() if not x["busy"] and not x["asks"] and time.time() - x["used"] > IDLE_MINUTES * 60]
             gone = [self.live.pop(c) for c in old]
-            for c in old:
-                self.stop_commands(c)
         for live in gone:
             live["client"].close()
 

@@ -1,20 +1,16 @@
-// The panes that the owner can move: "Terminal" and "Agent commands". Each one is in the column at the right edge, or at the bottom of the window.
+// The panes that the owner can move: now only "Terminal". A pane is in the column at the right edge, or at the bottom of the window.
 // The owner drags a title bar, or presses its button. Before that, a pane is at the right while nothing is open there, else at the bottom.
 import { border } from "./layout.js";
 import { h } from "./markdown.js";
 
 const app = document.getElementById("app"), wide = matchMedia("not all and (max-width: 1080px)"); // as layout.css
 const places = { right: document.getElementById("right"), bottom: document.getElementById("bottom") };
-const ORDER = ["terminal", "commands"]; // two panes in one place
-const panes = []; // {name, el, turn, moved}
+const panes = []; // {name, el, turn}
 let itemOpen = false;
 
-const first = (place) => () => places[place].querySelector(".movable");
-const borders = { // each place: the border at its edge, and the border between its two panes
-  right: [border("right", "Width of the right column", { across: true, sign: -1, panel: () => places.right, box: () => app, controls: "right" }).el,
-    border("split-right", "Height of the upper pane", { panel: first("right"), box: () => places.right }).el],
-  bottom: [border("bottom", "Height of the bottom panes", { sign: -1, panel: () => places.bottom, box: () => app, controls: "bottom" }).el,
-    border("split-bottom", "Width of the left pane", { across: true, panel: first("bottom"), box: () => places.bottom }).el],
+const borders = { // each place: the border at its edge
+  right: border("right", "Width of the right column", { across: true, sign: -1, panel: () => places.right, box: () => app, controls: "right" }).el,
+  bottom: border("bottom", "Height of the bottom panes", { sign: -1, panel: () => places.bottom, box: () => app, controls: "bottom" }).el,
 };
 
 const placeOf = ({ name }) => !wide.matches ? "bottom" : localStorage.getItem(`place-${name}`) || (itemOpen ? "bottom" : "right");
@@ -24,25 +20,23 @@ export function setItemOpen(open) {
   arrange();
 }
 
-// el: the pane, with `hidden` when it is closed. head: its title bar. moved: called after the pane got a new place in the page.
-export function movable(name, el, head, moved = () => {}) {
-  const pane = { name, el, moved, turn: h("button", { type: "button", className: "btn small plain turn" }) };
+// el: the pane, with `hidden` when it is closed. head: its title bar.
+export function movable(name, el, head) {
+  const pane = { name, el, turn: h("button", { type: "button", className: "btn small plain turn" }) };
   pane.turn.addEventListener("click", () => put(pane, placeOf(pane) === "right" ? "bottom" : "right"));
   el.classList.add("movable");
   head.classList.add("handle");
   head.append(pane.turn);
   head.addEventListener("pointerdown", (e) => drag(e, pane));
   panes.push(pane);
-  panes.sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
 }
 
 export function arrange() {
-  const focused = document.activeElement, changed = [];
+  const focused = document.activeElement;
   for (const [name, place] of Object.entries(places)) {
-    const [edge, split] = borders[name], here = panes.filter((p) => !p.el.hidden && placeOf(p) === name);
-    const want = here.length ? [edge, here[0].el, ...(here[1] ? [split, here[1].el] : [])] : [];
+    const here = panes.filter((p) => !p.el.hidden && placeOf(p) === name);
+    const want = here.length ? [borders[name], ...here.map((p) => p.el)] : [];
     if (want.length !== place.children.length || want.some((x, i) => x !== place.children[i])) { // only then: a move loses the focus and the scroll position
-      changed.push(...here);
       place.replaceChildren(...want);
     }
     place.hidden = !here.length;
@@ -55,7 +49,6 @@ export function arrange() {
     p.turn.setAttribute("aria-label", text);
   }
   if (focused !== document.activeElement && focused?.isConnected) focused.focus({ preventScroll: true });
-  for (const p of changed) p.moved();
 }
 
 // The owner chose this place. It wins from now on.

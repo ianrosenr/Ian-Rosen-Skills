@@ -21,7 +21,6 @@ from contextlib import suppress
 import provider_codex
 from programs import clean_env, find
 
-ENDS = {"completed": "ok", "failed": "failed", "declined": "refused"}  # the states of commands.py
 WORKS = {"sandbox_workspace_write.network_access": True}  # the settings of a conversation that can use tools
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
@@ -44,7 +43,6 @@ class CodexClient:
         self.ids, self.lock, self.asks, self.waiting, self.starting, self.closing = itertools.count(1), threading.Lock(), {}, {}, [], False
         self.order, self.listing = threading.RLock(), False  # order: one thread at a time sends from the queue `starting`
         self.background = {}  # {command or helper agent that did not end, also after the end of a turn: its thread}
-        self.commands = {}  # {command that works now: its thread}
         self.p = subprocess.Popen([path, "app-server", *provider_codex.guard(path, clean_env(env)), *provider_codex.trust(cwd), "--listen", "stdio://"], cwd=cwd, env=clean_env(env), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, start_new_session=True)
         threading.Thread(target=self.read, daemon=True).start()
@@ -201,7 +199,6 @@ class CodexClient:
             self.ended(thread)
             if params["turn"].get("status") == "interrupted":
                 self.background = {k: v for k, v in self.background.items() if v != thread}
-                self.stopped(thread)
         elif method == "turn/started":
             self.turn = params["turn"]["id"]
             self.on_event("busy", True)
@@ -212,7 +209,6 @@ class CodexClient:
             self.turn = None
             if params["turn"].get("status") == "interrupted":  # Codex gives no end for a command that the owner stopped
                 self.background = {k: v for k, v in self.background.items() if v != thread}  # a helper agent goes on
-                self.stopped(thread)
             if error := params["turn"].get("error"):
                 signed_out = error.get("codexErrorInfo") == "unauthorized"
                 self.on_event("sign_in" if signed_out else "error", "" if signed_out else str(error.get("message") or "The turn ended with an error."))
@@ -225,14 +221,10 @@ class CodexClient:
             if thread == self.thread and (size := params["tokenUsage"]["last"]["inputTokens"]):
                 self.on_event("size", size)
         elif method == "item/completed" and params["item"]["type"] == "commandExecution":
-            item = params["item"]
-            self.ended(item["id"])
-            self.commands.pop(item["id"], None)
-            self.on_event("command_end", {"key": item["id"], "state": ENDS.get(item.get("status"), "stopped"), "output": item.get("aggregatedOutput"), "code": item.get("exitCode")})
+            self.ended(params["item"]["id"])
         elif method == "item/started" and params["item"]["type"] == "commandExecution":
-            self.background[params["item"]["id"]] = self.commands[params["item"]["id"]] = thread
+            self.background[params["item"]["id"]] = thread
             self.on_event("tool", f"Command: {' '.join(params['item'].get('command', '').split())[:160]}")
-            self.on_event("command", {"key": params["item"]["id"], "command": params["item"].get("command", "")})
         elif method == "item/started" and params["item"]["type"] in ("mcpToolCall", "dynamicToolCall", "webSearch", "collabAgentToolCall", "subAgentActivity"):
             self.on_event("tool", f"Tool: {params['item'].get('tool') or ('helper agent' if params['item']['type'] == 'subAgentActivity' else 'web search')}")
         elif method == "item/started" and params["item"]["type"] == "fileChange":
@@ -247,12 +239,6 @@ class CodexClient:
         if self.background.get(key):
             self.on_event("background_end", "")  # before the command goes: no moment with no command and no new pause
             self.background.pop(key, None)
-
-    def stopped(self, thread):
-        """End each command of this thread that works now."""
-        for key in [k for k, v in self.commands.items() if v == thread]:
-            del self.commands[key]
-            self.on_event("command_end", {"key": key, "state": "stopped"})
 
     def asked(self, n, method, params):
         ask = f"codex-{n}"
