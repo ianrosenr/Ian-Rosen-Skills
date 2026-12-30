@@ -46,6 +46,8 @@ def world(folder):
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
+    later = {**home_world.PR, "number": 8, "title": "Show the login errors", "url": "https://github.com/me/app/pull/8", "headRefName": "login-errors", "baseRefName": "main", "body": "## Summary\nThe form says why a login fails.\nMerge after: #7"}
+    w.set_prs([later, {**home_world.PR, "baseRefName": "main"}])  # #8 needs #7, so the list shows the order words
     (folder / "me").mkdir()
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):

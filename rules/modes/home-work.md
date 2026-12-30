@@ -52,6 +52,7 @@ EOF
 )"
 ```
 - One result for each `- ` line under `## Done when`. Ask for a test of new behavior there.
+- The work needs an open PR first -> say so under `## Decisions that apply`, and give the line for the summary: `Merge after: #<number>`. Only when the PR really needs that PR first. Two PRs that only change the same files do not need it.
 - Correct an open PR that is not from this chat -> add the line `pr: #<number>` under the title. The build then starts from the branch of that PR and pushes to it.
 - The PR has a conflict with main -> add the line `merge main: yes` under the title. Say under `## Done when` that main is merged and that the work of both sides is there.
 - The owner asks for a change after the PR is open -> write new instructions with only that change, and start a build again. Leave out the results of the earlier build: the title and `## Done when` name only what is new. The change gets the same review, and goes on the same PR.
