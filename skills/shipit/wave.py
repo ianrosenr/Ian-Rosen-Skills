@@ -90,6 +90,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     one_wave(this_full, top, log, stop_file)
     stop_file.unlink(missing_ok=True)
     started(stop_file)
+    began, chat_items = time.time(), set(os.environ.get("IRS_CHAT_ITEMS", "").split(","))  # shipit home: the items whose chat works at this start
     worktrees = top.parent / f"{top.name}-worktrees"
     this_repo = this_full.split("/")[-1]
     # An item built in another repo: its PR body says this line (build.py). Several apps can share
@@ -240,6 +241,11 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
 
+        def build_again(tid):
+            """True when the plan of a failed item was corrected before this run, and no chat of the item worked then.
+            A correction during the run waits for the next run: a chat can still write the plan."""
+            return tid not in chat_items and bool(corrected(shipit(tid), wt[tid])) and (wt[tid] / "IMPLEMENTME.md").stat().st_mtime < began
+
         def saved_pr(tid):
             """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run.
             The file names the plan: another plan can build an item with the same number in the same repo."""
@@ -320,7 +326,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 continue
             elif wt[tid].exists() and can_continue(shipit(tid)):  # a build that stopped or failed: build.py continues at the next step
                 planned.append(tid)
-            elif corrected(shipit(tid), wt[tid]):  # the plan of a failed build is corrected: build.py starts from zero
+            elif build_again(tid):  # the plan of a failed build is corrected: build.py starts from zero
                 planned.append(tid)
             elif wt[tid].exists() and build_result(shipit(tid)).get("state") in SETTLED:
                 summary.append(build_line(tid, build_result(shipit(tid))))
@@ -399,7 +405,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             if tid in jobs or tid in ended:
                 continue
             result = build_result(shipit(tid)) if on_top.get(ahead[tid]) == tid else {}
-            if result.get("state") in SETTLED and not corrected(shipit(tid), wt[tid]):
+            if result.get("state") in SETTLED and not build_again(tid):
                 summary.append(build_line(tid, result))
             elif result.get("state") == BUILT:
                 summary.append({"item": tid, "state": "planned", "detail": built_on(ahead[tid])})

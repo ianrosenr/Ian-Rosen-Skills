@@ -375,6 +375,27 @@ def test_a_corrected_plan_builds_an_item_on_an_open_pr_again(world):
     assert states(w.end(w.start()))["T-2"] == "planned" and w.count("build", "T-2") == 2 and w.count("plan", "T-2") == 1
 
 
+def test_a_run_leaves_a_corrected_item_whose_chat_works(world, monkeypatch):
+    w = world(["T-1: a (after: none)"], {"T-1": {"result": "not clean"}})
+    w.end(w.start())
+    correct(w, "T-1", {})
+    monkeypatch.setenv("IRS_CHAT_ITEMS", "T-1")  # shipit home: the chat of T-1 works
+    assert states(w.end(w.start())) == {"T-1": "not clean"} and w.count("build", "T-1") == 1
+    monkeypatch.delenv("IRS_CHAT_ITEMS")
+    assert states(w.end(w.start())) == {"T-1": "PR, no CI"} and w.count("build", "T-1") == 2
+
+
+def test_a_plan_that_is_corrected_during_a_run_waits_for_the_next_run(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"result": "not clean"}, "T-2": {"result": "failing"}})
+    w.end(w.start())
+    correct(w, "T-2", {"build": 3})
+    w.start()
+    w.until(lambda: w.count("build", "T-2") == 2)
+    correct(w, "T-1", {})
+    assert states(w.end()) == {"T-1": "not clean", "T-2": "PR, no CI"} and w.count("build", "T-1") == 1
+    assert states(w.end(w.start()))["T-1"] == "PR, no CI" and w.count("build", "T-1") == 2
+
+
 def test_restart_after_a_kill_does_not_lose_or_double_work(world):
     w = world(["T-1: a (after: none)", "T-2: b (after: none)", "T-3: c (after: none)"], {
         "T-1": {"build": 3, "touch": ["src/a.py"]},

@@ -25,7 +25,7 @@ class AutoStart:
         self.seen = {}  # repo name -> (its state, since when)
         self.last_limit = {}  # repo name -> the end of its usage limit at the last look, or 0
 
-    def hold(self, repo, look):
+    def hold(self, repo, look, busy=()):
         """Why the app starts nothing in this repo now, in words for the owner, or an empty string."""
         if (repo.common / "shipit" / "wave-stop").exists():
             return "you stopped shipit, press Build"
@@ -40,10 +40,22 @@ class AutoStart:
         limit = self.last_limit[repo.name] = self.limit(repo, look)
         if time.time() < limit:
             return f"your usage limit is reached. It goes on by itself after {usage_stop.clock(limit)}"
-        tried = self.tried.get(repo.name) or []
-        if (now := self.state(repo, look)) and tried[:2] == now and limit in (0, *tried[2:]):
+        if self.repeats(repo, self.state(repo, look, busy), busy):
             return "the last run did not build it, press Build"
         return ""
+
+    def repeats(self, repo, now, busy):
+        """True when the last start by the app was for this state. busy: a chat hides its corrected item from `now`, so from that start too."""
+        tried = self.tried.get(repo.name)
+        if not now or not tried:
+            return False
+        items = [i for i in tried[1] if " " not in i or not self.chat_works(repo, i.split()[0], busy)]
+        return [tried[0], items] == now and self.last_limit.get(repo.name, 0) in (0, *tried[2:])
+
+    @staticmethod
+    def chat_works(repo, tid, busy):
+        key = f"{repo.name}:{tid}"
+        return any(c == key or c.startswith(f"{key}:") for c in busy)
 
     @staticmethod
     def stopped_at_limit(card):
@@ -75,7 +87,7 @@ class AutoStart:
         def free(tid):
             card = cards.get(tid)
             key = f"{repo.name}:{tid}"
-            if plans.get(tid) and any(c == key or c.startswith(f"{key}:") for c in busy):
+            if plans.get(tid) and self.chat_works(repo, tid, busy):
                 return False  # a chat of the item can still change the plan
             if card and not plans.get(tid) and not self.stopped_at_limit(card) and not (card["questions"] and (Path(card["questions"]["folder"]) / "IMPLEMENTME.md").exists() and f"{card['id']}:questions" not in busy):
                 return False  # it waits for the owner. A card with questions is free when its plan has the answers (needs_owner reads them)
@@ -94,6 +106,8 @@ class AutoStart:
     def due(self, repo, look, busy=()):
         """The items to start now, or an empty list."""
         now = None if look["running"] or look["hold"] else self.state(repo, look, busy)
+        if self.repeats(repo, now, busy):  # a chat started to work after the look that gave `hold`
+            now = None
         if not now or self.seen.get(repo.name, (None,))[0] != now:
             self.seen[repo.name] = (now, time.monotonic())
             return []

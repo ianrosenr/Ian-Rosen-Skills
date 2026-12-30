@@ -2740,6 +2740,28 @@ def test_a_plan_that_is_corrected_during_a_run_starts_after_that_run(auto, h, w,
     assert auto() == 2 and auto() == 2
 
 
+def test_a_working_chat_of_a_corrected_item_does_not_repeat_the_start(auto, h, w, tmp_path):
+    only(w, "T-2", "T-4")
+    add_to(failed_build(w, "failing"), "More.")
+    (tmp_path / "ship.py").write_text(f"import os\nopen({str(tmp_path / 'starts')!r}, 'a').write('x')\nopen({str(tmp_path / 'chats')!r}, 'a').write(os.environ['IRS_CHAT_ITEMS'] + ';')")
+    chat = h.chats.add("app:T-4", "Search", w.app, repo="app", item="T-4")
+
+    def rest():
+        h.post("interrupt", {"chat": chat})
+        until(lambda: not h.chats.about(chat)["busy"])
+
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert [auto(), auto(), auto()] == [1, 1, 1]  # T-2 starts one time: the run did not build it
+    assert "press Build" in h.state[0]["hold"]
+    assert (tmp_path / "chats").read_text() == "T-4;"  # that run leaves T-4 out
+    rest()
+    assert auto() == 2 and auto() == 2
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert auto() == 2  # the same corrected plan had its start
+    rest()
+    assert auto() == 2
+
+
 @pytest.mark.parametrize("why", ["stop", "approve", "closed", "github", "full", "tick"])
 def test_no_build_starts_by_itself(auto, h, w, why):
     if why == "stop":
