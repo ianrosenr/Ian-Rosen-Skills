@@ -4,7 +4,7 @@
 export const asks = (chat) => chat.asks.length > 0 || chat.question;
 
 const isPr = (c) => /^(PR(?! closed)|plan PR|docs PR)/.test(c.state);
-const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question";
+const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question" || c.checkfix?.kind === "failed";
 
 // One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item.
 // A PR from a fork gets a chat only by the card id.
@@ -21,9 +21,11 @@ export const inSession = (sessions) => new Set(sessions.map((x) => x.chat));
 
 function notReady(card) {
   // {part, why} of a PR that no agent works on, and that the owner cannot merge now. null: the owner can merge it. card.works says that the app corrects it.
-  const kind = card.conflict?.kind, pr = card.pr, failed = pr?.checks === "failed";
+  const kind = card.conflict?.kind, fix = card.checkfix?.kind, pr = card.pr, failed = pr?.checks === "failed";
   if (kind === "later") return { part: "Working", why: "the app corrects its conflict after a usage limit" };
   if (card.away) return { part: "Tasks", why: "its repo is not in the window" };
+  if (fix === "later") return { part: "Working", why: "the app corrects its failed check after a usage limit" };
+  if (fix === "wait") return { part: "Working", why: "GitHub does not say yet why its check failed" };
   const why = [kind === "failed" || kind === "off" || pr?.conflict ? "the app does not correct its conflict with main" : "", failed ? "a check failed" : ""].filter(Boolean).join(" · ");
   if (why) return { part: "Tasks", why };
   if (pr?.checks === "running") return { part: "Working", why: "checks run" };

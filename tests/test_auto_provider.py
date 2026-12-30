@@ -30,8 +30,10 @@ LATER = time.time() + 7200
 
 
 @pytest.fixture
-def usage(monkeypatch):
+def usage(monkeypatch, tmp_path):
     """Give the usage of each provider: usage({provider: percent, or a list of limits, or None for a read that failed, or False for not signed in})."""
+    monkeypatch.setattr(usage_limits, "FILE", tmp_path / "config" / "usage.json")  # also for a test file outside this folder, which gets no conftest.py
+    monkeypatch.setattr(providers, "CHOICE", tmp_path / "config" / "provider")
     asked = []
 
     def give(numbers):
@@ -145,6 +147,37 @@ def test_a_full_provider_counts_as_full_until_its_limit_starts_again(usage, monk
     assert providers.pick("standard") == (SECOND, f"{providers.name(FIRST)} reached its usage limit")
     monkeypatch.setattr(usage_limits.time, "time", lambda: LATER + 1)
     assert usage_limits.full_until(FIRST) == 0 and providers.pick("standard")[0] == FIRST
+
+
+def at(monkeypatch, seconds):
+    """The clock shows a time that is `seconds` from now."""
+    now = time.time() + seconds
+    monkeypatch.setattr(usage_limits.time, "time", lambda: now)
+
+
+@pytest.mark.parametrize("provider", providers.PROVIDERS)
+def test_new_numbers_end_a_wrong_mark_before_its_time(usage, monkeypatch, provider):
+    usage({provider: [{"name": "Session", "percent": 55, "resets": LATER}, {"name": "Week", "percent": 70, "resets": LATER}]})
+    usage_limits.mark_full(provider, "m", LATER)
+    assert usage_limits.about(provider, fresh=True)["full_until"] == LATER  # the numbers can be late, so the mark counts for some minutes
+    at(monkeypatch, usage_limits.KEEP + 1)
+    assert usage_limits.full_until(provider) == 0 and usage_limits.percent(provider, "m") == 70
+
+
+@pytest.mark.parametrize("provider", providers.PROVIDERS)
+@pytest.mark.parametrize("numbers", [100, None, [], [{"name": "Session", "percent": None, "resets": LATER}], [{"name": "Session", "percent": 5}, {"name": "Week (Big)", "percent": 99, "model": "Big"}]])
+def test_a_mark_stays_when_the_numbers_do_not_show_that_it_is_wrong(usage, monkeypatch, provider, numbers):
+    usage({provider: numbers})
+    usage_limits.mark_full(provider, "m", LATER)
+    at(monkeypatch, usage_limits.KEEP + 1)
+    assert usage_limits.full_until(provider) == LATER and usage_limits.percent(provider, "m") == 100
+
+
+def test_a_mark_of_an_older_version_ends_too(usage):
+    usage({FIRST: 55})
+    usage_limits.mark_full(FIRST, "m", LATER)
+    usage_limits.FILE.write_text(json.dumps({FIRST: {"at": 0, "ready": True, "limits": None, "full_until": LATER}}))
+    assert usage_limits.percent(FIRST, "m") == 55
 
 
 def test_the_end_of_a_full_limit_comes_from_the_usage_when_the_session_did_not_say_it(usage):

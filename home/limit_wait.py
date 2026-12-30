@@ -98,7 +98,7 @@ class LimitWait:
         with chats.lock:
             if not (wait := self.current(chat, wait)):
                 return True
-            if self.busy(chat):
+            if self.busy(chat) or chats.gate():  # gate: a new version waits, and no new answer starts
                 return False
             sent = [(entry, text, [chats.images(chat) / n for n in names]) for entry, text, names in wait["sent"]]
             again = bool(sent) and not wait["did"]

@@ -55,6 +55,23 @@ if not sys.argv[2:]:
 '''
 
 
+def corrections(w):
+    """One PR for each state of the correction of a failed check, and its state file. No script of a correction starts: each state says that one ran."""
+    mine = {**home_world.PR, "baseRefName": "main", "author": {"login": "me"}, "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "FAILURE", "name": "test"}]}
+    states = {11: ("Keep the list sorted", "keep-sorted", {"state": "works", "pid": os.getpid()}),  # the false ps says that this process is the script
+              12: ("Set the upload limit", "upload-limit", {"state": "failed", "head": "abc123", "text": "The test needs a key that only you can add in the settings of the repo."}),
+              13: ("Correct the date format", "date-format", {"state": "corrected", "files": ["src/dates.py"], "code": ["src/dates.py"]})}
+    (Path(os.environ["HOME"]) / "fix").write_text(str(os.getpid()))  # this process is its script, for the false ps
+    folder = w.app / ".git" / "shipit" / "checks"
+    folder.mkdir(parents=True, exist_ok=True)
+    prs = []
+    for number, (title, branch, state) in states.items():
+        (folder / f"{number}.json").write_text(json.dumps(state))
+        passed = {"statusCheckRollup": home_world.PR["statusCheckRollup"]} if state["state"] == "corrected" else {}
+        prs.append({**mine, "number": number, "title": title, "url": f"https://github.com/me/app/pull/{number}", "headRefName": branch, "body": f"## Summary\n{title}.", **passed})
+    return prs
+
+
 # A draft chunk after the plan of home_world: its grill session waits for the check mark.
 DRAFT = """### Chunk 2: Search | status: draft
 - [ ] Grill session
@@ -78,7 +95,9 @@ def world(folder):
     (w.app / "plan.md").write_text(home_world.PLAN + DRAFT)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
-                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
+                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\n"
+                       "[ \"$4\" = \"$(cat \"$HOME/fix\" 2>/dev/null)\" ] && exec echo 'python3 checks_pr.py'\n"  # the correction of PR 11
+                       "kill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
@@ -108,11 +127,15 @@ def main(folder):
     w = world(folder / "world")
     import actions
     import builds
-    import conflicts
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     builds.SCRIPT = folder / "world" / "bin" / "work.py"
     (folder / "home").mkdir()
+    reading = w.root / "reading"  # a repo with no plan.md: the app only looks at it
+    for args in (["init", "-q", "-b", "main", str(reading)], ["-C", str(reading), "remote", "add", "origin", "https://github.com/me/reading.git"]):
+        subprocess.run(["git", *args], check=True)
+    pr = {**home_world.PR, "number": 3, "title": "Add the list of books", "url": "https://github.com/me/reading/pull/3", "headRefName": "books", "mergeable": "CONFLICTING"}
+    app.repos.open_prs = lambda name, real=app.repos.open_prs: [pr] if name == "me/reading" else real(name)  # the false gh has one list for each repo
     item = w.app / ".git" / "shipit" / "T-4"  # the major steps on the page of an item
     item.mkdir(parents=True, exist_ok=True)
     now = time.time()
@@ -124,7 +147,7 @@ def main(folder):
     (item / "review-1.json").write_text('{"verdict": "findings"}')
     for name, ago in (("impl-1.json", 520), ("review-1.json", 320)):
         os.utime(item / name, (now - ago,) * 2)
-    home = app.Home(folder / "home", w.root, app.page.PORT)
+    home = app.Home(folder / "home", w.root, app.page.PORT, folder / "home" / "repos.txt")
     home.page = app.page.URL
     for r in home.repos.values():
         r.refresh()
@@ -140,30 +163,16 @@ def main(folder):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
     held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
-    # The app starts a false correction. It ends after time for a picture of its row.
-    script = folder / "conflict_pr.py"
-    conflicts.SCRIPT = script
-    conflicts.CALM = 2
-    home.conflicts.refresh()
-    fix = {**w.later, "number": 11, "url": "https://github.com/me/app/pull/11", "title": "Fix the signup form", "headRefName": "signup-form", "author": {"login": "me"}, "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
-    prs = [{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held]
-    corrected = json.dumps([*prs, {**fix, "mergeable": "MERGEABLE"}])
-    script.write_text(f"""import os, time
-from pathlib import Path
-parent, end = os.getppid(), time.monotonic() + 90
-while time.monotonic() < end and os.getppid() == parent:
-    time.sleep(1)
-if os.getppid() == parent:
-    prs = Path({str(w.prs)!r})
-    part = prs.with_suffix(".part")
-    part.write_text({corrected!r})
-    part.replace(prs)
-""")
-    w.set_prs([*prs, fix])
+    fix = {**w.later, "number": 14, "url": "https://github.com/me/app/pull/14", "title": "Fix the signup form", "headRefName": "signup-form", "author": {"login": "me"}, "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w), fix])  # the fix waits: a correction of a check runs in the repo
     for r in home.repos.values():
         r.refresh()
+    home.conflicts.refresh()  # the name of the owner: the app corrects only their PRs
     home.look()
     home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
+    import restart
+    restart.decide = lambda home: False  # no restart in the test: the window shows a new version that waits, and a queue when no question is open
+    home.versions.running, home.versions.pending = "1a2b3c4d5e6f", "6f5e4d3c2b1a"
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")

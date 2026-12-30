@@ -13,6 +13,7 @@ from build_world import CLEAN, CODE, IMPLEMENTME, SHIPIT, World
 sys.path.insert(0, str(SHIPIT))
 import chunk_report  # noqa: E402
 import run_record  # noqa: E402
+import run_report  # noqa: E402
 import settings  # noqa: E402
 import wave  # noqa: E402
 import wave_report  # noqa: E402
@@ -195,6 +196,11 @@ def test_each_state_has_its_next_step():
     states = set(re.findall(r'"state": "([^"]+)"', source)) | set(re.findall(r'(?:verdict = |return )\("([^"]+)", ', source)) | set(wave.CHECKS.values())
     states |= {run_record.NOT_CLEAN, run_record.ANDON, run_record.FAILING, run_record.FAILED, run_record.PAUSED, run_record.STOPPED, "PR, CI not done", "PR, CI failed", "merged in homelab"}
     assert len(states) > 25 and not [s for s in states if s != "OPEN" and wave_report.next_step(s) is None]
+
+
+def test_a_pr_with_a_conflict_tells_the_owner_to_merge_main_first():
+    r = {"folder": "app", "item": "T-1", "state": run_report.PR, "pr": "7", "checks": "checks: not started: the PR has a conflict with main"}
+    assert run_report.next_step(r).startswith("Merge main into the branch of PR #7")
 
 
 def test_the_reasons_for_a_review_are_short_lines_with_no_repeat():

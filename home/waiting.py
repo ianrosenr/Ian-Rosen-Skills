@@ -11,7 +11,7 @@ def asks(chat):
 
 
 def has_question(card):
-    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question"
+    return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question" or (card.get("checkfix") or {}).get("kind") == "failed"
 
 
 def card_of(chat, cards):
@@ -26,11 +26,15 @@ def card_of(chat, cards):
 
 def not_ready(card):
     """(part, why) of a PR that no agent works on, and that the owner cannot merge now. None: the owner can merge it. card["works"] says that the app corrects it."""
-    kind, pr = (card.get("conflict") or {}).get("kind"), card["pr"] or {}
+    kind, fix, pr = (card.get("conflict") or {}).get("kind"), (card.get("checkfix") or {}).get("kind"), card["pr"] or {}
     if kind == "later":
         return "Working", "the app corrects its conflict after a usage limit"
     if card.get("away"):
         return "Tasks", "its repo is not in the window"
+    if fix == "later":
+        return "Working", "the app corrects its failed check after a usage limit"
+    if fix == "wait":
+        return "Working", "GitHub does not say yet why its check failed"
     conflict = "the app does not correct its conflict with main" if kind in ("failed", "off") or pr.get("conflict") else ""
     if why := " · ".join(x for x in (conflict, "a check failed" if pr.get("checks") == "failed" else "") if x):
         return "Tasks", why
@@ -69,7 +73,7 @@ def card_line(card, cards, chats, runs):
     pr = card["pr"]
     head = f"{card['id']} {card['name']} [{card['state']}] {card['url']}"
     head += f" ({card['order']})" if card.get("order") else ""
-    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
+    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {(card.get('conflict') or card.get('checkfix') or {}).get('text', '')}".rstrip()
     hold = f" On hold: {card['held']['reason']}" if card.get("held") else ""
     if part == "Questions":
         if chat:
