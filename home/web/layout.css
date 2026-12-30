@@ -5,23 +5,20 @@
 @property --rail { syntax: "*"; inherits: false; }
 @property --pane { syntax: "*"; inherits: false; }
 @property --card { syntax: "*"; inherits: false; }
-@property --term-lead { syntax: "*"; inherits: false; }
-@property --term-lead-grow { syntax: "*"; inherits: false; }
-@property --term-item { syntax: "*"; inherits: false; }
-@property --term-item-grow { syntax: "*"; inherits: false; }
+@property --right { syntax: "*"; inherits: false; }
+@property --bottom { syntax: "*"; inherits: false; }
+@property --split-right { syntax: "*"; inherits: false; }
+@property --split-bottom { syntax: "*"; inherits: false; }
 
 @media not all and (max-width: 720px) {
   #app { position: relative; grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr); }
-  #pane { --card: inherit; --term-item: inherit; --term-item-grow: inherit; }
-  #lead { --term-lead: inherit; --term-lead-grow: inherit; }
+  #pane { --card: inherit; }
+  #right { --split-right: inherit; }
+  #bottom { --split-bottom: inherit; }
   .card { --card: inherit; flex: 0 1000 var(--card, auto); min-height: max(40px, min(72px, var(--card, 72px))); max-height: var(--card, 52%); align-content: start; }
   .card.first { max-height: var(--card, 68%); }
   #lead .log { min-height: 60px; }
   #pane .log { min-height: 120px; }
-  #pane[data-card] .log, #pane[data-term-item] .log, #pane:has(> .term-place:not(:empty)) .log { min-height: 60px; } /* a set size or open commands: the chat can get smaller */
-  #lead .term-place { --term-lead: inherit; --term-lead-grow: inherit; flex: var(--term-lead-grow, 1.2) 1 var(--term-lead, 0%); }
-  #pane .term-place { --term-item: inherit; --term-item-grow: inherit; flex: var(--term-item-grow, 1.2) 1 var(--term-item, 0%); }
-  #lead .term-place:not(:empty), #pane .term-place:not(:empty) { min-height: 48px; }
   #rail .repo { flex-wrap: wrap; }
 
   /* A group of the list is never taller than the window: more scrolls inside it. So the first move of its border cannot cut it. Its heading always shows. */
@@ -50,7 +47,7 @@
   .border.level::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 9px; }
   .border.level::after { left: 0; right: 0; top: -1px; height: 2px; }
   .border.of-group { margin-block: calc(var(--s5) / -2); } /* in the middle of the space between two groups */
-  .usage[hidden] + .border, .border:has(+ .term-place:empty) { display: none; }
+  .usage[hidden] + .border { display: none; }
   .border:hover::after, .border[data-on]::after { background: var(--accent); }
   .border:focus-visible { outline: none; }
   .border:focus-visible::after { background: var(--focus); }
@@ -68,5 +65,4 @@
 
 @media not all and (max-width: 1080px) {
   #app.open { grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr) minmax(260px, var(--pane, calc((100% - var(--rail, 280px)) * 1.15 / 2.15))); }
-  #pane .term-place { flex-basis: var(--term-item, 120px); }
 }

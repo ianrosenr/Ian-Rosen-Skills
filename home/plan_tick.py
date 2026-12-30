@@ -14,13 +14,13 @@ from plan_md import check_items, plan_checks
 from shell import Stop, common_dir, run
 
 ONE = threading.Lock()  # one change of a plan at a time: two of them would conflict on lines near each other
-FILES = "number,url,headRefOid,files"
+FILES = "number,url,headRefName,headRefOid,files,isCrossRepository"
 
 
 def open_pr(top, plan, tid):
     """An open PR that checks exactly this item and changes no other file: for example one that a chat opened. Or None."""
     for pr in json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "50", "--json", FILES, cwd=top) or "[]"):
-        if [f["path"] for f in pr.get("files") or []] != ["plan.md"]:
+        if pr.get("isCrossRepository") or [f["path"] for f in pr.get("files") or []] != ["plan.md"]:  # anyone can open a fork PR
             continue
         run("git", "fetch", "-q", "origin", f"pull/{pr['number']}/head", cwd=top, check=False)
         if plan_checks(plan, run("git", "show", f"{pr['headRefOid']}:plan.md", cwd=top, check=False)) == {tid}:
@@ -52,7 +52,7 @@ def new_pr(top, tid):
     url = drafts.create(top, ["--head", branch, "--base", "main", "--title", f"Plan: {tid} done", "--body", text], print).splitlines()[-1]
     number = int(url.rsplit("/", 1)[-1])
     drafts.register(common_dir(top), number, branch, sha)
-    return {"number": number, "url": url, "headRefOid": sha, "files": [{"path": "plan.md"}]}
+    return {"number": number, "url": url, "headRefName": branch, "headRefOid": sha, "files": [{"path": "plan.md"}]}
 
 
 def main_plan(top):

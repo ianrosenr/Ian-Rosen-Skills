@@ -13,7 +13,10 @@ import time
 
 import pytest
 
+import home_world  # noqa: F401  (it adds skills/shipit to the path)
 from wave_program import SHIPIT, wave_program  # noqa: F401  (SHIPIT: for test_wave_loop_gaps.py)
+
+import holds  # noqa: E402
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import fcntl, json, os, re, subprocess, sys, time
@@ -112,6 +115,9 @@ extra = json.loads((tmp / "gh.json").read_text()) if (tmp / "gh.json").exists() 
 if a[:2] == ["pr", "checks"]:
     print(json.dumps([{"name": "ci", "bucket": "pass", "link": ""}]))
     sys.exit()
+if a[:2] == ["pr", "comment"] and (tmp / "hold-at-comment").exists():  # a hold that comes a moment before the merge
+    held = tmp / "app" / ".git" / "shipit" / "holds.json"
+    held.write_text(json.dumps({"holds": [{"item": "T-1", "reason": "old length", "after": "", "id": 1}]}))
 if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
     sys.exit()
 if a[:2] == ["pr", "view"]:
@@ -642,6 +648,52 @@ def test_with_auto_merge_off_shipit_only_says_what_it_would_merge(world):
     assert states(w.end()) == {"T-1": "PR"}
     assert "shipit would merge it" in w.log()
     assert w.pr_open("T-1") and not w.gh("pr", "merge") and len(w.gh("pr", "comment")) == 1
+
+
+def test_a_hold_stops_the_merge_also_after_the_verdict_no_reason_for_the_owner(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.app / ".git" / "irs-owner-merges").touch()
+    w.start()
+    w.end()
+    assert "shipit would merge it" in w.log()
+    (w.app / ".git" / "irs-owner-merges").unlink()
+    holds.save(w.app / ".git", [{"item": "T-1", "reason": "old length", "after": "", "id": 1}])
+    w.start()
+    out = w.end()
+    assert states(out) == {"T-1": "PR open"} and not w.gh("pr", "merge") and len(w.gh("pr", "comment")) == 1
+    assert "on hold: old length" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
+
+
+def test_a_fork_pr_with_the_branch_name_of_a_held_item_is_not_its_pr(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.app / ".git" / "irs-owner-merges").touch()
+    w.start()
+    w.end()
+    (w.app / ".git" / "irs-owner-merges").unlink()
+    prs = json.loads((w.tmp / "prs.json").read_text())
+    holds.save(w.app / ".git", [{"pr": prs[0]["number"], "item": "T-1", "reason": "old length", "after": "", "id": 1}])
+    (w.tmp / "prs.json").write_text(json.dumps([{**prs[0], "number": 99, "url": "https://x/pull/99", "isCrossRepository": True}, *prs]))
+    w.start()
+    assert states(w.end()) == {"T-1": "PR open"} and not w.gh("pr", "merge")
+
+
+def test_the_end_of_a_run_says_a_hold_also_on_a_pr_that_shipit_does_not_check(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})  # no CI: shipit does not come to the check of the hold
+    holds.save(w.app / ".git", [{"item": "T-1", "reason": "old length", "after": "", "id": 1}])
+    w.start()
+    out = w.end()
+    assert "on hold: old length" in out["items"][0]["detail"]
+
+
+def test_a_hold_that_comes_a_moment_before_the_merge_stops_it(world):
+    w = world(["T-1: a (after: none)"], {"T-1": code("n1")})
+    critical_list(w)
+    (w.tmp / "hold-at-comment").touch()
+    w.start()
+    assert states(w.end()) == {"T-1": "PR"}
+    assert "on hold: old length" in w.log() and w.pr_open("T-1") and not w.gh("pr", "merge")
 
 
 def test_by_default_shipit_merges_safe_items_one_after_the_other(world):

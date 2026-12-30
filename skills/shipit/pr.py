@@ -7,6 +7,7 @@
 
 It stops at the first problem and changes nothing after it: a failed check, no check, a conflict with main, or changes with no commit.
 It prints one line for each step. The last line starts with `done:` or `stopped:`, and exit code 1 means stopped.
+It does not merge a PR that is on hold (holds.py).
 It never uses a force push or `--admin`. An agent that shipit started cannot use it.
 """
 
@@ -17,6 +18,7 @@ import time
 from pathlib import Path
 
 import checks
+import holds
 from shell import Stop, run, stop
 from worktrees import drop_merged
 
@@ -95,8 +97,11 @@ def open_pr(title, text, merge):
     print("checks: pass")
     if not merge:
         return f"{pr['url']} waits for the owner"
-    if (Path(run("git", "rev-parse", "--git-common-dir")) / OFF).exists():
+    common = Path(run("git", "rev-parse", "--git-common-dir"))
+    if (common / OFF).exists():
         stop(f"the owner merges in this repo (.git/{OFF})")
+    if hold := holds.find(common, number=number, branch=branch):  # after the checks: a hold can come in that time
+        stop(f"the PR is {holds.said(hold)}")
     run("gh", "pr", "merge", str(number), "--squash", "--match-head-commit", sha)
     if view(number)["state"] != "MERGED":
         stop("GitHub did not merge the PR yet")

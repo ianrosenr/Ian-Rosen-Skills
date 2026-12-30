@@ -34,8 +34,7 @@ BORDERS = {
     "Width of the list": (1, 0),
     "Width of the open item": (-1, 0),
     "Height of the facts of the item": (0, 1),
-    "Height of the commands of the lead agent": (0, -1),
-    "Height of the commands of the item": (0, -1),
+    "Height of the bottom panes": (0, -1),
     "Height of Chats": (0, 1),
 }
 TEXT = "This sentence is long, so the text wraps in a different way at each width. " * 3
@@ -105,8 +104,8 @@ def main():
         page.locator("#rail button.row", has_text="Login page").first.click()
         for part in ("#lead", "#pane"):
             page.wait_for_function(f"() => document.querySelectorAll('{part} .msg').length >= {MESSAGES}", timeout=60000)
-            page.locator(f"{part} .head button", has_text="Terminal").click()
-            page.locator(f"{part} .term article").first.wait_for()
+        page.locator("#pane .head button", has_text="Agent commands").click()
+        page.locator("#commands .term article").first.wait_for()
         for log in page.locator(".log").all():  # the owner reads in the middle of the chat
             log.evaluate("log => { log.scrollTop = log.scrollHeight / 2; }")
         print(f"Chrome {browser.version}, 1400x800, {MESSAGES} messages in each of 2 chats. Code: {CODE.name}")

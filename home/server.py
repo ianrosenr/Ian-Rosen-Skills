@@ -5,6 +5,10 @@ Then it has a cookie for one year. The app keeps only a hash of the cookie, so a
 The keys of the agents open only `/agent`: they cannot merge. Each chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
 The key `lead`, the keys of the chats and their secret are in no file.
+A terminal of the window (terminals.py) needs the cookie and also the terminal key of that login: no key of an agent reaches it.
+A browser sends the cookie to each server on 127.0.0.1, whatever its port. So the terminal key is not a cookie: only the page of the app has it,
+in its storage, and sends it in a header. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
+Before the page sends the key, the app proves with /api/peer that it is the app: another program can listen on its port while it is down.
 """
 
 import base64
@@ -12,7 +16,10 @@ import hashlib
 import hmac
 import json
 import queue
+import re
 import secrets
+import select
+import socket
 import threading
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,10 +31,13 @@ from chats import LEAD
 
 WEB = Path(__file__).resolve().parent / "web"
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
-SAFE = {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+SAFE = {"Content-Security-Policy": "default-src 'self'; style-src-elem 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 COOKIE = "shipit_home"
 YEAR = 365 * 24 * 3600
+PROOF = "proof:"  # this entry in the file of the logins is not a hash: the secret of the proofs
+TERMINAL_KEY = "X-Terminal-Key"
+LOCKED = "This browser cannot open a terminal yet."
 LIMIT = 1_000_000  # bytes of one request
 SEND_LIMIT = 28_000_000  # a message with images: 20 MB of images (pictures.py) as base64, and its text. nginx.conf has the same limit
 
@@ -62,7 +72,7 @@ class Windows:
 
 
 class Doors:
-    """Who can get in. file: the hashes of the cookies."""
+    """Who can get in. file: the hashes of the cookies, and of the terminal keys. Also the secret of the proofs (peer())."""
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
@@ -95,11 +105,35 @@ class Doors:
 
     def new_cookie(self):
         cookie = secrets.token_urlsafe(32)
+        self.keep(cookie)
+        return cookie
+
+    def keep(self, login):
         with self.lock:
-            self.windows.add(self.mark(cookie))
+            self.windows.add(self.mark(login))
             self.file.touch(mode=0o600)
             self.file.write_text(json.dumps(sorted(self.windows)))
-        return cookie
+
+    def terminal_key(self, cookie):
+        """A new key that opens the terminals, only together with this cookie."""
+        key = secrets.token_urlsafe(32)
+        self.keep(f"{cookie} {key}")
+        return key
+
+    def peer(self, name):
+        """The secret of one browser, with which the app proves to it that it is the app. It opens nothing."""
+        with self.lock:
+            secret = next((x for x in self.windows if x.startswith(PROOF)), None)
+            if not secret:
+                secret = PROOF + secrets.token_hex(32)
+                self.windows.add(secret)  # in the file with the logins: the next keep() writes it
+        return hmac.new(secret.encode(), name.encode(), hashlib.sha256).hexdigest()
+
+    def proof(self, name, nonce):
+        return hmac.new(self.peer(name).encode(), nonce.encode(), hashlib.sha256).hexdigest()
+
+    def opens_terminals(self, cookie, key):
+        return self.mark(f"{cookie} {key}") in self.windows
 
     def knows(self, cookie):
         return self.mark(cookie) in self.windows
@@ -124,7 +158,7 @@ def cookie_line(cookie):
 
 
 def make_server(home, port=0):
-    """home: the object that does the work (home.py). It has `windows`, `doors`, `page` (the address of the window), allow() (asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
+    """home: the object that does the work (home.py). It has `windows`, `doors`, `terminals`, `page` (the address of the window), allow() and allow_terminal(code) (each asks the owner), get(path, query), image(query), post(path, data) and agent(do, words, caller)."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -145,9 +179,17 @@ def make_server(home, port=0):
             host = self.headers.get("Host")
             return host in (f"127.0.0.1:{self.server.server_port}", urlsplit(page.URL).netloc) and self.headers.get("Origin") in (None, f"http://{host}")
 
+        def cookie(self):
+            found = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+            return found.value if found else ""
+
         def owner(self):
-            cookie = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
-            return bool(cookie) and home.doors.knows(cookie.value)
+            cookie = self.cookie()
+            return bool(cookie) and home.doors.knows(cookie)
+
+        def shell(self):
+            """True when this browser can use a terminal."""
+            return self.owner() and home.doors.opens_terminals(self.cookie(), self.headers.get(TERMINAL_KEY, ""))
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -163,6 +205,12 @@ def make_server(home, port=0):
                 return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
                 return self.events()
+            if url.path == "/api/terminal_stream":
+                if not self.shell():
+                    return self.reply(403, {"error": LOCKED})
+                return self.terminal_stream(query)
+            if url.path == "/api/peer":  # before the page sends its terminal key
+                return self.reply(200, {"proof": home.doors.proof(query.get("name", ""), query.get("nonce", ""))})
             if url.path == "/api/image":
                 return self.image(query)
             if url.path.startswith("/api/"):
@@ -194,6 +242,15 @@ def make_server(home, port=0):
                 return self.reply(403, {"error": "You did not allow it."})
             if not self.owner() or not self.path.startswith("/api/"):
                 return self.reply(403, {"error": "This browser is not logged in."})
+            if self.path == "/api/unlock":  # the first "Terminal" of this browser
+                code = str(data.get("code", ""))
+                if self.headers.get("Origin") and re.fullmatch("[0-9]{4}", code) and home.allow_terminal(code):  # the code goes into the dialog
+                    name = secrets.token_hex(8)
+                    peer = f"{name}:{home.doors.peer(name)}"  # before terminal_key(), which writes the file
+                    return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie()), "peer": peer})
+                return self.reply(403, {"error": "You did not allow it."})
+            if self.path.startswith("/api/terminal_") and not self.shell():
+                return self.reply(403, {"error": LOCKED})
             self.answer(lambda: home.post(self.path[5:], data) or {})
 
         def image(self, query):
@@ -212,15 +269,34 @@ def make_server(home, port=0):
             except Exception as e:  # a ValueError has a text for the owner
                 self.reply(400, {"error": str(e) or type(e).__name__})
 
+        def stream_head(self):
+            """The start of server-sent events."""
+            self.close_connection = True
+            self.send_response(200)
+            for name, value in {**SAFE, "Content-Type": "text/event-stream", "Connection": "close"}.items():
+                self.send_header(name, value)
+            self.end_headers()
+
+        def terminal_stream(self, query):
+            """The output of all terminals, on one connection of the window. It has no queue, so a flood cuts nothing off."""
+            self.connection.settimeout(60)  # a window that reads nothing does not hold this thread for all time
+            def gone():  # an open window sends nothing more, so input that can be read and is empty is its end
+                return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+
+            try:
+                stream = home.terminals.stream(query.get("at", ""), gone=gone)
+                self.stream_head()
+                for event in stream:
+                    self.wfile.write(b": alive\n\n" if event is None else f"data: {json.dumps(event)}\n\n".encode())
+                    self.wfile.flush()
+            except OSError:
+                pass  # the window closed
+
         def events(self):
             """Server-sent events: the browser connects again by itself."""
             q = home.windows.add()
-            self.close_connection = True
             try:
-                self.send_response(200)
-                for name, value in {**SAFE, "Content-Type": "text/event-stream", "Connection": "close"}.items():
-                    self.send_header(name, value)
-                self.end_headers()
+                self.stream_head()
                 while True:
                     try:
                         event = q.get(timeout=15)

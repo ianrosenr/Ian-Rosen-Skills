@@ -26,6 +26,7 @@ import commands  # noqa: E402
 import contracts  # noqa: E402
 import drafts  # noqa: E402
 import home as app  # noqa: E402
+import holds  # noqa: E402
 import plan_merge  # noqa: E402
 import plan_tick  # noqa: E402
 import pictures  # noqa: E402
@@ -788,7 +789,7 @@ def test_a_slow_reading_of_the_usage_blocks_no_request_and_not_the_start_of_the_
     until(lambda: not h.chosen.busy.locked())
 
 
-# ---------------------------------------------------------------- the commands of the terminal panel
+# ---------------------------------------------------------------- the commands for "Agent commands"
 
 
 def shell(h, chat, *ran):
@@ -1165,7 +1166,7 @@ def test_the_pr_that_a_chat_opened_for_the_task_is_used(w, tmp_path, monkeypatch
     git(w.app, "commit", "-qam", "tick")
     git(w.app, "push", "-q", "origin", "HEAD:refs/heads/chat")
     sha = git(w.app, "rev-parse", "HEAD")
-    w.set_prs([{"number": 5, "url": "u5", "headRefOid": sha, "files": [{"path": "plan.md"}, {"path": "a.py"}]}, {"number": 6, "url": "u6", "headRefOid": sha, "files": [{"path": "plan.md"}]}])
+    w.set_prs([{"number": 4, "url": "u4", "headRefOid": sha, "isCrossRepository": True, "files": [{"path": "plan.md"}]}, {"number": 5, "url": "u5", "headRefOid": sha, "files": [{"path": "plan.md"}, {"path": "a.py"}]}, {"number": 6, "url": "u6", "headRefOid": sha, "files": [{"path": "plan.md"}]}])
     assert plan_tick.tick(w.app, "T-3") == "" and [c[2] for c in w.calls("gh") if "merge" in c] == ["6"]
     assert not git(hub, "branch", "--list", "done-*")
 
@@ -1296,6 +1297,20 @@ def test_a_pr_of_a_box_that_cannot_merge_shows_again_and_the_lead_chat_says_why_
     see(h)
     assert len(merges(w)) == 1 and "app:pr-8" in cards(h)
     assert "a review is required" in said(h, LEAD, "note")[1] and len(said(h, LEAD, "note")) == 2
+
+
+def test_the_app_merges_a_held_pr_of_a_box_only_after_the_hold_ends(h, w, tmp_path):
+    on_github(w, tmp_path)
+    pr = box_pr(w)
+    common = h.repos["app"].common
+    holds.save(common, [{"pr": 8, "reason": "old", "after": "", "id": 1}])
+    see(h)
+    assert not merges(w) and cards(h)["app:pr-8"]["held"]["reason"] == "old"
+    h.merges.merge(h.repos["app"], 8, pr["headRefOid"])  # the hold came after the app chose to merge it
+    assert not merges(w) and not h.merges.refused and not said(h, LEAD, "note")
+    holds.save(common, [])
+    see(h)
+    assert len(merges(w)) == 1
 
 
 def test_the_off_file_and_a_task_that_is_checked_now(h, w, tmp_path):
