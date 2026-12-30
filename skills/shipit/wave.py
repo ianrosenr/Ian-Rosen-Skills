@@ -1,7 +1,7 @@
 """The wave of shipit: builds each item that can start, and keeps the open PRs up to date. ship.py starts it in the main folder of the app repo.
 
 A wave is the unchecked items of ready chunks whose `after:` items are all checked on main.
-Each item gets its own git worktree, one fresh `claude -p` session that plans it (rules/modes/planner-wave.md), and then build.py, which builds it.
+Each item gets its own git worktree, one fresh headless session that plans it (rules/modes/planner-wave.md), and then build.py, which builds it.
 An item builds when its own IMPLEMENTME.md is ready. It does not wait for the other items.
 An item whose `touch` files overlap an item that builds or has an open PR waits until that PR is merged.
 The script looks at GitHub every POLL seconds. After each merge by shipit, it starts each item that can now start.
@@ -33,14 +33,15 @@ from pathlib import Path
 import automerge
 import decisions_md
 import plan_pr
+import providers
 from failure_report import fact, failure_report, save_failure_report, stopped_next
 from implementme_md import bad_touch, compared, questions, questions_none, touch_files, warnings
 from item_prs import ItemPrs
 from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
-from run_record import PR, SETTLED, archive, can_continue, read_json, write_json
+from run_record import BUILT, OUTDATED, PR, SETTLED, archive, can_continue, read_json, write_json
 from run_record import result as build_result
-from sessions import claude, session, stop_all
+from sessions import headless, session, stop_all
 from shell import Stop, common_dir, run, stop
 from run_lock import one_wave
 from worktrees import drop_merged, earlier_build, lost_build, make_branch, move_to, plan_changes, plan_stale, remove
@@ -52,6 +53,10 @@ POLL = 30
 # Seconds that the run waits for GitHub (checks, an update with main, a merge) when no session runs. Then it reports.
 WAIT_LIMIT = 1200
 LIMIT = 4  # items at the same time: each one that runs, and each PR that waits for the owner
+
+
+def built_on(needs):
+    return f"it is built and reviewed; its PR opens when the PR of {needs} is merged"
 
 
 def build_line(tid, result):
@@ -103,10 +108,10 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             with log.open("a") as f:  # with the offset: the Mac can change its time zone during a run
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S %z')} {tid}: {state}: {detail}\n")
 
-    def build_item(wt, run_dir, ticks):
+    def build_item(wt, run_dir, ticks, on=None):
         """Runs in a thread: build.py builds the item, opens its PR and waits for the checks. Return (its output, result.json)."""
         (run_dir / "result.json").unlink(missing_ok=True)  # of the run that stopped
-        command = [*BUILD, "--wave", "--stop-file", str(stop_file), *(["--tick", ",".join(ticks)] if ticks else [])]
+        command = [*BUILD, "--wave", "--stop-file", str(stop_file), *(["--tick", ",".join(ticks)] if ticks else []), *(["--on", on] if on else [])]
         stdout, stderr, _ = session(command, wt, dict(os.environ), None)  # no time limit: build.py has one for each agent
         (run_dir / "build.log").write_text(stdout + stderr)
         return stderr or stdout, build_result(run_dir)
@@ -122,6 +127,8 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         if job["kind"] == "plan":
             result = job["future"].result()
             sessions.setdefault(tid, {})["implementme"] = result[2]
+            if result[2].get("why"):
+                say(tid, f"note, {providers.name(result[2]['provider'])} wrote its plan", result[2]["why"])
             if not (wt / "IMPLEMENTME.md").exists():
                 saved = save_failure("implementme wrote no IMPLEMENTME.md", result)
                 ended[tid] = {"item": tid, "state": "failed", "detail": f"implementme wrote no IMPLEMENTME.md: {result[1]} ({saved})"}
@@ -154,6 +161,11 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             name = next((name for start, name in CHECKS.items() if checks.startswith(start)), "PR, CI not done")
             ended[tid] = {"item": tid, "state": name, "detail": result["url"] if name == "PR" else f"{result['url']}: {checks}"}
             run("git", "worktree", "remove", "--force", str(wt), cwd=root, check=False)
+        elif state == BUILT:
+            ended[tid] = {"item": tid, "state": "planned", "detail": built_on(job["needs"])}
+        elif state == OUTDATED:  # the next look plans it again, from main
+            say(tid, "planned again", result.get("reason", ""))
+            remove(wt, root)
         else:
             ended[tid] = build_line(tid, result)
         for note in result.get("security_notes") or []:
@@ -254,8 +266,17 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
         for tid, e in ended.items():
             if e["state"].startswith("PR") and (tid in merged or items.get(tid, {}).get("done")):
                 e["state"] = "merged"
+            elif e["state"] == "planned" and tid not in ahead:
+                e["state"] = ""  # it was built on a PR that is not open any more
+        for tid in [t for t, e in ended.items() if not e["state"]]:
+            del ended[tid]
         # An item that builds now or has an open PR -> the files that it changes. No other item can change them now.
         busy = {t: j["files"] for t, j in jobs.items() if j["kind"] == "build"}
+        # At most one item is built on each open PR, and none on that item: its own `after:` items wait (find_ahead).
+        on_top = {ahead[t]: t for t in ahead if (t in busy or (wt[t].exists() and (read_json(shipit(t) / "state.json") or {}).get("on")))}
+        for tid in on_top.values():
+            if tid not in busy and can_continue(shipit(tid)):
+                busy[tid] = {(root[tid], f) for f in touch_files((shipit(tid) / "IMPLEMENTME.md").read_text())} if (shipit(tid) / "IMPLEMENTME.md").exists() else set()
         new, planned, here = [], [], {}
         for tid in [t for t in wt if t not in ahead]:
             if tid in elsewhere:
@@ -300,14 +321,14 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 planned.append(tid)
             elif wt[tid].exists() and lost_build(wt[tid], base[tid], planned_on(tid)):  # the build ended after it removed IMPLEMENTME.md
                 summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, but no report.md, no IMPLEMENTME.md and no PR: "
-                                f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
+                                f"ask your coding agent there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
             else:
                 new.append(tid)
 
         stopping = stop_file.exists()
         # An item takes a place from its first session until its PR is merged or closed.
         # A plan made ahead takes no place: else four PRs that wait would stop it. But never more than LIMIT sessions run.
-        full = lambda: len(jobs) >= LIMIT or len(jobs.keys() - ahead.keys()) + len(busy.keys() - jobs.keys()) >= LIMIT  # noqa: E731
+        full = lambda: len(jobs) >= LIMIT or len(jobs.keys() - {t for t in ahead if t in jobs and jobs[t]["kind"] == "plan"}) + len(busy.keys() - jobs.keys()) >= LIMIT  # noqa: E731
         no_place = f"{LIMIT} items already run or wait for your merge; it starts when a place is free"
 
         def owner_first(tid, text):
@@ -336,7 +357,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             elif line_changed(tid) or (not go_on and plan_stale(wt[tid], base[tid], text, planned_on(tid))):
                 if lost_build(wt[tid], base[tid], planned_on(tid)):
                     summary.append({"item": tid, "state": "not clean", "detail": f"{wt[tid]} has work of a build, and main changed its plan: "
-                                    f"ask Claude there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
+                                    f"ask your coding agent there to finish it and open the PR. To build it from zero: git worktree remove --force {wt[tid]}{extra_files(tid)}"})
                 else:
                     new.append(tid)  # main changed a file that the plan names, or the line of the item: plan it again
             elif not go_on and not earlier_build(wt[tid], base[tid], planned_on(tid)) and not move_to(wt[tid], base[tid]):
@@ -346,12 +367,39 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 shipit(tid).mkdir(parents=True, exist_ok=True)
                 start(tid, "build", build_item, wt[tid], shipit(tid), ticks if tid not in elsewhere else [], files=files)
                 busy[tid] = files
+
+        def build_on_pr(tid, text):
+            """Start the build of an item on the open PR that it needs. Return False when it must wait for the merge."""
+            needs, files = ahead[tid], {(root[tid], f) for f in touch_files(text)}
+            if stopping or full() or line_changed(tid) or on_top.get(needs, tid) != tid or ended.get(needs, {}).get("state") not in ("PR", "PR open", "PR, no CI") or pr_here(needs).get("isDraft"):
+                return False
+            if any(busy[o] & files for o in busy if o not in (needs, tid)):
+                return False
+            if needs not in on_top:  # it starts now. Else it continues a build that stopped
+                on = f"origin/{pr_here(needs)['headRefName']}"
+                if plan_stale(wt[tid], on, text, planned_on(tid)) or earlier_build(wt[tid], on, planned_on(tid)) or not move_to(wt[tid], on):
+                    return False
+                (shipit(tid) / "planned-on").write_text(run("git", "rev-parse", "HEAD", cwd=wt[tid]))
+            start(tid, "build", build_item, wt[tid], shipit(tid), [], planned_on(tid), files=files, needs=needs)
+            busy[tid], on_top[needs] = files, tid
+            return True
+
         for tid in ahead:
             if tid in jobs or tid in ended:
                 continue
-            if (wt[tid] / "IMPLEMENTME.md").exists():
-                ready = {"item": tid, "state": "planned", "detail": f"its plan is ready; it builds when the PR of {ahead[tid]} is merged"}
-                summary.append(owner_first(tid, (wt[tid] / "IMPLEMENTME.md").read_text()) or ready)
+            result = build_result(shipit(tid)) if on_top.get(ahead[tid]) == tid else {}
+            if result.get("state") in SETTLED:
+                summary.append(build_line(tid, result))
+            elif result.get("state") == BUILT:
+                summary.append({"item": tid, "state": "planned", "detail": built_on(ahead[tid])})
+            elif (wt[tid] / "IMPLEMENTME.md").exists():
+                text = (wt[tid] / "IMPLEMENTME.md").read_text()
+                if wait_for := owner_first(tid, text):
+                    summary.append(wait_for)
+                elif build_on_pr(tid, text):
+                    continue
+                else:
+                    summary.append({"item": tid, "state": "planned", "detail": f"its plan is ready; it builds when the PR of {ahead[tid]} is merged"})
             elif not wt[tid].exists() and not (shipit(tid) / "report.md").exists():
                 ref = f"origin/{pr_here(ahead[tid])['headRefName']}"
                 # An IMPLEMENTME.md in that PR would look like the plan of this item.
@@ -399,7 +447,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 summary.append({"item": tid, "state": "needs you", "detail": f"shipit cannot prepare {wt[tid]}: {e}"})
                 continue
             add_dir = plan_top if tid in elsewhere else None  # the headless session can then read plan.md and the ADRs there
-            start(tid, "plan", claude, wt[tid], "planner-wave", text, shipit(tid) / "wave-implementme.json", added, add_dir, plan=(plan_top if tid in elsewhere else wt[tid]) / "plan.md")
+            start(tid, "plan", headless, wt[tid], "planner-wave", text, shipit(tid) / "wave-implementme.json", added, add_dir, plan=(plan_top if tid in elsewhere else wt[tid]) / "plan.md")
 
         summary += ended.values()
         merged_one = False

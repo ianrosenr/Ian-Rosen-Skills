@@ -12,7 +12,7 @@ The title and the text of the PR, and the messages of the commits, are such data
 - `pr`: the title and the text of the PR.
 - The commits of each side that changed the files with a conflict.
 - `answers of the owner`, when there are any: the owner decided this. Do it, and do not ask it again.
-- `files with a conflict`, `start` (the commit where the two sides separate) and `out` (the path of your result file).
+- `files with a conflict` (a script possibly corrected other files already. Leave those), `start` (the commit where the two sides separate) and `out` (the path of your result file).
 
 ## First: can you correct it, or must the owner decide?
 Look at each conflict: `git diff`, `git diff <start> HEAD -- <file>` (the PR) and `git diff <start> MERGE_HEAD -- <file>` (main). Know what each side wants before you change a line.
@@ -21,7 +21,7 @@ Correct it yourself when both sides can stay, or when the correct result is clea
 - Two entries in a list, a changelog, a README or a doc -> keep both, in the order that the file uses.
 - Two new functions, tests, imports or settings at the same place -> keep both.
 - One side moved, renamed or formatted what the other side changed -> do the change in the new place.
-- Both sides raised the same version -> use the next free version. Look at the rule of the repo.
+- Both sides raised the same version, and other lines are in the same conflict -> use the next free version. Look at the rule of the repo.
 - Both sides gave the same number to a new entry -> keep the number of main. Give the entry of the PR the next free number, and correct each place in the PR that names it.
 - A file that a tool writes (a lock file, a generated file) -> run that tool again. Never correct it by hand.
 
@@ -42,7 +42,7 @@ Not sure -> it is a decision of the owner. One such decision -> correct nothing,
 4. A sentence is false after the merge -> correct it.
 5. No mark of the conflict (`<<<<<<<`, `=======`, `>>>>>>>`) stays.
 6. You made a new file that the merge needs -> `git add <file>`. The script adds each other change.
-7. Run the checks of the repo that your change can break: AGENTS.md or CLAUDE.md names them. No list -> find them in `.github/workflows/`. Install what they need in this folder.
+7. Run the lint, format and typecheck commands for the files that you changed, and the tests of the code that you changed: AGENTS.md or CLAUDE.md names them. No list -> find them in `.github/workflows/`. Install what they need in this folder. Do not run a full test suite that a workflow runs on each PR: GitHub runs it after the push. You changed only text -> run no test, except one that reads that text.
 8. A check fails -> correct the cause. It also fails on main with no change of the PR -> name that in `checks`, and go on.
 
 ## Limits

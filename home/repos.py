@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import owner_guides
+import stored_check
 from ahead import owner_tasks
 from board import YOURS, BAD, stage
 from plan_md import find_wave, parse_plan
@@ -38,6 +39,10 @@ def find_repos(root, file=None):
 def git(folder, *args):
     r = subprocess.run(["git", *args], cwd=folder, capture_output=True, text=True, timeout=20)
     return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def default_branch(repo):
+    return git(repo.folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/") or "main"
 
 
 def github_name(folder):
@@ -170,7 +175,7 @@ def join_prs(looks, repos, ticks=()):
             url = c["url"].lower()
             if url in prs:
                 used.add(url)
-                c["pr"] = facts(prs[url])
+                c["pr"] = pr_facts(prs[url], next(r for r in known.values() if prs[url] in r.prs))
                 if c["name"] == c["item"]:  # shipit gave no title
                     c["name"] = prs[url]["title"]
             elif url and PULL.search(url)[1] in known:  # it was merged or closed after the run
@@ -189,8 +194,14 @@ def join_prs(looks, repos, ticks=()):
             look["cards"] = [c for c in look["cards"] if c is not old]
             card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "plan PR" if m and m[2] else "PR open", "detail": p["url"]})
             look["rows"] = [r for r in look["rows"] if r["item"] != tid]
-            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": facts(p)})
+            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": pr_facts(p, repo)})
     return looks
+
+
+def pr_facts(p, repo):
+    """The facts of a PR, with the files that hold its full check. The text of the PR has only the short proof."""
+    checked = stored_check.paths(repo.common, p["number"])
+    return {**facts(p), **({"full_check": checked} if checked else {})}
 
 
 def agents_correct(p):

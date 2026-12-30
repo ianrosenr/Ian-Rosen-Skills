@@ -13,7 +13,8 @@ const s = {
   open: null, // what the pane shows: {card: id}, {chat: id} or {work: {repo, item}}
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
-  view: "lead", provider: "claude", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
+  chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
+  view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
   terminals: new Map(), // chat -> its terminal panel, only while it is open
 };
 
@@ -66,17 +67,19 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : c.provider === "codex" ? "Codex" : "Claude", s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const cardRow = (c, chat, busy) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, `${word} · ${c.repo}`, s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
   const focus = document.activeElement?.dataset?.key;
+  providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
     usagePanel, // the same element each time
+    providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
       group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
@@ -97,6 +100,33 @@ function drawRail() {
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   document.title = count ? `(${count}) shipit home` : "shipit home";
 }
+
+// Who runs all new chats and builds: the app selects it ("auto"), or one provider. The same elements stay, so an open list stays open.
+const providerPart = (() => {
+  const select = h("select", { "aria-label": "Provider of new chats and new builds", onchange: act(async () => {
+    const name = s.accounts[select.value]?.name || select.value;
+    try { await ask("provider", { provider: select.value }); toast(select.value === "auto" ? "The app selects the provider of new chats and new builds now." : `New chats and new builds use ${name} now.`); } finally { draw(); }
+  }) });
+  const what = h("p", { className: "empty" }), help = h("div", {});
+  let drawn;
+  const draw = () => {
+    const { choice, now, why, lead, fixed } = s.chosen, a = s.accounts[now] || {}, auto = choice === "auto", name = (id) => s.accounts[id]?.name || id;
+    const options = [["auto", "Automatic", false]].concat(Object.entries(s.accounts).map(([id, x]) => [id, `${x.name}${x.installed === false ? " (not installed)" : x.signed_in === false ? " (signed out)" : ""}`, x.installed === false && id !== choice]));
+    if (drawn !== JSON.stringify(options)) {
+      drawn = JSON.stringify(options);
+      select.replaceChildren(...options.map(([value, text, disabled]) => h("option", { value, disabled }, text)));
+    }
+    if (select.value !== choice) select.value = choice;
+    select.disabled = fixed;
+    what.textContent = fixed ? "IRS_PROVIDER is set for this app, so you cannot change it here." : auto ? `Now: ${name(now)} runs each new chat and each new build${why ? `, because ${why}` : ""}. The app selects it: the first provider, and the next one from 90 % of a usage limit. An open chat keeps its provider until that provider is full.`
+      : "For each new chat and each new build. An open chat keeps its provider.";
+    help.replaceChildren(...[
+      a.installed === false ? h("p", { className: "bad" }, `${a.name} is not installed on this Mac. Select another provider.`) : null,
+      a.installed && a.signed_in === false ? h("div", { className: "repo" }, h("span", { className: "bad" }, `${a.name} is signed out`), signIn(now)) : null,
+      lead && lead !== now ? h("p", { className: "empty" }, auto ? `The lead agent stays on ${name(lead)} until ${name(lead)} is full.` : `The lead agent works with ${name(lead)} now. It changes when it stops.`) : null].filter(Boolean));
+  };
+  return { el: h("section", { className: "group provider" }, h("h2", {}, "Provider"), h("label", { className: "repo" }, h("span", {}, "Agents run on"), select), what, help), draw };
+})();
 
 function foot() {
   return h("div", { className: "foot" },
@@ -146,16 +176,24 @@ function entry(e, chat) {
 }
 
 function history(chat) {
-  // Tool lines that follow each other become one closed line.
+  // Tool lines that follow each other become one closed line. The same elements stay at each draw, so an open line stays open.
   const out = [];
   let tools = [];
   const flush = () => {
-    if (tools.length) out.push(h("details", { className: "steps" }, h("summary", {}, `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`), tools.map((t) => h("p", {}, t.text))));
+    if (tools.length) {
+      const el = tools[0].el ??= h("details", { className: "steps" }, h("summary"));
+      const added = tools.slice(el.children.length - 1); // the first child is the summary
+      if (added.length) {
+        el.append(...added.map((t) => h("p", {}, t.text)));
+        el.firstChild.textContent = `${tools.length} step${tools.length === 1 ? "" : "s"}: ${tools.at(-1).text.slice(0, 90)}`;
+      }
+      out.push(el);
+    }
     tools = [];
   };
   for (const e of s.entries.get(chat) || []) {
     if (e.role === "tool") tools.push(e);
-    else { flush(); out.push(entry(e, chat)); }
+    else { flush(); out.push(e.role === "sign_in" ? entry(e, chat) : e.el ??= entry(e, chat)); } // sign_in changes with the login
   }
   flush();
   return out;
@@ -187,13 +225,14 @@ function askForm(chat, a, reply = (r) => ask("answer", { chat, ask: a.id, reply:
 const nameOf = (provider, id) => { const { list = [] } = s.models[provider] || {}; return (list.find((m) => m.id === id) || list.find((m) => m.real === id))?.name || id || "its own model"; };
 
 function modelRow(chat) {
-  const about = s.chats.get(chat), { provider } = about, who = s.accounts[provider]?.name || provider;
-  const when = h("optgroup"), note = h("span", { role: "status" });
+  const when = h("optgroup"), note = h("span", { role: "status" }), who = h("span", {});
   const select = h("select", { "aria-label": "Model of this chat", onchange: act(async () => { try { await ask("model", { chat, model: select.value }); } finally { draw(); } }) }, when);
   let drawn;
   const draw = () => {
-    const c = s.chats.get(chat), { list = [] } = s.models[provider] || {};
+    const c = s.chats.get(chat);
     if (!c) return;
+    const { provider } = c, { list = [] } = s.models[provider] || {}; // a chat can move to another provider
+    who.textContent = `${s.accounts[provider]?.name || provider} ·`;
     const now = c.model || c.default, real = list.find((m) => m.id === now)?.real || now;
     const options = [["", `${nameOf(provider, c.default)} (default)`], ...list.filter((m) => m.id !== c.default || m.id === c.model).map((m) => [m.id, m.name])];
     if (!options.some(([id]) => id === c.model)) options.push([c.model, c.model]);
@@ -206,7 +245,7 @@ function modelRow(chat) {
     when.label = `A new model starts ${start}`;
     note.textContent = c.uses && c.uses === real ? "in use" : c.uses ? `${nameOf(provider, c.uses)} is in use${c.late ? `, the new model starts ${start}` : ""}` : c.busy ? "selected, no answer yet" : `selected, starts ${start}`;
   };
-  return { el: h("div", { className: "with" }, `${who} ·`, select, note), draw };
+  return { el: h("div", { className: "with" }, who, select, note), draw };
 }
 
 const mb = (bytes) => `${bytes / 1e6} MB`;
@@ -346,10 +385,12 @@ function drawChat(where) {
   for (const a of about?.asks || []) if (!v.asks.has(a.id)) v.asks.set(a.id, askForm(v.chat, a)); // the same element stays, so a half answer stays
   v.live.replaceChildren(...(text ? markdown(text) : []));
   const forms = [...v.asks.values()], had = forms.some((f) => f.contains(document.activeElement)) ? document.activeElement : null;
-  v.inner.replaceChildren(...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : []));
+  const now = [...(list.length || text ? list : [v.chat === LEAD ? hello() : h("p", { className: "empty" }, "Ask about it, or say what must change.")]), ...(text ? [v.live] : []), ...forms, ...(about?.busy && !text && !forms.length ? [v.works] : [])];
+  now.forEach((el, n) => { if (v.inner.childNodes[n] !== el) v.inner.insertBefore(el, v.inner.childNodes[n] || null); }); // the others do not move, so a selected text stays
+  while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy;
+  v.stop.hidden = !about?.busy && !about?.waits;
   if (v.bar) {
     v.bar.model?.draw();
     v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
@@ -419,6 +460,10 @@ function conflictPart(c) {
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
 }
 
+function orderPart(c) {
+  return h("p", {}, h("strong", {}, "Merge ", c.first.map((x, i) => [i ? " and " : "", h("a", { href: x.url, target: "_blank", rel: "noreferrer" }, x.label)]), " first."));
+}
+
 function taskCard(c) {
   const g = c.guide;
   if (!g) return [h("p", {}, "Only you can do this. shipit has not written its steps yet. Ask in the chat below: the agent goes through it with you.")];
@@ -471,7 +516,7 @@ function drawWork() {
     w.drawn = now;
     w.head.replaceChildren(h("h2", {}, d.name), h("p", {}, [d.word, repo, d.item || item].join(" · ")));
     w.card.replaceChildren(...[
-      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
+      h("div", { className: "facts" }, h("span", {}, "Now: ", h("strong", {}, d.word)), d.provider ? h("span", {}, "Runs on: ", h("strong", {}, d.provider)) : null, w.time, d.url ? h("a", { href: d.url, target: "_blank", rel: "noreferrer" }, `PR ${d.url.split("/").at(-1)} on GitHub`) : h("span", {}, d.works ? "No PR yet" : "No PR known")),
       h("p", {}, h("strong", {}, "What it must do: "), d.task ? inline(d.task) : "not known yet"),
       d.done ? h("p", {}, h("strong", {}, "Done when: "), inline(d.done)) : null].filter(Boolean));
     if (had) w.card.querySelector("a")?.focus();
@@ -535,7 +580,7 @@ function drawPane(force = true) {
   if (paneHead.el.parentNode !== $("pane")) $("pane").replaceChildren(paneHead.el);
   while (paneHead.el.nextSibling) paneHead.el.nextSibling.remove();
   paneHead.controls(c || chat ? views.get("pane").bar : null);
-  $("pane").append(...(c ? [h("div", { className: o.chat ? "card" : "card first" }, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
+  $("pane").append(...(c ? [h("div", { className: o.chat ? "card" : "card first" }, c.first ? orderPart(c) : null, (c.url ? prCard : c.state === "owner task" ? taskCard : otherCard)(c)), cardBorder] : []), ...(c || chat ? parts : []));
   const body = $("pane").querySelector("details.pr");
   if (body && bodyOpen !== undefined && old) body.open = bodyOpen;
   drawChat("pane");
@@ -608,6 +653,11 @@ function take(m) {
   } else if (m.type === "accounts") {
     s.accounts = m.accounts;
     drawRail();
+  } else if (m.type === "provider") {
+    s.chosen = m.provider;
+    s.provider = m.provider.now;
+    drawRail();
+    if (s.open && !s.open.chat) drawPane(); // its choice of an agent starts with the new provider
   } else if (m.type === "models") {
     s.models = m.models;
     if (s.open && !s.open.chat) drawPane(); // its choice of an agent names the model
@@ -655,7 +705,7 @@ function take(m) {
 
 async function start() {
   const all = await ask("start");
-  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
+  Object.assign(s, { repos: all.repos, runs: all.runs, accounts: all.accounts, models: all.models, chosen: all.provider, provider: s.provider || all.provider.now, root: all.root, limits: all.limits, chats: new Map(all.chats.map((c) => [c.id, c])), connected: true });
   takeUsage(all.usage);
   s.entries.clear();
   s.live.clear();

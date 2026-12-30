@@ -49,6 +49,8 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .dot.you { background: var(--warn); } .dot.works { background: var(--accent); animation: beat 1.8s ease-in-out infinite; } .dot.done { background: none; border: 2px solid var(--good); }
 @keyframes beat { 50% { opacity: .35; } }
 .empty { color: var(--soft); font-size: 13.5px; padding: 0 var(--s2); }
+.provider select { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; max-width: 60%; }
+.provider .empty + div:not(:empty) { margin-top: var(--s1); } .provider .bad { font-size: 13px; padding: 0 var(--s2); } .provider .repo .bad { padding: 0; font-weight: 400; }
 .foot { margin-top: auto; display: grid; gap: var(--s2); font-size: 13px; color: var(--soft); padding: 0 var(--s2); }
 .foot .repo { padding: 0; } .foot .repo span:first-child { font-weight: 400; font-size: 13px; }
 
@@ -155,6 +157,6 @@ textarea { flex: 1; min-width: 0; width: 100%; border: 0; background: none; resi
   #app[data-view="lead"] #rail, #app[data-view="lead"] #pane, #app[data-view="rail"] #lead, #app[data-view="rail"] #pane, #app[data-view="pane"] #rail, #app[data-view="pane"] #lead { display: none; }
   #rail { border: 0; } #pane { border: 0; }
   #pane .head > div { flex-basis: 100%; }
-  textarea { font-size: 16px; } .btn { min-height: 44px; } button.row { min-height: 44px; } .btn.small { min-height: 36px; }
+  textarea { font-size: 16px; } .provider select { min-height: 36px; font-size: 16px; } .btn { min-height: 44px; } button.row { min-height: 44px; } .btn.small { min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

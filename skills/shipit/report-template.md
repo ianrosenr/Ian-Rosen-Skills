@@ -1,6 +1,6 @@
 # Shipit report: <repo> T-<n> <title>
 
-<!-- run_report.py writes this report. -->
+<!-- run_report.py writes this report. work_report.py uses the same headings for a work chat, with the title `# Work report: <repo> work-<n> <title>` and one more heading, `## Notes of the chat`, before `## Cost`. -->
 
 <!-- Fixed headings, in this order, in every report. A section with nothing to say gets "none". Agents compare many reports by heading. -->
 
@@ -17,7 +17,7 @@
 | CI checks | pass \| failed: <check names> \| not done after <n> s \| none (repo has no CI) \| no PR |
 | plugin commit | <the name of the folder above `skills/` in the path of the shipit skill, when it is a commit sha> \| none |
 | skill versions | <each mode that ran, with the version of its contract in rules/contracts.json>, implementme <v> (from IMPLEMENTME.md) |
-| agent types | headless sessions, each with the contract of its mode in rules/contracts.json |
+| agent types | headless sessions of <the provider that ran them, for example Claude>, each with the contract of its mode in rules/contracts.json |
 | learn mode | on \| off |
 
 ## Task

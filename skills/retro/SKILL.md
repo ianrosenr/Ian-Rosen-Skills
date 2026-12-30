@@ -1,10 +1,9 @@
 ---
 name: retro
 description: 'Optional: the daily report review handles most misses. Talk through what went wrong in a run of shipit, then correct the skills in the Ian-Rosen-Skills repo and open a PR there. It starts from a terminal: typed in Claude Code, `/irs:retro` only gives the command. args: "[T-n]"'
-model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # retro

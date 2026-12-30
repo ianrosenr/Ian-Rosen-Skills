@@ -21,6 +21,7 @@ def screen(code, columns=56, rows=20):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.pop("COLUMNS", None)
+        os.environ.pop("LINES", None)
         os.execv(sys.executable, [sys.executable, "-c", f"import fcntl, struct, sys, termios\nfcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack('HHHH', {rows}, {columns}, 0, 0))\nsys.path.insert(0, {str(SHIPIT)!r})\n{code}"])
     data = b""
     while True:

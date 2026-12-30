@@ -1,10 +1,9 @@
 ---
 name: implementme
 description: 'Writes IMPLEMENTME.md, the exact plan of one item of plan.md: the smallest complete change, each file that it must reach, the code to reuse and the tests. Or it asks you the open questions of such a plan. It starts from a terminal: typed in Claude Code, `/irs:implementme` only gives the command. args: "[T-n] [plan=<path>] [learn on|off]"'
-model: opus
 disable-model-invocation: true
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # implementme
