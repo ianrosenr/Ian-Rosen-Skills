@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from collections.abc import Iterable
 from types import SimpleNamespace
 
 import pytest
@@ -35,6 +36,7 @@ import usage_limits  # noqa: E402
 import limit_wait  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
+from session_row import SessionRow
 from question import asks_owner  # noqa: E402
 
 
@@ -1780,7 +1782,7 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h, chats=None, with_working=False, sessions=()):
+def lists(h, chats=None, with_working=False, sessions: Iterable[SessionRow] = ()):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
     given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active(), list(sessions)])
     code = (f"import {{ waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"

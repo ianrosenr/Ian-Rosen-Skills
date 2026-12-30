@@ -9,6 +9,7 @@ from pathlib import Path
 from contracts import ROOT
 from programs import clean_env
 from repos import running
+from session_row import RunRow
 from wave_report import PULL
 
 ROLES = ROOT / "skills" / "shipit" / "roles.py"  # it runs the newest installed version, from a folder that no update changes
@@ -47,7 +48,7 @@ class Runs:
             self.now.pop(key, None)
         self.ended(*key, p.returncode, "\n".join(log.read_text(errors="replace").strip().splitlines()[-25:]))
 
-    def active(self):
+    def active(self) -> list[RunRow]:
         with self.lock:
             return [{"repo": name, "pr": pr, "since": since} for (name, pr), since in self.now.items()]
 

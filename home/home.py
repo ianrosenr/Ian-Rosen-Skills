@@ -49,7 +49,7 @@ from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
-from session_row import Look, RepoLook, SessionRequest  # noqa: E402
+from session_row import AppState, Look, RepoLook, SessionRequest  # noqa: E402
 from question_sessions import Sessions, waits_line  # noqa: E402
 from run_record import PAUSED, read_json, write_json  # noqa: E402
 from roles import CLONE  # noqa: E402
@@ -130,7 +130,7 @@ class Home:
     def pr_runs(self):
         return {(a["repo"], a["pr"]) for a in self.runs.active()}
 
-    def about(self):
+    def about(self) -> AppState:
         return {"repos": self.state, "runs": self.runs.active()}
 
     def start_builds(self):

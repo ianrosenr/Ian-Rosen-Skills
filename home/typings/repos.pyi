@@ -1,6 +1,7 @@
 from pathlib import Path
 
 class Repo:
+    def __init__(self, folder: Path) -> None: ...
     folder: Path
     name: str
     common: Path

@@ -29,6 +29,7 @@ jobs:
       - run: pip install -q uv
       - run: uv run --with mypy --with pytest mypy
       - run: uv run --with mypy mypy --config-file mypy-core.ini
+      - run: PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with mypy python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts plan_md repos run_record session_rules
 
   tests:
     strategy:

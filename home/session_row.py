@@ -37,3 +37,14 @@ class SessionRequest(TypedDict):
     repo: str
     n: int
     next: Next
+
+
+class RunRow(TypedDict):
+    repo: str
+    pr: str
+    since: int
+
+
+class AppState(TypedDict):
+    repos: list[Look]
+    runs: list[RunRow]
