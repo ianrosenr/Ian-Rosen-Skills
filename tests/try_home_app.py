@@ -66,6 +66,7 @@ def world(folder):
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
     later = {**home_world.PR, "number": 8, "title": "Show the login errors", "url": "https://github.com/me/app/pull/8", "headRefName": "login-errors", "baseRefName": "main", "body": "## Summary\nThe form says why a login fails.\nMerge after: #7"}
+    w.later = later
     w.set_prs([later, {**home_world.PR, "baseRefName": "main"}])  # #8 needs #7, so the list shows the order words
     (folder / "me").mkdir()
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
@@ -109,7 +110,7 @@ def main(folder):
     for chat in (login, export):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
-    w.set_prs([home_world.PR, {**home_world.PR, "number": 8, "title": "Show the login errors", "url": home_world.URL[:-1] + "8", "headRefName": branch}])
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}])
     for r in home.repos.values():
         r.refresh()
     home.look()
