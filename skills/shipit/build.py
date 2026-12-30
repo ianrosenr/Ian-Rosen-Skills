@@ -1,9 +1,10 @@
-"""Builds one item, or answers the review comments of one PR. Code runs each step. Only the agents are Claude sessions.
+"""Builds one item, or answers the review comments of one PR. Code runs each step. Only the agents are sessions of the chosen provider.
 
-    python3 build.py [--tick T-a=repo#n,T-b=repo#n] [--wave] [--stop-file <path>]    build the IMPLEMENTME.md of this folder, on its branch t-<n>-...
+    python3 build.py [--tick T-a=repo#n,T-b=repo#n] [--wave] [--stop-file <path>] [--on <commit>]    build the IMPLEMENTME.md of this folder, on its branch t-<n>-...
     python3 build.py <PR#>                                              address the open review comments of a shipit PR
 
 Build: checks -> issue -> implementer -> reviewer -> at most two fixes, each with a review (rounds.py) -> PR -> CI checks -> report.
+--on: the head of the open PR that the item needs. The build ends before its own PR. The next start with no --on puts it on main and opens the PR (on_pr.py).
 Comments: checkout -> implementer -> reviews in the same way -> push -> one reply on each thread -> report.
 The run dir is `<common git dir>/shipit/T-<n>/`, or `comments-<k>/` in it. state.json there has each step that is done, so a run that
 stopped continues at the next step. result.json says how it ended (run_record.py has the states). It merges nothing and never pushes to main.
@@ -21,10 +22,13 @@ from pathlib import Path
 
 import automerge
 import ctrl_c
+import on_pr
 import pr_body
 import pr_threads
+import providers
 import run_report
 import sessions
+import stored_check
 import terminal
 from agent_input import block, message
 from agents import Agents
@@ -36,7 +40,7 @@ from plan_md import check_items
 from repo_state import differences, repo_state
 from rounds import Rounds, changed_files, changes_code
 from run_lock import one_build
-from run_record import FAILED, NOT_CLEAN, PAUSED, PR, STOPPED, End, State, archive, can_continue, read_json, write_json
+from run_record import BUILT, FAILED, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED, End, State, archive, can_continue, read_json, write_json
 from shell import Stop, common_dir, run
 from worktrees import save_partial
 
@@ -145,9 +149,11 @@ class Build:
 
     def cost(self):
         """The tables of cost.py. A report without them is still a report."""
-        pairs = {s["label"]: s["id"] for s in self.state["sessions"] if s.get("id")}
+        known = [s for s in self.state["sessions"] if s.get("id")]
+        pairs = {s["label"]: str(file) for s in known if (file := providers.adapter(providers.of_session(s)).transcript(s["id"]))}
         if not pairs:
-            return "The token tables are not there: no session gave its id."
+            names = ", ".join(dict.fromkeys(providers.name(providers.of_session(s)) for s in known))
+            return f"The token tables are not there: cost.py cannot read the session files of {names}." if known else "The token tables are not there: no session gave its id."
         r = subprocess.run([sys.executable, str(HERE / "cost.py"), str(self.spec_file), str(self.run_dir), *(f"{k}={v}" for k, v in pairs.items())], capture_output=True, text=True)
         if r.returncode:
             return f"The token tables are not there: {' '.join(r.stderr.split())[-200:]}"
@@ -172,28 +178,36 @@ class Build:
             return "page"
         return "infra" if "deploy or CI" in automerge.critical(dict.fromkeys(files, 0), "", "") else "code"
 
-    def finish(self, end):
-        """Write result.json first, then the report. A report that fails never hides the result."""
-        state, ended = self.state, NOW()
+    def facts(self, end, ended):
+        """The facts of the run, for result.json and for a report."""
+        state = self.state
         answers = [(x, d) for x in sorted(state["agents"], key=lambda x: (x.partition("-")[2][:1], x)) if self.done(x) and (d := read_json(self.run_dir / f"{x}.json"))]
         facts = {
             "state": end.state, "reason": str(end.reason or ""), "result": state.get("result", "") if end.state == PR else "", "repo": self.repo, "item": self.item, "title": self.title,
             "line": self.line, "goal": self.goal, "mode": state["mode"], "folder": str(self.wt), "pr": state.get("pr"), "url": state.get("url"), "checks": state.get("checks", ""),
             "started": state["started"], "ended": ended.strftime("%Y-%m-%dT%H:%M:%SZ"), "sessions": state["sessions"], "steps": state["agents"], "events": state["events"],
             "old_branches": state["old_branches"], "answers": answers, "plan_notes": read_json(self.run_dir / "plan-notes.json") or {}, "implementations": self.implementations(), "reviews": self.reviews(),
-            "comments": list(pr_threads.newest([d for _, d in self.implementations()]).values()), "plugin": sessions.plugin_commit(), "learn": (self.common / "irs-learn").exists(),
+            "comments": list(pr_threads.newest([d for _, d in self.implementations()]).values()), "plugin": sessions.plugin_commit(),
+            "providers": [providers.name(n) for n in dict.fromkeys(providers.of_session(s) for s in state["sessions"])], "learn": (self.common / "irs-learn").exists(),
         }
         started = datetime.datetime.strptime(state["started"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
         facts["minutes"] = round((ended - started).total_seconds() / 60, 1)
         if end.more.get("findings"):
             facts["reason"] += ": " + " | ".join(end.more["findings"])
+        return facts
+
+    def finish(self, end):
+        """Write result.json first, then the report. A report that fails never hides the result."""
+        state, ended = self.state, NOW()
+        facts = self.facts(end, ended)
+        answers = facts["answers"]
         path = self.run_dir / "report.md"
         facts["report"] = "none: the build is not at its end"
         short = {k: facts[k] for k in ("state", "reason", "result", "item", "mode", "pr", "url", "checks", "old_branches", "minutes")}
         short |= {"head": self.head(), "usd": round(sum(s.get("usd") or 0 for s in state["sessions"]), 2), "rounds": len(facts["reviews"]), "findings": sum(len(d.get("findings") or []) for d in facts["reviews"]),
                   "security_notes": run_report.notes([d for _, d in answers])[1], "next": run_report.next_step(facts)}
         write_json(self.run_dir / "result.json", short)
-        if end.state != PAUSED:
+        if end.state not in (PAUSED, BUILT):
             try:
                 facts |= {"cost": self.cost(), "sizes": self.sizes(), "type": self.item_type(), "implementme": self.implementme_version()}
                 path.write_text(run_report.report(facts))
@@ -213,8 +227,9 @@ class Build:
 class ItemBuild(Build):
     """Build mode."""
 
-    def __init__(self, wt, stopping, say, ticks=(), wave=False):
+    def __init__(self, wt, stopping, say, ticks=(), wave=False, on=None):
         super().__init__(wt, stopping, say)
+        self.on = on
         self.ticks, self.wave, self.file = dict(ticks), wave, wt / "IMPLEMENTME.md"
 
     def prepare(self):
@@ -248,11 +263,11 @@ class ItemBuild(Build):
         self.open(run_dir, not go_on, "build (wave)" if self.wave else "build")
         if go_on:
             return
-        start = run("git", "merge-base", "origin/main", "HEAD", cwd=self.wt)
+        start = self.on or run("git", "merge-base", "origin/main", "HEAD", cwd=self.wt)
         if earlier or re.search(r"(?m)^issue: #\d", text):  # the commits of the earlier build stay on a branch, and this one starts from zero
             if kept := save_partial(self.wt, start, "earlier-build"):
                 self.state["old_branches"].append(kept)
-        self.state.save(plan=plan, base=start)
+        self.state.save(plan=plan, base=start, **(on_pr.start(self.wt, self.on) if self.on else {}))
         for problem in warnings(text, self.wt):
             self.say(f"warning, IMPLEMENTME.md is not in the fixed form: {problem}")
             self.agents.note(f"IMPLEMENTME.md is not in the fixed form: {problem}")
@@ -283,14 +298,52 @@ class ItemBuild(Build):
 
     def run(self):
         self.prepare()
+        if self.state.get("landed"):
+            run("git", "merge", "-q", "--ff-only", self.state["landed"], cwd=self.wt)  # the run stopped just before this. Else it changes nothing
+        self.build()
+        if self.state.get("on") and not self.state.get("landed"):
+            if self.on:
+                raise End(BUILT, "its PR opens after the merge of the PR that it is built on")
+            self.land()
+            self.build()
+        self.publish()
+        raise End(PR, "")
+
+    def build(self):
+        """The agents of the item, until the last review is clean."""
         if not self.state.get("result"):
             self.make_issue()
             items = len(re.findall(r"(?m)^\s*- ", self.spec_file.read_text().split("## Done when", 1)[-1].split("\n## ", 1)[0]))
             rounds = Rounds(self.agents, self.wt, self.run_dir, self.state["base"], self.file, items)
             text, k = rounds.run()
             self.state.save(result=text, proof_of=k, built=self.head())
-        self.publish()
-        raise End(PR, "")
+
+    def land(self):
+        """The PR that the item was built on is merged: put the branch on main. That PR changed before its merge -> the reviews run again."""
+        branch, on = run("git", "branch", "--show-current", cwd=self.wt), self.state["on"]
+        if self.head() != self.state["built"]:
+            raise End(NOT_CLEAN, "the branch changed after the last review")
+        commit = on_pr.move_to_main(self.wt, on, branch)
+        if not commit:
+            old = f"old/{branch}-{self.head()[:7]}"
+            run("git", "branch", "-f", old, "HEAD", cwd=self.wt)
+            raise End(OUTDATED, f"the PR that it was built on changed in the same lines before its merge. The work is in the branch {old}")
+        changed = on_pr.changed_since(self.wt, on, self.state["on_start"])
+        if changed:
+            self.agents.note(f"the PR that the item was built on changed before its merge ({', '.join(changed[:5])}), so the reviews ran again")
+            self.forget_reviews()
+        self.state.save(landed=commit, base=run("git", "rev-parse", "origin/main", cwd=self.wt), built=commit, result="" if changed else self.state["result"])
+        run("git", "merge", "-q", "--ff-only", commit, cwd=self.wt)
+
+    def forget_reviews(self):
+        """Keep only the first implementer. The files of the others go to a folder, because automerge.py reads the newest review here."""
+        folder = self.run_dir / "before-merge"
+        folder.mkdir(exist_ok=True)
+        for label in [x for x in self.state["agents"] if x not in ("impl-1", "impl-1b")]:
+            del self.state["agents"][label]
+            if (file := self.run_dir / f"{label}.json").exists():
+                file.replace(folder / file.name)
+        self.state["asked"] = []
 
     def publish(self):
         """Each step here first looks if it is already done."""
@@ -309,14 +362,13 @@ class ItemBuild(Build):
             run("git", "add", "plan.md", cwd=self.wt)
         if run("git", "diff", "--cached", "--name-only", cwd=self.wt):
             run("git", "commit", "-q", "-m", f"{self.item}: done", cwd=self.wt)
-        branch = self.push()
         review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
         code = changes_code(changed_files(self.wt, self.state["base"], self.state["built"]))
+        stored_check.write(self.run_dir, review, code)
+        branch = self.push()
         marker = f"plan.md is in {plan_repo.group(1)}. The next /irs:shipit wave there checks {self.item}." if plan_repo else ""
         body = lambda images: pr_body.body(self.summary(), pr_body.proof(review, code, images), self.state["issue"], marker, learn)  # noqa: E731
         self.open_pr(branch, f"{self.item}: {self.title}", body, [p for p in pr_body.screenshots(review) if Path(p).is_file()] if code else [])
-        for p in self.run_dir.glob("proof-*.png"):  # the PR is the only place for them
-            p.unlink()
         self.wait_for_checks(self.state["pr"])
 
     def learn(self):
@@ -385,7 +437,8 @@ class CommentBuild(Build):
                 self.state["old_branches"].append(kept)
         run("git", "merge", "-q", "--ff-only", there, cwd=self.wt)
         issue = re.search(r"Closes #(\d+)", pr["body"] or "")
-        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else pr["body"] or "")
+        checked = "".join(f"\nThe full check of an earlier run of this PR: `{p}`" for p in stored_check.paths(self.common, self.number))
+        self.spec_file.write_text(run("gh", "issue", "view", issue.group(1), "--json", "body", "-q", ".body", cwd=self.wt) if issue else (pr["body"] or "") + checked)
         write_json(run_dir / "comments.json", comments)
         self.state.save(base=self.head(), pr=self.number, url=pr["url"])
         return pr
@@ -405,10 +458,9 @@ class CommentBuild(Build):
         files = changed_files(self.wt, self.state["base"])
         if changes_code(files):
             review = read_json(self.run_dir / f"review-{self.state['proof_of']}.json") or {}
+            stored_check.write(self.run_dir, review, True)
             images = [p for p in pr_body.screenshots(review) if Path(p).is_file()]
             self.edit_pr(self.number, lambda with_images: pr_body.replace_proof(pr["body"] or "", pr_body.proof(review, True, with_images)), images)
-            for p in self.run_dir.glob("proof-*.png"):
-                p.unlink()
         if files:
             self.wait_for_checks(self.number)
         else:
@@ -435,6 +487,7 @@ def main():
     p.add_argument("--tick", default="")
     p.add_argument("--wave", action="store_true")
     p.add_argument("--stop-file")
+    p.add_argument("--on")
     a = p.parse_args()
     stopped = []
 
@@ -456,7 +509,7 @@ def main():
         wt = Path(run("git", "rev-parse", "--show-toplevel"))
         if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode:
             raise End(STOPPED, "gh is not logged in. Run `gh auth login`")
-        build = CommentBuild(wt, stopping, say, a.pr.lstrip("#")) if a.pr else ItemBuild(wt, stopping, say, [t.split("=", 1) for t in a.tick.split(",") if t], a.wave)
+        build = CommentBuild(wt, stopping, say, a.pr.lstrip("#")) if a.pr else ItemBuild(wt, stopping, say, [t.split("=", 1) for t in a.tick.split(",") if t], a.wave, a.on)
         build.run()
 
     end = how_it_ends(work)

@@ -19,10 +19,10 @@ def fact(report, name):
 def stopped_next(tid, result, wt):
     """What the owner does with an item that has a report and no PR."""
     if result.startswith("clean"):
-        return f"the review was clean, but there is no PR: ask Claude in {wt} to push the branch and open the PR"
+        return f"the review was clean, but there is no PR: ask your coding agent in {wt} to push the branch and open the PR"
     if result.startswith("andon"):
         return f"answer the question in the report: /irs:implementme {tid} in {wt}, then /irs:shipit there, in a new session"
-    return (f"its branch stays in {wt}. To finish it: ask Claude there to fix the open findings of the report and to open the PR. "
+    return (f"its branch stays in {wt}. To finish it: ask your coding agent there to fix the open findings of the report and to open the PR. "
             f"To build it from zero: git worktree remove --force {wt}, then /irs:shipit. Optional: /irs:retro {tid}")
 
 

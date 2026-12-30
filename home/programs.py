@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 
 FOLDERS = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "~/.volta/bin", "~/.npm-global/bin")
-NAMES = {"claude": "Claude", "codex": "Codex"}
+NAMES = {"claude": "Claude", "codex": "Codex"}  # the providers that the app has a client for (claude_client.py, codex_client.py)
 # A key or another address in the shell of the owner would replace the login, and could give a bill.
 OTHER_LOGINS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY")
 # The app can start from a Claude Code terminal. Its marks must not reach a new session.

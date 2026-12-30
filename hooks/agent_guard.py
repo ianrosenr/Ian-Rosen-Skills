@@ -3,7 +3,9 @@
 - An agent never pushes and never opens or merges a PR.
 - An agent of the app (home/) can push a branch and open a PR, but it never merges: the owner has a button for it.
 - The agent of a work chat (IRS_NO_PUSH) does not push and opens no PR: work.py does that after a clean review.
+- An agent that must not change a file (IRS_NO_EDIT: `never_edits` in rules/contracts.json) does not use an edit tool. The program sends each call of such a tool here. Each tool that is not the shell counts.
 - It never skips a git hook (`--no-verify`, `git commit -n`): the pre-commit hook of the owner looks for secrets.
+- A headless agent never sleeps longer than LONGEST in one command: after 5 minutes its context is not in the cache any more, and the next call pays for all of it again.
 shipit starts each agent as its own headless session. Its IRS_ROLE says who it is.
 build.py also compares the repo before and after each review.
 shortcut: it reads the text of the command, so a script that pushes is not found. Use a container for a full limit.
@@ -16,6 +18,7 @@ import sys
 
 AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent"}  # each headless role in rules/contracts.json
 HOME = "home"  # the lead agent and the chats of the app
+SHELL = "Bash"  # the name that each program gives its shell tool in a hook
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
@@ -23,6 +26,9 @@ GIT = r"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*git" + OPTIONS
 # git takes each unique start of a long option. In a group of short ones, `n` counts only after options that take no value: `-mnew` is a message.
 SKIP_HOOKS = re.compile(rf"{GIT}\s+(?:[a-z-]+\b[^;&|\n]*\s--no-veri\w*|commit\b[^;&|\n]*\s-[aeiopqsvz]*n\w*(?=[\s;&|)]|$))", re.M)
 PUBLISH = re.compile(rf"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*(?:git{OPTIONS}\s+push|gh\s+pr\s+(?:create|merge))\b", re.M)
+
+LONGEST = 240  # seconds
+SLEEP = re.compile(r"(?:^|[;&|(]|\bdo\b|\bthen\b)\s*sleep\s+(\d+(?:\.\d+)?)([smhd]?)\b", re.M)
 
 MERGE = re.compile(r"\bgh\s+pr\s+(?:-\S+\s+\S+\s+)*merge\b|\bgh\s+api\b[^;&|\n]*(?:/merge\b|mergePullRequest|enablePullRequestAutoMerge)")
 PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
@@ -44,9 +50,19 @@ def skips_hooks(command):
     return bool(SKIP_HOOKS.search(QUOTED.sub("''", HEREDOC.sub("", command)).replace("\\\n", " ")))
 
 
+def sleeps_long(command):
+    """True when one `sleep` of the command is longer than LONGEST. A quoted text and a heredoc do not count."""
+    return any(float(n) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[unit] > LONGEST for n, unit in SLEEP.findall(QUOTED.sub("''", HEREDOC.sub("", command))))
+
+
 def main() -> int:
     data = json.load(sys.stdin)
     agent = os.environ.get("IRS_ROLE", "")
+    if data.get("tool_name", SHELL) != SHELL:  # an edit tool: its input is file content, not a command
+        if os.environ.get("IRS_NO_EDIT"):
+            print(f"{agent} never changes a file of the repo. Give your result in your answer. A file that your rules tell you to write: write it with a shell command.", file=sys.stderr)
+            return 2
+        return 0
     command = data.get("tool_input", {}).get("command", "")
     if agent == HOME and merges(command):
         print("Only the owner merges. Tell the owner to press Merge on the card of the PR.", file=sys.stderr)
@@ -58,6 +74,9 @@ def main() -> int:
         return 2
     if agent == HOME and os.environ.get("IRS_NO_PUSH") and publishes(command):
         print("A work chat never pushes and never opens a PR. Start the build with `act.py build`: it does both after a clean review.", file=sys.stderr)
+        return 2
+    if agent != HOME and sleeps_long(command):
+        print(f"{agent} never sleeps longer than {LONGEST} seconds in one command. Do other work of your task first. Nothing else to do -> wait again, at most {LONGEST} seconds each time.", file=sys.stderr)
         return 2
     if agent != HOME and publishes(command):
         print(f"{agent} never pushes and never opens or merges a PR: shipit does that after the review.", file=sys.stderr)

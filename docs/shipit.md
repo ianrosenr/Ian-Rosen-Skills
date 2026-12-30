@@ -15,7 +15,7 @@ This guide tells you how to set up a repo for shipit, how to run it, and what to
 | `after:` mark | The end of an item line, for example `(after: T-10)`. It names the items that must be merged first. |
 | Wave | The items that can start now: their chunk is ready, and every item in their `after:` mark is checked off on `main`. |
 | Worktree | A second working folder for the same git repo, with its own branch. Each item in a wave gets one, so items do not change each other's files. |
-| Headless session | A Claude Code session that runs without a chat window (`claude -p`). It starts empty, so it costs less. |
+| Headless session | A session of your provider (Claude Code, or another program: [providers.md](providers.md)) that runs without a chat window. It starts empty, so it costs less. |
 | Run folder | `.git/shipit/T-<n>/`. shipit keeps the full record of each run here. It is never committed. |
 
 ## Before you start
@@ -74,13 +74,13 @@ The script first installs the newest skills. It does each step itself: git, GitH
    1. creates a worktree in the folder `<repo>-worktrees/T-<n>` next to your repo;
    2. starts a headless session that writes IMPLEMENTME.md (the rules: `rules/complete/planner-wave.md`);
    3. compares IMPLEMENTME.md with its template, and prints a warning for each difference. A warning stops nothing. Only a list of files that shipit cannot read stops the item;
-   4. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits until that PR is merged. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
+   4. compares the files that the item will change with each item that builds or has an open PR. The same file -> the item waits for the merge of that PR, unless it builds on that PR. README files do not count. Two items that each add a file to a folder with the exact name `migrations` also wait for each other;
    5. builds the item (`build.py`): issue, code and tests, review and security review at the same time, at most two fixes with a review each, PR. Each agent is its own headless session.
 4. The run ends when no session runs and only you can move the work: each PR waits for your review. Then shipit prints the cost, one line per item, and what you do next. The next section says more about each line.
 5. Review each PR on GitHub and merge it (see "Merge the PRs of a wave").
 6. Run `/irs:shipit` again. It updates the other open PRs and starts the items that can start now.
 
-- While a PR waits for you, the script plans the item that needs it, and the run waits for that plan. So the next run can build it at once.
+- While a PR waits for you, the script can plan, build and review one item that needs it. Its PR opens after the first PR merges.
 - A PR that shipit merges itself (see "Automatic merges") starts the next items in the same run.
 - The run waits for GitHub (checks, an update with main, its own merge) at most 20 minutes when no session runs (`WAIT_LIMIT` in `wave.py`). Then it ends with the line `wave: paused`.
 
@@ -103,7 +103,7 @@ To talk to Claude about an item, open `http://127.0.0.1:4747` (set it up one tim
 |---|---|---|
 | `PR` | The item passed review. Its PR is open. | Review the PR on GitHub and merge it. |
 | `merged` | The PR of the item was merged during the run, by shipit or by you. The line says `merged by shipit` when you did not. | Nothing. |
-| `planned` | Its plan is ready, and the PR that it needs is still open. | Review and merge that PR. Then `/irs:shipit` builds it. |
+| `planned` | The PR that it needs is still open. The line says if the item is only planned, or also built and reviewed. | Review and merge that PR. Then `/irs:shipit` opens the PR of this item, or builds it. |
 | `PR, conflict` | The PR and `main` changed the same lines. | Nothing. The app shipit home corrects it by itself, and asks you only about a real decision ([home.md](home.md#when-a-pr-gets-a-conflict)). The app does not run -> `irs home`. |
 | `PR open` | The item already has an open PR from an earlier run. | Review and merge that PR. |
 | `plan PR` | The plan PR of a chunk is open. Its items wait for it. | Review and merge it. |
@@ -273,12 +273,12 @@ A second agent looks only for security holes in the change. It works at the same
 shipit runs at most three reviews. It leaves out the second one when the first one found only text defects and the fix changed only text files. Three reviews do not settle it -> the item stops, and it gets no PR. False text is a finding in round 1. In rounds 2 and 3 it is a finding only when a reader who follows it can do damage. The reviewer does not report style in text at all.
 
 The branch, the folder and the report stay. shipit does not build the item again by itself: in the past, a build from zero made new code with new defects. You have two ways:
-- Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask Claude to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
+- Finish it: open a session in `<repo>-worktrees/T-<n>`. Ask your coding agent to fix the open findings in the report and to open the PR. Read the diff yourself, because no reviewer checked that fix.
 - Build it from zero: `git worktree remove --force <repo>-worktrees/T-<n>`, then `/irs:shipit`.
 
 An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there. That build starts from zero. The commits of the earlier build stay on a branch `old/...`.
 
-The run saves its report in the private repo `shipit-reports`. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
+The run saves its report in the private repo `shipit-reports`. A build of a work chat of [shipit home](home.md) saves a work report there too. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
 
 ## Settings
 
@@ -289,8 +289,9 @@ A command with only settings changes them and builds nothing. To build, run `/ir
 | Read each IMPLEMENTME.md first | `/irs:shipit approve-plans on` | `/irs:shipit approve-plans off` | `.git/irs-approve-plans` (old name: `.git/irs-review`) |
 | Merge small, proven PRs without you (on by default) | `/irs:shipit auto-merge on` | `/irs:shipit auto-merge off` | `.git/irs-owner-merges` (the file means off) |
 | Learn mode: notes that teach the tech and terms behind each decision (grill, architecture) and each change (IMPLEMENTME.md and PR; not in wave mode with approve-plans off) | `/irs:shipit learn on` | `/irs:shipit learn off` | `.git/irs-learn` |
+| The provider: the program that runs the agents and the typed skills. `auto` (the default): shipit chooses it for each session from the usage of each plan | `shipit provider codex` or `shipit provider claude` | `shipit provider auto` | `~/.config/shipit/provider`: one choice for this Mac. See [providers.md](providers.md) |
 
-These files are inside `.git`, so they apply only to this clone and are never committed.
+The files inside `.git` apply only to this clone and are never committed.
 
 ### Question tiers: `edge-cases` and `flow`
 
@@ -312,18 +313,19 @@ Two settings say how many questions the planning sessions ask you. The default i
 | What | Where |
 |---|---|
 | Worktrees of a wave | `<repo>-worktrees/T-<n>/`, next to your repo folder. shipit removes a worktree when its PR is open. A stopped item keeps its worktree. |
-| Run record of an item | `.git/shipit/T-<n>/`: the JSON of each agent, `state.json` (the steps that are done), `result.json` (how the build ended), `report.md`, the output of each session (`wave-implementme.json`, `session-*.json`, `build.log`), and `wave-failure.md` when a session ended without its file. The files of an earlier build are in `run-<k>/`. |
+| Run record of an item | `.git/shipit/T-<n>/`: the JSON of each agent, `state.json` (the steps that are done), `result.json` (how the build ended), `report.md`, the full check of each result (`proof-check.md`, with its pictures), the output of each session (`wave-implementme.json`, `session-*.json`, `build.log`), and `wave-failure.md` when a session ended without its file. The files of an earlier build are in `run-<k>/`. |
 | Chunk report | `.git/shipit/chunk-<N>.md`. |
 
 ## Safety
 
 - shipit never pushes to `main`. The agents never merge: only the script can, after the checks in [Automatic merges](#automatic-merges). Each critical or unclear PR waits for you. With automatic merges off, your merge is always the last gate.
 - The headless sessions run in Claude Code auto mode: a classifier allows normal work and blocks risky actions. A blocked action can stop that item. The other items continue.
+- **An item on an open PR:** shipit builds and reviews at most one item on each PR that waits for you, and nothing on that second item. The second item gets its own PR only after you merge the first one, so you cannot merge them in the wrong order. You change the first PR before its merge -> the second item gets a new review. The change is in the same lines -> shipit plans and builds the second item again, and its old work stays in a branch `old/...`. It takes one of the 4 places.
 - At most 4 items run or wait for your merge at the same time. So one run cannot fill your review list or use your usage limit on many half-made items.
 
-- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. The hook reads the text of a command, so it stops mistakes, not every possible command.
+- A hook holds two limits (`hooks/agent_guard.py`). An agent that nobody answers cannot run `git push`, and cannot open or merge a PR. They cannot skip a git hook (`--no-verify`, `git commit -n`), because your pre-commit hook looks for secrets. They cannot `sleep` longer than 4 minutes in one command: after 5 minutes the context of an agent is not in the cache, and the next call pays for all of it again. The hook reads the text of a command, so it stops mistakes, not every possible command.
 - shipit compares the repo before and after each review. A review that changed a tracked file, added a commit or changed the branch gives `not clean`: no push and no PR. A new file that is not in git is named in the report.
-- The PR has the summary, the proof and `Closes #<issue>`. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
+- The PR has the summary, one short real run, `## Before you merge` and `Closes #<issue>`. The full check of each Done-when item is in `proof-check.md` in the run folder, with its pictures. What an agent found outside the task goes to the terminal and the report. A security risk never goes in the PR.
 
 ## Cost
 

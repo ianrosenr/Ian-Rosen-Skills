@@ -1,10 +1,9 @@
 ---
 name: research
 description: 'Research what it is given, sized to this app: whether an idea already exists (competitors, services to use instead of building), or the industry-standard, tried-and-tested way to do something at this app''s size and growth. Use directly (`/irs:research <question>`), after the first /irs:grill (idea check), or for one question. /irs:grill and /irs:architecture do not use this skill: they ask the research agent (`ask.py`). args: "[question | idea | chunk N]"'
-model: sonnet
 disable-model-invocation: true
 metadata:
-  version: "1.10.1"
+  version: "1.10.2"
 ---
 
 # research
