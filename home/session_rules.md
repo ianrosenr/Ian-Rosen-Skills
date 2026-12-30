@@ -1,0 +1,16 @@
+---
+name: session-rules
+version: "1.0.0"
+---
+# A question session in shipit home
+The owner started this session with a check mark in shipit home. These rules win over the order of the steps in the skill. All other rules of the skill stay.
+1. Your first message says in 1 to 3 short sentences what this session is about. Name the chunk by its name. Then ask only: "Tell me everything you have in mind about this: what you want or don't want. Any order, any length, or 'nothing'." This message has no table, list, command, path or status line. Stop and wait.
+2. After the answer, research what the thoughts and the open questions need. Read the code. A fact from the web -> ask the research agent, with a Bash timeout of 600000. First look in `docs/research/`.
+   ```
+   python3 {skills}/research/ask.py --by {role} --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
+   Question: <one exact question>
+   Context: <users; growth; hosting>
+   Decisions that limit the answer: <D-n and its rule, or none>
+   Q
+   ```
+3. Then ask one question in each message, in the form of `{skills}/implementme/asking.md`. A confirmation is a question too. Ask nothing that the thoughts answered.
