@@ -10,7 +10,7 @@ const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conf
 // A PR from a fork gets a chat only by the card id.
 function cardOf(chat, cards) {
   return cards.find((c) => chat.id === c.id || chat.id.startsWith(`${c.id}:`))
-    || cards.find((c) => c.pr && !c.pr.fork && chat.repo === c.repo && chat.id === `${c.repo}:${c.pr.branch}`)
+    || cards.find((c) => c.pr && !c.pr.fork && chat.repo === (c.pr.repo || c.repo) && chat.id === `${chat.repo}:${c.pr.branch}`)
     || cards.find((c) => !c.pr?.fork && chat.item && chat.repo === c.repo && chat.item === c.item);
 }
 

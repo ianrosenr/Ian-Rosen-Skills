@@ -1985,6 +1985,17 @@ def test_a_pr_from_a_fork_does_not_get_the_chat(h, chat, item):
     assert lists(h, chats) == {"PRs": ["app:pr-8"], "Questions": ["app:pr-7"]}
 
 
+@needs_node
+@pytest.mark.parametrize("repo, part", [("app", "Working"), ("plan", "PRs")])
+def test_a_work_chat_matches_the_pr_repository(h, repo, part):
+    card = {"id": "plan:T-1", "repo": "plan", "item": "T-1", "state": "PR open",
+            "name": "Login page", "url": URL, "pr": {**repos.facts(PR), "repo": "app"}}
+    h.state = [{"cards": [card]}]
+    chat = {"id": f"{repo}:t-1-login", "repo": repo, "item": "", "asks": [], "question": False, "busy": True}
+    expected = {"Working": ["plan:T-1"]} if part == "Working" else {"PRs": ["plan:T-1"], "Working": [chat["id"]]}
+    assert lists(h, [chat], with_working=True) == expected
+
+
 def test_a_pr_from_a_fork_has_no_chat_of_its_branch(h, w):
     (w.root / "app-worktrees" / "work-a-1").mkdir(parents=True)
     h.chats.add("app:work-a-1", "Work", w.app, repo="app")

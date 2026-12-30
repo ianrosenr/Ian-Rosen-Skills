@@ -108,6 +108,7 @@ def main(folder):
     w = world(folder / "world")
     import actions
     import builds
+    import conflicts
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     builds.SCRIPT = folder / "world" / "bin" / "work.py"
@@ -139,9 +140,25 @@ def main(folder):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
     held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
-    signup = home.work("app", "Fix the signup form", "WAIT for the tests.")  # it works on its PR with a conflict, until you press Stop
-    fix = {**w.later, "number": 11, "url": "https://github.com/me/app/pull/11", "title": "Fix the signup form", "headRefName": signup.split(":")[1], "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
+    # The app starts a false correction. It ends after time for a picture of its row.
+    script = folder / "conflict_pr.py"
+    conflicts.SCRIPT = script
+    conflicts.CALM = 2
+    home.conflicts.refresh()
+    fix = {**w.later, "number": 11, "url": "https://github.com/me/app/pull/11", "title": "Fix the signup form", "headRefName": "signup-form", "author": {"login": "me"}, "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
     prs = [{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held]
+    corrected = json.dumps([*prs, {**fix, "mergeable": "MERGEABLE"}])
+    script.write_text(f"""import os, time
+from pathlib import Path
+parent, end = os.getppid(), time.monotonic() + 90
+while time.monotonic() < end and os.getppid() == parent:
+    time.sleep(1)
+if os.getppid() == parent:
+    prs = Path({str(w.prs)!r})
+    part = prs.with_suffix(".part")
+    part.write_text({corrected!r})
+    part.replace(prs)
+""")
     w.set_prs([*prs, fix])
     for r in home.repos.values():
         r.refresh()
@@ -150,14 +167,7 @@ def main(folder):
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")
-    ready = False
     while os.getppid() == parent:  # try_home.py ended by a crash -> this ends too
-        if not ready and not home.chats.about(signup)["busy"]:  # you pressed Stop: its PR has no conflict now
-            ready = True
-            w.set_prs([*prs, {**fix, "mergeable": "MERGEABLE"}])
-            for r in home.repos.values():
-                r.refresh()
-            home.look()
         time.sleep(1)
 
 
