@@ -38,13 +38,13 @@ SECRETS = re.compile(r"(?i)log[-_ ]?(in(?!(fo(?-i:(?![a-z]))|put|dex))|on|out(?!
 # Changed lines that no reviewer must miss, by the kind of the file. A hit gives the full review.
 PAGE_RISK = re.compile(r"""(?i:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|dangerouslySetInnerHTML|v-html|\{@html|document\.write|\beval\(|new\s+Function|postMessage|onmessage|addEventListener\(\s*["']message|"""
                        r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=))"""
-                       r"""|\son[a-z]+=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
+                       r"""|(?<![\w$.-])(?i:on[a-z]+)=["']|<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
 SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
                          r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)""")
 TEST_RISK = re.compile(r"""urlopen\(|\brequests\.\w+\(|\bhttpx\.|\bsocket\.|\bfetch\(|XMLHttpRequest|new\s+WebSocket""")
 TEST_RULES = ("data deletion", "security setting")  # the rules of automerge.LINES that also count in a test file: a test runs on a computer
 # A file below docs/ that a browser opens can run a script, or load one.
-ACTIVE = re.compile(r"""(?i)<script|<iframe|<object|<embed|<foreignObject|javascript:|\son[a-z]+\s*=|\bsrc\s*=\s*["']?(https?:)?//|<link[^>]+href\s*=\s*["']?(https?:)?//""")
+ACTIVE = re.compile(r"""(?i)<([\w-]+:)?script|<iframe|<object|<embed|<foreignObject|javascript:|(?<=[\s/"'])on[a-z]+\s*=|\bsrc\s*=\s*["']?(https?:)?//|<link[^>]+href\s*=\s*["']?(https?:)?//""")
 
 def decide(wt, place, spec, base, main, push, repo, find_pr):
     """(the path, why in plain words) for the commit at HEAD, which stays the same. base: the commit that the build started from. main: the name of main on GitHub."""
@@ -79,6 +79,8 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
     files, patch = automerge.changes(wt, base, head)
     if not files or "diff --git " not in patch:
         return FULL, "the script could not read the change"
+    if any(line.startswith("diff --git ") and line not in headers(files) for line in patch.split("\n")):  # git writes some names with quotes and escapes
+        return FULL, "the script cannot read a file name in the change"
     if binary := [f for f, n in files.items() if n is None]:
         return FULL, f"a binary file changed ({binary[0]})"
     listed = git(wt, "ls-tree", "--name-only", main, "--", automerge.LIST)
@@ -86,7 +88,7 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
     named_hits = "; ".join(f"{rule} ({where})" for rule, where in hits.items() if rule != NO_LIST)
     if named_hits:
         return FULL, f"the change is critical: {named_hits}"
-    if where := next((path for path, line in changed_lines(patch) if line.startswith("+") and SECRET.search(line[1:])), ""):
+    if where := next((path for path, line in changed_lines(patch, files) if line.startswith("+") and SECRET.search(line[1:])), ""):
         return FULL, f"the change touches a login, a key, a token or another secret ({where})"
     others = [f for f in files if not automerge.PLAIN.match(f)]
     if where := next((f for f in files if f not in others and f.endswith((".html", ".svg")) and ACTIVE.search(text_of(wt, base, head, f))), ""):
@@ -109,7 +111,7 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
         return FULL, f"the change is not only frontend, and main has no {automerge.LIST}"
     else:
         path, why = SMALL, f"the change is small: {lines} changed lines without documentation (the limit is {LIMIT_LINES})"
-    if where := risk(patch, others):
+    if where := risk(patch, files, others):
         return FULL, f"the change has a line that a reviewer must read ({where})"
     code = any(not automerge.TEXT.search(f) for f in files)
     if code and not any(git(wt, "ls-tree", "--name-only", head, "--", f":(top){f}") for f in tests):
@@ -138,24 +140,29 @@ def secret(files, patch):
     others = [f for f in files if not automerge.PLAIN.match(f)]
     if hit := next((f for f in others if SECRETS.search(f)), ""):
         return hit
-    return next((path for path, line in changed_lines(patch) if not automerge.PLAIN.match(path) and (SECRETS.search(line[1:]) or SECRET.search(line[1:]))), "")
+    return next((path for path, line in changed_lines(patch, files) if not automerge.PLAIN.match(path) and (SECRETS.search(line[1:]) or SECRET.search(line[1:]))), "")
 
 
-def changed_lines(patch):
+def headers(files):
+    """{the line that starts the diff of a file: the file}. A name can hold ` b/`, so the line is not split."""
+    return {f"diff --git a/{f} b/{f}": f for f in files}
+
+
+def changed_lines(patch, files):
     """(the file, the line with its + or -) for each changed line."""
-    path, body = "", False
+    names, path, body = headers(files), "", False
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
-            path, body = line.split(" b/", 1)[-1], False
+            path, body = names[line], False
         elif line.startswith("@@"):
             body = True
         elif body and line[:1] in ("+", "-"):
             yield path, line
 
 
-def risk(patch, others):
+def risk(patch, files, others):
     """The first file of `others` with a changed line that needs a reviewer, or ""."""
-    for path, line in changed_lines(patch):
+    for path, line in changed_lines(patch, files):
         if path not in others or automerge.TEXT.search(path):
             continue
         if automerge.TEST.search(path):
