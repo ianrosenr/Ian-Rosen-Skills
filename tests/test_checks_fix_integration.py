@@ -119,6 +119,8 @@ def test_a_try_that_changes_no_file_gives_the_reason_and_never_repeats(h, w):
     ({"a.py": "1\n", "test_a.py": "assert 1\n"}, "echo 'pytest.skip()' >> test_a.py; say '{\"status\":\"done\"}'", "empties or skips tests in test_a.py"),
     ({"a.py": "1\n", "conftest.py": "x = 1\n"}, "echo 'y = 2' >> conftest.py; say '{\"status\":\"done\"}'", "the settings of the tests"),
     (None, "echo x > AGENTS.md; git add AGENTS.md; say '{\"status\":\"done\"}'", "the rules of the agents"),
+    *[(None, f"mkdir -p $(dirname {f}); echo x > {f}; git add -f {f}; say '{{\"status\":\"done\"}}'", "the rules of the agents") for f in (".claude/settings.json", ".mcp.json", "hooks/a.py")],
+    *[(None, f"echo x > {f}; git add {f}; say '{{\"status\":\"done\"}}'", "the settings of the tests") for f in ("pyproject.toml", "package.json", "jest.config.js")],
     (None, "mkdir -p .github/actions; echo x > .github/actions/a.yml; git add .github; say '{\"status\":\"done\"}'", "a file of CI or of a deploy"),
 ])
 def test_a_correction_that_shipit_refuses_is_not_pushed(h, w, files, agent, why):
@@ -169,6 +171,23 @@ def test_stop_turns_it_off_and_a_usage_limit_is_no_try(h, w):
     h.agent("start", ["app"])
     w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
     assert card(h.turn())["kind"] == "off" and w.agents() == 1 and not state(w).get("tries")
+
+
+def test_an_agent_that_says_usage_limit_uses_a_try(h, w):
+    red(w)
+    w.set("AGENT", """say '{"status":"failing","problem":"X reached its usage limit. The limit starts again at 2020-01-01 00:00."}'""")
+    assert card(h.turn())["kind"] == "failed" and state(w)["tries"] == 1
+    h.turn()
+    assert w.agents() == 1
+
+
+def test_a_log_comes_only_from_the_repo_of_the_pr(monkeypatch):
+    asked = []
+    monkeypatch.setattr(checks_pr, "run", lambda *a, **k: asked.append(a) or "secret words")
+    link = "https://github.com/me/app/actions/runs/1/job/11"
+    rows = [{"context": "a", "targetUrl": link.replace("me/", "other/")}, {"context": "b", "targetUrl": "https://evil.example/?u=" + link}]
+    assert "secret words" not in checks_pr.logs(".", rows, "me/app") and not asked
+    assert "secret words" in checks_pr.logs(".", [{"context": "c", "targetUrl": link}], "me/app")
 
 
 def test_one_correction_in_a_repo_for_both_kinds(h, w):

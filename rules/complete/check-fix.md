@@ -20,7 +20,8 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 2. Make the smallest change that corrects the cause. Add no feature, and improve no other line.
 3. Never remove or weaken a test or a check. Do not delete a test file, skip a test, change an assert to get a pass, raise a limit of a check or turn off a rule of a linter. Never change `.github/workflows/`.
    - The script also pushes nothing when you change another file of CI or of a deploy (for example `.github/`, a `*.sh` file or a Makefile).
-   - The same is true for `AGENTS.md`, `CLAUDE.md`, the settings of the tests (for example `conftest.py`) and an added skip of a test.
+   - The same is true for the rules and permissions of the agents (for example `AGENTS.md`, `.claude/`, `hooks/`, `skills/`).
+   - It is also true for an added skip of a test, and for the settings of the tests (for example `conftest.py`, `pyproject.toml`, `package.json`).
    - Only such a change can correct the failure -> change nothing, and return `failing`.
 4. A test is correct only to change when the PR changes the behavior that the test expects. Say so in `files`.
 5. You made a new file -> `git add <file>`. The script adds each other change.
@@ -31,6 +32,7 @@ Write every output (chat, reports, files) in ASD-STE100 Simplified Technical Eng
 - Change files only in this folder. The main folder and each other folder of the repo belong to the owner and to other agents.
 - Never commit, push, stash, rebase, reset or check out another branch.
 - Never open, merge, close, edit or comment on a PR.
+- Use `gh` only to read: `gh run view`, `gh run list`, `gh pr view`, `gh pr checks`, `gh pr diff` and `gh api` with no write. A hook blocks each other `gh` command.
 - Use only your folder, localhost and temporary data. No live system, no paid service, no secret.
 - Never say that a check passed before you saw it.
 

@@ -7,6 +7,7 @@ Run: uv run --with pytest pytest tests/test_each_provider.py
 """
 import json
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ import item_steps  # noqa: E402
 import providers  # noqa: E402
 import roles  # noqa: E402
 import sessions  # noqa: E402
+import correction  # noqa: E402
 import usage_stop  # noqa: E402
 from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
@@ -125,6 +127,18 @@ def test_a_usage_limit_before_the_first_token_does_not_say_that_a_price_is_missi
     report = (w.R / "report.md").read_text()
     assert r["state"] == "failed" and "usage limit" in r["reason"] and f"impl-1 stopped on {name}: it reached its usage limit." in report, w.out
     assert "no price" not in report and "The cost is not complete" not in report
+
+
+def test_a_correction_that_stops_at_a_usage_limit_says_when_it_starts_again(tmp_path, monkeypatch, name):
+    """The limit comes from the numbers of the session. A text of an agent does not give it (checks_pr.py counts that as a try)."""
+    w = world(tmp_path, name, {"check-fix": {**CODE, "full": [name]}})
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("IRS_PROVIDER", name)
+    w.R.mkdir(parents=True)
+    with pytest.raises(correction.End) as e:
+        correction.ask_agent("check-fix", w.app, w.R, lambda out: f"correct\nout: {out}\n")
+    assert e.value.more["limit"] > time.time()
 
 
 def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):

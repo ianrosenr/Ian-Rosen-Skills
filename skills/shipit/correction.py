@@ -10,6 +10,7 @@ from pathlib import Path
 
 import drafts
 import run_lock
+import usage_stop
 from agent_input import block
 from agents import Agents
 from run_record import End, State
@@ -81,8 +82,13 @@ def data_block(name, text):
 def ask_agent(mode, folder, run_dir, prompt):
     """The JSON of the agent. prompt(out): its first message. It prints what the agent cost."""
     state = State(run_dir / "state.json")
+    agents = Agents(folder, run_dir, state, lambda: False, lambda text: print(text, flush=True))
     try:
-        return Agents(folder, run_dir, state, lambda: False, lambda text: print(text, flush=True)).run(mode, mode, prompt)
+        return agents.run(mode, mode, prompt)
+    except End as e:
+        if "full" in agents.last:  # from the numbers of the session: a text of an agent can say the same words
+            e.more["limit"] = usage_stop.again(e.reason)
+        raise
     finally:
         usd = round(sum(s.get("usd") or 0 for s in state.get("sessions", [])), 2)
         print(f"cost: ${usd:.2f}", flush=True)

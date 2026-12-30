@@ -26,9 +26,9 @@ REFUSED = re.compile(r"(?i)draft pull requests are not supported")  # what GitHu
 
 
 GATE = "Draft PR - tests not run"  # the name of the step in a workflow
-JOB = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/actions/runs/\d+/job/(\d+)")
-_gates = {}  # (repo, job) -> is it a draft gate. A job that ended never changes
-_unknown = {}  # (repo, job) -> when GitHub gave no steps
+JOB = re.compile(r"^https://github\.com/([\w.-]+/[\w.-]+)/actions/runs/\d+/job/(\d+)")
+_gates = {}  # (folder, job) -> is it a draft gate. A job that ended never changes
+_unknown = {}  # (folder, job) -> when GitHub gave no steps
 ASK_AGAIN = 60  # seconds. The app looks each few seconds, and GitHub can have a rate limit
 
 
@@ -40,17 +40,18 @@ def is_gate(top, row):
     """True for a draft gate. None: GitHub did not give the steps of the job."""
     if not (job := JOB.search(row.get("detailsUrl") or "")):
         return False
-    if job.groups() not in _gates:
-        if job.groups() in _unknown and time.monotonic() - _unknown[job.groups()] < ASK_AGAIN:
+    key = str(top), job[2]
+    if key not in _gates:
+        if key in _unknown and time.monotonic() - _unknown[key] < ASK_AGAIN:
             return None
         try:
-            steps = json.loads(run("gh", "api", f"repos/{job[1]}/actions/jobs/{job[2]}", cwd=top, check=False))["steps"]
+            steps = json.loads(run("gh", "api", "repos/{owner}/{repo}/actions/jobs/" + job[2], cwd=top, check=False))["steps"]
         except (ValueError, KeyError, TypeError):
-            _unknown[job.groups()] = time.monotonic()
+            _unknown[key] = time.monotonic()
             return None
         failed = [s.get("name") for s in steps if s.get("conclusion") == "failure"]
-        _gates[job.groups()] = bool(failed) and all(n == GATE for n in failed)
-    return _gates[job.groups()]
+        _gates[key] = bool(failed) and all(n == GATE for n in failed)
+    return _gates[key]
 
 
 def failures(top, rows):

@@ -4,7 +4,7 @@ The app shipit home starts it (home/failed_checks.py). It works in its own workt
 Steps: does a check still fail -> is the branch free -> an agent reads the failed log and corrects the cause -> this script checks the result, commits and pushes.
 The agent never commits and never pushes. Nothing here merges the PR.
 A correction is not pushed when it deletes or empties a test file, adds a skip to one, or changes the settings of the tests.
-It is also not pushed when it changes a file of CI or of a deploy, or AGENTS.md or CLAUDE.md.
+It is also not pushed when it changes a file of CI or of a deploy, the rules or permissions of the agents, or a file that can set how the tests run.
 `.git/shipit/checks/<PR>.json` says how it ended. `tries` there counts the corrections in a row with no passed checks.
 `unreviewed` there says that a correction went to the PR. plan_pr.py then leaves the merge to the owner.
 """
@@ -17,7 +17,6 @@ from pathlib import Path
 
 import correction
 import drafts
-import usage_stop
 from agent_input import block, message, project_rules
 from automerge import PATHS, TEXT
 from correction import CORRECTED, FAILED, FIELDS, WAITS, comment, data_block, follow, in_use, push
@@ -29,17 +28,19 @@ TEST_FILE = re.compile(r"(?i:(^|/)(tests?|__tests__|specs?|e2e|cypress)/|(^|/)te
                        r"|[a-z0-9]Tests?\.(java|kt|swift|cs|php|scala|m)$")  # FooTest.java, but not latest.java
 SKIP = re.compile(r"mark\.(skip|skipif|xfail)\b|unittest\.skip|\bskipTest\(|\bSkipTest\b|@skip(If|Unless)?\(|pytest\.(skip|xfail)\(|\b(it|test|describe)\.(skip|only)\b|\b(xit|xdescribe)\(|\bt\.Skip(Now|f)?\(|@Disabled\b|@Ignore\b|XCTSkip")
 WORKFLOWS = ".github/workflows/"
+# they hold the test command or the settings of a test runner
+TEST_RUNNERS = ["*pyproject.toml", "*package.json", "*jest.config.*", "*vitest.config.*", "*vitest.workspace.*", "*vite.config.*", "*playwright.config.*", "*cypress.config.*", "*karma.conf.*", "*.mocharc*"]
 JOBS, LOG_END = 4, 15000  # the failed jobs that the agent gets, and the last characters of each log
 
 
-def logs(top, failed):
-    """For each failed check: its name, its link, and the end of the log of its failed steps when GitHub Actions ran it."""
+def logs(top, failed, repo):
+    """For each failed check: its name, its link, and the end of the log of its failed steps when GitHub Actions of `repo` ran it."""
     out = []
     for row in failed[:JOBS]:
         link = row.get("detailsUrl") or row.get("targetUrl") or ""
         job = drafts.JOB.search(link)
         log = ""
-        if job:  # `run view` gives no log while another job of the run works. The API gives the log of one ended job
+        if job and job[1].lower() == repo.lower():  # a log of another repo can hold each text. `run view` gives no log while another job of the run works. The API gives the log of one ended job
             api = ("gh", "api", f"repos/{job[1]}/actions/jobs/{job[2]}/logs")
             # A new gh gives a colored log only with the flag. An old gh does not know the flag
             log = (run("gh", "run", "view", "--repo", job[1], "--job", job[2], "--log-failed", cwd=top, check=False)
@@ -72,15 +73,15 @@ def refused(folder):
         return [f for _, f in rows], f"the correction empties or skips tests in {', '.join(weak)}, so shipit did not push it"
     if flows := [f for _, f in rows if f.startswith(WORKFLOWS)]:
         return [f for _, f in rows], f"the correction changes {', '.join(flows)}, so shipit did not push it. Only you change a workflow"
-    for globs, whose in ((("*AGENTS.md", "*CLAUDE.md"), "the rules of the agents"), ((".github/*", *PATHS["deploy or CI"]), "a file of CI or of a deploy"),
-                         (PATHS["test settings"], "the settings of the tests")):
+    for globs, whose in ((PATHS["agent permissions"], "the rules of the agents"), ((".github/*", *PATHS["deploy or CI"]), "a file of CI or of a deploy"),
+                         ([*PATHS["test settings"], *TEST_RUNNERS], "the settings of the tests")):
         if held := [f for _, f in rows if Path(f).name != "README.md" and any(fnmatchcase(f.lower(), g.lower()) for g in globs)]:
             return [f for _, f in rows], f"the correction changes {', '.join(held)}, so shipit did not push it. Only you change {whose}"
     return [f for _, f in rows], ""
 
 
 def correct(top, common, number, state):
-    state.save(agent=False, head="")  # an error before the agent is no try, and a later read starts again
+    state.save(agent=False, head="", limit=0)  # an error before the agent is no try, and a later read starts again
     pr = json.loads(run("gh", "pr", "view", str(number), "--json", f"{FIELDS},statusCheckRollup", cwd=top))
     if pr["state"] != "OPEN" or pr["isCrossRepository"] or pr["baseRefName"] != "main":
         raise End(FAILED, "it is not an open PR to main from a branch of this repo")
@@ -101,7 +102,11 @@ def correct(top, common, number, state):
     run("git", "worktree", "add", "-q", "--detach", str(folder), head, cwd=top)
     try:
         state.save(agent=True)
-        data = correction.ask_agent(MODE, folder, run_dir, lambda out: prompt(folder, pr, logs(top, failed), out))
+        try:
+            data = correction.ask_agent(MODE, folder, run_dir, lambda out: prompt(folder, pr, logs(top, failed, "/".join(pr["url"].split("/")[3:5])), out))
+        except End as e:
+            state.save(limit=e.more.get("limit", 0))  # only a usage limit of the provider sets it
+            raise
         if data["status"] != "done":
             raise End(FAILED, str(data.get("problem") or "the agent could not correct the failed check"))
         if run("git", "rev-parse", "HEAD", cwd=folder) != head:
@@ -128,7 +133,7 @@ def correct(top, common, number, state):
 
 def count(state, end, reason):
     """A try is a correction that came to an end. A wait and a usage limit are none."""
-    if state.get("agent") and end != WAITS and not usage_stop.again(reason):
+    if state.get("agent") and end != WAITS and not state.get("limit"):
         state.save(tries=state.get("tries", 0) + 1)
 
 

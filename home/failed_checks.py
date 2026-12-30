@@ -43,7 +43,7 @@ class CheckFixes(Corrections):
         if state.get("head") == p["headRefOid"] and kind in (CORRECTED, FAILED, WORKS):
             if kind == CORRECTED:
                 return None  # GitHub does not show the new commit yet
-            again = usage_stop.again(state["text"])
+            again = state.get("limit")
             if not again:
                 return FAILED, state["text"] or "it stopped before its end"
             if time.time() < again:
