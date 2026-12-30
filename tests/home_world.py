@@ -218,6 +218,8 @@ if sys.argv[1:3] == ["pr", "create"]:
     head = subprocess.run(["git", "rev-parse", "origin/" + a[a.index("--head") + 1]], capture_output=True, text=True).stdout.strip()
     json.dump([*prs, {"number": number, "state": "OPEN", "isDraft": "--draft" in a, "headRefOid": head, "statusCheckRollup": [{"conclusion": "SUCCESS"}]}], open(os.environ["PRS"], "w"))
     print(f"https://github.com/me/app/pull/{number}")
+if sys.argv[1:3] == ["pr", "ready"] and os.environ.get("READY_NO"):
+    sys.exit("GraphQL: " + os.environ["READY_NO"])
 if sys.argv[1:3] in (["pr", "view"], ["pr", "ready"]):
     prs = json.load(open(os.environ["PRS"]))
     p = next((p for p in prs if str(p["number"]) == sys.argv[3]), None)

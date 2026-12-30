@@ -19,6 +19,9 @@ const PART = { grill: "Grill", architecture: "Architecture", ready: "Ready check
 // The chats that show only in the row of their session.
 export const inSession = (sessions) => new Set(sessions.map((x) => x.chat));
 
+// The words for a conflict that no agent corrects now. "": no conflict.
+const conflictWhy = (card) => (["failed", "off"].includes(card.conflict?.kind) || card.pr?.conflict ? "the app does not correct its conflict with main" : "");
+
 function notReady(card) {
   // {part, why} of a PR that no agent works on, and that the owner cannot merge now. null: the owner can merge it. card.works says that the app corrects it.
   const kind = card.conflict?.kind, fix = card.checkfix?.kind, pr = card.pr, failed = pr?.checks === "failed";
@@ -26,7 +29,7 @@ function notReady(card) {
   if (card.away) return { part: "Tasks", why: "its repo is not in the window" };
   if (fix === "later") return { part: "Working", why: "the app corrects its failed check after a usage limit" };
   if (fix === "wait") return { part: "Working", why: "GitHub does not say yet why its check failed" };
-  const why = [kind === "failed" || kind === "off" || pr?.conflict ? "the app does not correct its conflict with main" : "", failed ? "a check failed" : ""].filter(Boolean).join(" · ");
+  const why = [conflictWhy(card), failed ? "a check failed" : ""].filter(Boolean).join(" · ");
   if (why) return { part: "Tasks", why };
   if (pr?.checks === "running") return { part: "Working", why: "checks run" };
   return pr && pr.conflict !== null ? null : { part: "Working", why: "conflict not known yet" };
@@ -44,7 +47,11 @@ function place(card, cards, chats, runs) {
   if (runs.some((r) => r.repo === (card.pr?.repo || card.repo) && String(r.pr) === String(card.pr?.number))) return { part: "Row" };
   if (!isPr(card)) return { part: "Tasks" };
   const comes = card.conflict?.kind === "later" || ["later", "wait"].includes(card.checkfix?.kind);
-  if (card.pr?.draft && !comes) return { part: "Drafts" }; // a draft that the app will correct is under "Working", with that reason
+  if (card.pr?.draft && !comes) { // a draft that the app will correct is under "Working", with that reason
+    const stuck = card.pr.stuck; // undefined: not a draft of shipit, or the owner set it back
+    const why = stuck === undefined ? "" : [conflictWhy(card), stuck].filter(Boolean).join(" · ");
+    return why ? { part: "Tasks", why } : { part: "Drafts" };
+  }
   return notReady(card) || { part: "PRs" };
 }
 

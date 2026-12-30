@@ -488,10 +488,12 @@ function twoSteps(key, text, sure, work, props = {}) {
 
 function prCard(c) {
   const pr = c.pr, repo = c.url.split("/")[4];
-  const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
+  const [checks, style] = !pr ? ["Asks GitHub…", ""] : pr.checks === "none" && pr.stuck !== undefined ? ["No checks", "warn"] : CHECKS[pr.checks]; // a draft of shipit in a repo with CI
+  const stuck = !c.works && c.conflict?.kind !== "later" && !["later", "wait"].includes(c.checkfix?.kind) && pr?.draft && pr.stuck; // no agent comes for it
   const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
   return [
     holdPart(c),
+    stuck ? h("p", {}, h("strong", { className: "warn" }, "Stuck draft: "), inline(`${stuck}. `), h("a", { href: c.url, target: "_blank", rel: "noreferrer" }, "Open the PR")) : null,
     c.conflict ? conflictPart(c) : null,
     c.checkfix ? checkPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),

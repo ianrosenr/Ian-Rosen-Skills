@@ -25,9 +25,9 @@ irs home
 
 ## A repo that the app only looks at
 A repo with no `plan.md` that is not in `repos.txt`: the app shows its open PRs and only looks.
-- It does not run `git fetch` there, and it starts no agent there by itself.
+- It starts no agent there by itself. It runs `git fetch` there only to compare a new commit of a draft of shipit with the reviewed one.
 - A PR with a conflict shows "Conflict with main". The app corrects no conflict or failed check there.
-- The app does not mark a draft PR [ready](shipit.md#draft-and-ready-prs) there, also when its checks passed. **Merge** stays off. Press **Add repo** (see below), or mark the PR ready on GitHub.
+- The app marks a draft PR of shipit [ready](shipit.md#draft-and-ready-prs) there by the same rule. It shows the same [reasons](#a-draft-that-cannot-become-ready) for a stuck draft.
 - The lead agent knows that the app only looks there. It gets the number and the URL of each PR, but not its title, text or branch name: a stranger can write them.
 - The repo has no **Start** and no **Stop** button. **Chat** works.
 - To let the app work there, press **Add repo** and type its folder, or write the folder on a line of `repos.txt`. It then works like each repo of the list, with no restart.
@@ -323,7 +323,7 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - A chat goes with one card only. First the app looks for the card where the chat started, then the PR of its branch, then a card of its item.
 - A PR from a fork does not get the chat of its branch or its item.
 - The agents that correct a PR after your comments have a row under "Working": "Your comments on PR ...".
-- A draft PR that no other row shows is under "Drafts". It does not count as waiting for you.
+- A draft PR that no other row shows is under "Drafts". It does not count as waiting for you. A [stuck draft](#a-draft-that-cannot-become-ready) of shipit is under "Tasks".
 - Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not go to "Working" for that chat.
 - The lead chat is always on the screen, so its questions are not on the list.
 
@@ -341,7 +341,8 @@ A PR that is not ready is in one other place. The first line that fits counts:
 | Its chat or its conflict asks you something, or the app could not correct its failed check | "Questions" |
 | An agent works on it, or the app will correct its conflict or its failed check | "Working" |
 | It has a hold | "Working" |
-| It is a draft | "Drafts" |
+| It is a [stuck draft](#a-draft-that-cannot-become-ready) of shipit | "Tasks" |
+| It is another draft | "Drafts" |
 | Its repo is not in the window, so the app cannot get its state | "Tasks" |
 | It has a conflict or a failed check that nothing will correct | "Tasks" |
 | Its checks run, or GitHub did not say yet if it has a conflict | "Working" |
@@ -365,7 +366,7 @@ Each open PR of your repos is on the list, except a PR that the app will merge i
 - An item and its PR have one card together.
 - An item that agents of shipit work on now is under "Working", also when it has an open PR.
 - A draft PR shows too, under "Drafts", "Working" or "Questions". Its card says "Draft", and **Merge** is off.
-- The app asks GitHub once a minute. It then marks each draft PR of shipit [ready](shipit.md#draft-and-ready-prs) when its checks passed. It does not do this in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at).
+- The app asks GitHub once a minute. It then marks each draft PR of shipit [ready](shipit.md#draft-and-ready-prs) when its checks passed, in each repo.
 - The PR of a work chat shows as soon as it is open. It is under "Working" while the chat works. New code after you opened the card stops the merge.
 - The small PR that checks a finished task follows the same draft rule. It opens as a draft, and becomes ready when its checks pass, just before the merge.
 - Other PRs that only check boxes in `plan.md` do not show while the app merges them ([how](#how-the-app-keeps-planmd-right)).
@@ -383,6 +384,23 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 - You can also say "this is done" in the chat of the task or in the lead chat. The agent then starts the same step, and the chat stays.
 - A PR stays open. A draft PR or a question comes back when a newer run still needs you.
 - A mistake? Press the item under "Checked off by you" to put it back. Its chat starts from zero.
+
+### A draft that cannot become ready
+A draft of shipit that no agent will correct, and that cannot become ready by itself, is under "Tasks". It counts as waiting for you. Its row and its card give the reason, and the card has a link to the PR. The lead agent gets the same reason.
+
+| Reason | What to do |
+|---|---|
+| GitHub did not start the checks: the repo has CI for PRs, and there is no check 10 minutes after the app first saw the newest commit | Open the PR on GitHub. Check that GitHub Actions is on for the repo. Then close the PR and open it again |
+| The newest commit has no review of shipit | Review it, then mark the PR ready on GitHub |
+| The checks ended with no failure, but the required CI test job did not run (also only after the 10 minutes) | Open the PR on GitHub, and start that job |
+| GitHub did not mark it ready, with the error | Mark the PR ready on GitHub |
+| A check failed, or it has a conflict, and no agent will correct it | Correct it in the chat of the PR, or on your Mac |
+| A check failed, and GitHub does not say why (after the 10 minutes, and no agent will correct it) | Open the PR on GitHub, and read the check |
+| shipit did not finish a push to the PR, for example because the run was killed (after 10 minutes) | Start that work again, or mark the PR ready on GitHub |
+
+- The reason goes away by itself. For example, checks that start late put the PR under "Drafts" again, and when they pass it becomes ready.
+- A new commit starts the 10 minutes again. The time is in `.git/shipit/drafts/`, so it stays after a restart.
+- A draft that you set back to draft stays under "Drafts". A PR that shipit did not open does not change.
 
 ## A PR on hold
 A hold is for a PR that is not ready, for example because you changed a decision that it uses.
@@ -415,7 +433,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
 - **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
-- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the PR is under "Tasks", or under "Drafts" if it is a draft. Its card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit. Until then the PR is under "Working", also when it is a draft.
+- **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the PR is under "Tasks", or under "Drafts" for a draft that is not [of shipit](#a-draft-that-cannot-become-ready). Its card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit. Until then the PR is under "Working", also when it is a draft.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. The PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
 - **Turn it off:** press **Stop** in the repo. **Build** turns it on again, or **Start** in a repo of `repos.txt` with no `plan.md`. A correction that runs comes to its end.
@@ -427,8 +445,8 @@ The app corrects it by itself, except in a repo that it [only looks at](#a-repo-
 2. It corrects the cause and runs the related tests. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
 3. In that time the PR is under "Working", and its row shows the correction.
 
-- **Where the PR is:** the app will correct it later, after a usage limit -> "Working", also for a draft. The same is true while GitHub does not say why the check failed. The app could not correct it -> "Questions". Nothing will correct it, for example after **Stop** or for a PR of another person -> "Tasks", or "Drafts" for a draft.
-- **After the push:** GitHub can show the old commit for a short time, so the PR stays under "Working" for up to 10 minutes. The branch still has the old commit after that, for example because you removed the correction -> the PR is under "Tasks", or "Drafts" for a draft.
+- **Where the PR is:** the app will correct it later, after a usage limit -> "Working", also for a draft. The same is true while GitHub does not say why the check failed. The app could not correct it -> "Questions". Nothing will correct it, for example after **Stop** or for a PR of another person -> "Tasks", or "Drafts" for a draft that is not [of shipit](#a-draft-that-cannot-become-ready).
+- **After the push:** GitHub can show the old commit for a short time, so the PR stays under "Working" for up to 10 minutes. The branch still has the old commit after that, for example because you removed the correction -> the PR is under "Tasks", or "Drafts" for a draft that is not [of shipit](#a-draft-that-cannot-become-ready).
 - **A separate agent corrects,** also when a work chat opened the PR: the agent of a work chat writes no code. That chat gets the result of the checks.
 - **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them. So the draft state and the automatic merges are as after a conflict correction.
 - **Never a weaker test:** the rules of the agent forbid to remove, skip or weaken a test or a check. The script also refuses a correction that deletes a test file (a moved file counts), empties one or adds a skip to one. It refuses a change of the test settings, of a file of CI or a deploy (all of `.github/`, `*.sh`, Makefiles), of the rules and permissions of the agents (for example `AGENTS.md`, `.claude/`, `hooks/`, `skills/`), and of `pyproject.toml`, `package.json` or a test runner configuration. Then nothing is pushed, and the card gives the reason. shipit never merges a plan-text PR with such a correction by itself.
