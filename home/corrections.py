@@ -25,7 +25,7 @@ class Corrections:
     def __init__(self, folder, ended, other=None):
         """folder: the output of each correction. ended: called with (repo name, PR number) after one. other: the corrections of the other kind."""
         self.folder, self.ended = Path(folder), ended
-        self.shared = other.shared if other else types.SimpleNamespace(now={}, lock=threading.Lock(), deciding=threading.Lock(), me="")  # now: (repo, PR) -> its kind. deciding: one answer of the owner at a time
+        self.shared = other.shared if other else types.SimpleNamespace(now={}, lock=threading.Lock(), deciding=threading.Lock(), me="", started={})  # now: (repo, PR) -> its kind. deciding: one answer of the owner at a time. started: (repo, PR) -> (the repo, the process, its kind) of each correction that this app started
         self.now, self.lock = self.shared.now, self.shared.lock
         self.taken = set()  # the repos where a correction ran at the last look
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -96,12 +96,14 @@ class Corrections:
             with (self.folder / f"{repo.name}-{number}.log").open("w") as out:
                 p = subprocess.Popen([sys.executable, str(ROOT / "skills" / "shipit" / KINDS[self.KIND]), str(number)], cwd=repo.folder, env=clean_env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             self.now[key] = self.KIND
+            self.shared.started[key] = (repo, p, self.KIND)
         threading.Thread(target=self.follow, args=(key, p), daemon=True).start()
 
     def follow(self, key, p):
         p.wait()
         with self.lock:
             self.now.pop(key, None)
+            self.shared.started.pop(key, None)
         self.ended(*key)
 
     def answer(self, repo, number, text, rows, chats, runs, cards):
@@ -121,6 +123,8 @@ class Corrections:
                 write_json(file, {**state, "answers": [*state.get("answers", []), {"question": state.get("text", ""), "answer": text}]})
             self.start(repo, number)
 
-    def active(self):
+    def starting(self):
+        """True when a correction of either kind did not yet write that it works. A restart before that could start it two times."""
         with self.lock:
-            return bool(self.now)
+            started = list(self.shared.started.items())
+        return any((read_json(state_file(repo.common, number, kind)) or {}).get("pid") != p.pid for (_, number), (repo, p, kind) in started if p.poll() is None)

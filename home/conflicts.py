@@ -25,6 +25,7 @@ class Conflicts(Corrections):
     def __init__(self, folder, ended, other=None):
         super().__init__(folder, ended, other)
         self.seen, self.same = {}, {}  # (repo, PR) -> (its commits, since when), and (repo, PR) -> (its commits, its conflicts)
+        self.seen, self.same = {}, {}  # (repo, PR) -> (its commits, since when), and (repo, PR) -> (its commits, its conflicts)
 
     def same_conflict(self, repo, p, main, state):
         """True when only main moved, and the conflict is still the one that the owner has a question about."""

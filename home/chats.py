@@ -9,17 +9,18 @@ import uuid
 from pathlib import Path
 
 import pictures
+from outbox import Outbox
 from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from commands import Commands
 from compact import Compaction, owner_words
 import providers
 from chosen import Chosen
-from contracts import MODES, claude_args, rules_text, session_env
+from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from limit_wait import MOVED, LimitWait
 from programs import NAMES
 from question import asks_owner
-from session_rules import session_rules
+from session_rules import session_rules, first_message
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
@@ -59,8 +60,16 @@ class Chats:
             self.all = {}
         self.commands = Commands(self.folder)
         self.waits = LimitWait(self)
+        self.gate, self.closing, self.flushing = lambda: False, False, threading.Lock()  # gate: True -> a new message waits in the queue (restart.py). closing: the app starts again now
+        self.outbox = Outbox(self.folder / "queue.json")
         self.live = {}  # chat -> {client, busy, asks, used, model, late, deaf, sent, did}. sent: the messages of the turn that runs. did: that turn gave a text or used a tool. model: the one that the program reports. late: the turn started before a change of the model. deaf: it did not answer a change
         self.questions = {}  # chat -> True when its last message asks the owner something. It comes from the saved messages, so also after a restart
+        for item in self.outbox.items:  # the app stopped between the queue and the record of the chat
+            if "said" in item and item["chat"] in self.all and not (self.path(item["chat"]).exists() and item["entry"] in self.path(item["chat"]).read_text()):
+                self.entry(item["chat"], item["role"], images=item["images"], id=item["entry"], **item["said"])
+        for item in self.outbox.cut_off():
+            if item["chat"] in self.all:
+                self.entry(item["chat"], "note", f"The app stopped while it gave a message to the agent. It is possible that the agent did not get it. Send it again if no answer comes: {item['text'][-200:]}")
 
     # ------------------------------------------------------------ the list
 
@@ -80,6 +89,11 @@ class Chats:
             self.all[chat].update(facts)
             self.save()
 
+    def hold_back(self, chat, text):
+        """A message that did not reach its agent. It goes with the next message, also after a build (builds.py: context)."""
+        with self.lock:
+            self.update(chat, unsent=[*self.all[chat].get("unsent", []), {"id": str(uuid.uuid4()), "text": text}])
+
     def save(self):
         part = self.file.with_suffix(".part")
         part.write_text(json.dumps(self.all, indent=1))
@@ -91,7 +105,7 @@ class Chats:
         busy = live.get("busy", False) or bool(build)
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
                 "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
-                "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
+                "queued": self.outbox.ids(chat), "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
         if chat in self.all:
@@ -129,6 +143,7 @@ class Chats:
             live = self.live.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
+            self.outbox.drop(chat)
             pictures.delete(self.images(chat))
             self.commands.remove(self.path(chat).stem)
             if wipe:
@@ -148,6 +163,7 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.waits.cancel(chat)
+            self.outbox.drop(chat)
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.commands.remove(self.path(chat).stem)
@@ -166,7 +182,10 @@ class Chats:
                 return False
             self.live.pop(chat, None)
             used = c["started"]
-            if c["session"]:
+            if not used and is_skill(c["mode"]):  # the message that starts the skill can wait in the queue, and each provider has its own words for it
+                role = MODES[c["mode"]]["role"]
+                self.outbox.reword(chat, first_message(c["provider"], role, ""), first_message(provider, role, ""))
+            if used and c["session"]:
                 self.keep(chat, c["session"])
             self.update(chat, provider=provider, session=CLIENTS[provider].new_session(), started=False, model="", carry=(used or bool(why) or c.get("carry", False)) and carry)
             if used or why:
@@ -209,6 +228,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
+            if self.gate():
+                raise ValueError("A new version of the app waits to start, so Compact does not start now. Try it again after the restart")
             old = self.live.get(chat)
             if old and old["asks"]:
                 raise ValueError("Answer the open question first. Then compact the chat")
@@ -253,7 +274,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.keep(chat, self.all[chat]["session"])
                 self.update(chat, session=live["session"], started=True)
                 self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
-            if c.later:
+            if c.later and self.gate():
+                for (role, full, files), (entry, *_) in zip(c.later, sent):
+                    self.outbox.add(chat, role, full, entry, [f.name for f in files])
+            elif c.later:
                 try:
                     live = self.open(chat)
                     client, live["sent"] = live["client"], sent
@@ -310,12 +334,35 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     def send(self, chat, text, role="owner", context="", images=(), **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
-        Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests"."""
+        Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests". "queued": the message waits for the restart of the app."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
             if role in ("owner", "lead"):  # not an event of shipit: the stopped work still waits
                 self.waits.cancel(chat)
+            queued = self.gate() or self.outbox.has(chat)  # a new message never passes one that waits
+            if queued:
+                files = pictures.save(self.images(chat), images) if images else []
+                entry, names = str(uuid.uuid4()), [f.name for f in files]
+                self.outbox.add(chat, role, "\n\n".join(x for x in (context, text) if x), entry, names, context, {"text": text, **more})  # first: a crash keeps it
+                self.entry(chat, role, text, names, id=entry, **more)
+            else:
+                live = self.ready(chat)
+                before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
+                files = pictures.save(self.images(chat), images) if images else []
+                entry = self.entry(chat, role, text, [f.name for f in files], **more)
+                message = self.take_in(chat, live, role, [(entry, "\n\n".join(x for x in (context, text) if x), files)])
+        if queued:
+            self.tell_about(chat)
+            self.flush()  # it is here only for the order: the queue can be off
+            return "queued"
+        if message:
+            self.hand(chat, live, *message)
+        return before
+
+    def ready(self, chat):
+        """The program that gets the next message of a chat. The caller has the lock."""
+        with self.lock:
             live = self.live.get(chat)
             if live and live["deaf"] and not live["busy"]:  # the same conversation, in a program that starts with the choice of the owner
                 self.live.pop(chat)
@@ -327,18 +374,26 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 c = self.all[chat]  # a chat that had no conversation moves with no line: nothing changes for the owner
                 if self.move(chat, new, f"{NAMES[c['provider']]} {why}, so this chat uses {NAMES[new]} from now on. {MOVED} with this message." if c["started"] or c.get("carry") else ""):
                     live = None
-            live = live or self.open(chat)
+            return live or self.open(chat)
+
+    def take_in(self, chat, live, role, messages):
+        """Put messages on the turn of a program. messages: [(entry id, text for the agent, image files)]. The caller has the lock.
+        Return (full text, files, carry) for hand(), or None when a compaction keeps them for its end."""
+        with self.lock:
             live["used"] = time.time()
-            before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
-            files = pictures.save(self.images(chat), images) if images else []
-            carry = self.earlier(chat) if self.all[chat].get("carry") else ""  # before the new message is in the record
-            full = "\n\n".join(x for x in (carry, context, text) if x)
-            live["sent"].append((self.entry(chat, role, text, [f.name for f in files], **more), "\n\n".join(x for x in (context, text) if x), files))
+            carry = self.earlier(chat, messages[0][0]) if self.all[chat].get("carry") else ""  # the record before the new message
+            full = "\n\n".join(x for x in (carry, *(text for _, text, _ in messages)) if x)
+            files = [f for *_, some in messages for f in some]
+            live["sent"].extend(messages)
             if isinstance(live["client"], Compaction):  # the message waits for its end
                 live["client"].later.append((role, full, files))
-                return before
+                return None
             self.busy(chat, True)
             live["sending"] = live.get("sending", 0) + 1  # no compaction can start before the message goes
+        return full, files, carry
+
+    def hand(self, chat, live, full, files, carry):
+        """Give the message to the program. Not with the lock: the program can answer before it returns."""
         try:
             live["client"].send(full, files)
             if carry:
@@ -351,7 +406,43 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         finally:
             with self.lock:
                 live["sending"] -= 1
-        return before
+
+    def flush(self):
+        """Send the messages of the queue in their order, when the queue is off."""
+        if not self.flushing.acquire(blocking=False):  # one at a time keeps the order
+            return
+        try:
+            while not self.gate() and (run := self.outbox.next()):
+                chat, message = run[0]["chat"], None
+                try:
+                    with self.lock:
+                        if chat in self.all:
+                            self.outbox.mark(run)
+                            live = self.ready(chat)
+                            message = self.take_in(chat, live, run[0]["role"], [(x["entry"], x["text"], [self.images(chat) / n for n in x["images"]]) for x in run])
+                    if message:
+                        self.hand(chat, live, *message)
+                except (ValueError, OSError) as e:
+                    # the owner can send his own words again. The facts, and a message of the app, wait in the chat for the next message
+                    mine = run[0]["role"] == "owner"
+                    kept = "\n\n".join(x.get("context", "") if mine else x["text"] for x in run).strip()
+                    if kept and chat in self.all:
+                        self.hold_back(chat, kept)
+                    self.entry(chat, "note", f"The agent did not get your message: {e}. Send it again." if mine else f"The agent did not get a message of the app: {e}. It gets it with your next message.")
+                self.outbox.remove(run)
+                self.tell_about(chat)
+        finally:
+            self.flushing.release()
+
+    def answering(self):
+        """The chats whose agent answers now."""
+        with self.lock:
+            return [chat for chat, live in self.live.items() if live["busy"] or live.get("sending")]
+
+    def background(self):
+        """The chats with a command that works in the background."""
+        with self.lock:
+            return [chat for chat, live in self.live.items() if live["client"] and live["client"].background]
 
     def choose(self, chat, model):
         """The model of this chat from now on. "": the default. The conversation stays."""
@@ -394,7 +485,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         if not Path(c["cwd"]).is_dir():
             raise ValueError(f"The folder of this chat is gone: {c['cwd']}")
         skill = is_skill(c["mode"])
-        compacted = fresh or bool(c.get("old"))  # the new conversation does not have the message that loaded the skill
+        if skill and not c["started"]:
+            self.update(chat, root=str(ROOT))  # the folder of the version that loads the skill
+        moved = skill and c["started"] and c.get("root") != str(ROOT)  # that folder can be gone after a new version of the app
+        compacted = fresh or bool(c.get("old")) or moved  # the conversation does not have the text of the skill with the folder of this version
         rules = session_rules(MODES[c["mode"]]["role"], compacted, c["provider"]) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if not skill:  # not in `given`, so a chat that was made before has it too
             rules += f"The browser skill: {BROWSER_SKILL}\n"

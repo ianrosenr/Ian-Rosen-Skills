@@ -67,17 +67,17 @@ class Terminals:
             for thread in closing:
                 thread.join()
 
-    def busy(self):
-        """True when a terminal has a live process besides its shell. Not known -> True."""
+    def running(self):
+        """The titles of the terminals that have a live process besides their shell. Not known -> all of them."""
         with self.changed:
             sessions = list(self.all.values())
         if not sessions:
-            return False
+            return []
         try:
             rows = table()
-            return any(s.busy(rows) for s in sessions)
+            return [s.title for s in sessions if s.busy(rows)]
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-            return True
+            return [s.title for s in sessions]
 
     def stream(self, at, quiet=15, gone=lambda: False):
         """The output of all terminals for one window, until gone() says that it closed. at: "id:position,..." of what the window has.

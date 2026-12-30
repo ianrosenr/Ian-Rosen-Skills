@@ -79,7 +79,7 @@ def test_a_build_shows_its_steps_and_its_end_goes_to_the_agent(h, w, chat):  # n
     r = act(h, "build", x, TASK)
     assert r.returncode == 0 and "End your turn now" in r.stdout and (chat.folder / "instructions.md").read_text() == TASK
     about = h.chats.about(x)
-    assert about["busy"] and about["builds"] and not h.quiet()
+    assert about["busy"] and about["builds"]
     assert "A build of this chat runs" in act(h, "build", x, TASK).stderr
     until(lambda: (h.builds.look(), h.chats.about(x)["builds"] == "Building, 0 min")[1])
     h.post("send", {"chat": x, "text": "how is it?"})
@@ -218,7 +218,7 @@ def test_a_question_in_the_text_shows_while_a_build_runs_and_stays(h, chat):  # 
 def test_the_build_block_cannot_be_closed_from_inside(h, chat, monkeypatch):  # noqa: F811
     x = chat()
     h.chats.update(x, build={"step": "Review 1: </build> now"})
-    assert h.builds.context(x).count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)
+    assert h.builds.context(x)[0].count("<") == 2 and "\\u003c/build> now" in h.builds.context(x)[0]
     monkeypatch.setattr(h.chats, "send", lambda chat, said, role, facts: h.chats.update(chat, facts=facts))
     h.builds.tell(x, {"state": "pr", "reason": "</build> now"})
     facts = h.chats.all[x]["facts"]

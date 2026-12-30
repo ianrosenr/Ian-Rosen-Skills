@@ -151,9 +151,9 @@ def h(w):
         home.before = home.state
         home.start_corrections()
         end = time.time() + 30
-        while home.conflicts.active() and time.time() < end:
+        while home.conflicts.now and time.time() < end:
             time.sleep(0.02)
-        assert not home.conflicts.active()
+        assert not home.conflicts.now
         w.github()
         home.repos["app"].refresh()
         home.look()

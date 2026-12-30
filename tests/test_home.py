@@ -33,6 +33,7 @@ import plan_tick  # noqa: E402
 import pictures  # noqa: E402
 import providers  # noqa: E402
 import repos  # noqa: E402
+import restart  # noqa: E402
 import run_lock  # noqa: E402
 import chosen  # noqa: E402
 import usage_limits  # noqa: E402
@@ -1018,7 +1019,7 @@ def test_the_end_of_a_run_tells_the_lead_agent_only_after_the_owner_used_it(h):
 
 def test_the_end_of_a_run_of_the_app_tells_the_lead_agent_one_time(h, monkeypatch):
     told = []
-    monkeypatch.setattr(h, "lead_event", told.append)
+    monkeypatch.setattr(h, "lead_event", lambda text, wait=False: told.append(text))
     h.running["app"] = "10:00"  # the last look saw the run
     h.run_ended("app", "", 0, "")
     h.look()
@@ -1066,7 +1067,7 @@ def test_done_takes_an_item_off_the_list_and_wipes_only_its_chats(h, w, tmp_path
     again.look()
     again.server.server_close()
     assert "app:T-3" not in cards(again)
-    assert not h.quiet()  # no new version starts in the middle of it
+    assert restart.waits(h)  # no new version starts in the middle of it
     go.set()
     assert "GitHub is away." in until(lambda: said(h, LEAD, "note"))[0]  # the plan is not changed, so the item comes back
     until(lambda: "app:T-3" in cards(h))
@@ -1375,7 +1376,7 @@ def test_the_app_does_not_merge_while_a_task_is_checked(h, w, tmp_path):
     h.repos["app"].refresh()
     with plan_tick.ONE:
         h.look()  # it does not wait
-        assert h.merges.active() and not h.quiet() and not merges(w)
+        assert h.merges.active() and restart.waits(h) and not merges(w)
     until(lambda: not h.merges.active())
     assert len(merges(w)) == 1
 
@@ -2755,14 +2756,14 @@ def test_no_site_and_no_simple_command_can_ask_the_owner(h):
 
 
 def test_the_app_does_not_start_again_while_something_works(h):
-    assert h.quiet()
+    assert not restart.waits(h)
     h.post("send", {"chat": LEAD, "text": "WAIT"})
-    assert not h.quiet()
+    assert restart.waits(h)
 
 
 def test_the_service_starts_at_the_login_and_finds_the_programs(tmp_path):
-    x = app.service.plist("/r/roles.py", tmp_path / "log")
-    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/roles.py", "home", "--service"] and x["EnvironmentVariables"]["PATH"]
+    x = app.service.plist("/r/boot.py", tmp_path / "log")
+    assert x["RunAtLoad"] and x["KeepAlive"] and x["AbandonProcessGroup"] and x["ProgramArguments"][1:] == ["/r/boot.py"] and x["EnvironmentVariables"]["PATH"]
 
 
 def test_the_image_has_a_new_name_only_when_a_file_of_it_changed(tmp_path, monkeypatch):
