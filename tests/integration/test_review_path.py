@@ -100,6 +100,16 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("a text handler with spaces at the sign", {"web/a.svg": '<svg\n  onload = "x()"\n></svg>\n', **TEST}, "full", "reviewer must read", {}),
     ("a text handler in a template string", {"web/a.js": "const s = `<img src=x\n  onerror=x()>`\n", **TEST}, "full", "reviewer must read", {}),
     ("a default of a handler property", {"web/a.jsx": "function A({\n  onClose = () => {},\n}) {}\n", **TEST}, "frontend", "", {}),
+    *((f"raw data in a template: {name}", {name: line + "\n", **TEST}, "full", "reviewer must read", {}) for name, line in (
+        ("views/a.ejs", "<p><%- name %></p>"), ("views/a.hbs", "<p>{{{ name }}}</p>"), ("src/a.vue", '<p v-html="name"></p>'), ("src/a.svelte", "<p>{@html name}</p>"),
+        ("views/a.blade.php", "<p>{!! $name !!}</p>"), ("views/a.erb", "<p><%== name %></p>"), ("views/a.ejs", "<svg/onload=x()></svg>"))),
+    ("a plain line in a template", {"views/a.ejs": "<p><%= name %></p>\n", **TEST}, "small", "", {}),
+    *((f"a text handler in a .{kind} file", {f"web/a.{kind}": "const s = `<img src=x\n  onerror=x()>`\n", **TEST}, "full", "reviewer must read", {}) for kind in ("mjs", "cjs", "mts", "cts")),
+    ("a brace value in a .mjs file", {"web/a.mjs": "const s = `<img src=x\n  onerror={x()}>`\n", **TEST}, "full", "reviewer must read", {}),
+    ("a quoted handler after spaces in a script", {"web/a.js": 'const s = `<img src=x\n  onerror = "x()">`\n', **TEST}, "full", "reviewer must read", {}),
+    *((f"a script link split in a page: {name}", {f"web/a.html": text, **TEST}, "full", "reviewer must read", {}) for name, text in (
+        ("a tab", '<a href="java&#9;script:x()">a</a>\n'), ("a line end", '<a href="java\nscript:x()">a</a>\n'))),
+    ("a change completes a split script link", {"web/a.html": '<a href="java\nscript:x()">a</a>\n', **TEST}, "full", "reviewer must read", {"web/a.html": '<a href="java\n">a</a>\n'}),
     ("a redirect in a small server script", {"src/a.ts": "res.redirect(to)\n", **TEST}, "full", "reviewer must read", {}),
     ("a removed role check in a server script", {"src/a.js": "b\n", **TEST}, "full", "reviewer must read", {"src/a.js": "if (user.role !== 'a') stop()\n"}),
     *((f"a script sink: {line}", {"web/a.js": line + "\n", **TEST}, "full", "reviewer must read", {}) for line in (

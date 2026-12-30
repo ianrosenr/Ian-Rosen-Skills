@@ -25,6 +25,9 @@ DOCUMENTATION, FRONTEND, SMALL, FULL = "documentation", "frontend", "small", "fu
 LIMIT_LINES = 50
 NO_LIST = "no critical list"  # the key of automerge.critical(). Only a small change needs the list
 SCRIPTS = (".js", ".jsx", ".ts", ".tsx")  # in these files, `onClick={save}` gives a function to the page. It is not a text that runs
+# A template or a component puts data in a page on a server or in a browser. It gets the checks of a page and of server code.
+TEMPLATES = (".ejs", ".hbs", ".handlebars", ".mustache", ".vue", ".svelte", ".astro", ".njk", ".jinja", ".jinja2", ".j2", ".twig", ".liquid", ".erb", ".php", ".pug", ".jade", ".tmpl", ".tpl",
+             ".gohtml", ".jsp", ".cshtml", ".xhtml")
 BROWSER = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".css", ".html", ".htm", ".svg")
 SETTING = re.compile(r"\.(config|conf)\.|^\.\w+rc\.|^(gulpfile|gruntfile|webpack|rollup|vite|vitest|karma|jest|babel|postcss|tailwind|esbuild|playwright|cypress|eslint|prettier|tsup)\b[.-]", re.IGNORECASE)
 SERVER_NAME = re.compile(r"(^|[.+_-])(server|middleware)[.+_-]|^\+?route\.")
@@ -47,8 +50,11 @@ HANDLER = re.compile(r"""<[A-Za-z][^>]*[\s/"'](?i:on[a-z]+)\s*=""")  # an event 
 SCRIPT_HANDLER = re.compile(HANDLER.pattern + r"(?!\s*\{)")
 PAGES = (".html", ".htm", ".svg")  # a tag can go over more than one line, and each value of a handler is a script
 PAGE_HANDLER = re.compile(r"(?<![\w$.?&-])(?i:on[a-z]+)\s*=")
-# A text in a script file, on a line with no tag. With no space at `=` it is an attribute, not a line of the code.
-TEXT_HANDLER = re.compile(r"(?<![\w$.?&-])(?i:on[a-z]+)=(?![{=>])")
+# A text in a script file, on a line with no tag. With no space at `=`, or with a quoted value, it can be an attribute and not a line of the code.
+ANY_TEXT_HANDLER = re.compile(r"""(?<![\w$.?&-])(?i:on[a-z]+)(=(?![=>])|\s*=\s*["'`])""")
+TEXT_HANDLER = re.compile(r"""(?<![\w$.?&-])(?i:on[a-z]+)(=(?![{=>])|\s*=\s*["'`])""")  # in SCRIPTS, `{` starts a value of the code
+# A template can also put data in the page with no escape in these forms. `{!!` is not in PAGE_RISK: `{!!open && x}` is usual in React.
+TEMPLATE_RISK = re.compile(r"\{!!|<%==|!\{|set:html|html_safe|\braw\b")
 SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
                          r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)|"""
                          # a command, data that becomes an object, an archive or a template that can run code
@@ -126,7 +132,8 @@ def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
         return FULL, f"the change is not only frontend, and main has no {automerge.LIST}"
     else:
         path, why = SMALL, f"the change is small: {lines} changed lines without documentation and tests (the limit is {LIMIT_LINES})"
-    if where := risk(patch, files, others, browser_only):
+    pages = [f for f in product if f.lower().endswith(PAGES + TEMPLATES)]  # the whole text: a change can complete a link that goes over two lines
+    if where := risk(patch, files, others, browser_only) or next((f for f in pages if script_url(text_of(wt, base, head, f))), ""):
         return FULL, f"the change has a line that a reviewer must read ({where})"
     code = any(not automerge.TEXT.search(f) for f in files)
     if code and not any(git(wt, "ls-tree", "--name-only", head, "--", f":(top){f}") for f in tests):
@@ -159,9 +166,13 @@ def secret(files, patch):
 
 
 def active(text):
-    """True when a browser can run or load a script from this document. It reads an entity as its character, and it skips a line end in a URL."""
-    plain = html.unescape(text)
-    return bool(ACTIVE.search(text) or ACTIVE.search(plain)) or "javascript:" in re.sub(r"[\x00-\x1f]", "", plain).lower()
+    """True when a browser can run or load a script from this document. It reads an entity as its character."""
+    return bool(ACTIVE.search(text) or ACTIVE.search(html.unescape(text))) or script_url(text)
+
+
+def script_url(text):
+    """True for a `javascript:` URL, also with an entity, a tab or a line end in it. A browser reads each one."""
+    return "javascript:" in re.sub(r"[\x00-\x1f]", "", html.unescape(text)).lower()
 
 
 def headers(files):
@@ -189,6 +200,9 @@ def risk(patch, files, others, browser_only):
         name, texts = path.lower(), [line[1:]]
         if automerge.TEST.search(path):
             patterns = [TEST_RISK, *(re.compile(automerge.LINES[rule]) for rule in TEST_RULES)]
+        elif name.endswith(TEMPLATES):
+            patterns = [PAGE_RISK, PAGE_HANDLER, TEMPLATE_RISK, SERVER_RISK]
+            texts.append(html.unescape(line[1:]))
         elif name.endswith(BROWSER):
             patterns = [PAGE_RISK]
             if name.endswith(PAGES):
@@ -196,8 +210,10 @@ def risk(patch, files, others, browser_only):
                 texts.append(html.unescape(line[1:]))
             elif name.endswith(SCRIPTS):
                 patterns += [SCRIPT_HANDLER, TEXT_HANDLER]
-            else:
+            elif name.endswith(".css"):
                 patterns.append(HANDLER)
+            else:  # .mjs, .cjs, .mts, .cts
+                patterns += [HANDLER, ANY_TEXT_HANDLER]
             if path not in browser_only:  # a server can run it
                 patterns.append(SERVER_RISK)
         else:

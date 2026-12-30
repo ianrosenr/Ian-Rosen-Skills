@@ -198,7 +198,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 A change gets one of the first three paths only when all of this is true:
 - It is the first build of the chat, the branch is not on GitHub, and the instructions do not correct a PR or merge main.
 - No critical part changed (the list of main on GitHub), no binary file, and no login, password, key, token, cookie or other secret. A document holds no token.
-- On the frontend and small paths, no changed line needs a reviewer. Examples: a line that can inject a script, send data to another host, query a database, open a file, run a command or check a permission. A script file that a server can run gets the checks of page code and of server code. In a test file: a line that deletes data, starts a process or calls the network.
+- On the frontend and small paths, no changed line needs a reviewer. Examples: a line that can inject a script, send data to another host, query a database, open a file, run a command or check a permission. A script file that a server can run gets the checks of page code and of server code. A template or a component file (for example `.ejs` or `.vue`) gets both too. In a test file: a line that deletes data, starts a process or calls the network.
 - The folder has no change that is not committed, and the checks of the repo do not change the commit or the folder.
 - The checks of the repo pass. On the frontend and small paths with a change of code, a test changed too, and the repo has a test command.
 - The implementer gives a valid proof and no security note.
