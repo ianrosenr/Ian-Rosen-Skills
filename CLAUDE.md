@@ -22,6 +22,11 @@
 - Keep test cost low: a new research-style case uses `offline = true` and a `files/search-results.md`, not live web.
 - Test fixtures are hand-built inputs. Never commit recorded model output, sessions, or baselines.
 
+## Checks
+shipit runs these before each review. Keep them short: the full suite runs on GitHub.
+- `uv run -q --with pyyaml tests/check_frontmatter.py`
+- `uv run -q --with pytest --with pytest-xdist pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py`
+
 ## Writing: ASD-STE100
 Write all output in ASD-STE100 Simplified Technical English. This includes chat replies, skill and subagent reports, and every file you write: plan.md, ADRs, IMPLEMENTME.md, docs, READMEs, PR and issue bodies, commit messages and code comments.
 - Keep sentences short: 20 words max for an instruction, 25 words max for a description.

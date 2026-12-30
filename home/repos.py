@@ -41,6 +41,10 @@ def git(folder, *args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def default_branch(repo):
+    return git(repo.folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/") or "main"
+
+
 def github_name(folder):
     """owner/name, from the address of origin."""
     m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", git(folder, "remote", "get-url", "origin"))
@@ -51,6 +55,16 @@ def open_prs(repo):
     """All open PRs, or None when GitHub did not answer."""
     try:
         r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "200", "--json", FIELDS], capture_output=True, text=True, timeout=30)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def merged_prs(repo, tid):
+    """The merged PRs with the item in their title, or None when GitHub did not answer."""
+    try:
+        r = subprocess.run(["gh", "pr", "list", "--repo", repo, "--state", "merged", "--search", f"{tid} in:title", "--limit", "100",
+                            "--json", "title,body,headRefName,baseRefName,isCrossRepository"], capture_output=True, text=True, timeout=30)
         return json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
@@ -111,6 +125,22 @@ class Repo:
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             self.prs = prs
+
+    def merged_item(self, tid):
+        """The item, when GitHub shows its merged PR: then the app can check its box. Else ValueError with the reason."""
+        item = next((i for c in parse_plan(self.plan()) for i in c["items"] if i["id"] == tid), None)
+        if not item:
+            raise ValueError(f"{self.name}:{tid} is not an item of plan.md")
+        if item["owner"]:
+            raise ValueError(f"{tid} is a task of the owner. A merged PR does not check it")
+        prs = merged_prs(self.github, tid) if self.github else None
+        if prs is None:
+            raise ValueError(f"GitHub did not answer, so {tid} is not checked. Try again")
+        branch = f"t-{tid[2:]}-"
+        if not any(p["baseRefName"] == "main" and not p["isCrossRepository"] and p["headRefName"].startswith(branch) and p["title"].startswith(f"{tid}: ")
+                   and "plan.md is in " not in (p["body"] or "") for p in prs):  # that PR is of the plan of another repo
+            raise ValueError(f"GitHub shows no merged PR of {tid}. It must go to main from a branch `{branch}...` of this repo, with a title that starts with `{tid}: `")
+        return {"id": f"{self.name}:{tid}", "repo": self.name, "item": tid, "name": item["name"]}
 
     def look(self):
         """{name, folder, plan, running, rows, cards}: plan is False when shipit has nothing to build. rows are the items that work, wait, can start or are done."""

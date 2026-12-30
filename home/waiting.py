@@ -21,6 +21,7 @@ def card_line(card, cards, chats, runs):
     mine = [c for c in chats if card_of(c, cards) is card]
     is_pr, pr = IS_PR.match(card["state"]), card["pr"]
     head = f"{card['id']} {card['name']} [{card['state']}] {card['url']}"
+    head += f" ({card['order']})" if card.get("order") else ""
     wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"

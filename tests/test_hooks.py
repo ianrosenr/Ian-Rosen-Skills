@@ -81,6 +81,20 @@ def test_an_agent_cannot_skip_the_git_hooks(command, code, who, tmp_path):
     assert r.returncode == code
 
 
+@pytest.mark.parametrize("command, code", [
+    ("sleep 600; echo done", 2),
+    ("cd x && sleep 5m", 2),
+    ("while true; do sleep 300; done", 2),
+    ("sleep 240", 0),
+    ("for i in 1 2 3; do sleep 1; done", 0),
+    ("grep -rn 'sleep 600' docs", 0),
+    ("python3 - <<'E'\nsleep 600\nE", 0),
+])
+def test_a_headless_agent_never_sleeps_longer_than_its_cache(command, code, tmp_path):
+    for role, wanted in (("implementer", code), ("reviewer", code), ("home", 0), (None, 0)):
+        assert hook("agent_guard", role, hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s").returncode == wanted
+
+
 def test_each_headless_role_of_the_contracts_cannot_publish(tmp_path):
     modes = json.loads((HOOKS.parent / "rules" / "contracts.json").read_text())["modes"].values()
     for role in {c["role"] for c in modes if c["start"] == "headless"}:
