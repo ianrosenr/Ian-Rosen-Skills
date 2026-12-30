@@ -116,6 +116,15 @@ def test_a_refused_merge_is_reported_and_a_merge_with_a_failed_branch_delete_cou
     assert plan_pr.merge(pr("plan.md"), repo, timeout=0) == (True, "#7")
 
 
+def test_a_fork_pr_another_base_or_another_head_is_not_merged(repo, monkeypatch):
+    fork, other = {**pr("plan.md"), "isCrossRepository": True}, {**pr("plan.md"), "baseRefName": "dev"}
+    monkeypatch.setattr(plan_pr, "gh", lambda cwd, *a: (0, json.dumps([fork, other])))
+    assert plan_pr.merge_chunk(4, repo) == (False, "no open PR for the branch plan-chunk-4")
+    monkeypatch.setattr(plan_pr, "gh", lambda cwd, *a: (0, json.dumps([pr("plan.md")])))
+    ok, why = plan_pr.merge_chunk(4, repo, head="def")
+    assert not ok and "same last commit" in why
+
+
 def test_merge_chunk_finds_the_open_pr_of_the_plan_branch(repo):
     (repo.parent / "prs.json").write_text("[]")
     assert plan_pr.merge_chunk(4, repo, timeout=0) == (False, "no open PR for the branch plan-chunk-4")

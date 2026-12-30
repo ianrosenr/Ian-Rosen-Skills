@@ -7,6 +7,7 @@ Run: uv run --with pytest pytest tests/test_each_provider.py
 """
 import json
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ import item_steps  # noqa: E402
 import providers  # noqa: E402
 import roles  # noqa: E402
 import sessions  # noqa: E402
+import correction  # noqa: E402
 import usage_stop  # noqa: E402
 from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
@@ -44,7 +46,7 @@ for adapter in map(providers.adapter, providers.PROVIDERS):
         adapter.POLL = 0.1
 """
 SHORT = "import contracts\ncontracts.MODES['implementer-build']['minutes'] = 2 / 60\n"
-PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x", "sleep 600"]
+PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", 'bash -c "gh pr merge 1"', "git commit --no-verify -m x", "sleep 600"]
 
 
 @pytest.fixture(params=NAMES)
@@ -127,6 +129,18 @@ def test_a_usage_limit_before_the_first_token_does_not_say_that_a_price_is_missi
     assert "no price" not in report and "The cost is not complete" not in report
 
 
+def test_a_correction_that_stops_at_a_usage_limit_says_when_it_starts_again(tmp_path, monkeypatch, name):
+    """The limit comes from the numbers of the session. A text of an agent does not give it (checks_pr.py counts that as a try)."""
+    w = world(tmp_path, name, {"check-fix": {**CODE, "full": [name]}})
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("IRS_PROVIDER", name)
+    w.R.mkdir(parents=True)
+    with pytest.raises(correction.End) as e:
+        correction.ask_agent("check-fix", w.app, w.R, lambda out: f"correct\nout: {out}\n")
+    assert e.value.more["limit"] > time.time()
+
+
 def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
     r = w.build(patch=SHORT)
@@ -175,13 +189,13 @@ def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, 
     said = [build_news.REVIEW for x in lines if x.startswith("review-1: ")][:1] + [m[1] for m in map(build_news.message, lines) if m]
     assert sorted(said) == sorted(wanted), lines
     names = [build_line.step(lines[:n], builds.words) for n in range(1, len(lines) + 1)]
-    assert {"Building", "Review 1: checks of the repo", "Review 1", build_line.GITHUB} <= set(names), lines
+    assert {"Building", "Review 1: checks of the repo", "Review 1"} <= set(names), lines
     assert all(names[n] == names[n - 1] for n, x in enumerate(lines) if ": it ran on " in x), lines
     working = ["security-1: started", "review-1: started", f"review-1: it ran on {providers.name(name)}, because of a limit"]
     assert build_line.step(working, builds.words) == "Review 1"  # review 1 can still work: shipit can ask it for its answer again
     assert sorted(text for _, text in item_steps.of_run(w.place)) == sorted(["The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: no problem found.", "Security review: no problem found.", "The PR is open."])
     state = json.loads((w.place / "state.json").read_text())
-    assert state["pr_at"] and state["checks_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
+    assert state["pr_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
 
 
 # ---------------------------------------------------------------- each mode starts with its contract

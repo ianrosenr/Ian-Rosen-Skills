@@ -1,6 +1,7 @@
 # Runs the full test suite of this repo on each PR, in parallel. It is the command of CLAUDE.md, split across 3 machines.
 # pytest-split gives each machine its part. Each test is in exactly one part.
 # The live skill cases (tests/run.py, the workflow skill-tests) are not part of it. tests/cases/ holds fixtures.
+# The job `types` runs strict mypy on the files of mypy.ini and mypy-core.ini: the planning sessions of shipit home and their test helpers.
 # The runner image has git, Node.js and Google Chrome. tests/test_layout.py skips without Chrome.
 name: tests
 
@@ -15,6 +16,21 @@ permissions:
   contents: read
 
 jobs:
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q uv
+      - run: uv run --with mypy --with pytest mypy
+      - run: uv run --with mypy mypy --config-file mypy-core.ini
+      - run: PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with mypy python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules
+
   tests:
     strategy:
       fail-fast: false # a failure in one part never stops the other parts
