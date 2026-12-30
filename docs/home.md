@@ -190,18 +190,20 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 
 | Path | When | Proof in the PR |
 |---|---|---|
-| documentation | Each changed file is documentation. Any size | The PR says that only documentation changed |
+| documentation | Each changed file is documentation. A `.html` or `.svg` document holds no script and loads nothing from outside. Any size | The PR says that only documentation changed |
 | frontend | Browser files below `web/` (with `index.html` at the root: also below `src/`), and nothing else but documentation and tests. Any size | The implementer does a real run in a real browser, with a screenshot |
 | small | Fewer than 50 changed lines, without documentation. The repo has `.github/shipit-critical.txt` | The implementer does a real run |
 | full review | Each other change, and each doubt or failed command | The reviewer makes the proof |
 
 A change gets one of the first three paths only when all of this is true:
 - It is the first build of the chat, the branch is not on GitHub, and the instructions do not correct a PR or merge main.
-- No critical part changed (the list of main on GitHub), no binary file, and no login, password, key, token, cookie or other secret.
+- No critical part changed (the list of main on GitHub), no binary file, and no login, password, key, token, cookie or other secret. A document holds no token.
+- On the frontend and small paths, no changed line needs a reviewer. Examples: a line that can inject a script, send data to another host, query a database, open a file or check a permission. In a test file: a line that deletes data, starts a process or calls the network.
+- The folder has no change that is not committed, and the checks of the repo do not change the commit or the folder.
 - The checks of the repo pass. On the frontend and small paths with a change of code, a test changed too, and the repo has a test command.
 - The implementer gives a valid proof and no security note.
 
-The PR and the chat say that no reviewer read the change, and why. Nothing merges by itself. The next build of the chat gets the full review of all changes from main. `path.json` in the run folder has the path, the reason and the commit.
+The PR and the chat say that no reviewer read the change, and why. Nothing merges such a PR by itself, also when it changes only documents. The next build of the chat gets the full review of all changes from main. `path.json` in the run folder has the path, the reason and the commit.
 
 ### How you see that a build moves
 The row of the chat in the list has one line that changes in place, for example `Tests run, 4 min`. The row of its PR shows the same line, and so does the end of the chat. The minutes count the time in this step.
@@ -433,7 +435,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 3. In that time the PR is under "Working", and its row shows the correction. The push makes a PR of shipit a draft until its checks pass.
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
-- **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
+- **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text, but not one that says no reviewer read its change.
 - **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the PR is under "Tasks", or under "Drafts" if it is a draft. Its card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit. Until then the PR is under "Working", also when it is a draft.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. The PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.

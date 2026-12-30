@@ -12,6 +12,7 @@ import work_md
 from contracts import session_env
 from pr_body import SECRET
 from repo_checks import passed, results
+from repo_state import repo_state
 from repo_tests import named
 from run_record import read_json
 from shell import run
@@ -22,21 +23,39 @@ DOCUMENTATION, FRONTEND, SMALL, FULL = "documentation", "frontend", "small", "fu
 LIMIT_LINES = 50
 NO_LIST = "no critical list"  # the key of automerge.critical(). Only a small change needs the list
 BROWSER = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".css", ".html", ".htm", ".svg")
-SETTING = re.compile(r"\.config\.|^\.\w+rc\.")
-SERVER_NAME = re.compile(r"(^|[.+])(server|middleware)\.")
+SETTING = re.compile(r"\.(config|conf)\.|^\.\w+rc\.|^(gulpfile|gruntfile|webpack|rollup|vite|vitest|karma|jest|babel|postcss|tailwind|esbuild|playwright|cypress|eslint|prettier|tsup)\b[.-]", re.IGNORECASE)
+SERVER_NAME = re.compile(r"(^|[.+_-])(server|middleware)[.+_-]|^\+?route\.")
 SERVER_FOLDERS = {"server", "api", "functions"}
-SERVER_CODE = re.compile(r"""(\bfrom\s+|\bimport\s+|require\(\s*)["'](node:[\w/]+|express|fastify|koa|fs|http|https|child_process)["']""")
+# Code that only a server runs: a module of Node or of a database, a server directive, a server runtime or a route handler.
+SERVER_CODE = re.compile(r"""(\bfrom\s+|\bimport\s*\(?\s*|require\(\s*)["'](node:[\w/]+|(express|fastify|koa|hono|fs|net|dgram|tls|dns|os|http|http2|https|child_process|cluster|worker_threads|vm|pg|postgres|mysql2?|sqlite3|better-sqlite3|mongodb|mongoose|redis|ioredis|knex|sequelize|typeorm|drizzle-orm|@prisma/client|ws)(/[\w/-]+)?)["']"""
+                         r"""|["']use server["']|\bDeno\.|\bBun\.|process\.(env(?!\.NODE_ENV)|argv|exit)|\bexport\s+(async\s+)?(function\s+|const\s+)(GET|POST|PUT|PATCH|DELETE)\b""")
 LIBRARY_FOLDERS = {"vendor", "node_modules", "third_party", "third-party"}
 LIBRARY_HEAD = re.compile(r"@license|@preserve|\bCopyright\b")
 # A login, a password, a key, a token, a cookie or another secret. `key` alone is a key of the keyboard or of a list, so it needs a word before it. `localStorage` is not here.
-SECRETS = re.compile(r"(?i)log[-_ ]?[io]n(?![a-z])|logged[-_ ]?in|logout|sign[-_ ]?(in|out|up)(?![a-z])|auth(?!ors?(?![a-z]))|passw|passphrase|token|cookie|secret|credential|jwt|"
-                     r"session[-_]?id|(api|private|access|client|signing|ssh|encryption|terminals?|pty|app|chat)[-_]?key|bearer")
-
+# `(?-i:...)` reads a capital letter as the start of the next word: `logInfo(` is not a login, and `loginForm` is one.
+SECRETS = re.compile(r"(?i)log[-_ ]?(in(?!(fo(?-i:(?![a-z]))|put|dex))|on|out(?!put))|logged[-_ ]?(in|out)|sign[-_ ]?(in(?!(?-i:g)|put)|out(?!put)|up)|auth(?!ors?(?![a-z]))|passw|passphrase|pwd|token|cookie|secret|"
+                     r"credential|jwt|session[-_]?id|(api|priv(ate)?|master|access|client|signing|ssh|encryption|decryption|terminals?|pty|app|chat)[-_]?key|bearer")
+# Changed lines that no reviewer must miss, by the kind of the file. A hit gives the full review.
+PAGE_RISK = re.compile(r"""(?i:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|dangerouslySetInnerHTML|v-html|\{@html|document\.write|\beval\(|new\s+Function|postMessage|onmessage|addEventListener\(\s*["']message|"""
+                       r"""XMLHttpRequest|WebSocket|EventSource|sendBeacon|<script|<iframe|javascript:|\bimport\(|createElement\(\s*["'](script|iframe|img|link|form)|new\s+Image\b|window\.open\(|\.src\s*=|\.action\s*=|location(\.href)?\s*=(?!=))"""
+                       r"""|\son[a-z]+=["']|\bfetch\((?!\s*["'`]/(?!/))|(https?:|wss?:)//(?!www\.w3\.org)""")
+SERVER_RISK = re.compile(r"""\b(SELECT|DELETE)\b.*\bFROM\b|\bINSERT\s+INTO\b|\bUPDATE\b.*\bSET\b|(?i:\bexecute(many)?\(|\bquery\(|\bopen\(|\bPath\(|os\.path|sendfile|send_file|send_from_directory|redirect|"""
+                         r"""requests\.|urlopen|urllib|httpx|socket|\bfetch\(|@\w+(\.\w+)?\.(route|get|post|put|patch|delete)\b|permission|is_?admin|\brole\b|\bowner|user_?id|forbid|\b40[13]\b)""")
+TEST_RISK = re.compile(r"""urlopen\(|\brequests\.\w+\(|\bhttpx\.|\bsocket\.|\bfetch\(|XMLHttpRequest|new\s+WebSocket""")
+TEST_RULES = ("data deletion", "security setting")  # the rules of automerge.LINES that also count in a test file: a test runs on a computer
+# A file below docs/ that a browser opens can run a script, or load one.
+ACTIVE = re.compile(r"""(?i)<script|<iframe|<object|<embed|<foreignObject|javascript:|\son[a-z]+\s*=|\bsrc\s*=\s*["']?(https?:)?//|<link[^>]+href\s*=\s*["']?(https?:)?//""")
 
 def decide(wt, place, spec, base, main, push, repo, find_pr):
-    """(the path, why in plain words) for the commit at HEAD. base: the commit that the build started from. main: the name of main on GitHub."""
+    """(the path, why in plain words) for the commit at HEAD, which stays the same. base: the commit that the build started from. main: the name of main on GitHub."""
     try:
-        return _decide(wt, place, spec, base, f"origin/{main}", push, repo, find_pr)
+        before = repo_state(wt)  # the commit that the script reads. A check of the repo runs code of the change, and it must not change what is pushed
+        if set(before) - {"HEAD", "the branch"}:
+            return FULL, "the folder has changes that are not committed"
+        chosen = _decide(wt, place, spec, base, before["HEAD"], f"origin/{main}", push, repo, find_pr)
+        if repo_state(wt) != before:
+            return FULL, "the commit or the folder changed during the checks of the repo"
+        return chosen
     except Exception as e:  # also shell.Stop: a command failed
         return FULL, f"the script could not decide ({type(e).__name__})"
 
@@ -45,7 +64,7 @@ def git(wt, *args):
     return run("git", *args, cwd=wt)  # a command that fails raises Stop
 
 
-def _decide(wt, place, spec, base, main, push, repo, find_pr):
+def _decide(wt, place, spec, base, head, main, push, repo, find_pr):
     if (place / "work.json").exists() or any((read_json(p) or {"agents": True}).get("agents") for p in place.glob("run-*/state.json")):
         return FULL, "an earlier build of this chat started an agent"
     if not repo:
@@ -53,11 +72,11 @@ def _decide(wt, place, spec, base, main, push, repo, find_pr):
     if work_md.pr(spec) or work_md.merges_main(spec):
         return FULL, "the instructions correct a PR or merge main"
     git(wt, "fetch", "-q", "origin", main.removeprefix("origin/"))
-    if base != git(wt, "merge-base", main, "HEAD"):
+    if base != git(wt, "merge-base", main, head):
         return FULL, "the build did not start at main"
     if git(wt, "ls-remote", "origin", f"refs/heads/{push}") or find_pr(push):
         return FULL, "the branch is on GitHub or has an open PR"
-    files, patch = automerge.changes(wt, base, "HEAD")
+    files, patch = automerge.changes(wt, base, head)
     if not files or "diff --git " not in patch:
         return FULL, "the script could not read the change"
     if binary := [f for f, n in files.items() if n is None]:
@@ -67,7 +86,11 @@ def _decide(wt, place, spec, base, main, push, repo, find_pr):
     named_hits = "; ".join(f"{rule} ({where})" for rule, where in hits.items() if rule != NO_LIST)
     if named_hits:
         return FULL, f"the change is critical: {named_hits}"
+    if where := next((path for path, line in changed_lines(patch) if line.startswith("+") and SECRET.search(line[1:])), ""):
+        return FULL, f"the change touches a login, a key, a token or another secret ({where})"
     others = [f for f in files if not automerge.PLAIN.match(f)]
+    if where := next((f for f in files if f not in others and f.endswith((".html", ".svg")) and ACTIVE.search(text_of(wt, base, head, f))), ""):
+        return FULL, f"a document can run or load a script ({where})"
     if not others:
         if problem := check(wt, needed=False):
             return FULL, problem
@@ -78,7 +101,7 @@ def _decide(wt, place, spec, base, main, push, repo, find_pr):
     index = bool(git(wt, "ls-tree", "--name-only", main, "--", "index.html"))
     front = [f for f in others if f not in tests]
     lines = sum(files[f] for f in others)
-    if front and all(frontend(wt, base, f, index) for f in front):
+    if front and all(frontend(wt, base, head, f, index) for f in front):
         path, why = FRONTEND, "only frontend files, documentation and tests changed"
     elif lines >= LIMIT_LINES:
         return FULL, f"the change is not only frontend, and it has {lines} changed lines (a small change has fewer than {LIMIT_LINES})"
@@ -86,8 +109,10 @@ def _decide(wt, place, spec, base, main, push, repo, find_pr):
         return FULL, f"the change is not only frontend, and main has no {automerge.LIST}"
     else:
         path, why = SMALL, f"the change is small: {lines} changed lines without documentation (the limit is {LIMIT_LINES})"
+    if where := risk(patch, others):
+        return FULL, f"the change has a line that a reviewer must read ({where})"
     code = any(not automerge.TEXT.search(f) for f in files)
-    if code and not any(git(wt, "ls-tree", "--name-only", "HEAD", "--", f":(top){f}") for f in tests):
+    if code and not any(git(wt, "ls-tree", "--name-only", head, "--", f":(top){f}") for f in tests):
         return FULL, "code changed, and no test changed"
     if problem := check(wt, needed=True, tests=code):
         return FULL, problem
@@ -113,18 +138,42 @@ def secret(files, patch):
     others = [f for f in files if not automerge.PLAIN.match(f)]
     if hit := next((f for f in others if SECRETS.search(f)), ""):
         return hit
+    return next((path for path, line in changed_lines(patch) if not automerge.PLAIN.match(path) and (SECRETS.search(line[1:]) or SECRET.search(line[1:]))), "")
+
+
+def changed_lines(patch):
+    """(the file, the line with its + or -) for each changed line."""
     path, body = "", False
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
             path, body = line.split(" b/", 1)[-1], False
         elif line.startswith("@@"):
             body = True
-        elif body and line[:1] in ("+", "-") and not automerge.PLAIN.match(path) and (SECRETS.search(line[1:]) or SECRET.search(line[1:])):
+        elif body and line[:1] in ("+", "-"):
+            yield path, line
+
+
+def risk(patch, others):
+    """The first file of `others` with a changed line that needs a reviewer, or ""."""
+    for path, line in changed_lines(patch):
+        if path not in others or automerge.TEXT.search(path):
+            continue
+        if automerge.TEST.search(path):
+            patterns = [TEST_RISK, *(re.compile(automerge.LINES[rule]) for rule in TEST_RULES)]
+        else:
+            patterns = [PAGE_RISK if path.lower().endswith(BROWSER) else SERVER_RISK]
+        if any(p.search(line[1:]) for p in patterns):
             return path
     return ""
 
 
-def frontend(wt, base, path, index):
+def text_of(wt, base, head, path):
+    """The text of a file at head, or at base when the change removed it."""
+    commit = head if git(wt, "ls-tree", "--name-only", head, "--", f":(top){path}") else base
+    return git(wt, "show", f"{commit}:{path}")
+
+
+def frontend(wt, base, head, path, index):
     """True for a file that only a browser runs. index: the repo has index.html at its root on main."""
     p = PurePosixPath(path)
     folders, name = p.parts[:-1], p.name
@@ -132,7 +181,7 @@ def frontend(wt, base, path, index):
         return False
     if SETTING.search(name) or SERVER_NAME.search(name) or SERVER_FOLDERS & set(folders) or LIBRARY_FOLDERS & set(folders) or ".min." in name:
         return False
-    commit = "HEAD" if git(wt, "ls-tree", "--name-only", "HEAD", "--", f":(top){path}") else base
+    commit = head if git(wt, "ls-tree", "--name-only", head, "--", f":(top){path}") else base
     text = git(wt, "show", f"{commit}:{path}")
     if SERVER_CODE.search(text) or LIBRARY_HEAD.search(text[:2000]):
         return False

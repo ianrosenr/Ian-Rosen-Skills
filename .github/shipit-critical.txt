@@ -12,6 +12,9 @@ home/builds.py  it starts the builds
 home/conflicts.py  it starts a correction that pushes
 home/corrections.py  it starts a correction that pushes
 home/failed_checks.py  it starts a correction that pushes
+home/chats.py  it starts the agent of each chat, and gives it its key
+home/repos.py  it marks draft PRs ready
+home/held.py  it holds back a merge
 home/claude_client.py  it starts an agent program
 home/codex_client.py  it starts an agent program, and answers its requests
 home/programs.py  it chooses the programs that start

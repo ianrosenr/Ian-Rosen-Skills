@@ -27,6 +27,7 @@ from checks import line, wait_checks
 from plan_md import plan_landed
 from shell import Stop, run
 from worktrees import drop_merged
+import work_body
 
 BRANCH = "plan-chunk-"
 OFF = "irs-owner-merges"
@@ -130,6 +131,8 @@ def merge_open(open_prs, main_plan, top):
         branch = pr["headRefName"]
         if branch.startswith(BRANCH) or re.match(r"t-\d+-", branch) or pr.get("isDraft") or not pr.get("files"):
             continue  # an item PR goes through automerge.py
+        if work_body.unread_left(pr.get("body") or ""):
+            continue  # a PR of a work chat that no reviewer read: the owner merges it
         if not all(plan_file(f["path"]) for f in pr["files"]):
             continue
         ok, why = merge(pr, top, timeout=0)

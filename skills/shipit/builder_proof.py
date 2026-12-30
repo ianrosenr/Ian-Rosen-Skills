@@ -29,7 +29,10 @@ def question(out, path):
 
 
 def security_note(answer):
-    return any(isinstance(n, dict) and n.get("security") for n in answer.get("notes") or [])
+    notes = answer.get("notes") or []
+    if not isinstance(notes, list):
+        return True  # a wrong form is a doubt
+    return any(isinstance(n, dict) and n.get("security") for n in notes)
 
 
 def problem(data, spec, files, path, wt, summary, lines):

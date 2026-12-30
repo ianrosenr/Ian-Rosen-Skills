@@ -12,6 +12,7 @@ import work_md
 
 SUMMARY, OLD_SUMMARY, WHY, REVIEWS = "Summary", "What changes", "Why", "Reviews"  # OLD_SUMMARY: the name in older PRs
 UNREAD = "- No reviewer read this change, and no security review ran"
+READ_ALL = "- This review read all changes of the PR, also the changes that no reviewer read before"
 
 
 def reviews(answers, security):
@@ -28,6 +29,13 @@ def reviews(answers, security):
 def unread(why):
     """The lines when no review ran. why: the reason of review_path, in plain words."""
     return [f"{UNREAD}. Why: {why}."]
+
+
+def unread_left(text):
+    """True when the PR has a change that no reviewer read, and no later review read all."""
+    old = pr_body.part(text.replace("\r\n", "\n"), REVIEWS)
+    said = old[2] if old else ""
+    return said.rfind(UNREAD) > said.rfind(READ_ALL)
 
 
 def clean(text):
@@ -51,8 +59,8 @@ def add(text, spec, summary, lines, proof):
     name = work_md.title(spec)
     text = text.replace("\r\n", "\n")
     old = pr_body.part(text, REVIEWS)
-    if old and UNREAD in old[2] and not lines[0].startswith(UNREAD):
-        lines = [*lines, "- This review read all changes of the PR, also the changes that no reviewer read before"]
+    if old and unread_left(text) and not lines[0].startswith(UNREAD):  # work.py starts such a review at main
+        lines = [*lines, READ_ALL]
     head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
     text = add_to(text, head, clean(f"**Also in this PR: {name}.** {summary}"))
     text = add_to(text, REVIEWS, clean(f"Also in this PR: {name}\n" + "\n".join(lines)))

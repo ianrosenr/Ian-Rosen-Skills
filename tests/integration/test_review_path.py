@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,6 +16,9 @@ sys.path.insert(0, str(SHIPIT))
 import automerge  # noqa: E402
 import pr_proof  # noqa: E402
 import review_path  # noqa: E402
+import work  # noqa: E402
+import work_body  # noqa: E402
+from shell import Stop  # noqa: E402
 
 CHECKS = "## Checks\n- `true`\n- Test command: `true`\n"
 LIST = "app/pay/  it takes money\n"
@@ -68,6 +72,22 @@ CASES = [  # id, the files of the change, the path, a word of the reason, change
     ("a binary file", {"web/a.png": b"\x00\x01", **WEB}, "full", "binary", {}),
     ("code with no changed test", {"web/a.js": "b\n"}, "full", "no test changed", {}),
     ("only text on the small path needs no test", {"skills_note/a.md": "b\n"}, "small", "", {}),
+    ("a server action below web", {"web/actions.ts": "'use server'\n" + lines(80), **TEST}, "full", "changed lines", {}),
+    ("a node module by import()", {"web/a.js": "await import('node:fs')\n" + lines(80), **TEST}, "full", "changed lines", {}),
+    ("a database driver below web", {"web/db.ts": "import pg from 'pg'\n" + lines(80), **TEST}, "full", "changed lines", {}),
+    ("a route of a server", {"web/app/route.ts": lines(80), **TEST}, "full", "changed lines", {}),
+    ("a server file by its name", {"web/server-main.js": lines(80), **TEST}, "full", "changed lines", {}),
+    ("a setting of a build tool", {"web/webpack.prod.js": lines(80), **TEST}, "full", "changed lines", {}),
+    ("script injection", {"web/a.js": "el.innerHTML = name\n", **TEST}, "full", "reviewer must read", {}),
+    ("data to another host", {"web/a.js": "fetch(target, {body})\n", **TEST}, "full", "reviewer must read", {}),
+    ("a request to the own server", {"web/a.js": "fetch('/items')\n", **TEST}, "frontend", "", {}),
+    ("a query in a small change", {"src/a.py": "db.execute(f'select {x}')\n", **TEST}, "full", "reviewer must read", {}),
+    ("a removed owner check", {"src/a.py": "b\n", **TEST}, "full", "reviewer must read", {"src/a.py": "if item.owner != user: stop()\n"}),
+    ("a process in a test", {**WEB, "tests/test_b.py": "subprocess.run(x)\n"}, "full", "reviewer must read", {}),
+    ("a token in a document", {"README.md": "ghp_" + "a1B2" * 9 + "\n"}, "full", "secret", {}),
+    ("a document with a script", {"docs/a.html": "<script>x()</script>\n"}, "full", "script", {}),
+    ("a plain picture in docs", {"docs/a.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n'}, "documentation", "", {}),
+    ("a check that commits", WEB, "full", "during the checks", {"AGENTS.md": "## Checks\n- `git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x`\n- Test command: `true`\n"}),
     ("no test command", WEB, "full", "test command", {"AGENTS.md": "## Checks\n- `true`\n"}),
     ("a check fails", WEB, "full", "check", {"AGENTS.md": "## Checks\n- `false`\n- Test command: `true`\n"}),
     ("a check does not run", WEB, "full", "check", {"AGENTS.md": "## Checks\n- `no-such-program-x`\n- Test command: `true`\n"}),
@@ -146,6 +166,62 @@ def test_each_doubt_gives_the_full_review(tmp_path, before, more, why):
     assert path == "full" and why in reason, reason
 
 
+@pytest.mark.parametrize("name, found", [
+    *((n, True) for n in ("loginForm(user)", "LoginPage", "loginUser", "logins", "log_out()", "logOut", "signInWithEmail", "signInButton", "signupForm", "signInGoogle", "masterKey", "privKey", "pwd", "private_key")),
+    *((n, False) for n in ("logInfo(x)", "logInput", "log output", "design input", "signing", "author", "localStorage", "keydown")),
+])
+def test_the_names_of_logins_and_secrets(name, found):
+    assert bool(review_path.SECRETS.search(name)) is found
+
+
+@pytest.mark.parametrize("answer", [{"status": "done", "proof": True}, {"status": "done", "notes": 7}, {"status": "done", **PROOF, "real_run": {"did": "x", "steps": 5}}], ids=["proof", "notes", "steps"])
+def test_an_answer_of_the_builder_with_a_wrong_form_gets_the_full_review(tmp_path, answer):
+    c = chat_of(tmp_path, {"impl-1": {**SMALL, "resumed": {"summary": "s", **answer}}, "review-1": CLEAN})
+    assert c.work()["state"] == "pr", c.out
+    assert c.labels() == ["impl-1", "impl-1+", "review-1"]
+    assert json.loads((c.place / "path.json").read_text())["path"] == "full"
+
+
+@pytest.mark.parametrize("then, why", [("echo z >> src/a.py", "folder changed"), ("git commit -q --allow-empty -m more", "folder changed")], ids=["a changed folder", "a changed commit"])
+def test_a_change_after_the_question_gets_the_full_review(tmp_path, then, why):
+    script = f"if test -f ../asked; then {then}; else touch ../asked; fi"
+    c = chat_of(tmp_path, {"impl-1": {**SMALL, "script": script}, "review-1": CLEAN})
+    assert c.work()["state"] == "pr", c.out
+    assert c.labels() == ["impl-1", "impl-1+", "review-1"] and why in json.loads((c.place / "path.json").read_text())["reason"]
+    assert not c.git("status", "--porcelain", "--untracked-files=no") and c.pushed() == c.git("rev-parse", "HEAD")
+
+
+def test_a_command_that_fails_at_the_question_gives_a_reason(tmp_path):
+    repo(tmp_path)
+
+    def ask(label, prompt):
+        raise Stop("git failed")
+
+    build = SimpleNamespace(run_dir=tmp_path, wt=tmp_path / "app", agents=SimpleNamespace(ask=ask))
+    assert "a command failed" in work.WorkBuild.ask_proof(build, "impl-1", TASK, "small", "why")
+
+
+def test_a_security_note_on_a_document_change_gets_the_full_review(tmp_path):
+    noted = {**BUILT, "answer": {**BUILT["answer"], "notes": [{"text": "src/a.py:1: open", "security": True}]}}
+    c = chat_of(tmp_path, {"impl-1": noted, "review-1": CLEAN})
+    assert c.work()["state"] == "pr", c.out
+    assert "security note" in json.loads((c.place / "path.json").read_text())["reason"]
+
+
+@pytest.mark.parametrize("new_chat", [False, True], ids=["the same chat", "another chat"])
+def test_a_change_of_an_unread_pr_reviews_from_main(tmp_path, new_chat):
+    c = chat_of(tmp_path, {"impl-1": BUILT})
+    assert c.work()["state"] == "pr", c.out
+    if new_chat:
+        (c.place / "work.json").unlink()
+    c.cfg({"impl-1": CODE, "review-1": CLEAN})
+    assert c.work(TASK.replace("# The app says x", "# The app says y\npr: #20"))["state"] == "pr", c.out
+    review = [x for x in c.calls() if x["label"] == "review-1"][-1]["prompt"]
+    assert c.git("rev-parse", "origin/main") in review and "## Earlier changes with no review" in review and "impl-1" in review
+    body = c.pr()["body"]
+    assert "This review read all changes of the PR" in body and not work_body.unread_left(body)
+
+
 # ------------------------------------------------------------ the critical list of this repo
 
 def test_the_critical_list_of_this_repo_hits_each_named_file():
@@ -153,7 +229,8 @@ def test_the_critical_list_of_this_repo_hits_each_named_file():
     listed = (root / automerge.LIST).read_text()
     assert all(len(line.split(None, 1)) == 2 for line in listed.splitlines() if line and not line.startswith("#"))
     named = ["home/server.py", "home/actions.py", *(f"home/{p.name}" for p in (root / "home").glob("pty_*")), "home/plan_merge.py", "rules/contracts.json", "home/web/pty.js",
-             "home/web/app.js", "home/web/markdown.js", "home/accounts.py", "home/terminals.py", "skills/shipit/automerge.py"]
+             "home/web/app.js", "home/web/markdown.js", "home/accounts.py", "home/terminals.py", "skills/shipit/automerge.py",
+             "home/chats.py", "home/repos.py"]
     for path in named:
         assert set(automerge.critical({path: 1}, "", listed)) - {"agent instructions, a workflow or a script"}, path
     keyed = [f"home/web/{p.name}" for p in (root / "home" / "web").glob("*.js") if "Terminal-Key" in p.read_text() or "terminals-key" in p.read_text()]

@@ -181,7 +181,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft,isCrossRepository", cwd=top))
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft,isCrossRepository,body", cwd=top))
         run("git", "fetch", "-q", "--prune", "origin", cwd=top)
         if not again and run("git", "branch", "--show-current", cwd=top) == "main":
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
