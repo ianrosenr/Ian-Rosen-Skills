@@ -196,7 +196,7 @@ class Repo:
 
     def unread(self):
         """The look of a repo that the app cannot read, when it has no older one."""
-        return {"name": self.name, "folder": str(self.folder), "plan": False, "running": False, "started": "", "rows": [], "cards": [], "checked": [], "stopped": False, "hold": "", "only_look": True}
+        return {"name": self.name, "folder": str(self.folder), "plan": False, "running": False, "started": "", "rows": [], "cards": [], "checked": [], "session": None, "stopped": False, "hold": "", "only_look": True}
 
     def merged_item(self, tid):
         """The item, when GitHub shows its merged PR: then the app can check its box. Else ValueError with the reason."""

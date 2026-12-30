@@ -39,6 +39,8 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .group h3 { font-size: 12.5px; font-weight: 600; padding: 2px var(--s2); }
 .repo { display: flex; align-items: center; gap: var(--s2); padding: 3px var(--s2); }
 .repo span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
+.start { display: flex; align-items: center; gap: var(--s2); padding-right: var(--s2); }
+.start .row { flex: 1; min-width: 0; }
 .row { display: flex; width: 100%; gap: var(--s2); align-items: baseline; text-align: left; border: 0; background: none; border-radius: 7px; padding: 6px var(--s2); }
 button.row { cursor: pointer; }
 button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }

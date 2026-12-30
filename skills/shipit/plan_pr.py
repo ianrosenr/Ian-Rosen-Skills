@@ -44,17 +44,18 @@ def gh(cwd, *args):
 
 
 def find(n, cwd=None):
-    """The open plan PR of chunk n as {number, headRefName, headRefOid, files}, or (None, why)."""
-    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefName,headRefOid,files,isCrossRepository")
+    """The open plan PR of chunk n as {number, headRefName, headRefOid, files}, or (None, why). A PR from a fork can have a branch with the same name: it is never the plan PR."""
+    code, out = gh(cwd, "pr", "list", "--state", "open", "--head", f"{BRANCH}{n}", "--json", "number,headRefName,headRefOid,files,isCrossRepository,baseRefName")
     if code:
         return None, f"gh pr list failed: {out[-300:]}"
-    prs = [p for p in json.loads(out or "[]") if not p.get("isCrossRepository")]
+    prs = [p for p in json.loads(out or "[]") if not p.get("isCrossRepository") and p.get("baseRefName", "main") == "main"]
     return (prs[0], "") if prs else (None, f"no open PR for the branch {BRANCH}{n}")
 
 
-def merge(pr, cwd=None, timeout=570):
+def merge(pr, cwd=None, timeout=570, stay_on_main=False):
     """Merge one plan PR. pr: {number, headRefName, headRefOid, files, isCrossRepository}. timeout 0: do not wait for the checks.
-    Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner."""
+    Return (True, "#<n>") or (False, why). Each doubt leaves the PR for the owner.
+    stay_on_main: the folder must still be on main after the checks. `gh pr merge --delete-branch` can else switch its branch."""
     number = str(pr["number"])
     if pr.get("isCrossRepository"):
         return False, f"#{number} is from a fork"
@@ -71,6 +72,8 @@ def merge(pr, cwd=None, timeout=570):
         drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft
     except Stop as e:
         return False, f"#{number}: it cannot be marked ready: {e}"
+    if stay_on_main and subprocess.run(["git", "branch", "--show-current"], cwd=cwd, capture_output=True, text=True).stdout.strip() != "main":
+        return False, f"#{number}: the folder is not on the branch main"
     if common and (hold := holds.find(Path(cwd or ".") / common, number=number, branch=pr.get("headRefName", ""))):  # after the wait: a hold can come in it
         return False, f"#{number}: {holds.said(hold)}"
     code, out = gh(cwd, "pr", "merge", number, "--squash", "--delete-branch", "--match-head-commit", pr["headRefOid"])
@@ -81,10 +84,12 @@ def merge(pr, cwd=None, timeout=570):
     return True, f"#{number}"
 
 
-def merge_chunk(n, cwd=None, timeout=570):
-    """Find and merge the plan PR of chunk n. Return (merged, "#<n>" or why)."""
+def merge_chunk(n, cwd=None, timeout=570, head=None):
+    """Find and merge the plan PR of chunk n. Return (merged, "#<n>" or why). head: merge only a PR that has this commit as its head."""
     pr, why = find(n, cwd)
-    return merge(pr, cwd, timeout) if pr else (False, why)
+    if pr and head and pr["headRefOid"] != head:
+        return False, f"#{pr['number']}: the PR does not have the same last commit as your local branch {BRANCH}{n}"
+    return merge(pr, cwd, timeout, stay_on_main=head is not None) if pr else (False, why)
 
 
 def merge_open(open_prs, main_plan, top):

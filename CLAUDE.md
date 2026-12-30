@@ -25,7 +25,10 @@
 ## Checks
 shipit runs these before each review. Keep them short: the full suite runs on GitHub.
 - `uv run -q --with pyyaml tests/check_frontmatter.py`
-- `uv run -q --with pytest --with pytest-xdist pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py`
+- `uv run -q --with pytest --with pytest-xdist pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py tests/test_session_stubs.py`
+- `uv run -q --with mypy --with pytest mypy`
+- `uv run -q --with mypy mypy --config-file mypy-core.ini`
+- `PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with mypy python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules`
 
 ## Writing: ASD-STE100
 Write all output in ASD-STE100 Simplified Technical English. This includes chat replies, skill and subagent reports, and every file you write: plan.md, ADRs, IMPLEMENTME.md, docs, READMEs, PR and issue bodies, commit messages and code comments.

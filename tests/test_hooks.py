@@ -11,7 +11,7 @@ HOOKS = Path(__file__).resolve().parents[1] / "hooks"
 
 
 def hook(name, role=None, env_more=None, **data):
-    env = {k: v for k, v in os.environ.items() if k != "IRS_ROLE"} | ({"IRS_ROLE": role} if role else {})
+    env = {k: v for k, v in os.environ.items() if k not in ("IRS_ROLE", "IRS_HOME_CHAT")} | ({"IRS_ROLE": role} if role else {})
     env |= {"PATH": "/usr/bin:/bin", **(env_more or {})}  # without the short commands of this Mac
     return subprocess.run([sys.executable, str(HOOKS / f"{name}.py")], input=json.dumps(data), capture_output=True, text=True, env=env)
 
@@ -126,6 +126,12 @@ def test_an_agent_of_the_app_can_push_a_branch_and_never_merges(command, code, t
 def test_the_agent_of_a_work_chat_publishes_only_with_a_build(command, code, tmp_path):
     r = hook("agent_guard", "home", {"IRS_NO_PUSH": "1"}, hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
     assert r.returncode == code and (not code or "act.py build" in r.stderr)
+
+
+@pytest.mark.parametrize("command, code", [("gh pr merge 7", 2), ("git push origin HEAD:main", 2), ("git commit -n -m a", 2), ("git push -u origin plan-chunk-2 && gh pr create --title a", 0), ("sleep 600", 0)])
+def test_the_chat_of_a_planning_session_never_merges_and_still_opens_its_plan_pr(command, code, tmp_path):
+    r = hook("agent_guard", "ready", {"IRS_HOME_CHAT": "1"}, hook_event_name="PreToolUse", tool_input={"command": command}, cwd=str(tmp_path), session_id="s")
+    assert r.returncode == code, r.stderr
 
 
 def test_each_hook_file_exists_and_each_one_is_used():

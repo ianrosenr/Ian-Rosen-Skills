@@ -11,6 +11,7 @@ import threading
 import time
 from contextlib import suppress
 from pathlib import Path
+from collections.abc import Iterable
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +39,7 @@ import usage_limits  # noqa: E402
 import limit_wait  # noqa: E402
 import waiting  # noqa: E402
 from chats import LEAD  # noqa: E402
+from session_row import SessionRow
 from question import asks_owner  # noqa: E402
 
 
@@ -1831,14 +1833,14 @@ def test_a_question_is_in_the_last_paragraph(text, yes):
     assert asks_owner(text) is yes
 
 
-def lists(h, chats=None, with_working=False):
+def lists(h, chats=None, with_working=False, sessions: Iterable[SessionRow] = ()):
     """The subsections of "Waiting on you", from the code of the window. with_working: also the rows of "Working" that are a card or a chat."""
-    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active()])
+    given = json.dumps([[c for r in h.state for c in r["cards"]], [c for c in h.chats.list() if c["id"] != LEAD] if chats is None else chats, h.runs.active(), list(sessions)])
     code = (f"import {{ drafts, waiting, working }} from {json.dumps((home_world.ROOT / 'home' / 'web' / 'waiting.js').as_uri())};"
-            f"const [cards, chats, runs] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs), working(cards, chats), drafts(cards, chats, runs)]))")
+            f"const [cards, chats, runs, sessions] = {given}; console.log(JSON.stringify([waiting(cards, chats, runs, sessions), working(cards, chats, sessions), drafts(cards, chats, runs)]))")
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True)
     parts, now, others = json.loads(r.stdout)
-    found = {g["title"]: [(i.get("card") or i["chat"])["id"] for i in g["items"]] for g in parts}
+    found = {g["title"]: [(i.get("card") or i.get("chat") or {"id": ""})["id"] for i in g["items"]] for g in parts}
     if others:
         found["Drafts"] = [i["card"]["id"] for i in others]
     if with_working:
@@ -2488,6 +2490,7 @@ def test_no_second_start_after_the_owner_or_the_lead_agent_acted(end, h, w, monk
 
 
 def test_an_event_of_shipit_keeps_the_wait_and_the_waiting_message(h, w, monkeypatch):
+    w.set_late_idle()  # the end of a turn must not drop the message that came just before it
     chat = stopped(h, w, "claude")
     h.chats.send(chat, "[shipit] a PR is ready", "event")
     until(lambda: len(said(h, chat, "note")) == 2 and not h.chats.about(chat)["busy"])
@@ -3098,3 +3101,14 @@ def test_a_repo_whose_folder_is_gone_keeps_its_last_look_and_does_not_stop_the_o
     h.start_builds()
     found = {r["name"]: r for r in h.state}
     assert set(found) == {"app", "gone", "later"} and found["gone"] == before
+
+
+def test_a_plan_that_the_planning_sessions_cannot_read_does_not_stop_the_other_repos(h, w):
+    new_repo(w.root / "fresh", plan=True)
+    h.add_repos()
+    (w.app / "plan.md").unlink()
+    (w.app / "plan.md").mkdir()  # the look reads plan.md of origin/main. The session row reads the file of the folder
+    h.look()
+    h.follow_plans(True)
+    h.start_ready()
+    assert h.broken == {"app"} and [(r["name"], r["session"]) for r in h.state] == [("app", None), ("fresh", None)]
