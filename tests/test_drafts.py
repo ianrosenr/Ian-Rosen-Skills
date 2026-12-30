@@ -78,13 +78,16 @@ def test_a_pr_stays_a_draft_until_its_checks_pass_and_the_owner_can_set_it_back(
 
 
 @needs_node
-def test_a_second_change_of_a_work_chat_makes_the_pr_a_draft_before_the_push(tmp_path):
+def test_a_second_change_of_a_work_chat_makes_the_pr_a_draft_before_the_push(tmp_path, monkeypatch):
     c = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN})
     assert c.work()["state"] == "pr", c.out
     first = c.pushed()
+    use(monkeypatch, c)
+    look(c)  # a build of a work chat does not wait for the checks: the app makes the PR ready
     assert state(c) == [[False, first]]
     c.cfg({"impl-1": {"files": {"src/b.py": "b\n"}}, "review-1": CLEAN})
     assert c.work(TASK.replace("# The app says x", "# Also b"))["state"] == "pr", c.out
+    look(c)
     assert state(c) == [[False, first], [True, first], [False, c.pushed()]] and c.pushed() != first
 
 

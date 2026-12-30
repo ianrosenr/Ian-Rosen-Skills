@@ -332,6 +332,20 @@
    "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "title and text of the PR", "commits of the two sides in these files", "answers of the owner", "files with a conflict", "out"],
    "returns": ["status", "files", "checks", "question", "problem"]
   },
+  "check-fix": {
+   "version": "1.0.0",
+   "role": "check-agent",
+   "start": "headless",
+   "job": "Correct the cause of a failed GitHub check of an open PR",
+   "level": "standard",
+   "tools": ["Read", "Bash"],
+   "why_tools": "Read and Bash: the failed log, edits by script, the tests of the changed code. No question tool: the app tells the owner the reason after the session.",
+   "rules": "replace",
+   "budget_usd": 4,
+   "minutes": 45,
+   "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "title and text of the PR", "names, links and logs of the failed checks", "branch", "base", "out"],
+   "returns": ["status", "files", "checks", "problem"]
+  },
   "home-lead": {
    "version": "1.7.0",
    "role": "home",
@@ -358,7 +372,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.4.0",
+   "version": "2.5.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build and review it, and opens the PR",

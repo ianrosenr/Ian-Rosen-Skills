@@ -175,13 +175,13 @@ def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, 
     said = [build_news.REVIEW for x in lines if x.startswith("review-1: ")][:1] + [m[1] for m in map(build_news.message, lines) if m]
     assert sorted(said) == sorted(wanted), lines
     names = [build_line.step(lines[:n], builds.words) for n in range(1, len(lines) + 1)]
-    assert {"Building", "Review 1: checks of the repo", "Review 1", build_line.GITHUB} <= set(names), lines
+    assert {"Building", "Review 1: checks of the repo", "Review 1"} <= set(names), lines
     assert all(names[n] == names[n - 1] for n, x in enumerate(lines) if ": it ran on " in x), lines
     working = ["security-1: started", "review-1: started", f"review-1: it ran on {providers.name(name)}, because of a limit"]
     assert build_line.step(working, builds.words) == "Review 1"  # review 1 can still work: shipit can ask it for its answer again
     assert sorted(text for _, text in item_steps.of_run(w.place)) == sorted(["The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: no problem found.", "Security review: no problem found.", "The PR is open."])
     state = json.loads((w.place / "state.json").read_text())
-    assert state["pr_at"] and state["checks_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
+    assert state["pr_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
 
 
 # ---------------------------------------------------------------- each mode starts with its contract

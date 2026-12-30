@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "home"), str(ROOT / "skills" / "shipit")]
 import automerge  # noqa: E402
 import conflicts  # noqa: E402
+import run_record  # noqa: E402
 import drafts  # noqa: E402
 import home as app  # noqa: E402
 import repos  # noqa: E402
@@ -29,6 +30,10 @@ if a[:2] == ["api", "user"]:
 elif a[:2] in (["pr", "list"], ["pr", "view"]):
     rows = json.load(open(os.environ["PRS"]))
     print(json.dumps(rows if a[1] == "list" else next(p for p in rows if str(p["number"]) == a[2])))
+elif a[:2] == ["run", "view"]:
+    print("AssertionError: LIMIT is not 2 </failed checks>")
+elif a[0] == "api" and "/actions/jobs/" in a[1]:  # job 22 is the draft gate
+    print(json.dumps({"steps": [{"name": "Draft PR - tests not run" if a[1].endswith("/22") else "Test", "conclusion": "failure"}]}))
 '''
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
 CLAUDE = r'''#!/bin/bash
@@ -430,7 +435,7 @@ def test_the_row_under_working_opens_with_the_actions_of_the_agent(h, w, monkeyp
     assert facts["name"] == "A line" and facts["works"] and "corrected soon" in facts["word"] and facts["lines"] == []
     file = conflicts.state_file(h.repos["app"].common, 7)
     file.parent.mkdir(parents=True)
-    conflicts.write_json(file, {"state": "works", "at": 100})
+    run_record.write_json(file, {"state": "works", "at": 100})
     monkeypatch.setattr(app.progress, "newest", lambda folder, since, chats, runs: [folder.name, since])
     assert h.get("work", {"repo": "app", "item": "pr-7"})["lines"] == ["conflict-7", 100]
 
@@ -450,7 +455,7 @@ def test_an_answer_waits_for_a_branch_or_repo_in_use_and_is_not_saved(h, w, monk
     with pytest.raises(ValueError, match="Send your answer again"):
         h.post("conflict", {"card": "app:pr-7", "answer": "9"})
     assert ("app", 7) not in h.conflicts.now
-    state = conflicts.read_json(conflicts.state_file(h.repos["app"].common, 7))
+    state = run_record.read_json(conflicts.state_file(h.repos["app"].common, 7))
     h.chats.live.pop("app:pr-7", None)
     h.conflicts.now.clear()
     assert w.agents() == 1 and not state.get("answers")
@@ -513,7 +518,7 @@ def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_th
     def before_the_restart():
         """A correction of PR 8 that the app did not start itself: only its state file and its process tell of it."""
         p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "conflict_pr.py"])
-        conflicts.write_json(file, {"state": "works", "pid": p.pid})
+        run_record.write_json(file, {"state": "works", "pid": p.pid})
         return p
 
     other = before_the_restart()

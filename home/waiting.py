@@ -22,7 +22,7 @@ def card_line(card, cards, chats, runs):
     is_pr, pr = IS_PR.match(card["state"]), card["pr"]
     head = f"{card['id']} {card['name']} [{card['state']}] {card['url']}"
     head += f" ({card['order']})" if card.get("order") else ""
-    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {card['conflict']['text'] if card.get('conflict') else ''}".rstrip()
+    wait = f"  waits for the owner: {head} {'checks ' + pr['checks'] if pr else ''} {(card.get('conflict') or card.get('checkfix') or {}).get('text', '')}".rstrip()
     if asker := next((c for c in mine if asks(c)), None):
         return f"{wait} the chat {asker['id']} asks a question"
     draft = bool(is_pr and pr and pr["draft"])
@@ -33,7 +33,7 @@ def card_line(card, cards, chats, runs):
         doing = "the agents correct it"
     else:
         doing = "the agents work on it" if card.get("works") else ""
-    if draft and card.get("conflict", {}).get("kind") != "question":  # a draft never waits for a merge
+    if draft and card.get("conflict", {}).get("kind") != "question" and card.get("checkfix", {}).get("kind") != "failed":  # a draft never waits for a merge
         return f"  works: {head} {doing}" if doing else f"  draft PR, not ready yet: {head} checks {pr['checks']}"
     return f"{wait} {doing}".rstrip()
 

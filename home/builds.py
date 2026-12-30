@@ -12,15 +12,16 @@ from contextlib import suppress
 from pathlib import Path
 
 import build_line
+import check_news
 import build_news
 import build_wait
 import usage_stop
 import work_md
 from board import stage
 from contracts import ROOT
-from item_steps import github_result
 from programs import clean_env
 from run_lock import stop_run
+from repos import PULL
 from run_record import PAUSED, PR, read_json
 from work import place
 
@@ -168,8 +169,8 @@ class Builds:
         self.mine.pop(chat, None)
         waits = hold or result["state"] == PAUSED
         self.chats.update(chat, build=None, facts=facts if waits else "")
-        if result["state"] == PR and (checks := github_result(result.get("checks") or "")):
-            self.chats.entry(chat, "event", checks)
+        if result["state"] == PR and (url := PULL.search(result.get("url") or "")):
+            check_news.watch(self.chats, chat, int(url[0].rsplit("/", 1)[1]))
         if waits:
             self.chats.entry(chat, "event", said)
         else:

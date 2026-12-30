@@ -110,6 +110,7 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.read = 0.0  # when the last read of the PRs that GitHub answered started
 
     def plan(self):
         """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
@@ -117,11 +118,12 @@ class Repo:
 
     def refresh(self):
         """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
+        at = time.time()
         with suppress(subprocess.TimeoutExpired):
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
             drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
-            self.prs = prs
+            self.prs, self.read = prs, at
 
     def merged_item(self, tid):
         """The item, when GitHub shows its merged PR: then the app can check its box. Else ValueError with the reason."""

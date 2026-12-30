@@ -16,7 +16,7 @@ import os
 import re
 import sys
 
-AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent"}  # each headless role in rules/contracts.json
+AGENTS = {"implementer", "reviewer", "learn", "planner", "quick-agent", "research-agent", "owner-guide", "conflict-agent", "check-agent"}  # each headless role in rules/contracts.json
 HOME = "home"  # the lead agent and the chats of the app
 SHELL = "Bash"  # the name that each program gives its shell tool in a hook
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)

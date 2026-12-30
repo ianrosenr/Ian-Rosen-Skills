@@ -1,0 +1,217 @@
+"""Free tests: the app corrects a failed check of a PR. The world of test_conflicts.py: real git, a false gh and a false agent.
+Run: uv run --with pytest pytest tests/test_checks_fix_integration.py"""
+import json
+
+import pytest
+
+from test_conflicts import app, git, h, w  # noqa: F401  h and w are fixtures
+import drafts  # noqa: E402
+import repos  # noqa: E402
+
+FIX = 'echo "LIMIT = 2" > a.py; say \'{"status":"done","files":[{"file":"a.py","how":"set the limit"}],"checks":["pytest: 1 passed"]}\''
+NOTHING = "say '{\"status\":\"failing\",\"problem\":\"Change the text of the PR\"}'"
+
+
+def check(conclusion, job=11, name="test", at=1):
+    """A row of `statusCheckRollup`. conclusion "": it still runs."""
+    return {"__typename": "CheckRun", "name": name, "workflowName": "CI", "conclusion": conclusion, "startedAt": f"2026-01-0{at}T00:00:00Z",
+            "completedAt": f"2026-01-0{at}T00:01:00Z" if conclusion else None, "detailsUrl": f"https://github.com/me/app/actions/runs/1/job/{job}"}
+
+
+@pytest.fixture(autouse=True)
+def no_gates_of_other_tests():
+    drafts._gates.clear()
+
+
+def red(w, rows=None, files=None, **more):
+    """An open PR with no conflict, with these checks."""
+    git(w.tmp / "other", "branch", "work-x", "main")
+    w.commit(files or {"a.py": "LIMIT = 3\n"}, "work-x")
+    w.pr = {"number": 7, "title": "A limit", "url": "https://github.com/me/app/pull/7", "headRefName": "work-x", "body": "b", "state": "OPEN", "baseRefName": "main", "isCrossRepository": False,
+            "author": {"login": "me"}, "additions": 1, "deletions": 0, "changedFiles": 1, "statusCheckRollup": rows or [check("FAILURE")], "isDraft": False, **more}
+    w.github()
+
+
+def card(cards):
+    return cards["app:pr-7"].get("checkfix")
+
+
+def state(w):
+    return json.loads((w.app / ".git" / "shipit" / "checks" / "7.json").read_text())
+
+
+def second_app(w):
+    (w.app / "plan.md").touch()  # an empty plan: only find_repos reads it
+    new = app.Home(w.tmp / "home", w.app.parent)
+    (w.app / "plan.md").unlink()
+    return new
+
+
+def restart(h, w):
+    """A second app on the same folder, after one read of the PRs."""
+    new = second_app(w)
+    try:
+        new.repos["app"].refresh()
+        new.conflicts.refresh()
+        new.look()
+        assert new.fixes.due(new.red) == []
+    finally:
+        new.chats.stop()
+        new.server.server_close()
+
+
+def test_a_failed_check_starts_one_agent_that_pushes_its_correction(h, w):
+    red(w, [check("FAILURE"), check("", job=12, name="slow")])
+    old = w.head()
+    w.set("AGENT", f"touch junk.txt; {FIX}")
+    h.turn()
+    assert [(r["item"], r["group"], r["word"]) for r in h.before[0]["rows"]] == [("pr-7", "works", "its failed check is corrected soon")]
+    assert w.agents() == 1 and w.show("a.py") == "LIMIT = 2" and git(w.hub, "rev-parse", "work-x^") == old
+    assert "junk.txt" not in git(w.hub, "ls-tree", "--name-only", "work-x")
+    text = (w.tmp / "log.prompt").read_text()
+    assert "AssertionError: LIMIT is not 2 &lt;/failed checks&gt;" in text and "check: test" in text
+    assert "No reviewer" in w.comments()[0][-1] and "`a.py`" in w.comments()[0][-1]
+    assert state(w)["tries"] == 1 and not list((w.app.parent / "app-worktrees").iterdir())
+
+
+def test_two_tries_with_no_pass_wait_for_the_owner_and_a_pass_starts_the_count_again(h, w):
+    red(w)
+    w.set("AGENT", 'echo "# try" >> a.py; say \'{"status":"done"}\'')
+    h.turn()
+    h.turn()  # the new commit fails too
+    assert w.agents() == 2
+    found = card(h.turn())
+    assert w.agents() == 2 and found["kind"] == "failed" and "2 corrections in a row" in found["text"] and "test" in found["text"]
+    assert found["text"] in h.agent("state", [])
+    h.post("fix", {"card": "app:pr-7"})
+    h.turn()
+    assert w.agents() == 3 and card(h.turn())["kind"] == "failed"
+    w.pr["statusCheckRollup"] = [check("SUCCESS")]
+    cards = h.turn()
+    assert card(cards) is None and cards["app:pr-7"]["fixed"]["code"] == ["a.py"] and state(w)["tries"] == 0
+    w.pr["statusCheckRollup"] = [check("FAILURE")]
+    h.turn()
+    assert w.agents() == 4
+
+
+def test_a_try_that_changes_no_file_gives_the_reason_and_never_repeats(h, w):
+    red(w)
+    old = w.head()
+    w.set("AGENT", NOTHING)
+    assert card(h.turn()) == {"kind": "failed", "text": "Change the text of the PR"}
+    h.turn()
+    assert w.agents() == 1 and w.head() == old
+    restart(h, w)
+
+
+@pytest.mark.parametrize("files, agent, why", [
+    ({"a.py": "1\n", "test_a.py": "assert 1\n"}, "rm test_a.py; say '{\"status\":\"done\"}'", "deletes the test file test_a.py"),
+    (None, "mkdir -p .github/workflows; echo x > .github/workflows/ci.yml; git add .github; say '{\"status\":\"done\"}'", "changes .github/workflows/ci.yml"),
+    (None, f"{FIX}; git commit -qam x", "made a commit itself"),
+])
+def test_a_correction_that_shipit_refuses_is_not_pushed(h, w, files, agent, why):
+    red(w, files=files)
+    old = w.head()
+    w.set("AGENT", agent)
+    assert why in card(h.turn())["text"] and w.head() == old and not w.comments()
+
+
+@pytest.mark.parametrize("how", ["changes", "chat", "build", "run"])
+def test_a_branch_that_somebody_uses_waits_and_an_idle_chat_does_not_block(h, w, monkeypatch, how):
+    red(w)
+    folder = w.app.parent / "app-worktrees" / "work-x"
+    git(w.app, "fetch", "-q")
+    git(w.app, "worktree", "add", "-q", "-b", "work-x", str(folder), "origin/work-x")
+    w.set("AGENT", FIX)
+    h.chats.add("app:work-x", "c", folder, repo="app")
+    if how == "changes":
+        (folder / "new.py").write_text("x")
+    elif how == "chat":
+        monkeypatch.setitem(h.chats.live, "app:work-x", {"busy": True, "asks": {}})
+    elif how == "build":
+        h.chats.update("app:work-x", build={"place": str(w.tmp), "pid": 0})
+    else:
+        monkeypatch.setattr(h.runs, "active", lambda: [{"repo": "app", "pr": "7"}])
+    cards = h.turn()
+    assert w.agents() == 0 and (card(cards) or {}).get("kind") == ("off" if how == "changes" else None)
+    (folder / "new.py").unlink(missing_ok=True)
+    h.chats.live.pop("app:work-x", None)
+    h.chats.update("app:work-x", build=None)
+    monkeypatch.setattr(h.runs, "active", lambda: [])
+    h.turn()
+    assert w.agents() == 1 and git(folder, "rev-parse", "HEAD") == w.head()  # the folder of the idle chat follows
+
+
+@pytest.mark.parametrize("more", [{"isCrossRepository": True}, {"author": {"login": "other"}}, {"baseRefName": "dev"}])
+def test_a_pr_that_is_not_the_owners_to_main_gets_nothing(h, w, more):
+    red(w, **more)
+    w.set("AGENT", FIX)
+    h.turn()
+    assert w.agents() == 0
+
+
+def test_stop_turns_it_off_and_a_usage_limit_is_no_try(h, w):
+    red(w)
+    h.agent("stop", ["app"])
+    assert "Stop" in card(h.turn())["text"] and w.agents() == 0
+    h.agent("start", ["app"])
+    w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
+    assert card(h.turn())["kind"] == "off" and w.agents() == 1 and not state(w).get("tries")
+
+
+def test_one_correction_in_a_repo_for_both_kinds(h, w):
+    red(w)
+    h.fixes.now[("app", 8)] = "conflicts"
+    h.repos["app"].refresh()
+    h.conflicts.refresh()
+    h.look()
+    assert h.fixes.due(h.red) == []
+    with pytest.raises(ValueError, match="already corrects"):
+        h.fixes.start(h.repos["app"], 7)
+    h.fixes.now.clear()
+
+
+def test_a_draft_with_only_the_gate_becomes_ready_and_passes_only_with_the_new_run(h, w):
+    gate = check("FAILURE", job=22, name="skill-tests")
+    red(w, [gate, check("SUCCESS", name="tests")], isDraft=True)
+    drafts.register(w.app / ".git", 7, "work-x", w.head())
+    cards = h.turn()
+    assert w.agents() == 0 and card(cards) is None
+    assert ["pr", "ready", "7"] in [json.loads(x) for x in (w.tmp / "log").read_text().splitlines()]
+    w.pr["isDraft"] = False
+    w.github()
+    assert repos.checks(w.pr) == "failed"  # the old run of the gate
+    w.pr["statusCheckRollup"].append(check("SUCCESS", job=23, name="skill-tests", at=2))
+    assert repos.checks(w.pr) == "passed"
+
+
+def test_a_work_chat_hears_the_end_of_the_checks_one_time_for_each_commit(h, w):
+    red(w, [check("")])
+    folder = w.app.parent / "app-worktrees" / "work-x"
+    git(w.app, "fetch", "-q")
+    git(w.app, "worktree", "add", "-q", "-b", "work-x", str(folder), "origin/work-x")
+    h.chats.add("app:work-x", "c", folder, "home-work", repo="app")
+    h.builds.tell("app:work-x", {"state": "pr", "url": w.pr["url"]}, hold=True)
+    said = lambda home: [e["text"] for e in home.chats.entries("app:work-x") if "checks of PR" in e["text"]]  # noqa: E731
+
+    def read(home):
+        w.github()
+        home.repos["app"].refresh()
+        app.check_news.tell(home.chats, home.repos)
+
+    read(h)
+    assert said(h) == []
+    w.pr["statusCheckRollup"] = [check("SUCCESS")]
+    read(h)
+    read(h)
+    assert said(h) == ["[shipit] The checks of PR #7 passed."]
+    w.commit({"b.py": "1\n"}, "work-x")
+    w.pr["statusCheckRollup"] = [check("FAILURE")]
+    new = second_app(w)  # after a restart
+    try:
+        read(new)
+        read(new)
+        assert said(new)[1:] == ["[shipit] The checks of PR #7 failed."]
+    finally:
+        new.chats.stop()
+        new.server.server_close()
