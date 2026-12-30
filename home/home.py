@@ -97,7 +97,7 @@ class Home:
     def look(self):
         """Read each repo, and tell the windows when something changed."""
         all_repos, chats = list(self.repos.values()), self.busy_chats()
-        looks = repos.join_prs([r.look() for r in all_repos], all_repos, set(self.ticks))
+        looks = repos.join_prs([r.look() for r in all_repos], all_repos)
         order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
         merge_order.apply(looks, order)

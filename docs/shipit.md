@@ -159,6 +159,16 @@ A mark can also name a decision (`rests on D-7`) or another repo (`rests on info
 
 Merge an open plan PR before you start a session for the next chunk. The session stops when you forget it.
 
+## Draft and ready PRs
+A PR of a build or of a work chat opens as a draft. A draft is not finished, so you do not have to look at it.
+- shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A repo with no CI: after the clean review.
+- The checks fail, or are not finished -> the PR stays a draft. They pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing.
+- Before shipit pushes a new commit, the PR becomes a draft again: comment mode, a later change of a work chat, a merge of `main`, and a conflict correction. It becomes ready by the same rule. A conflict correction has no review, so only the checks count.
+- A merge of `main` or a conflict correction on a commit that shipit did not push stays a draft.
+- You set a ready PR back to draft -> it stays a draft until shipit does new work on it.
+- shipit changes only the PRs that it opened in a build or a work chat, and records each one in `.git/shipit/drafts/`. PRs from before this rule, and from `pr.py`, `/irs:quick`, `/irs:ready` and retro, do not change.
+- GitHub refuses a draft PR in your repo (a limit of your plan) -> shipit opens a normal PR and notes it.
+
 ## Merge the PRs of a wave
 
 With "up to date before merging" on, merge one PR at a time:

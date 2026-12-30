@@ -1,0 +1,156 @@
+"""Free tests for skills/shipit/drafts.py: a PR of shipit is a draft until its reviews and checks pass. Real git with a remote in a temporary folder, a false gh and false agents.
+Run: uv run --with pytest pytest tests/test_drafts.py"""
+import shutil
+import sys
+
+import pytest
+
+from build_world import CLEAN, CODE, SHIPIT, World
+from test_build_comments import BODY, CHANGED, THREADS, comments
+from test_work import TASK, Chat
+
+sys.path.insert(0, str(SHIPIT))
+import drafts  # noqa: E402
+import worktrees  # noqa: E402
+
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+
+
+def common(w):
+    return w.app / ".git"
+
+
+def state(w):
+    """[[draft, the commit that GitHub had then]] for each change of the draft state."""
+    return w.gh().get("drafted", [])
+
+
+def look(w):
+    """What the next look of shipit or of shipit home does."""
+    prs = [{"number": p["number"], "isDraft": p["isDraft"]} for p in w.gh()["prs"]]
+    drafts.promote_all(w.app, common(w), prs)
+
+
+def use(monkeypatch, w):
+    for k, v in w.env.items():
+        monkeypatch.setenv(k, v)
+
+
+def open_pr(w, managed=True):
+    """The branch t-1-x with one commit on GitHub, and its ready PR 20. managed: shipit made it."""
+    (w.app / "src").mkdir(exist_ok=True)
+    (w.app / "src" / "a.py").write_text("x\n")
+    w.git("add", "src")
+    w.git("commit", "-q", "-m", "T-1: done")
+    w.git("push", "-q", "-u", "origin", "t-1-x")
+    head = w.git("rev-parse", "HEAD")
+    w.gh(prs=[{"number": 20, "url": "u", "headRefName": "t-1-x", "title": "T-1: Add x", "body": BODY, "state": "OPEN", "isDraft": False}], drafted=[])
+    if managed:
+        drafts.register(common(w), 20, "t-1-x", head)
+        drafts.save(common(w), 20, due=False)  # shipit marked it ready before
+    return head
+
+
+def move_main(w):
+    w.git("checkout", "-q", "main")
+    (w.app / "README.md").write_text("main moved\n")
+    w.git("commit", "-q", "-am", "main")
+    w.git("push", "-q", "origin", "main")
+
+
+@needs_node
+def test_a_pr_stays_a_draft_until_its_checks_pass_and_the_owner_can_set_it_back(tmp_path, monkeypatch):
+    w = World(tmp_path, {"impl-1": CODE, "review-1": CLEAN})
+    w.gh(ci="fail")
+    assert w.build()["state"] == "pr", w.out
+    assert "--draft" in w.gh_calls("pr", "create")[0] and w.pr()["isDraft"] and not state(w)
+    use(monkeypatch, w)
+    w.gh(ci="pending")
+    look(w)
+    assert w.pr()["isDraft"]
+    w.gh(ci="pass")
+    look(w)
+    assert not w.pr()["isDraft"] and len(state(w)) == 1
+    w.gh(prs=[{**w.pr(), "isDraft": True}])  # the owner sets it back
+    look(w)
+    assert w.pr()["isDraft"] and len(state(w)) == 1
+
+
+@needs_node
+def test_a_second_change_of_a_work_chat_makes_the_pr_a_draft_before_the_push(tmp_path):
+    c = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN})
+    assert c.work()["state"] == "pr", c.out
+    first = c.pushed()
+    assert state(c) == [[False, first]]
+    c.cfg({"impl-1": {"files": {"src/b.py": "b\n"}}, "review-1": CLEAN})
+    assert c.work(TASK.replace("# The app says x", "# Also b"))["state"] == "pr", c.out
+    assert state(c) == [[False, first], [True, first], [False, c.pushed()]] and c.pushed() != first
+
+
+@needs_node
+@pytest.mark.parametrize("managed", [True, False])
+def test_comment_mode_changes_the_draft_state_only_of_a_managed_pr(tmp_path, monkeypatch, managed):
+    w = World(tmp_path, {"impl-1": comments(CHANGED), "review-1": CLEAN})
+    use(monkeypatch, w)
+    (w.app / "IMPLEMENTME.md").unlink()
+    old = open_pr(w, managed)
+    w.git("checkout", "-q", "main")
+    w.gh(threads=THREADS)
+    assert w.build("20", run_dir=w.R / "comments-1")["state"] == "pr", w.out
+    new = w.git("rev-parse", "t-1-x", cwd=w.tmp / "app.git")
+    assert new != old and state(w) == ([[True, old], [False, new]] if managed else []) and not w.pr()["isDraft"]
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_a_merge_of_main_makes_the_pr_a_draft_until_the_checks_pass_again(tmp_path, monkeypatch, approved):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    old = open_pr(w)
+    if not approved:
+        drafts.save(common(w), 20, approved="f" * 40)  # the head is not a commit that shipit reviewed
+    move_main(w)
+    w.gh(ci="pending")
+    assert worktrees.update_branch(w.app, tmp_path / "app-worktrees" / "update-T-1", "t-1-x") is None
+    assert w.pr()["isDraft"] and state(w) == [[True, old]]
+    w.gh(ci="pass")
+    look(w)
+    assert w.pr()["isDraft"] is not approved
+
+
+def test_a_push_that_fails_leaves_the_pr_as_it_was(tmp_path, monkeypatch):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    old = open_pr(w)
+    with pytest.raises(RuntimeError), drafts.pushing(w.app, common(w), "t-1-x", "a" * 40):
+        raise RuntimeError("GitHub did not take it")
+    look(w)
+    assert not w.pr()["isDraft"] and drafts.record(common(w), 20)["approved"] == old
+
+
+def test_a_pr_that_shipit_did_not_make_is_never_touched(tmp_path, monkeypatch):
+    w = World(tmp_path, {})
+    use(monkeypatch, w)
+    open_pr(w, managed=False)
+    w.gh(prs=[{**w.pr(), "isDraft": True}])
+    look(w)
+    with drafts.pushing(w.app, common(w), "t-1-x", "a" * 40):
+        pass
+    assert w.pr()["isDraft"] and not state(w) and not (w.tmp / "gh.jsonl").exists()
+
+
+@needs_node
+def test_a_repo_where_github_refuses_drafts_gets_a_normal_pr_and_a_note(tmp_path):
+    w = World(tmp_path, {"impl-1": CODE, "review-1": CLEAN})
+    w.gh(no_drafts=True)
+    assert w.build()["state"] == "pr", w.out
+    assert not w.pr()["isDraft"] and not state(w) and "refuses a draft PR" in (w.R / "report.md").read_text()
+
+
+@pytest.mark.parametrize("workflow", ["on: pull_request\n", None])
+def test_with_no_reported_check_only_a_repo_with_no_ci_is_ready(tmp_path, workflow):
+    w = World(tmp_path, {})
+    if not workflow:
+        w.git("rm", "-q", "-r", ".github")
+        w.git("commit", "-q", "-m", "no CI")
+    assert drafts.passed(w.app, {"statusCheckRollup": [], "headRefOid": w.git("rev-parse", "HEAD")}) is (workflow is None)
+    assert not drafts.passed(w.app, {"statusCheckRollup": [], "headRefOid": "f" * 40})

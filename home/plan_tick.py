@@ -8,9 +8,10 @@ import json
 import threading
 from pathlib import Path
 
+import drafts
 import plan_pr
 from plan_md import check_items, plan_checks
-from shell import Stop, run
+from shell import Stop, common_dir, run
 
 ONE = threading.Lock()  # one change of a plan at a time: two of them would conflict on lines near each other
 FILES = "number,url,headRefOid,files"
@@ -43,12 +44,15 @@ def new_pr(top, tid):
             f.write(after)
         run("git", "commit", "-q", "-m", f"Plan: {tid} done", "plan.md", cwd=folder)
         sha = run("git", "rev-parse", "HEAD", cwd=folder)
-        run("git", "push", "-q", "--force", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)  # only this file makes this branch
+        with drafts.pushing(top, common_dir(top), branch, sha):
+            run("git", "push", "-q", "--force", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)  # only this file makes this branch
     finally:
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
     text = f"The owner did {tid} and pressed Done in shipit home, or told a chat that it is done. This PR only checks its box in plan.md. The app merges it when its checks pass."
-    url = run("gh", "pr", "create", "--head", branch, "--base", "main", "--title", f"Plan: {tid} done", "--body", text, cwd=top)
-    return {"number": url.rsplit("/", 1)[-1], "url": url, "headRefOid": sha, "files": [{"path": "plan.md"}]}
+    url = drafts.create(top, ["--head", branch, "--base", "main", "--title", f"Plan: {tid} done", "--body", text], print).splitlines()[-1]
+    number = int(url.rsplit("/", 1)[-1])
+    drafts.register(common_dir(top), number, branch, sha)
+    return {"number": number, "url": url, "headRefOid": sha, "files": [{"path": "plan.md"}]}
 
 
 def main_plan(top):

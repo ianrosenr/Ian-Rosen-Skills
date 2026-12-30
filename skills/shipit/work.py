@@ -169,6 +169,7 @@ class WorkBuild(Build):
         if found:
             self.edit_pr(str(found["number"]), lambda shown: work_body.add(found["body"] or "", *facts(shown)), images)
             self.state.save(pr=str(found["number"]), url=found["url"])
+            self.manage(push)
         else:
             self.open_pr(push, work_md.title(spec), lambda shown: work_body.new(*facts(shown)), images, self.state["main"])
         self.state.save(told=True)

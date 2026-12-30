@@ -62,7 +62,7 @@ class ItemPrs:
         self.why[tid], self.gaps[tid] = why, automerge.proof_gaps(automerge.last_review(run_dir))
         if why:
             verdict = ("PR, CI failed" if ci == "failed" else "PR", f"you review it: {'; '.join(why)}", False, False)
-            if ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
+            if facts["isDraft"] or ci == "pass" and (facts["mergeStateStatus"] != "CLEAN" or facts["labels"]):
                 return verdict  # GitHub or the owner can change this with no new commit, so the next look asks again
         elif live and merged_one:
             return None, "shipit merges it after the other merge", False, True  # it needs the newest main first

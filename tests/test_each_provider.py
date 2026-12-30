@@ -66,6 +66,14 @@ def sessions_of(w):
 # ---------------------------------------------------------------- one item, from the build to the PR
 
 
+@pytest.mark.parametrize("ci", ["pass", "fail"])
+def test_the_pr_of_a_build_is_a_draft_until_its_checks_pass(tmp_path, name, ci):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": CLEAN})
+    w.gh(ci=ci)
+    assert w.build()["state"] == "pr", w.out
+    assert "--draft" in w.gh_calls("pr", "create")[0] and w.pr()["isDraft"] is (ci == "fail")
+
+
 def test_a_clean_build_gives_a_pr(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": CODE, "review-1": CLEAN})
     r = w.build()

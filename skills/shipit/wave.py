@@ -32,6 +32,7 @@ from pathlib import Path
 
 import automerge
 import decisions_md
+import drafts
 import plan_pr
 import providers
 from failure_report import fact, failure_report, save_failure_report, stopped_next
@@ -182,6 +183,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             if ref.endswith(" [gone]"):
                 drop_merged(ref.split()[0], top)
 
+        drafts.promote_all(top, common, open_prs)  # a PR of shipit whose checks passed since its build
         main_plan = run("git", "show", "origin/main:plan.md", cwd=top)
         plan_notes, waits = plan_pr.merge_open(open_prs, main_plan, top)  # waits: True while shipit can still move a PR without the owner. Then the run does not end yet
 
@@ -199,6 +201,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             if not items[tid]["done"] and name in clones:
                 prs = json.loads(run("gh", "pr", "list", "--state", "all", "--search", f"{tid} in:title", "--json", "state,title,body,url,files", cwd=clones[name]))
                 other_prs[tid] = [p for p in prs if p["title"].startswith(f"{tid}:") and marker in (p["body"] or "")]
+                drafts.promote_all(clones[name], common_dir(clones[name]), [{"number": int(p["url"].rsplit("/", 1)[-1])} for p in other_prs[tid] if p["state"] == "OPEN"])
         for clone in clones.values():  # never checkout or pull there: its main folder can have the owner's changes
             run("git", "fetch", "-q", "--prune", "origin", cwd=clone)
         merged = {t for t, prs in other_prs.items() if any(p["state"] == "MERGED" for p in prs)}

@@ -8,6 +8,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+import drafts
 import owner_guides
 import stored_check
 from ahead import owner_tasks
@@ -114,6 +115,7 @@ class Repo:
         with suppress(subprocess.TimeoutExpired):
             git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
+            drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
             self.prs = prs
 
     def look(self):
@@ -148,7 +150,7 @@ class Repo:
             seen = {r["item"] for r in rows} | {c["item"] for c in cards}
             rows += [{"item": t, "name": items[t]["name"], "group": "next", "word": "can start"} for t in find_wave(parse_plan(plan))[0] if t not in seen]
         return {"name": self.name, "folder": str(self.folder), "plan": bool(plan), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
-                "cards": [c for c in cards if c["item"] not in busy]}
+                "cards": [c for c in cards if c["item"] not in busy or c["url"]]}  # an open PR keeps its card while an agent works
 
     def card(self, tid, name, s):
         pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
@@ -162,10 +164,9 @@ class Repo:
                 "questions": {"item": asked[1], "plan": asked[2] or "", "folder": asked[3]} if asked else None, "pr": None}
 
 
-def join_prs(looks, repos, ticks=()):
+def join_prs(looks, repos):
     """Give each PR card the facts of GitHub, drop the cards of PRs that are not open any more, and make a card for each other open PR.
-    A PR from a fork names no item.
-    ticks: the items (<repo>:T-<n>) that plan_tick.py checks now. It merges its small PR by itself, so that PR does not wait for the owner."""
+    A PR from a fork names no item. A card has `works` when a row of its repo shows the agents of its item."""
     known = {r.github.lower(): r for r in repos if r.prs is not None}
     prs = {p["url"].lower(): p for r in known.values() for p in r.prs}
     used = set()
@@ -175,6 +176,8 @@ def join_prs(looks, repos, ticks=()):
             url = c["url"].lower()
             if url in prs:
                 used.add(url)
+                if any(r["item"] == c["item"] and r["group"] == "works" for r in look["rows"]):
+                    c["works"] = True
                 c["pr"] = pr_facts(prs[url], next(r for r in known.values() if prs[url] in r.prs))
                 if c["name"] == c["item"]:  # shipit gave no title
                     c["name"] = prs[url]["title"]
@@ -184,17 +187,16 @@ def join_prs(looks, repos, ticks=()):
         look["cards"] = kept
     for look, repo in zip(looks, repos):
         busy = {r["item"] for r in look["rows"] if r["group"] == "works"}
-        ours = {f"done-{t.split(':')[1].lower()}" for t in ticks if t.startswith(f"{repo.name}:")}
         for p in repo.prs or []:
             m = ITEM_BRANCH.match(p["headRefName"]) if look["plan"] and not p.get("isCrossRepository", True) else None
             tid = f"pr-{p['number']}" if not m else f"T-{m[1]}" if m[1] else m[2]
-            if p["url"].lower() in used or tid in busy or p["headRefName"] in ours:
+            if p["url"].lower() in used:
                 continue
             old = next((c for c in look["cards"] if c["item"] == tid and not c["url"] and c["state"] != "owner task"), None)  # the last run did not see this PR, so the PR is newer
             look["cards"] = [c for c in look["cards"] if c is not old]
             card = repo.card(tid, re.sub(r"^T-\d+: ", "", p["title"]), {"state": "plan PR" if m and m[2] else "PR open", "detail": p["url"]})
-            look["rows"] = [r for r in look["rows"] if r["item"] != tid]
-            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": pr_facts(p, repo)})
+            look["rows"] = [r for r in look["rows"] if r["item"] != tid or r["group"] == "works"]
+            look["cards"].append({**card, "id": old["id"] if old else f"{repo.name}:pr-{p['number']}", "pr": pr_facts(p, repo), **({"works": True} if tid in busy else {})})
     return looks
 
 
@@ -211,4 +213,4 @@ def agents_correct(p):
 
 def facts(p):
     return {"number": p["number"], "title": p["title"], "sha": p["headRefOid"], "added": p["additions"], "removed": p["deletions"], "files": p["changedFiles"],
-            "checks": checks(p), "conflict": p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}
+            "checks": checks(p), "conflict": None if p["mergeable"] == "UNKNOWN" else p["mergeable"] == "CONFLICTING", "draft": p["isDraft"], "branch": p["headRefName"], "agents": agents_correct(p), "fork": p.get("isCrossRepository", True), "body": p["body"][:30000]}
