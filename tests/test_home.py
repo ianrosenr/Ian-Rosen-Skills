@@ -2855,6 +2855,29 @@ def test_a_link_with_no_plan_stays_one_repo_when_it_goes_on_the_list(h, w, liste
     assert [f.name for f in repos.find_repos(w.root, listed)] == ["api", "app"]  # also at the next start of the app
 
 
+def test_the_button_adds_a_link_whose_target_has_the_folder_name_of_another_repo(h, w, listed, tmp_path):
+    new_repo(w.root / "main")
+    target = new_repo(tmp_path / "src" / "web" / "main")
+    (w.root / "web").symlink_to(target)  # it sorts after "main"
+    h.add_repos()
+    assert ask_add(h, str(w.root / "web")) == (200, {"repo": "web"}) and listed.read_text() == f"{target}\n"
+    assert set(h.repos) == {"app", "main", "web"} and h.repos["web"].listed and not h.repos["main"].listed
+
+
+@pytest.mark.parametrize("first", ["other", "target"])
+def test_a_link_with_a_used_name_does_not_hide_a_listed_repo(h, w, listed, tmp_path, first):
+    other, target = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "x" / "main")
+    (w.root / "tool").symlink_to(target)
+    if first == "other":
+        listed.write_text(f"{other}\n")
+        h.add_repos()
+        assert ask_add(h, str(target)) == (200, {"repo": "main"})
+        assert h.repos["main"].listed and h.repos["tool"].folder == other
+    else:
+        listed.write_text(f"{target}\n{other}\n")
+    assert [f for f in repos.find_repos(w.root, listed)] == sorted([w.app.resolve(), other, target])  # also at the start of the app
+
+
 def test_a_second_repo_with_a_used_folder_name_does_not_replace_the_first(h, w, listed, tmp_path):
     first, second = new_repo(tmp_path / "b" / "tool"), new_repo(tmp_path / "a" / "tool")
     listed.write_text(f"{first}\n{second}\n{new_repo(tmp_path / 'c' / 'app')}\n")

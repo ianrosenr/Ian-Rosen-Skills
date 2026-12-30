@@ -2,6 +2,7 @@
 
 import calendar
 import json
+import os
 import re
 import subprocess
 import time
@@ -57,7 +58,7 @@ def same_as(folder, others):
 
 def find_repos(root, file=None):
     """Each git repo in the folder, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count.
-    A link in the folder keeps its own name.
+    A link in the folder keeps its own name. A line of the file has another repo with that name -> the target of the link keeps its folder name.
     One repo for each folder name: first a repo of the folder with a plan.md, then the lines of the file, then the other repos of the folder.
     A bad line or a folder that the app cannot read does not count."""
     found = {}
@@ -67,12 +68,14 @@ def find_repos(root, file=None):
             p = Path(folder).expanduser()
             if typed:  # the app knows a repo by its name, so a link in the folder keeps its name, also with a line for its target
                 p = p.resolve()
-                p = p if p in shown else next((s for s in shown if same_as(p, [s])), p)
+                link = None if p in shown else next((s for s in shown if same_as(p, [s])), None)
+                if link and not any(f.name == link.name and os.path.isdir(f / ".git") and not same_as(f, [p]) for f in on_list):
+                    p = link
             next(p.iterdir(), None)  # the app must be able to read it
             if (p / ".git").is_dir() and not same_as(p, found.values()):
                 found.setdefault(p.name, p)
 
-    shown = []
+    shown, on_list = [], listed(file)
     with suppress(OSError):
         shown = sorted(Path(root).resolve().iterdir())
     for p in shown:

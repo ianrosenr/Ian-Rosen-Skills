@@ -26,14 +26,14 @@ def add(text, file, root, have):
     except OSError as e:
         raise ValueError(f"The app cannot read {text}: {e.strerror}") from e
     line = folder  # what the file gets. folder: the name of the repo in the app, which can be a link
-    for other in [*have, *repos.find_repos(root, file)]:
-        if other.exists() and other.samefile(folder):  # the same folder, also typed with other capital letters
-            if repos.same_as(other, repos.listed(file)) or repos.has_plan(other):
-                raise ValueError(f"{other.name} is already there")
-            folder, line = other, other.resolve()  # the app only looks there. The line makes it work
-            break
-        if other.name == folder.name:
-            raise ValueError(f"Another repo has the folder name {folder.name}: {other}. Two repos with one folder name cannot both show")
+    others = [*have, *repos.find_repos(root, file)]
+    same = next((o for o in others if o.exists() and o.samefile(folder)), None)  # the same folder, also typed with other capital letters
+    if same:
+        if repos.same_as(same, repos.listed(file)) or repos.has_plan(same):
+            raise ValueError(f"{same.name} is already there")
+        folder, line = same, same.resolve()  # the app only looks there. The line makes it work
+    elif used := next((o for o in others if o.name == folder.name), None):
+        raise ValueError(f"Another repo has the folder name {folder.name}: {used}. Two repos with one folder name cannot both show")
     old = file.read_bytes() if file.exists() else b""
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("ab") as out:  # it only adds: the lines and the comments of the owner stay
