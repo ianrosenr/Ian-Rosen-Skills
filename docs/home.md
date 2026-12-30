@@ -218,12 +218,12 @@ It does not start a build when:
 
 ## When a PR gets a conflict
 A conflict: your PR and main changed the same lines, so GitHub cannot merge the PR. The app corrects it by itself, in each repo of the window, also with no `plan.md` and when no run goes.
-1. About one minute after GitHub shows the conflict, an agent merges main into the branch of the PR. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
+1. About one minute after GitHub shows the conflict, shipit merges main into the branch of the PR. A script corrects each conflict that has only one right answer: a version in `SKILL.md` or `contracts.json` that both sides raised, or a `CHANGELOG.md` that main deleted. An agent corrects the other files, and does not start when none is left. It works in its own folder, `<repo>-worktrees/conflict-<PR>`.
 2. It keeps the work of both sides and runs the checks of the repo. A script then looks at the result, commits it and pushes it. It never uses a force push or a rebase, and never merges the PR.
 3. In that time the PR is under "Working". Its card goes away for that time. Then it comes back to "Waiting on you".
 
 - **You must decide:** the two sides cannot both be true, for example two different limits. The branch stays as it is, and the card of the PR asks you one question. The card is under "Questions" and says "asks you". Your answer starts the agent again.
-- **After a correction**, the card and a comment on the PR name the files that the agent changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
+- **After a correction**, the card and a comment on the PR name the files that changed. No reviewer read them, so shipit never merges this PR by itself. A docs-only PR is an exception: shipit merges each PR of only plan text.
 - **One try:** the app tries one time for each pair of commits (the PR and main). It fails -> the card gives the reason, and **Try again**. A usage limit is different: the app tries again after the limit.
 - **Somebody works on the branch:** the app waits. This is so for a chat or a run that works on it, for a chat of the PR with an open question, and for changes, commits or a rebase that is not complete on your Mac. A chat of the PR that works and the PR are one row under "Working". In the other cases the PR keeps its card, and for your files the card gives the reason. The app refuses your answer and **Try again** only while a chat or a run works on the branch, while such a chat waits for your answer, or while a correction runs in the repo. Send it again later. With changes, commits or a rebase, the app keeps your answer. An agent uses it when the branch is free.
 - **Only your PRs:** your own open PRs to main, from a branch in your own repo. A PR from a fork gets nothing.
