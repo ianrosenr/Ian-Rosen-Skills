@@ -21,13 +21,13 @@ from pathlib import Path
 
 import drafts
 import holds
+import work_body
 from correction import state_file
 from run_record import read_json
 from checks import line, wait_checks
 from plan_md import plan_landed
 from shell import Stop, run
 from worktrees import drop_merged
-import work_body
 
 BRANCH = "plan-chunk-"
 OFF = "irs-owner-merges"
