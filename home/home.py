@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "shipit")]
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import check_news  # noqa: E402
 import held  # noqa: E402
 import holds  # noqa: E402
 import merge_order  # noqa: E402
@@ -48,6 +49,7 @@ from builds import ENDS, Builds, limit_wait  # noqa: E402
 from builds import MODE as WORK  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
+from failed_checks import CheckFixes  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
 from models import Models  # noqa: E402
@@ -94,6 +96,7 @@ class Home:
         self.runs = actions.Runs(folder / "runs", self.run_ended)
         self.terminals = Terminals(lambda all_: self.windows.tell({"type": "terminals", "terminals": all_}))
         self.conflicts, self.free = Conflicts(folder / "conflicts", self.conflict_ended), {}  # free: the PRs whose conflict the app can correct now
+        self.fixes, self.red = CheckFixes(folder / "checks", self.conflict_ended, self.conflicts), []  # red: the PRs whose failed check the app can correct now
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         self.server = make_server(self, port)
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
@@ -162,6 +165,7 @@ class Home:
         looks = repos.join_prs(looks, all_repos)
         order = merge_order.prepare(looks, all_repos, repos.ITEM_BRANCH, repos.default_branch)
         self.free = self.conflicts.show(looks, all_repos, chats, self.pr_runs())
+        self.red = self.fixes.show(looks, all_repos, self.working_chats(), self.pr_runs())
         self.merges.show(looks, all_repos, set(self.ticks))
         merge_order.apply(looks, order)
         state: list[Look] = []
@@ -185,6 +189,11 @@ class Home:
 
     def busy_chats(self):
         return [{**self.chats.all[c["id"]]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
+
+    def working_chats(self):
+        """The chats whose agent or build works now. An idle chat does not use its branch."""
+        busy = {c["id"] for c in self.chats.list() if c["busy"]}
+        return [{**c} for chat, c in list(self.chats.all.items()) if chat in busy or c.get("build")]
 
     def pr_runs(self):
         return {(a["repo"], a["pr"]) for a in self.runs.active()}
@@ -219,11 +228,12 @@ class Home:
             self.look()
 
     def start_corrections(self):
-        """Correct the conflict of each PR that no other agent and not the owner works on."""
-        for name, number in self.conflicts.due(self.free):
-            with suppress(ValueError):  # an answer of the owner was first
-                self.conflicts.start(self.repos[name], number)
-                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the conflict of PR {number} in {name}", flush=True)
+        """Correct the conflict or the failed check of each PR that no other agent and not the owner works on."""
+        for kind, what, free in ((self.conflicts, "conflict", self.free), (self.fixes, "failed check", self.red)):
+            for name, number in kind.due(free):
+                with suppress(ValueError):  # an answer of the owner, or the other kind, was first
+                    kind.start(self.repos[name], number)
+                    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} an agent corrects the {what} of PR {number} in {name}", flush=True)
 
     def conflict_ended(self, repo, number):
         self.wake.set()  # ask GitHub at once: the PR comes back, or its question comes
@@ -251,6 +261,7 @@ class Home:
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
+                check_news.tell(self.chats, self.repos)  # after the start: a turn of a chat does not delay a correction
                 self.chats.rest()
             except Exception as e:  # for example a plan.md that git writes at this moment. The next look tries again
                 print(f"look: {type(e).__name__}: {e}", file=sys.stderr)
@@ -265,7 +276,7 @@ class Home:
         hidden = self.only_looked()
         cards = [{**c, "name": NOT_SHOWN} if c["repo"] in hidden else c for r in self.state for c in r["cards"]]
         for r in self.state:
-            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. The app only looks here: no agent starts by itself' if r['only_look'] else ''}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict of a PR: you stopped it here' if r['stopped'] else ''}")
+            lines.append(f"{r['name']}: shipit {'runs since ' + r['started'] if r['running'] else 'does not run' if r['plan'] else 'cannot build here: no plan.md. A work chat can'}{'. The app only looks here: no agent starts by itself' if r['only_look'] else ''}{'. It starts nothing by itself: ' + r['hold'] if r['hold'] else ''}{'. It corrects no conflict and no failed check of a PR: you stopped it here' if r['stopped'] else ''}")
             lines += [waiting.card_line(c, cards, chats, runs) for c in cards if c["repo"] == r["name"]]
             lines += held.lines(self.repos, self.repos[r["name"]])
             if x := r["session"]:
@@ -571,7 +582,7 @@ class Home:
         if branch and (work := f"{repo.name}:{branch}") in self.chats.all:  # the PR of a work chat: a change there gets a review
             return {"chat": work}
         wt = repo.folder.parent / f"{repo.folder.name}-worktrees" / (branch if branch and c["item"].startswith("pr-") else c["item"])  # a work chat names its folder like its branch
-        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected") if k in c}
+        facts = {k: c[k] for k in ("item", "name", "state", "step", "detail", "url", "check", "test", "guide")} | {k: c[k] for k in ("conflict", "corrected", "checkfix", "fixed") if k in c}
         given = f"The main folder of the repo: {repo.folder}\nThe folder of the item: {wt if wt.is_dir() else 'none'}\nGitHub: {repo.github}\nact.py: python3 {HERE / 'act.py'}\nThe id of the item for act.py: {c['id']}\nFacts of shipit about the item:\n{json.dumps(facts, indent=1)}"
         first = self.chats.all.get(c["id"])  # the first chat of an item has the id of the item. A chat with another provider has its own id
         chat = c["id"] if not first or first["provider"] == provider else f"{c['id']}:{provider}"
@@ -735,6 +746,15 @@ class Home:
         self.conflicts.answer(self.repos[c["repo"]], c["pr"]["number"], data["answer"].strip(), look["rows"], self.busy_chats(), self.pr_runs(), look["cards"])
         self.look()
 
+    def do_fix(self, data):
+        """The owner wants one more try for the failed check of a PR."""
+        c = self.find_card(data["card"])
+        if c.get("checkfix", {}).get("kind") != "failed":
+            raise ValueError("This PR has no failed correction any more")
+        look = next(look for look in self.state if look["name"] == c["repo"])
+        self.fixes.answer(self.repos[c["repo"]], c["pr"]["number"], "", look["rows"], self.working_chats(), self.pr_runs(), look["cards"])
+        self.look()
+
     def do_change(self, data):
         c = self.find_card(data["card"])
         self.change(c["url"], data["text"])
@@ -768,10 +788,10 @@ class Home:
             return json.dumps(self.card_for_lead(self.find_card(words[0])), indent=1)
         if do == "start":
             self.do_run({"repo": self.known(words[0])})
-            return f"shipit starts in {words[0]}. Its first items show in some minutes." if self.repos[words[0]].plan() else f"The app corrects the conflicts of the PRs of {words[0]} again."
+            return f"shipit starts in {words[0]}. Its first items show in some minutes." if self.repos[words[0]].plan() else f"The app corrects the conflicts and failed checks of the PRs of {words[0]} again."
         if do == "stop":
             self.do_stop_run({"repo": self.known(words[0])})
-            return "No new agent starts, also not by itself and not for a conflict of a PR. The agents that run come to their end. A start by the owner turns it on again."
+            return "No new agent starts, also not by itself and not for a conflict or a failed check of a PR. The agents that run come to their end. A start by the owner turns it on again."
         if do == "change":
             self.change(*words)
             return "The review is on GitHub, and the agents start to correct the PR."

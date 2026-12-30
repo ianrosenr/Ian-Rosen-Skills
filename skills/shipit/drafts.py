@@ -6,20 +6,72 @@ A PR is managed when it has a record `<common git dir>/shipit/drafts/<number>.js
 - due: true until shipit saw the PR ready for that commit. It is one time, so a PR that the owner sets back to draft stays a draft.
 - next: the commit that shipit pushes, when it gets the approval. It stays until GitHub has that commit, also when the run stopped.
 - hold: the owner set the PR back to draft, and the push of `next` only merges main. That push gives no new permission to mark it ready.
+
+A draft gate is a failed job that only says that a draft runs no tests: its failed step has the name of GATE. It never stops a draft from getting ready.
 """
 
 import fcntl
 import json
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 
 import automerge
-from checks import rollup_state, runs_on_pr
+from checks import FAILED, latest, rollup_state, runs_on_pr
 from run_record import read_json, write_json
 from shell import Stop, run
 
 REFUSED = re.compile(r"(?i)draft pull requests are not supported")  # what GitHub says when the plan of the repo has no drafts
+
+
+GATE = "Draft PR - tests not run"  # the name of the step in a workflow
+JOB = re.compile(r"^https://github\.com/([\w.-]+/[\w.-]+)/actions/runs/\d+/job/(\d+)")
+_gates = {}  # (folder, job) -> is it a draft gate. A job that ended never changes
+_unknown = {}  # (folder, job) -> when GitHub gave no steps
+ASK_AGAIN = 60  # seconds. The app looks each few seconds, and GitHub can have a rate limit
+
+
+def _said(row):
+    return str(row.get("conclusion") or row.get("state") or "").upper()
+
+
+def is_gate(top, row):
+    """True for a draft gate. None: GitHub did not give the steps of the job."""
+    if not (job := JOB.search(row.get("detailsUrl") or "")):
+        return False
+    key = str(top), job[2]
+    if key not in _gates:
+        if key in _unknown and time.monotonic() - _unknown[key] < ASK_AGAIN:
+            return None
+        try:
+            steps = json.loads(run("gh", "api", "repos/{owner}/{repo}/actions/jobs/" + job[2], cwd=top, check=False))["steps"]
+        except (ValueError, KeyError, TypeError):
+            _unknown[key] = time.monotonic()
+            return None
+        failed = [s.get("name") for s in steps if s.get("conclusion") == "failure"]
+        _gates[key] = bool(failed) and all(n == GATE for n in failed)
+    return _gates[key]
+
+
+def failures(top, rows):
+    """(the failed checks, the draft gates, the failed checks that are not known to be one of the two) of a `statusCheckRollup`."""
+    out = {False: [], True: [], None: []}
+    for row in latest(rows or []):
+        if _said(row) in FAILED:
+            out[is_gate(top, row)].append(row)
+    return out[False], out[True], out[None]
+
+
+def checks_end(top, rows):
+    """None while a check runs, or when only a draft gate failed. Else the names of the failed checks: [] is a pass."""
+    rows = latest(rows or [])
+    if not rows or any(_said(r) not in FAILED | {"SUCCESS", "NEUTRAL", "SKIPPED"} for r in rows):
+        return None
+    failed, gates, unknown = failures(top, rows)
+    if not failed and (gates or unknown):
+        return None
+    return [str(r.get("name") or r.get("context")) for r in failed]
 
 
 def folder(common):
@@ -91,7 +143,7 @@ def same_work(top, held, head):
 @contextmanager
 def pushing(top, common, branch, commit, merged_into=None, note=print):
     """Put this around each push. The managed PR of the branch is a draft before the push, and its old approval cannot make it ready.
-    merged_into: None when `commit` had a review. Else the push only merges main into that commit, so `commit` is approved when that one was."""
+    merged_into: None when `commit` had a review. Else the push only corrects that commit (a merge of main, or a failed check), so `commit` is approved when that one was."""
     found, held = None, None
     if of_branch(common, branch):
         prs = json.loads(run("gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,isDraft,isCrossRepository", cwd=top) or "[]")
@@ -123,9 +175,14 @@ def pushing(top, common, branch, commit, merged_into=None, note=print):
 
 
 def passed(top, pr):
-    """True when the checks of the head of the PR pass, or the repo has no CI."""
-    if (state := rollup_state(pr["statusCheckRollup"])) != "none":
+    """True when the checks of the head of the PR pass, or the repo has no CI. A draft gate does not count."""
+    rows = pr["statusCheckRollup"]
+    if gates := failures(top, rows)[1]:
+        rows = [r for r in latest(rows) if r not in gates]
+    if (state := rollup_state(rows)) != "none":
         return state == "passed"
+    if gates:
+        return True  # there is no other check
     head = pr["headRefOid"]
     names = automerge.git(top, "ls-tree", "--name-only", head, ".github/workflows/")
     if names is None:

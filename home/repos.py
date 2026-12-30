@@ -163,6 +163,7 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.read = 0.0  # when the last read of the PRs that GitHub answered started
         self.listed = False  # True: repos.txt names this folder
 
     def plan(self):
@@ -185,6 +186,7 @@ class Repo:
 
     def refresh(self):
         """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
+        at = time.time()
         only_look = self.only_look()
         if not only_look:
             with suppress(OSError, subprocess.TimeoutExpired):  # OSError: the folder is gone
@@ -192,7 +194,7 @@ class Repo:
         if self.github and (prs := open_prs(self.github)) is not None:
             if not only_look:
                 drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
-            self.prs = prs
+            self.prs, self.read = prs, at
 
     def unread(self):
         """The look of a repo that the app cannot read, when it has no older one."""

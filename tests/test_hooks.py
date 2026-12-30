@@ -143,3 +143,49 @@ def test_each_hook_file_exists_and_each_one_is_used():
 @pytest.mark.parametrize("skill", ["grill", "architecture", "research", "ready", "implementme", "retro", "quick"])
 def test_each_typed_skill_needs_its_own_session(skill):
     assert hook("role_session", None, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 2 and hook("role_session", skill, prompt=f"/irs:{skill}", cwd="/tmp").returncode == 0
+
+
+@pytest.mark.parametrize("role, command, code", [
+    ("check-agent", "gh api -X PUT repos/me/app/pulls/7/merge", 2),
+    ("implementer", "gh api graphql -f query='mutation { mergePullRequest }'", 2),
+    ("check-agent", "gh api repos/me/app/issues -f title=x", 2),
+    ("check-agent", "gh api repos/me/app/actions/jobs/1/logs", 0),
+    ("check-agent", 'gh api -X "DELETE" repos/me/app/git/refs/heads/x', 2),
+    ("check-agent", "gh api --method 'POST' repos/me/app/issues", 2),
+    ("check-agent", 'gh api --method="PATCH" repos/me/app', 2),
+    ("check-agent", 'gh api -X "GET" repos/me/app', 0),
+    ("reviewer", 'grep -rn "gh pr merge" skills', 2),  # owner: a blocked search for these words is accepted
+    ("implementer", "grep -rn 'gh api repos/me/app/pulls/7/merge' docs", 2),
+    ("check-agent", 'bash -c "gh pr merge 7 --squash"', 2),
+    ("implementer", "sh -c 'cd /a && gh api -X PUT repos/me/app/pulls/7/merge'", 2),
+    ("check-agent", 'echo "$(gh pr merge 7)"', 2),
+    ("implementer", "gh api \\\n  -X PUT \\\n  repos/me/app/pulls/7/merge", 2),
+    ("check-agent", "gh api repos/me/app/issues \\\n  -f title=x", 2),
+    ("check-agent", "gh api \\\n  repos/me/app/actions/jobs/1/logs", 0),
+    ("check-agent", 'gh api "repos/me/app/issues?a=1&b=2" -f title=x', 2),
+    ("check-agent", "gh api 'repos/me/app/issues?a=1&b=2' --method POST", 2),
+    ("implementer", 'gh api "repos/me/app/pulls/7?a=1&b=2/merge"', 2),
+    ("check-agent", 'gh api "repos/me/app/issues?a=1&b=2"', 0),
+    ("check-agent", "gh api repos/me/app && rm -f x", 0),
+    ("implementer", 'gh api -X PUT "repos/me/app/pulls/7/merge"', 2),
+    ("check-agent", "gh pr --repo=me/app merge 7", 2),
+    ("implementer", "gh pr -Rme/app merge 7", 2),
+    ("check-agent", "gh api -iX DELETE repos/me/app/git/refs/heads/x", 2),
+    ("check-agent", 'gh api repos/me/app "-XDELETE"', 2),
+    ("check-agent", "gh api repos/me/app '-f' t=1", 2),
+    ("check-agent", "gh api -i repos/me/app", 0),
+    ("check-agent", "# it's\ngh api 'repos/x?a=1&b=2' -f t=x", 2),
+    ("check-agent", "echo don\\'t; gh api 'repos/x?a=1&b=2' -f t=x", 2),
+    ("check-agent", "gh api repos/x?a=1\\&b=2 -f x=1", 2),
+    ("check-agent", "gh workflow run deploy.yml", 2),
+    ("check-agent", "gh secret set A --body b", 2),
+    ("check-agent", "gh pr review 7 --approve", 2),
+    ("check-agent", 'bash -c "gh release create v1"', 2),
+    ("check-agent", "gh run view 1 --log-failed; gh pr checks 7; gh pr view 7", 0),
+    ("implementer", "gh issue view 7", 0),
+    ("implementer", "gh pr -R me/app merge 7", 2),
+])
+def test_an_agent_cannot_merge_or_write_with_gh_api(role, command, code):
+    hook = Path(__file__).parent.parent / "hooks" / "agent_guard.py"
+    data = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    assert subprocess.run([sys.executable, str(hook)], input=data, text=True, capture_output=True, env={**os.environ, "IRS_ROLE": role}).returncode == code

@@ -107,9 +107,9 @@ function drawRail() {
       group("Chats", chats.filter((c) => !works(c) && !asks(c) && !hidden.has(c.id)).map(chatRow)),
       group("Repos", [...s.repos.map((r) => h("div", { className: "repo" }, h("span", {}, r.name),
         h("button", { type: "button", className: "btn small plain", title: `New chat about ${r.name}`, onclick: act(async () => openPane({ chat: (await ask("new", { repo: r.name, provider: s.provider })).chat })) }, "Chat"),
-        r.only_look ? null : !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
+        r.only_look ? null : !r.plan ? (r.stopped ? h("button", { type: "button", className: "btn small", title: `Correct the conflicts and failed checks of the PRs of ${r.name} again`, onclick: act(async () => { await ask("run", { repo: r.name }); toast(`The app corrects the conflicts and failed checks of the PRs of ${r.name} again.`); }) }, "Start") : null) : r.running ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast("No new agent starts. The agents that run come to their end."); }) }, "Stop")
           : h("button", { type: "button", className: "btn small", disabled: Boolean(run(r.name)), onclick: act(async () => { await ask("run", { repo: r.name }); toast(`shipit starts in ${r.name}. Its items show here in some minutes.`); }) }, run(r.name) ? "Starts…" : "Build"),
-        r.only_look || r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
+        r.only_look || r.running || r.stopped || run(r.name) ? null : h("button", { type: "button", className: "btn small", title: `Start nothing by itself in ${r.name}, and correct no conflict and no failed check of a PR`, onclick: act(async () => { await ask("stop_run", { repo: r.name }); toast(`The app starts nothing by itself in ${r.name}, and corrects no conflict and no failed check of a PR. ${r.plan ? "Build" : "Start"} turns it on again.`); }) }, "Stop"))),
         s.repos.length ? null : h("p", { className: "empty" }, `No git repo is in ${s.root}, and repos.txt names no other one.`),
         h("div", { className: "repo" }, h("button", { type: "button", className: "btn small", onclick: act(addRepo) }, "Add repo"))]),
       group("Done in the last run", rows("done").map((x) => row("done", x.name, x.repo))),
@@ -460,9 +460,11 @@ function prCard(c) {
   return [
     holdPart(c),
     c.conflict ? conflictPart(c) : null,
+    c.checkfix ? checkPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
     c.check ? h("p", {}, h("strong", {}, "Look at: "), inline(c.check)) : null,
     c.corrected ? h("p", {}, h("strong", {}, "An agent corrected a conflict with main in: "), c.corrected.files.join(", "), `. No reviewer read ${c.corrected.code.length ? `the result, and it changed code: ${c.corrected.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
+    c.fixed ? h("p", {}, h("strong", {}, "An agent corrected a failed check in: "), c.fixed.files.join(", "), `. No reviewer read ${c.fixed.code.length ? `the result, and it changed code: ${c.fixed.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
     c.test ? h("div", {}, h("p", {}, "Test it first, in a terminal:"), codeBlock(`cd ${s.repos.find((r) => r.name === c.repo).folder} && ${c.test}`)) : null,
     h("div", { className: "actions" },
       c.held ? null : twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
@@ -488,6 +490,13 @@ function conflictPart(c) {
   if (kind === "question") return askForm(null, { id: `conflict ${c.id}`, kind: "questions", questions: [{ id: "answer", question: text, options }] }, async (r) => { await send(r.answers.answer); toast("An agent corrects the conflict with your answer."); });
   return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the conflict with main: " : "Conflict with main. "), inline(text)),
     kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await send(""); toast("An agent tries it again."); }) }, "Try again")) : null);
+}
+
+function checkPart(c) {
+  // The app corrects a failed check by itself, so the owner sees this only when it cannot.
+  const { kind, text } = c.checkfix;
+  return h("div", {}, h("p", {}, h("strong", {}, kind === "failed" ? "An agent could not correct the failed check: " : "A check failed. "), inline(text)),
+    kind === "failed" ? h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await ask("fix", { card: c.id }); toast("An agent tries it again."); }) }, "Try again")) : null);
 }
 
 function orderPart(c) {

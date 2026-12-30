@@ -15,7 +15,7 @@ from sessions import headless
 from shell import run
 from worktrees import save_partial
 
-ANSWERS = {"implementer": ("done", "andon", "failing"), "reviewer": ("clean", "findings", "andon"), "quick-agent": ("done", "andon", "failing", "clean", "findings", "risk"), "conflict-agent": ("done", "question", "failing")}
+ANSWERS = {"implementer": ("done", "andon", "failing"), "reviewer": ("clean", "findings", "andon"), "quick-agent": ("done", "andon", "failing", "clean", "findings", "risk"), "conflict-agent": ("done", "question", "failing"), "check-agent": ("done", "failing")}
 
 
 def checks_only(mode):
