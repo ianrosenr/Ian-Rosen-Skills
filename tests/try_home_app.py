@@ -72,10 +72,27 @@ def corrections(w):
     return prs
 
 
+# A draft chunk after the plan of home_world: its grill session waits for the check mark.
+DRAFT = """### Chunk 2: Search | status: draft
+- [ ] Grill session
+- [ ] Architecture session
+"""
+
+
+def planning(w, name, chunk):
+    """One more repo. It waits for its architecture session, or for its ready check."""
+    folder = w.root / name
+    folder.mkdir()
+    (folder / "plan.md").write_text(chunk)
+    for args in (["init", "-qb", "main"], ["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+        subprocess.run(["git", *args], cwd=folder, check=True)
+
+
 def world(folder):
     """The made-up repo with a main, and the false programs."""
     folder.mkdir()
     w = home_world.World(folder)
+    (w.app / "plan.md").write_text(home_world.PLAN + DRAFT)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
                        ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\n"
@@ -95,6 +112,13 @@ def world(folder):
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
     for args in (["add", "plan.md"], ["commit", "-qm", "plan"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
         subprocess.run(["git", *args], cwd=w.app, check=True)
+    planning(w, "notes", "### Chunk 3: Sync | status: draft\n- [x] Grill session\n- [ ] Architecture session\n")
+    planning(w, "shop", "### Chunk 4: Checkout page | status: draft\n- [x] Grill session\n- [x] Architecture session\n")
+    # The item with open questions gets a real folder, so its check mark starts a session.
+    item = w.root / "app-worktrees" / "T-2"
+    subprocess.run(["git", "worktree", "add", "-q", "-b", "t-2-delete", str(item)], cwd=w.app, check=True)
+    (item / "IMPLEMENTME.md").write_text("# T-2: Delete old files\n> - [ ] T-2: Delete old files | done: gone\n\n## Questions\n- Which files? All, or only old ones?\n- When? At night, or by hand?\n")
+    w.set_result(json.loads(json.dumps(home_world.RESULT).replace("/w/app-worktrees/T-2", str(item)).replace("in /w/app.", f"in {w.app}.")))
     return w
 
 

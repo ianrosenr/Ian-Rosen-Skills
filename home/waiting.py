@@ -1,5 +1,7 @@
 """Where a card is in the window of shipit home, for the <state> text. It is the Python version of home/web/waiting.js. A test compares them."""
 import re
+from collections.abc import Iterable
+from session_row import SessionRow
 
 IS_PR = re.compile(r"(PR(?! closed)|plan PR|docs PR)")
 
@@ -47,7 +49,8 @@ def card_line(card, cards, chats, runs):
     return f"{wait} {doing}".rstrip() + hold
 
 
-def chats_alone(cards, chats):
-    """The chats that ask, and are not on the line of a card. A card takes one chat."""
+def chats_alone(cards, chats, sessions: Iterable[SessionRow] = ()):
+    """The chats that ask, and are not on the line of a card or of a planning session. A card takes one chat."""
     shown = [next((c for c in chats if asks(c) and card_of(c, cards) is card), None) for card in cards]
-    return [c for c in chats if asks(c) and c not in shown]
+    hidden = {s["chat"] for s in sessions}
+    return [c for c in chats if asks(c) and c not in shown and c["id"] not in hidden]
