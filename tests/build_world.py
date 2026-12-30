@@ -162,6 +162,7 @@ db = json.loads(file.read_text())
 with (tmp / "gh.jsonl").open("a") as f:
     f.write(json.dumps(a) + "\n")
 opt = lambda name: a[a.index(name) + 1] if name in a else None
+head = lambda p: subprocess.run(["git", "rev-parse", "-q", "--verify", p["headRefName"]], cwd=tmp / "app.git", capture_output=True, text=True).stdout.strip() or p.get("headRefOid", "")
 for fail in db.get("fail", []):
     if a[: len(fail)] == fail or (fail[0] in a and len(fail) == 1):
         sys.exit("HTTP 502")
@@ -175,15 +176,23 @@ elif a[:2] == ["issue", "create"]:
 elif a[:2] == ["issue", "view"]:
     print("# T-1: Add x\n\n## Done when\n- it works\n")
 elif a[:2] == ["pr", "list"]:
-    print(json.dumps([p for p in db["prs"] if opt("--head") in (None, p["headRefName"])]))
+    print(json.dumps([{**p, "headRefOid": head(p)} for p in db["prs"] if opt("--head") in (None, p["headRefName"])]))
 elif a[:2] == ["pr", "create"]:
-    db["prs"].append({"number": 20, "url": "https://github.com/me/app/pull/20", "headRefName": opt("--head"), "title": opt("--title"), "body": Path(opt("--body-file")).read_text(), "state": "OPEN", "files": [{"path": "src/a.py"}],
+    if "--draft" in a and db.get("no_drafts"):
+        sys.exit("GraphQL: Draft pull requests are not supported in this repository. (createPullRequest)")
+    db["prs"].append({"number": 20, "url": "https://github.com/me/app/pull/20", "headRefName": opt("--head"), "title": opt("--title"), "body": Path(opt("--body-file")).read_text(), "state": "OPEN", "files": [{"path": "src/a.py"}], "isDraft": "--draft" in a,
                       "headRefOid": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()})
     print(db["prs"][-1]["url"])
 elif a[:2] == ["pr", "edit"]:
     db["prs"][0]["body"] = Path(opt("--body-file")).read_text()
 elif a[:2] == ["pr", "view"]:
-    print(json.dumps({**db["prs"][0], "reviews": db.get("reviews", []), "baseRefName": "main", "isDraft": False, "mergeStateStatus": "CLEAN", "labels": [], "comments": [], "statusCheckRollup": [{"conclusion": "SUCCESS"}]}))
+    p = db["prs"][0]
+    said = {"pass": "SUCCESS", "fail": "FAILURE", "pending": ""}[db.get("ci", "pass")]
+    print(json.dumps({"isDraft": False, **p, "headRefOid": head(p), "reviews": db.get("reviews", []), "baseRefName": "main", "mergeStateStatus": "CLEAN", "labels": [], "comments": [], "statusCheckRollup": [{"conclusion": said}]}))
+elif a[:2] == ["pr", "ready"]:
+    p = db["prs"][0]
+    p["isDraft"] = "--undo" in a
+    db.setdefault("drafted", []).append([p["isDraft"], head(p)])  # with the commit that GitHub had then
 elif a[:2] == ["pr", "checkout"]:
     subprocess.run(["git", "checkout", "-q", db["prs"][0]["headRefName"]], check=True)
 elif a[:2] == ["pr", "comment"]:

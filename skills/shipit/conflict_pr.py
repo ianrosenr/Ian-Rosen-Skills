@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 
+import drafts
 import run_lock
 import simple_conflicts
 import stored_check
@@ -175,7 +176,8 @@ def correct(top, common, number, state):
         if reason := in_use(top, branch):
             raise End(WAITS, reason)
         try:
-            run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
+            with drafts.pushing(top, common_dir(top), branch, run("git", "rev-parse", "HEAD", cwd=folder), merged_into=head):
+                run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
         except Stop as e:
             raise End(FAILED, f"GitHub did not take the result: {e}") from e
     finally:

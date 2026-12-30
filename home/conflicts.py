@@ -131,12 +131,13 @@ class Conflicts:
                         card["corrected"] = {"files": files, "code": state.get("code", [])}
                     continue
                 kind, why = self.about(repo, look, p, chats, runs)
-                if kind == USED:  # the card stays, so the PR is in the window. why: the item of a row of shipit, which names it in place of the card
-                    if why:
-                        look["cards"] = [c for c in look["cards"] if c is not card]
+                if kind == USED:  # why: the item of a row of shipit, which shows the agents
+                    if why and card:
+                        card["works"] = True
                     continue
                 if kind in WORDS:
-                    look["cards"] = [c for c in look["cards"] if c is not card]
+                    if card:
+                        card["works"] = True
                     look["rows"].append({"item": f"pr-{p['number']}", "name": p["title"], "group": "works", "word": WORDS[kind]})
                     if kind == SOON:
                         free[(repo.name, p["number"])] = [p["headRefOid"], git(repo.folder, "rev-parse", "-q", "--verify", "origin/main")]

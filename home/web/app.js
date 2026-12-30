@@ -3,7 +3,8 @@ import { cardBorder, commandBorders, drawList } from "./layout.js";
 import { codeBlock, h, inline, markdown } from "./markdown.js";
 import { Terminal } from "./terminal.js";
 import { takeUsage, usagePanel } from "./usage.js";
-import { asks, waiting, working } from "./waiting.js";
+import { keeps } from "./details.js";
+import { asks, drafts, waiting, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -52,6 +53,8 @@ const run = (repo) => s.runs.find((r) => r.repo === repo && !r.pr);
 const STATE = { PR: "review the PR", "PR open": "review the PR", "PR, no CI": "review the PR", "PR, CI not done": "review the PR", "PR, CI failed": "a check failed", "PR, conflict": "conflict with main",
   "plan PR": "review the plan", "docs PR": "review the PR", "owner task": "your task", "needs you": "questions for you", andon: "an agent asks you", "approve plan": "read the plan", "not clean": "the review found problems",
   failing: "an agent could not finish", failed: "an error stopped it", paused: "paused", stopped: "stopped", blocked: "blocked", "PR closed": "you closed the PR" };
+const CHECK_WORDS = { passed: "checks passed", running: "checks run", failed: "a check failed", none: "no checks" };
+const conflictWord = (pr) => pr.conflict === null ? "conflict not known yet" : pr.conflict ? "conflict with main" : "no conflict";
 
 function row(dot, name, word, open, onclick, extra) {
   const inside = [h("span", { className: `dot ${dot}` }), h("span", { className: "name" }, name, h("span", { className: "word" }, word)), extra];
@@ -67,14 +70,17 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, busy) => {
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const cardRow = (c, chat, part) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
-    const word = busy ? "an agent works on the PR" : `${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`;
-    return row(busy ? "works" : "you", c.name, [c.order, word, c.repo].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    const words = part === "Working" ? ["an agent works on the PR"]
+      : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
+        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`];
+    const dot = part === "Working" ? "works" : part === "Drafts" ? "" : "you";
+    return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat) : chatRow(i.chat))));
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
   const focus = document.activeElement?.dataset?.key;
   providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
@@ -82,7 +88,8 @@ function drawRail() {
     providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, true)), ...now.others.map(chatRow)]),
+      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
+      group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
       group("Chats", chats.filter((c) => !works(c) && !asks(c)).map(chatRow)),
@@ -504,7 +511,9 @@ function drawWork() {
   const { repo, item } = s.open.work;
   if (s.work?.of !== s.open.work) {
     const head = h("div", {}, h("h2", {}, "Opens…"), h("p", {}, repo)), card = h("div", { className: "card" }), time = h("span"), inner = h("div", {});
-    s.work = { of: s.open.work, head, card, time, inner, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
+    const major = h("div", {}), actions = h("div", { className: "body" }), details = keeps(h("details", { className: "pr" }, h("summary", {}, "Details"), actions), localStorage, "work-details");
+    inner.append(major, details);
+    s.work = { of: s.open.work, head, card, time, major, actions, log: h("div", { className: "log", tabIndex: 0, role: "log", "aria-label": "What the agents do" }, inner), seen: new Set(), drawn: "", data: null };
     views.delete("pane");
     paneDrawn = "";
     $("pane").replaceChildren(h("header", { className: "head" }, head, h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close")), card, cardBorder, s.work.log);
@@ -512,7 +521,7 @@ function drawWork() {
   const w = s.work, d = w.data;
   if (!d) return;
   w.time.textContent = began(d);
-  const { lines, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
+  const { lines, steps, ...facts } = d, now = JSON.stringify(facts), end = nearEnd(w.log);
   if (now !== w.drawn) {
     const top = w.card.scrollTop, had = w.card.contains(document.activeElement);
     w.drawn = now;
@@ -524,13 +533,16 @@ function drawWork() {
     if (had) w.card.querySelector("a")?.focus();
     w.card.scrollTop = top;
   }
+  w.major.replaceChildren(...(steps.length
+    ? steps.map((x) => h("p", { className: "msg" }, h("time", {}, x.at ? clock(x.at) : ""), ` ${x.text}`))
+    : [h("p", { className: "empty" }, d.works ? "No major step yet." : "No major step is known, and no agent works on it now.")]));
   const fresh = lines.filter((x) => !w.seen.has(x.id));
-  if (!w.seen.size) w.inner.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : d.works ? "No action of an agent is known yet. It shows here when an agent starts." : "No action of an agent is known, and no agent works on it now."));
+  if (!w.seen.size) w.actions.replaceChildren(h("p", { className: "empty" }, lines.length ? "The newest actions of the agents. The last one is the newest." : "No action of an agent is known."));
   for (const x of fresh) {
     w.seen.add(x.id);
-    w.inner.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
+    w.actions.append(h("p", { className: `msg ${x.said ? "agent" : "tool"}` }, h("time", {}, clock(x.at)), ` ${x.text}`));
   }
-  if (fresh.length && end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
+  if (end) w.log.scrollTop = w.log.scrollHeight; // the owner reads an older line -> it does not move
 }
 
 async function loadWork() {
@@ -576,7 +588,7 @@ function drawPane(force = true) {
   paneHead.draw([h("h2", {}, title), h("p", {}, [c && (STATE[c.state] || c.state), c?.repo || chat?.repo, c?.item || chat?.item].filter(Boolean).join(" · "))],
     chat ? terminalButton(o.chat) : null,
     chat ? h("button", { type: "button", className: "btn small plain", title: "Take this chat off the list. Its messages stay on this Mac, the output of its commands does not", onclick: act(async () => { await ask("remove", { chat: o.chat }); }) }, "End chat") : null,
-    c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: "Take this off your list and wipe its chat" }) : null,
+    c ? twoSteps(`done ${c.id}`, "Done", "Yes, wipe its chat", () => done(c), { className: "btn small", title: c.pr && !c.pr.draft ? "Wipe its chat. A PR that is ready stays on your list" : "Take this off your list and wipe its chat" }) : null,
     h("button", { type: "button", className: "btn small", onclick: () => openPane(null) }, "Close"));
   // The top bar stays in the page, and all below it is new.
   if (paneHead.el.parentNode !== $("pane")) $("pane").replaceChildren(paneHead.el);
@@ -632,7 +644,7 @@ const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // th
 const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
   const now = shown();
-  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !chat) notify(`${c.name}: ${STATE[c.state] || c.state}`); // a chat that asks gave its own notification
+  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
   s.seen = ids(now);
 }
 
