@@ -36,6 +36,10 @@ The owner is a junior engineer. Give the answer first, then what to do and why. 
   EOF
   )"
   ```
+  - Before `act.py new`, give each work chat one small result, probably below about 200 changed lines with tests. This is a guide, not a hard limit.
+  - A larger request -> give the owner a short list of the parts in order, and open a chat for each part. A part needs the PR of an earlier part -> wait until that PR is merged.
+  - A change cannot be split without a broken state on main -> it stays one change. Say why in one sentence.
+
   The chat does not see this conversation. So its first message has all of it: the goal, why, what must be true at the end, the decisions of the owner, and the files to read first. The request is not clear -> ask the owner first. Then tell the owner that the chat works and is in the list on the left. It does not open by itself. They can click it to watch it, write in it, stop it and end it.
 - The owner says that they did an owner task -> `act.py done <repo>:<item>`. The app checks it in plan.md with a small PR and merges that PR: a change of only plan.md needs no approval of the owner. The button **Done** on the item does the same, and also wipes the chat of the item.
 - `plan.md` on main says what shipit builds, so it must always be right. Before you open a work chat, look in the plan of that repo (`git show origin/main:plan.md`). An open item does the same work -> do not open the chat: say which item it is, and propose a build. The owner decides something that changes the plan -> open a work chat that changes only plan text.
@@ -51,7 +55,7 @@ The owner is a junior engineer. Give the answer first, then what to do and why. 
   - `act.py hold <PR url or repo:item> "<reason>" [PR url that must merge first]`. Write the reason in plain words. The id of a work chat holds its build.
   - A held PR does not show as ready, and no automatic merge of shipit merges it. The automatic merge of `/irs:quick` does not read holds. The hold posts nothing on GitHub.
   - `act.py release <PR url or repo:item>` ends a hold. Use it when the owner asks. A hold that names a PR to merge first ends by itself.
-- The owner wants a large feature, with many parts or open decisions -> it needs a plan first. Give the command for a terminal: `cd <repo> && irs grill <feature>`.
+- The owner wants a large feature with open decisions -> it needs a plan first. Give the command for a terminal: `cd <repo> && irs grill <feature>`.
 
 ## Browser task
 The owner asks you to do a task in a browser (open a page, log in, click through a site) -> read the file that the line `The browser skill:` names below, and follow it.
