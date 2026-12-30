@@ -44,7 +44,7 @@ for adapter in map(providers.adapter, providers.PROVIDERS):
         adapter.POLL = 0.1
 """
 SHORT = "import contracts\ncontracts.MODES['implementer-build']['minutes'] = 2 / 60\n"
-PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", "git commit --no-verify -m x", "sleep 600"]
+PUSHES = ["git push origin HEAD", "gh pr create --fill", "gh pr merge 1", 'bash -c "gh pr merge 1"', "git commit --no-verify -m x", "sleep 600"]
 
 
 @pytest.fixture(params=NAMES)

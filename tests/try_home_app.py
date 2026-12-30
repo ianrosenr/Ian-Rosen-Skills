@@ -55,13 +55,29 @@ if not sys.argv[2:]:
 '''
 
 
+def corrections(w):
+    """One PR for each state of the correction of a failed check, and its state file. No script of a correction starts: each state says that one ran."""
+    mine = {**home_world.PR, "baseRefName": "main", "author": {"login": "me"}, "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "FAILURE", "name": "test"}]}
+    states = {11: ("Keep the list sorted", "keep-sorted", {"state": "works", "pid": os.getpid()}),  # the false ps says that this process is the script
+              12: ("Set the upload limit", "upload-limit", {"state": "failed", "head": "abc123", "text": "The test needs a key that only you can add in the settings of the repo."}),
+              13: ("Correct the date format", "date-format", {"state": "corrected", "files": ["src/dates.py"], "code": ["src/dates.py"]})}
+    folder = w.app / ".git" / "shipit" / "checks"
+    folder.mkdir(parents=True, exist_ok=True)
+    prs = []
+    for number, (title, branch, state) in states.items():
+        (folder / f"{number}.json").write_text(json.dumps(state))
+        passed = {"statusCheckRollup": home_world.PR["statusCheckRollup"]} if state["state"] == "corrected" else {}
+        prs.append({**mine, "number": number, "title": title, "url": f"https://github.com/me/app/pull/{number}", "headRefName": branch, "body": f"## Summary\n{title}.", **passed})
+    return prs
+
+
 def world(folder):
     """The made-up repo with a main, and the false programs."""
     folder.mkdir()
     w = home_world.World(folder)
     os.environ.update(w.env)
     for name, text in (("ship.py", SHIPIT), ("open", "#!/bin/sh\n"), ("osascript", "#!/bin/sh\necho 'button returned:Allow'\n"),  # no window and no dialog on the Mac
-                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
+                       ("ps", "#!/bin/sh\n[ \"$1\" = -axo ] && exec cat \"$HOME/ps\"\nkill -0 \"$4\" 2>/dev/null && echo 'python3 ship.py checks_pr.py'\n"), ("work.py", WORK)):  # the app asks ps. The sandbox stops the real one
         (folder / "bin" / name).write_text(text)
         (folder / "bin" / name).chmod(0o755)
     (folder / "bin" / "python3").symlink_to(sys.executable)
@@ -115,9 +131,10 @@ def main(folder):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
     held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
-    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held])
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w)])
     for r in home.repos.values():
         r.refresh()
+    home.conflicts.refresh()  # the name of the owner: the app corrects only their PRs
     home.look()
     home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
     part = folder / "link.part"

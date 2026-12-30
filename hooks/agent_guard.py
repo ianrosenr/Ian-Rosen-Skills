@@ -23,6 +23,7 @@ SHELL = "Bash"  # the name that each program gives its shell tool in a hook
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
 OPTIONS = r"(?:\s+-\S+(?:\s+[^\s;&|]+)??)*"
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+SEPARATORS = re.compile(r"[;&|\n]")  # they end a command, but not in a quoted text
 GIT = r"(?:^|[;&|(]|\$\()\s*(?:\w+=\S*\s+)*git" + OPTIONS
 # git takes each unique start of a long option. In a group of short ones, `n` counts only after options that take no value: `-mnew` is a message.
 SKIP_HOOKS = re.compile(rf"{GIT}\s+(?:[a-z-]+\b[^;&|\n]*\s--no-veri\w*|commit\b[^;&|\n]*\s-[aeiopqsvz]*n\w*(?=[\s;&|)]|$))", re.M)
@@ -36,13 +37,20 @@ API_WRITE = re.compile(r"\bgh\s+api\b[^;&|\n]*\s(?:(?:-X|--method)[\s=]*[\"']?(?
 PUSH_MAIN = re.compile(rf"{GIT}\s+push\b[^;&|\n]*[\s:/](?:main|master)(?=[\s;&|)]|$)", re.M)
 
 
-def merges(command, in_quotes=True):
-    """True when the command merges a PR, or pushes to main. A quoted text does not count for a push.
-    in_quotes False: a merge command that starts in a quoted text does not count either, so an agent can search for these words."""
-    command = HEREDOC.sub("", command)
-    quoted = [] if in_quotes else [q.span() for q in QUOTED.finditer(command)]
-    merge = any(not any(start < m.start() < end for start, end in quoted) for m in MERGE.finditer(command))
-    return merge or bool(PUSH_MAIN.search(QUOTED.sub("''", command)))
+def unbroken(command):
+    """The command as the shell reads it: no heredoc, and a line that ends with a backslash continues on the next one."""
+    return HEREDOC.sub("", command).replace("\\\n", "")
+
+
+def found(pattern, command):
+    """True when pattern is in the command, also in a quoted text. The second search hides the ends of a command that a quoted text holds, for example `&` in an address."""
+    return bool(pattern.search(command) or pattern.search(QUOTED.sub(lambda q: SEPARATORS.sub("_", q[0]), command)))
+
+
+def merges(command):
+    """True when the command merges a PR, also in a quoted text (`bash -c "..."`), or pushes to main. A quoted text does not count for a push."""
+    command = unbroken(command)
+    return found(MERGE, command) or bool(PUSH_MAIN.search(QUOTED.sub("''", command)))
 
 
 def publishes(command):
@@ -74,10 +82,10 @@ def main() -> int:
         return 2
     if agent not in AGENTS and agent != HOME:
         return 0
-    if agent in AGENTS and merges(command, in_quotes=False):
+    if agent in AGENTS and merges(command):
         print(f"{agent} never merges a PR and never pushes to main: only the owner merges.", file=sys.stderr)
         return 2
-    if agent == "check-agent" and API_WRITE.search(HEREDOC.sub("", command)):
+    if agent == "check-agent" and found(API_WRITE, unbroken(command)):
         print(f"{agent} only reads with `gh api`.", file=sys.stderr)
         return 2
     if skips_hooks(command):
