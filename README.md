@@ -225,7 +225,7 @@ Start each typed skill with the launcher `skills/shipit/roles.py` ([how](docs/sh
 
 `rules/modes/` has the text of each kind of session. A rule that more than one uses is one file in `rules/parts/`. `python3 rules/join.py` writes the complete texts to `rules/complete/`: never change those by hand. See [rules/README.md](rules/README.md).
 
-Each file carries its own version. An agent has its version in `rules/contracts.json`. CHANGELOG.md records every bump.
+Each file carries its own version. An agent has its version in `rules/contracts.json`.
 
 ## Tests
 Skill tests are paused (owner). `tests/run.py` exits at start, and CI `skill-tests` runs no cases and passes. Writing new cases is still fine; nothing runs them. To run tests again, remove the `sys.exit` line in `tests/run.py` and the early `exit 0` in the workflow.
