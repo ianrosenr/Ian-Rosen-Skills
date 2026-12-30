@@ -20,7 +20,7 @@ h1 { margin: 0; font-size: 15px; }
 a { color: var(--accent); overflow-wrap: anywhere; }
 
 #app { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; }
-#app.open { grid-template-columns: 280px minmax(0, 1fr) minmax(0, 1.15fr); }
+#app.open { grid-template-columns: 280px minmax(0, 1fr) 520px; }
 #rail { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; padding: var(--s4) var(--s3); display: flex; flex-direction: column; gap: var(--s5); }
 #lead, #pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #pane { border-left: 1px solid var(--line); background: var(--panel); }
@@ -68,6 +68,11 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .tools .with { margin: 0; min-width: 0; }
 .tools .why { order: 1; color: var(--soft); font-size: 13px; } /* after the buttons: Compact stays next to the other buttons */
 .tools .why:empty { display: none; }
+
+#pane .head:has(.tools) > div { flex-basis: 100%; overflow-wrap: anywhere; }
+#pane .head .tools { flex-basis: 100%; justify-content: flex-start; }
+#pane .tools .with { flex-basis: 100%; max-width: 100%; overflow-wrap: anywhere; }
+#pane .tools .why { overflow-wrap: anywhere; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s4); overscroll-behavior: contain; }
 .log > div { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s4); }

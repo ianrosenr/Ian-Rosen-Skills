@@ -37,7 +37,7 @@
 
 @media not all and (max-width: 1080px) {
   #app.has-right { grid-template-columns: minmax(200px, var(--rail, 280px)) minmax(320px, 1fr) minmax(320px, var(--right, 40%)); }
-  #app.open.has-right { grid-template-columns: minmax(180px, var(--rail, 240px)) minmax(280px, 1fr) minmax(300px, var(--pane, 30%)) minmax(280px, var(--right, 24%)); }
+  #app.open.has-right { grid-template-columns: minmax(180px, var(--rail, 240px)) minmax(280px, 1fr) minmax(300px, var(--pane, min(520px, calc(100% - var(--rail, 240px) - 280px - var(--right, 24%))))) minmax(280px, var(--right, 24%)); }
   .turn { display: inline-flex; }
   .handle { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
   #right > .movable { min-height: 100px; }

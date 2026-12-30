@@ -673,7 +673,7 @@ def test_the_model_and_compact_are_in_the_top_bar(h, window, kind):
     assert bar.get_by_role("combobox", name="Model of this chat").count() == 1 and bar.get_by_role("button", name="Compact").count() == 1
     assert window.page.locator(f"{part} .write").get_by_role("combobox").count() == 0 and window.page.locator(f"{part} .write").get_by_role("button", name="Compact").count() == 0
     got = window.page.evaluate(BAR, part)
-    assert got["row"] == [True, True] and got["inside"] and got["apart"] and got["whole"], got
+    assert got["row"] == [kind == "lead", True] and got["inside"] and got["apart"] and got["whole"], got
     assert got["text"].startswith("Claude ·") and "selected, starts with your next message" in got["text"], got
 
 
@@ -733,15 +733,30 @@ def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
     window.page.locator("#lead .head").get_by_text("selected, starts with your next message").wait_for()
 
 
-def test_a_status_message_does_not_put_compact_and_terminal_on_two_rows(h, window):
+def test_a_status_message_does_not_separate_compact_and_the_other_actions(h, window):
     h.post("send", {"chat": item_chat(h), "text": "ASK"})
     window.open()
     window.page.locator("#pane .head").get_by_text("Answer the question first").wait_for()
-    # The fonts of each system have their own widths. So find the first width with room for one row without the message.
-    hidden = window.page.add_style_tag(content="#pane .why { display: none }")
-    for width in range(1400, 1800, 20):
-        window.page.set_viewport_size({"width": width, "height": 900})
-        if window.page.evaluate(BAR, "#pane")["row"] == [True, True]:
-            break
-    hidden.evaluate("x => x.remove()")
-    assert window.page.evaluate(BAR, "#pane")["row"] == [True, True]
+    assert window.page.evaluate(BAR, "#pane")["row"] == [False, True]
+
+
+@pytest.mark.parametrize("kind", ["item", "work"])
+def test_side_chat_width_and_control_rows(h, window, kind):
+    _, part = open_chat(h, window, kind)
+    assert close(window.box(part)["width"], 520)
+    for width in (2200, 1400, 721, 380):
+        window.page.set_viewport_size({"width": width, "height": 800})
+        head = window.page.locator("#pane .head")
+        assert head.evaluate("""(head, wide) => {
+          const title = head.querySelector("h2").parentElement.getBoundingClientRect();
+          const model = head.querySelector(".with").getBoundingClientRect();
+          const actions = [...head.querySelectorAll("button")].map(x => x.getBoundingClientRect());
+          const select = head.querySelector("select").getBoundingClientRect();
+          const status = head.querySelector(".with [role=status]").getBoundingClientRect();
+          const sameRow = (a, b) => Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 4;
+          return title.bottom <= model.top && actions.every(x => model.bottom <= x.top) &&
+            (!wide || sameRow(select, status) && actions.every(x => sameRow(x, actions[0]))) &&
+            head.scrollWidth <= head.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+        }""", width >= 1400)
+        got = window.page.evaluate(BAR, part)
+        assert got["inside"] and got["apart"] and got["whole"], got

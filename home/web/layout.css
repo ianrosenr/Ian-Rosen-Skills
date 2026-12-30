@@ -60,5 +60,5 @@
 }
 
 @media not all and (max-width: 1080px) {
-  #app.open { grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr) minmax(260px, var(--pane, calc((100% - var(--rail, 280px)) * 1.15 / 2.15))); }
+  #app.open { grid-template-columns: minmax(140px, var(--rail, 280px)) minmax(240px, 1fr) minmax(260px, var(--pane, min(520px, calc(100% - var(--rail, 280px) - 240px)))); }
 }
