@@ -318,17 +318,19 @@ function chatBar(where, chat) {
   const old = views.get(where);
   if (old?.chat === chat && old.bar && (old.bar.model || !s.chats.has(chat))) return old.bar;
   // No act() here: it turns the button on again before the compaction ends.
-  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages. While the agent works, it waits for a pause", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
   const why = h("span", { className: "why", role: "status" }), model = s.chats.has(chat) ? modelRow(chat) : null;
-  return { el: h("span", { className: "slot" }, model?.el, compact, why), model, compact, why };
+  return { el: h("span", { className: "slot" }, model?.el, why), model, compact, why };
 }
 
-// A top bar: the title, the controls of the chat, the buttons. The element stays in the page. Only what is new changes.
+// A top bar: the title, the model of the chat, the buttons with Compact first. The element stays in the page. Only what is new changes.
 function headBar() {
   const title = h("div"), chat = h("span", { className: "slot" }), buttons = h("span", { className: "slot" });
-  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, buttons));
+  const compact = h("span", { className: "slot" });
+  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, h("span", { className: "buttons" }, compact, buttons)));
+  const put = (slot, child) => { if (slot.firstChild !== (child || null)) slot.replaceChildren(...(child ? [child] : [])); };
   return { el, draw: (titles, ...list) => { title.replaceChildren(...titles); buttons.replaceChildren(...list.filter(Boolean).flat()); },
-    controls: (bar) => { if (chat.firstChild !== (bar?.el || null)) chat.replaceChildren(...(bar ? [bar.el] : [])); } };
+    controls: (bar) => { put(chat, bar?.el); put(compact, bar?.compact); } };
 }
 
 function chatView(where, chat, label, first) {
@@ -393,8 +395,8 @@ function drawChat(where) {
   v.stop.hidden = !about?.busy && !about?.waits;
   if (v.bar) {
     v.bar.model?.draw();
-    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length);
-    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : about?.busy ? "You can compact when the agent stops" : "";
+    v.bar.compact.disabled = Boolean(about?.compacts);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.queued ? "Compact is queued: it starts at the next pause" : "";
   }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;

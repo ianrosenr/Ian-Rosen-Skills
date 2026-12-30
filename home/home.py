@@ -85,7 +85,7 @@ class Home:
         self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
-                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen)
+                           {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen, self.compaction_starts)
         self.builds = Builds(self.chats, self.wake.set)  # a build ended -> ask GitHub at once: its PR is new
         for chat, c in list(self.chats.all.items()):
             if c["mode"] == WORK and c["repo"] in self.repos:  # a new version of the skills is in another folder
@@ -165,6 +165,7 @@ class Home:
                 self.look()
                 self.follow_provider()
                 self.chats.waits.look()
+                self.chats.look_queued()
                 self.builds.look()
                 self.start_builds()
                 self.start_corrections()
@@ -375,9 +376,12 @@ class Home:
         self.told = None  # the new conversation gets the state again
 
     def do_compact(self, data):
-        if data["chat"] == LEAD:
-            self.told = None  # the new conversation gets the state again
         self.chats.compact(data["chat"])
+
+    def compaction_starts(self, chat):
+        """Not at the press: a queued compaction starts later, and the messages before it go to the old conversation."""
+        if chat == LEAD:
+            self.told = None  # the new conversation gets the state again
 
     def do_done(self, data):
         """The owner checks an item off: it leaves the list, and its chats are wiped."""

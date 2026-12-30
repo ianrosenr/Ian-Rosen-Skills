@@ -63,8 +63,9 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .head > div { flex-basis: 10em; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: auto; min-width: 0; max-width: 100%; }
 .slot { display: contents; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; max-width: 100%; } /* Compact and the other buttons go to the next row together */
 .tools .with { margin: 0; min-width: 0; }
-.tools .why { order: 1; color: var(--soft); font-size: 13px; } /* after the buttons: Compact stays next to Terminal */
+.tools .why { order: 1; color: var(--soft); font-size: 13px; } /* after the buttons */
 .tools .why:empty { display: none; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s4); overscroll-behavior: contain; }

@@ -35,11 +35,12 @@ Do not start it again from zero. First look at what is done, for example with `g
 class Chats:
     """changed: called with an event for the window: {"type": "entry"|"command"|"delta"|"chat"|"gone", "chat": id, ...}.
     models: a Models. args: what each Claude session gets, on top of its contract. env: what each session gets. lead_env: what only the lead chat gets, on top of env. key: gives the key of another chat.
-    chosen: a Chosen. It says which provider gets a new chat, and which provider is full.
+    chosen: a Chosen. It says which provider gets a new chat, and which provider is full. compacts: called with the id of a chat when its compaction starts.
 
     A chat stays with its provider. With the choice `auto`, it moves to the next provider only when its own one reached its usage limit, and it never moves back by itself."""
 
-    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None):
+    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None, compacts=lambda chat: None):
+        self.compacts, self.queued = compacts, set()  # queued: the chats whose compaction waits for a safe pause. A restart of the app drops them
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
         self.chosen = chosen or Chosen()
         self.lead_env, self.key = lead_env or {}, key
@@ -83,7 +84,7 @@ class Chats:
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
-                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
+                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction), "queued": chat in self.queued,
                 "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
@@ -120,6 +121,7 @@ class Chats:
             raise ValueError("The lead chat stays")
         with self.lock:
             live = self.live.pop(chat, None)
+            self.queued.discard(chat)
             self.all.pop(chat, None)
             self.save()
             pictures.delete(self.images(chat))
@@ -141,6 +143,7 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.waits.cancel(chat)
+            self.queued.discard(chat)
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.commands.remove(self.path(chat).stem)
@@ -198,17 +201,45 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return (why, new) if new else ("", None)
 
     def compact(self, chat):
-        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat."""
+        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat.
+        With no safe pause now, the compaction waits for one: look_queued() starts it then."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
+            if isinstance(self.live.get(chat, {}).get("client"), Compaction):
+                raise ValueError("The chat is compacted now")
+            old = None
+            if self.pauses(chat):
+                self.queued.discard(chat)
+                old = self.start_compaction(chat)
+            else:
+                self.queued.add(chat)
+        if old:
+            old["client"].close()
+        self.tell_about(chat)
+
+    def pauses(self, chat):
+        """True at a safe pause: no turn runs, no message goes, no question is open, no command works in the background, and no usage limit holds the chat.
+        A build of the chat is no reason to wait: it has its own process."""
+        live = self.live.get(chat)
+        return "wait" not in self.all[chat] and not (live and (live["busy"] or live["asks"] or live.get("sending") or live["client"].background))
+
+    def look_queued(self):
+        """Start each queued compaction whose chat pauses now. The loop of the app calls it."""
+        with self.lock:
+            for chat in [c for c in self.queued if self.pauses(c)]:
+                self.queued.remove(chat)
+                try:
+                    if old := self.start_compaction(chat):
+                        old["client"].close()
+                except ValueError as e:
+                    self.entry(chat, "note", f"The queued compaction did not start. {e}.")
+                self.tell_about(chat)
+
+    def start_compaction(self, chat):
+        """Put a Compaction in the place of the program of a chat. The caller has the lock, and closes the program that this returns."""
+        with self.lock:
             old = self.live.get(chat)
-            if old and old["asks"]:
-                raise ValueError("Answer the open question first. Then compact the chat")
-            if old and (old["busy"] or old.get("sending")):
-                raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
-            if old and old["client"].background:
-                raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
             all_ = self.entries(chat, 0)  # 0: all of them
             new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
             answers = sum(e["role"] in ("agent", "tool") for e in new)
@@ -221,9 +252,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.keep(chat, session)
 
             live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, began if fresh else lambda _: None, fresh, tools=False), owner_words(all_), lambda c: self.compacted(chat, live, c))
-        if old:
-            old["client"].close()
-        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+            self.compacts(chat)
+            return old
 
     def keep(self, chat, session):
         """Remember a session that is not the one of the chat, so progress.py does not take it for an agent of shipit."""
@@ -488,6 +518,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
     def interrupt(self, chat):
         with self.lock:
             self.waits.cancel(chat)
+            self.queued.discard(chat)
+        self.tell_about(chat)
         if live := self.live.get(chat):
             live["client"].interrupt()
 

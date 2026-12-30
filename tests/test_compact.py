@@ -5,12 +5,13 @@ import time
 import pytest
 
 from test_home import app, h, said, until, w  # noqa: F401
+import providers  # noqa: E402
 from chats import LEAD  # noqa: E402
 from codex_client import WORKS, CodexClient  # noqa: E402
 
 import compact  # noqa: E402
 
-BOTH = pytest.mark.parametrize("provider", ["claude", "codex"])
+BOTH = pytest.mark.parametrize("provider", list(providers.PROVIDERS))
 
 
 def talk(h, provider="claude", messages=2):  # noqa: F811
@@ -109,31 +110,137 @@ def test_a_message_waits_for_the_end_and_a_second_press_starts_nothing(h, w, mon
     assert "you stopped it" in said(h, chat, "note")[0] and said(h, chat, "owner")[-1] == "later" and len(sent(w, provider)) == 3
 
 
+def queued(h, chat):  # noqa: F811
+    """Press Compact, and look for a safe pause as the loop of the app does. The compaction waits."""
+    h.post("compact", {"chat": chat})
+    h.post("compact", {"chat": chat})  # a second press queues nothing more
+    h.chats.look_queued()
+    about = h.chats.about(chat)
+    return about["queued"] and not about["compacts"]
+
+
+def runs_at_the_pause(h, chat):  # noqa: F811
+    def test():
+        h.chats.look_queued()
+        about = h.chats.about(chat)
+        return not about["queued"] and not about["compacts"] and [e for e in h.chats.entries(chat) if e["role"] == "compact"]
+    lines = until(test)
+    h.chats.look_queued()
+    time.sleep(0.05)
+    assert not h.chats.about(chat)["compacts"] and len(lines) == 1 and lines[0]["text"].startswith("Compacted.")
+
+
 @BOTH
-def test_work_and_an_open_question_stay(h, provider):  # noqa: F811
+def test_a_press_during_a_turn_waits_for_its_end(h, provider):  # noqa: F811
+    chat = talk(h, provider)
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    client = h.chats.live[chat]["client"]
+    assert queued(h, chat) and h.chats.live[chat]["client"] is client and h.chats.about(chat)["busy"]
+    h.chats.busy(chat, False)  # the turn ends
+    runs_at_the_pause(h, chat)
+
+
+@BOTH
+def test_a_press_during_a_question_waits_for_the_answer_and_the_end_of_the_turn(h, provider):  # noqa: F811
     chat = talk(h, provider)
     h.post("send", {"chat": chat, "text": "RUN"})
-    until(lambda: h.chats.about(chat)["asks"])
-    with pytest.raises(ValueError, match="Answer the open question"):
-        h.post("compact", {"chat": chat})
-    assert h.chats.about(chat)["asks"]
-    h.post("interrupt", {"chat": chat})
-    if provider == "claude":
-        h.chats.live[chat]["asks"].clear()
-        until(lambda: not h.chats.about(chat)["busy"])
-        h.post("send", {"chat": chat, "text": "WAIT"})
-        with pytest.raises(ValueError, match="The agent works"):
-            h.post("compact", {"chat": chat})
+    ask = until(lambda: h.chats.about(chat)["asks"])[0]
+    assert queued(h, chat) and h.chats.about(chat)["asks"] == [ask]
+    h.post("answer", {"chat": chat, "ask": ask["id"], "reply": {"allow": True}})
+    runs_at_the_pause(h, chat)
+    said_ = [e["role"] for e in h.chats.entries(chat)]
+    assert said_[-3:] == ["owner", "agent", "compact"]  # the turn ended first, with its answer
 
 
 @BOTH
-def test_a_command_in_the_background_goes_on(h, provider):  # noqa: F811
+def test_a_press_with_a_command_in_the_background_waits_for_its_end(h, provider):  # noqa: F811
     chat = talk(h, provider, 1)
     write(h, chat, "BACKGROUND")
     client = h.chats.live[chat]["client"]
-    with pytest.raises(ValueError, match="in the background"):
-        h.post("compact", {"chat": chat})
-    assert h.chats.live[chat]["client"] is client and client.p.poll() is None
+    assert queued(h, chat) and h.chats.live[chat]["client"] is client and client.p.poll() is None and client.background
+    client.background.clear()  # the command ends
+    runs_at_the_pause(h, chat)
+
+
+def test_a_chat_that_waits_for_a_usage_limit_keeps_the_queued_compaction(h):  # noqa: F811
+    chat = talk(h)
+    h.chats.update(chat, wait={"id": "x", "at": time.time() + 999, "sent": [], "did": False})
+    assert queued(h, chat)
+    h.chats.waits.cancel(chat)
+    runs_at_the_pause(h, chat)
+
+
+@BOTH
+@pytest.mark.parametrize("end", ["interrupt", "clear", "remove"])
+def test_stop_clear_and_end_drop_a_queued_compaction(h, provider, end):  # noqa: F811
+    chat = talk(h, provider)
+    if end == "clear":  # only the lead chat has it
+        chat = LEAD
+        h.chats.move(LEAD, provider)
+        write(h, LEAD, "one")
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    assert queued(h, chat)
+    h.post(end, {"chat": chat})
+    assert chat not in h.chats.queued
+
+
+def test_a_queued_compaction_that_cannot_start_says_so_in_one_line(h):  # noqa: F811
+    chat = talk(h, messages=0)
+    h.post("send", {"chat": chat, "text": "WAIT"})
+    client = h.chats.live[chat]["client"]
+    assert queued(h, chat)
+    h.chats.busy(chat, False)
+    h.chats.look_queued()
+    h.chats.look_queued()
+    assert said(h, chat, "note") == ["The queued compaction did not start. This chat is too short to compact. Nothing changed."]
+    assert not h.chats.about(chat)["queued"] and h.chats.live[chat]["client"] is client
+
+
+@BOTH
+@pytest.mark.parametrize("kind", ["lead", "work", "item"])
+def test_an_idle_chat_of_each_type_is_compacted_at_once(h, w, provider, kind):  # noqa: F811
+    if kind == "item":
+        chat = talk(h, provider, 0)
+    elif kind == "work":
+        chat = h.chats.add("app:work-fix", "Fix", w.app, "home-work", provider=provider, repo="app")
+    else:
+        chat = LEAD
+        h.chats.move(chat, provider)
+    write(h, chat, "one")
+    write(h, chat, "two")
+    assert compacted(h, chat)["text"].startswith("Compacted.") and not h.chats.about(chat)["queued"]
+
+
+@BOTH
+def test_a_question_in_the_text_does_not_delay_it_and_the_chat_still_waits(h, provider):  # noqa: F811
+    chat = talk(h, provider)
+    write(h, chat, "PROPOSE")
+    assert h.chats.about(chat)["question"]
+    assert compacted(h, chat)["role"] == "compact" and h.chats.about(chat)["question"]
+
+
+def test_the_lead_agent_gets_the_state_again_after_a_queued_compaction(h):  # noqa: F811
+    write(h, LEAD, "one")
+    write(h, LEAD, "two")
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    assert queued(h, LEAD)
+    h.post("send", {"chat": LEAD, "text": "three"})  # it goes to the old conversation
+    until(lambda: not h.chats.about(LEAD)["busy"])
+    runs_at_the_pause(h, LEAD)
+    write(h, LEAD, "four")
+    assert "<state>" in said(h, LEAD)[-1]
+
+
+def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch):  # noqa: F811
+    class Reached(BaseException):  # watch() takes each Exception and goes on
+        pass
+
+    def reached():
+        raise Reached
+
+    monkeypatch.setattr(h.chats, "look_queued", reached)
+    with pytest.raises(Reached):
+        h.watch()
 
 
 @BOTH
@@ -246,9 +353,7 @@ def test_the_end_of_a_helper_does_not_free_the_chat_and_a_helper_that_works_stay
     turn(client, "started", "helper")
     turn(client, "completed", main)
     assert not h.chats.about(chat)["busy"]
-    with pytest.raises(ValueError, match="in the background"):
-        h.post("compact", {"chat": chat})
-    assert client.p.poll() is None
+    assert queued(h, chat) and client.p.poll() is None
 
 
 def test_a_stop_of_the_main_turn_keeps_the_helper(h):  # noqa: F811
@@ -307,13 +412,11 @@ def test_no_compaction_starts_while_a_message_goes(h, monkeypatch):  # noqa: F81
 
     def send(text, files=()):
         h.chats.busy(chat, False)  # the turn before ends in this moment
-        with pytest.raises(ValueError, match="The agent works") as e:
-            h.post("compact", {"chat": chat})
-        problems.append(e)
+        problems.append(queued(h, chat))
 
     monkeypatch.setattr(client, "send", send)
     h.post("send", {"chat": chat, "text": "now"})
-    assert problems and h.chats.live[chat]["client"] is client and not h.chats.live[chat]["sending"]
+    assert problems == [True] and h.chats.live[chat]["client"] is client and not h.chats.live[chat]["sending"]
 
 
 @BOTH
