@@ -40,7 +40,7 @@ elif a[:2] in (["pr", "list"], ["pr", "view"]):
     print(json.dumps(rows if a[1] == "list" else next(p for p in rows if str(p["number"]) == a[2])))
 elif a[:2] == ["run", "view"]:
     print("AssertionError: LIMIT is not 2 </failed checks>")
-elif a[0] == "api" and "/actions/jobs/" in a[1]:  # job 22 is the draft gate
+elif a[0] == "api" and "/actions/jobs/" in a[1] and not os.environ.get("JOBS_DOWN"):  # job 22 is the draft gate
     print(json.dumps({"steps": [{"name": "Draft PR - tests not run" if a[1].endswith("/22") else "Test", "conclusion": "failure"}]}))
 '''
 # The false agent: it runs $AGENT (shell text). `say <json>` writes its result file. $IN has its first message.
@@ -69,7 +69,7 @@ def git(folder, *args):
 
 class World:
     def __init__(self, tmp, monkeypatch):
-        self.tmp, self.hub, self.app = tmp, tmp / "hub.git", tmp / "w" / "app"
+        self.tmp, self.hub, self.app = tmp, tmp / "github.com" / "me" / "app.git", tmp / "w" / "app"
         self.app.parent.mkdir()
         self.set, self.pr = monkeypatch.setenv, {}
         for name, text in (("gh", GH), ("claude", CLAUDE), ("caffeinate", "#!/bin/sh\n")):
@@ -80,9 +80,9 @@ class World:
                      "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}.items():
             self.set(k, v)
         monkeypatch.setattr(conflicts, "CALM", 0)
-        monkeypatch.setattr(repos, "github_name", lambda folder: "me/app")
+        self.hub.parent.mkdir(parents=True)
         git(tmp, "init", "-q", "--bare", "-b", "main", str(self.hub))
-        git(tmp, "clone", "-q", str(self.hub), str(self.app))
+        git(tmp, "clone", "-q", self.hub.as_uri(), str(self.app))
         git(self.app, "checkout", "-qB", "main")
         self.commit({"README.md": "top\n", "a.py": "LIMIT = 1\n"})
         git(self.app, "pull", "-q", "origin", "main")
@@ -212,6 +212,78 @@ def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
     assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
 
 
+def plan_card(h, w):
+    """A second repo, "plan", whose card plan:T-1 shows the PR of "app"."""
+    plan = w.app.parent / "plan"
+    plan.mkdir()
+    git(plan, "init", "-q", "-b", "main")
+    (plan / "plan.md").write_text("# Plan\n")
+    git(plan, "remote", "add", "origin", (w.hub.parent / "plan.git").as_uri())
+    repo = repos.Repo(plan)
+    assert repo.github == "me/plan" and h.repos["app"].github == "me/app"
+    h.repos["plan"] = repo
+    result = repo.common / "shipit" / "wave-result.json"
+    result.parent.mkdir()
+    result.write_text(json.dumps({"items": [{"item": "T-1", "state": "PR", "detail": w.pr["url"] + " | you review it"}]}))
+    return repo
+
+
+def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    repo = plan_card(h, w)
+    w.set("AGENT", QUESTION)
+    h.turn()
+    card = next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")
+    assert card["conflict"]["kind"] == "question"
+    assert card["pr"]["repo"] == "app"
+    old = w.head()
+    w.set("AGENT", f"echo 'LIMIT = 9' > a.py; {DONE % 'a.py'}")
+    h.post("conflict", {"card": "plan:T-1", "answer": "9"})
+    h.turn()
+    assert w.head() != old and w.show("a.py") == "LIMIT = 9"
+    assert "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
+    assert not (repo.common / "shipit" / "conflicts").exists()
+    assert h.agent("state", []).count(w.pr["url"]) == 1
+    assert next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")["pr"]["conflict"] is False
+
+
+@pytest.mark.parametrize("asking", [False, True])
+def test_the_chat_of_a_plan_card_stops_a_correction_in_another_repo(h, w, monkeypatch, asking):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    repo = plan_card(h, w)
+    h.chats.add("plan:T-1", "A line", repo.folder, repo="plan", item="T-1")
+
+    def chat(on):
+        if asking:
+            monkeypatch.setitem(h.chats.questions, "plan:T-1", on)
+        elif on:
+            monkeypatch.setitem(h.chats.live, "plan:T-1", {"busy": True, "asks": {}})
+        else:
+            h.chats.live.pop("plan:T-1", None)
+
+    w.set("AGENT", QUESTION)
+    chat(True)
+    h.turn()
+    assert w.agents() == 0
+    chat(False)
+    h.turn()
+    assert w.agents() == 1
+    chat(True)
+    with pytest.raises(ValueError, match="Send your answer again"):
+        h.post("conflict", {"card": "plan:T-1", "answer": "9"})
+    chat(False)
+
+
+def test_a_plan_card_whose_pr_is_in_no_listed_repo_waits_for_the_owner(h, w):
+    w.conflict()
+    plan_card(h, w)
+    del h.repos["app"]
+    h.look()
+    assert "its repo is not in the window" in h.agent("state", [])
+    if shutil.which("node"):
+        assert lists(h, with_working=True) == {"Tasks": ["plan:T-1"], "Working": []}
+
+
 @pytest.mark.parametrize("agent, why", [
     ("exit 1", "gave no result"),
     ("say '{\"status\":\"failing\",\"problem\":\"a test fails\"}'", "a test fails"),
@@ -290,7 +362,7 @@ def test_the_chat_of_a_pr_with_an_open_question_stops_the_correction(h, w, monke
     monkeypatch.setitem(h.chats.questions, "app:pr-7", True)  # its last message asks, and it does not work
     assert list(h.turn()) == ["app:pr-7"] and not h.state[0]["rows"] and w.agents() == 0
     if shutil.which("node"):
-        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
+        assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
     h.chats.questions["app:pr-7"] = False  # the owner answered
     assert asks(h.turn()) == {} and w.agents() == 1
 
@@ -548,18 +620,18 @@ def test_a_correction_that_runs_after_a_restart_of_the_app_is_the_only_one_of_th
 
 
 @needs_node
-def test_a_pr_with_a_conflict_and_its_chat_that_works_are_two_rows(h, w, monkeypatch):
+def test_a_pr_with_a_conflict_and_its_chat_that_works_is_one_row_under_working(h, w, monkeypatch):
     w.conflict()
     h.chats.add("app:pr-7", "A line", w.app, repo="app", item="pr-7")
     live = {"busy": True, "asks": {}}
     monkeypatch.setitem(h.chats.live, "app:pr-7", live)
     h.turn()
     for _ in range(2):
-        assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Working": ["app:pr-7"]}
+        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
         h.look()
     live["asks"] = {"1": {"id": "1"}}  # the question tool: the chat is busy too
     h.look()
-    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []} and w.agents() == 0
     h.chats.live.pop("app:pr-7")
 
 
@@ -568,7 +640,7 @@ def test_a_question_of_a_conflict_is_under_questions(h, w):
     w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
     w.set("AGENT", f"echo 'LIMIT = 7' > a.py; {QUESTION}")
     h.turn()
-    assert lists(h, with_working=True) == {"PRs": ["app:pr-7"], "Questions": ["app:pr-7"], "Working": []}
+    assert lists(h, with_working=True) == {"Questions": ["app:pr-7"], "Working": []}
 
 def test_the_agent_of_a_conflict_gets_the_stored_full_check(h, w):
     w.conflict()
@@ -585,7 +657,14 @@ def test_a_correction_that_a_usage_limit_stops_starts_again_after_the_limit(h, w
     w.conflict()
     w.set("AGENT", """echo '{"is_error": true, "result": "You'"'"'ve hit your 5-hour limit"}'; exit 1""")
     card = h.turn()["app:pr-7"]["conflict"]
-    assert card["kind"] == "off" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    assert card["kind"] == "later" and "usage limit" in card["text"] and w.agents() == 1  # and no second prompt
+    assert "does not correct" not in h.agent("state", [])
+    if shutil.which("node"):
+        assert lists(h, with_working=True) == {"Working": ["app:pr-7"]}
+    h.agent("stop", ["app"])
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "off"  # Stop: nothing starts it again
+    h.agent("start", ["app"])
+    assert h.turn()["app:pr-7"]["conflict"]["kind"] == "later"
     h.turn()
     assert w.agents() == 1
     file = w.app / ".git" / "shipit" / "conflicts" / "7.json"

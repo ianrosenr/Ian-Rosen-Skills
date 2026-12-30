@@ -15,6 +15,7 @@ from correction import KINDS, WORKS, state_file
 from programs import clean_env
 from repos import ITEM_BRANCH, facts
 from run_record import read_json, write_json
+from waiting import card_of
 
 USED = "used"
 
@@ -75,7 +76,11 @@ class Corrections:
         item = ITEM_BRANCH.match(branch)
         tid = f"T-{item[1]}" if item and item[1] else None
         folders = {str(Path(f).resolve()) for f in [*conflict_pr.folders(repo.folder, branch), *conflict_pr.rebasing(repo.folder, branch)]}
-        return (repo.name, str(number)) in runs or any(r["item"] == tid and r["group"] == "works" for r in rows) or any(str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in ({tid, f"pr-{number}", *(x["item"] for x in cards if x["url"].lower() == p["url"].lower())} - {None}) for c in chats)
+        url = p["url"].lower()
+        items = {tid, f"pr-{number}", *(x["item"] for x in cards if x["repo"] == repo.name and x["url"].lower() == url)} - {None}
+        return (repo.name, str(number)) in runs or any(r["item"] == tid and r["group"] == "works" for r in rows) or any(
+            str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in items or (card_of(c, cards) or {}).get("url", "").lower() == url  # the card of a plan in another repo
+            for c in chats)
 
     @staticmethod
     def card(look, repo, p, cards, state):

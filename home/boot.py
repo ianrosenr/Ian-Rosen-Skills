@@ -4,6 +4,7 @@ These files are in app_folder(): a sibling of the folder of the app. No agent of
 A version is a folder `versions/<id>` that no update changes. version.json says which one to start:
 good: the last version that started correctly. next: a new version that gets TRIES starts. bad: the versions that do not start.
 failed: the newest of them, until a newer version starts correctly.
+live: the version that started last, and the time of its first start (versions.py).
 This file imports nothing of the repo, so it also works when a new version has an error in one of its files.
 """
 
@@ -50,7 +51,7 @@ def read(folder):
         found = json.loads((folder / "version.json").read_text())
     except (OSError, ValueError):
         found = {}
-    return {"good": "", "next": "", "tries": 0, "bad": [], "failed": "", **found}
+    return {"good": "", "next": "", "tries": 0, "bad": [], "failed": "", "live": ["", 0], **found}
 
 
 def write(folder, state):

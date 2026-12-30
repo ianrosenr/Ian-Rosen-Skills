@@ -5,7 +5,7 @@ import * as shells from "./pty.js";
 import { setItemOpen } from "./panes.js";
 import { takeUsage, usagePanel } from "./usage.js";
 import { keeps } from "./details.js";
-import { asks, drafts, inSession, waiting, working } from "./waiting.js";
+import { asks, drafts, inSession, waiting, repoRows, working } from "./waiting.js";
 
 const LEAD = "lead";
 const $ = (id) => document.getElementById(id);
@@ -16,7 +16,7 @@ const s = {
   work: null, // the elements of the open item that agents work on
   models: {}, // provider -> {list: [{id, real, name}], default}. home/models.py
   chosen: { choice: "auto", now: "", why: "", lead: "", fixed: false }, // choice: "auto" or a provider. now: the provider of a new chat. why: the reason, with "auto". home.py, provider_facts()
-  version: { running: "", page: "", pending: "", failed: "", waits: [], queues: false }, // home/restart.py, facts()
+  version: { running: "", since: 0, page: "", pending: "", failed: "", waits: [], queues: false }, // home/restart.py, facts()
   view: "lead", provider: "", connected: true, sure: null, changing: false, unread: new Set(), seen: null,
 };
 
@@ -74,12 +74,12 @@ function drawRail() {
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
   const holdOf = (c) => s.repos.find((r) => r.name === c.repo)?.held?.[c.id];
   const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, holdOf(c) ? `${asks(c) ? "asks you · " : ""}On hold: ${holdOf(c).reason} · ${c.repo}` : asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
-  const cardRow = (c, chat, part) => {
+  const cardRow = (c, chat, part, why) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
     const hold = c.held ? `On hold: ${c.held.reason}` : "";
-    const words = part === "Working" ? [hold || "an agent works on the PR"]
+    const words = part === "Working" ? [hold || why || "an agent works on the PR"]
       : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
-        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`, hold];
+        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${why || state}`, hold];
     const dot = part === "Working" ? (hold && !chat?.busy ? "" : "works") : part === "Drafts" ? "" : "you";
     return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
@@ -90,17 +90,18 @@ function drawRail() {
     const what = `${title} in ${repo}`;
     return chat ? el : h("div", { className: "start" }, el, h("button", { type: "button", className: "btn small", "data-key": `start ${what}`, title: "Start the session", "aria-label": `Start the session: ${what}`, onclick: act(() => startSession(i.session)) }, "✓"));
   };
-  const now = working(cards(), chats, sessions()), hidden = inSession(sessions());
-  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
+  const now = working(cards(), chats, s.runs, sessions()), shows = repoRows(cards(), chats, s.runs), hidden = inSession(sessions());
+  const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.session ? sessionRow(i) : i.card ? cardRow(i.card, i.chat, g.title, i.why) : chatRow(i.chat))));
   const focus = document.activeElement?.dataset?.key;
   providerPart.draw(); // first: drawList restores the scroll positions of the full content
   drawList([
+    liveSince(),
     shells.count() && shells.hidden() ? h("div", { className: "new-term" }, h("button", { type: "button", className: "btn small", onclick: act(shells.reveal) }, `Show terminals (${shells.count()})`)) : null,
     usagePanel, // the same element each time
     providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.held ? `On hold: ${x.held.reason}` : x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr && !now.rows.some((i) => i.card.held && i.card.repo === r.repo && String(i.card.pr?.number) === String(r.pr))).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
+      group("Working", [...rows("works").filter((x) => shows.item(x.repo, x.item)).map((x) => itemRow(x.repo, x.item, x.name, `${x.held ? `On hold: ${x.held.reason}` : x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr && shows.run(r)).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working", i.why)), ...now.others.map(chatRow)]),
       group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
@@ -161,6 +162,12 @@ function foot() {
     "Notification" in window && Notification.permission === "default" ? h("button", { type: "button", className: "btn small", onclick: act(async () => { await Notification.requestPermission(); drawRail(); }) }, "Notify me when something waits") : null,
     versionLines(),
     s.connected ? null : h("p", { className: "bad" }, inline("The app does not answer. It starts again by itself. Not after one minute? Run `irs home` in a terminal.")));
+}
+
+// The owner compares this time with the merge time of a PR.
+function liveSince() {
+  const at = s.version.since;
+  return at ? h("p", { className: "version live" }, `Live since ${new Date(at * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`) : null;
 }
 
 function versionLines() {
@@ -354,17 +361,19 @@ function chatBar(where, chat) {
   const old = views.get(where);
   if (old?.chat === chat && old.bar && (old.bar.model || !s.chats.has(chat))) return old.bar;
   // No act() here: it turns the button on again before the compaction ends.
-  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
+  const compact = h("button", { type: "button", className: "btn small", title: "Make the context of this agent smaller: a summary replaces the old conversation. You still see all messages. While the agent works, it waits for a pause", onclick: () => { ask("compact", { chat }).catch((e) => toast(e.message)); } }, "Compact");
   const why = h("span", { className: "why", role: "status" }), model = s.chats.has(chat) ? modelRow(chat) : null;
-  return { el: h("span", { className: "slot" }, model?.el, compact, why), model, compact, why };
+  return { el: h("span", { className: "slot" }, model?.el), model, compact, why };
 }
 
-// A top bar: the title, the controls of the chat, the buttons. The element stays in the page. Only what is new changes.
+// A top bar: the title, the model of the chat, the buttons with Compact first. The element stays in the page. Only what is new changes.
 function headBar() {
   const title = h("div"), chat = h("span", { className: "slot" }), buttons = h("span", { className: "slot" });
-  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, buttons));
+  const compact = h("span", { className: "slot" }), status = h("span", { className: "slot" });
+  const el = h("header", { className: "head" }, title, h("span", { className: "tools" }, chat, h("span", { className: "buttons" }, compact, buttons)), status);
+  const put = (slot, child) => { if (slot.firstChild !== (child || null)) slot.replaceChildren(...(child ? [child] : [])); };
   return { el, draw: (titles, ...list) => { title.replaceChildren(...titles); buttons.replaceChildren(...list.filter(Boolean).flat()); },
-    controls: (bar) => { if (chat.firstChild !== (bar?.el || null)) chat.replaceChildren(...(bar ? [bar.el] : [])); } };
+    controls: (bar) => { put(chat, bar?.el); put(compact, bar?.compact); put(status, bar?.why); } };
 }
 
 function chatView(where, chat, label, first) {
@@ -426,11 +435,11 @@ function drawChat(where) {
   while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy && !about?.waits;
+  v.stop.hidden = !about?.busy && !about?.waits && !about?.compact_queued;
   if (v.bar) {
     v.bar.model?.draw();
-    v.bar.compact.disabled = Boolean(about?.busy || about?.asks.length || s.version.queues);
-    v.bar.why.textContent = about?.compacts ? "Compacts now" : about?.asks.length ? "Answer the question first" : s.version.queues ? "A new version waits to start" : about?.busy ? "You can compact when the agent stops" : "";
+    v.bar.compact.disabled = Boolean(about?.compacts || s.version.queues);
+    v.bar.why.textContent = about?.compacts ? "Compacts now" : s.version.queues ? "A new version waits to start" : about?.compact_queued ? "Compact is queued: it starts at the next pause" : "";
   }
   v.log.scrollTop = end ? v.log.scrollHeight : top; // the owner reads an older message -> it does not move
   v.drawn = true;
@@ -479,10 +488,12 @@ function twoSteps(key, text, sure, work, props = {}) {
 
 function prCard(c) {
   const pr = c.pr, repo = c.url.split("/")[4];
-  const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
+  const [checks, style] = !pr ? ["Asks GitHub…", ""] : pr.checks === "none" && pr.stuck !== undefined ? ["No checks", "warn"] : CHECKS[pr.checks]; // a draft of shipit in a repo with CI
+  const stuck = !c.works && c.conflict?.kind !== "later" && !["later", "wait"].includes(c.checkfix?.kind) && pr?.draft && pr.stuck; // no agent comes for it
   const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
   return [
     holdPart(c),
+    stuck ? h("p", {}, h("strong", { className: "warn" }, "Stuck draft: "), inline(`${stuck}. `), h("a", { href: c.url, target: "_blank", rel: "noreferrer" }, "Open the PR")) : null,
     c.conflict ? conflictPart(c) : null,
     c.checkfix ? checkPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
@@ -701,7 +712,7 @@ const shown = () => waits().flatMap((g) => g.items).filter((i) => i.card); // th
 const ids = (items) => new Set(items.map((i) => i.card.id));
 function news() {
   const now = shown();
-  if (s.seen) for (const { card: c, chat } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
+  if (s.seen) for (const { card: c, chat, why } of now) if (!s.seen.has(c.id) && !(chat && asks(chat))) { s.seen.add(c.id); notify(`${c.name}: ${why || STATE[c.state] || c.state}`); } // a chat that asks gave its own notification
   s.seen = ids(now);
 }
 

@@ -106,7 +106,10 @@ def world(folder):
     draft = {**later, "number": 9, "title": "Add a dark theme", "url": "https://github.com/me/app/pull/9", "headRefName": "dark-theme", "body": "## Summary\nA dark theme.", "isDraft": True,
              "statusCheckRollup": [{"status": "IN_PROGRESS"}]}
     w.draft = draft
-    w.set_prs([later, {**home_world.PR, "baseRefName": "main"}, draft])  # #8 needs #7, so the list shows the order words. #9 is a draft
+    stuck = {**draft, "number": 15, "title": "Add a print view", "url": "https://github.com/me/app/pull/15", "headRefName": "print-view", "headRefOid": "57uck15", "body": "## Summary\nA page to print.",
+             "statusCheckRollup": []}  # a draft of shipit with no check for 10 minutes: its record is below
+    w.stuck = stuck
+    w.set_prs([later, {**home_world.PR, "baseRefName": "main"}, draft, stuck])  # #8 needs #7, so the list shows the order words. #9 is a draft, #15 is a stuck draft
     (folder / "me").mkdir()
     (folder / "me" / ".zshrc").write_text("PROMPT='me@mac %1~ %% '\nHISTFILE=\n")  # a terminal of the window: no real user or host name on a picture
     (folder / "me" / ".gitconfig").write_text("[user]\nname = test\nemail = test@example.com\n")
@@ -127,6 +130,9 @@ def main(folder):
     w = world(folder / "world")
     import actions
     import builds
+    import drafts
+    drafts.register(w.app / ".git", w.stuck["number"], w.stuck["headRefName"], w.stuck["headRefOid"])
+    drafts.save(w.app / ".git", w.stuck["number"], seen=[w.stuck["headRefOid"], 0])
     import home as app
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     builds.SCRIPT = folder / "world" / "bin" / "work.py"
@@ -163,7 +169,8 @@ def main(folder):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
     held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
-    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w)])
+    fix = {**w.later, "number": 14, "url": "https://github.com/me/app/pull/14", "title": "Fix the signup form", "headRefName": "signup-form", "author": {"login": "me"}, "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w), fix, w.stuck])  # the fix waits: a correction of a check runs in the repo
     for r in home.repos.values():
         r.refresh()
     home.conflicts.refresh()  # the name of the owner: the app corrects only their PRs

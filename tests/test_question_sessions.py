@@ -201,7 +201,8 @@ def rules_of(call):
 
 
 @pytest.mark.parametrize("text, skill", [(PLAN, "grill"), (ASKED, "architecture"), (DONE, "ready")])
-def test_after_compact_a_session_chat_still_has_its_rules(h: Home, w, text, skill):
+def test_after_compact_a_session_chat_still_has_its_rules(h: Home, w, monkeypatch: pytest.MonkeyPatch, text, skill):
+    monkeypatch.setattr("chats.SETTLE", 0)  # the turn just ended, and no loop runs here to start a queued compaction
     chat = click(h, required_plan(w, h, text))
     rests(h, chat)
     h.chats.entry(chat, "agent", "x" * 9000)  # long enough to compact

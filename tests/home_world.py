@@ -84,6 +84,8 @@ for line in sys.stdin:
             limits = json.load(open(os.environ["USAGE"]))["claude"]
             say({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "Current session: 99% used"}]}, "usage_report": {"session": {}, "rate_limits": {"limits": limits}}})
             end(); continue
+        if t.startswith("HOLD"):  # it waits in the program: a test starts its turn
+            continue
         say({"type": "system", "subtype": "session_state_changed", "state": "running"})
         size = lambda n: say({"type": "assistant", "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": n - 1}, "content": []}})
         tool = lambda: say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "c1", "name": "Bash", "input": {"command": "ls"}}]}})
@@ -216,6 +218,8 @@ if sys.argv[1:3] == ["pr", "create"]:
     head = subprocess.run(["git", "rev-parse", "origin/" + a[a.index("--head") + 1]], capture_output=True, text=True).stdout.strip()
     json.dump([*prs, {"number": number, "state": "OPEN", "isDraft": "--draft" in a, "headRefOid": head, "statusCheckRollup": [{"conclusion": "SUCCESS"}]}], open(os.environ["PRS"], "w"))
     print(f"https://github.com/me/app/pull/{number}")
+if sys.argv[1:3] == ["pr", "ready"] and os.environ.get("READY_NO"):
+    sys.exit("GraphQL: " + os.environ["READY_NO"])
 if sys.argv[1:3] in (["pr", "view"], ["pr", "ready"]):
     prs = json.load(open(os.environ["PRS"]))
     p = next((p for p in prs if str(p["number"]) == sys.argv[3]), None)

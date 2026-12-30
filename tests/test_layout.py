@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import providers
 from browser import Sandboxed, launch_chrome
 from home_world import PR, ROOT
 from test_home import call, h, make, models, until, w, wave  # noqa: F401 (fixtures)
@@ -641,8 +642,12 @@ BAR = """(part) => {
   const last = [...head.querySelectorAll(".tools button")].at(-1), select = head.querySelector("select"), compact = all.find((x) => x.textContent === "Compact");
   const row = (x) => { const a = x.getBoundingClientRect(), b = last.getBoundingClientRect(); return Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 4; };
   const boxes = all.filter((x) => !x.matches(".with")).map((x) => x.getBoundingClientRect()), outer = document.querySelector(part).getBoundingClientRect();
+  const pad = getComputedStyle(head), room = head.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
+  const buttons = [...head.querySelectorAll("button")], gap = parseFloat(getComputedStyle(head.querySelector(".buttons")).columnGap);
   return {
     row: [select, compact].map(row),
+    fits: buttons.reduce((n, x) => n + x.getBoundingClientRect().width + gap, -gap) <= room, // room for all buttons on one row
+    together: new Set([...head.querySelectorAll("button")].map((x) => Math.round(x.getBoundingClientRect().top))).size === 1,
     inside: boxes.every((r) => r.width > 0 && r.left >= outer.left - 0.5 && r.right <= outer.right + 0.5),
     apart: boxes.every((a, i) => boxes.slice(i + 1).every((b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)),
     whole: [...head.querySelectorAll("button")].every((x) => x.scrollWidth <= x.clientWidth + 1),
@@ -674,8 +679,11 @@ def test_the_model_and_compact_are_in_the_top_bar(h, window, kind):
     assert bar.get_by_role("combobox", name="Model of this chat").count() == 1 and bar.get_by_role("button", name="Compact").count() == 1
     assert window.page.locator(f"{part} .write").get_by_role("combobox").count() == 0 and window.page.locator(f"{part} .write").get_by_role("button", name="Compact").count() == 0
     got = window.page.evaluate(BAR, part)
-    assert got["row"] == [kind == "lead", True] and got["inside"] and got["apart"] and got["whole"], got
+    assert got["row"] == [kind == "lead", True] and got["inside"] and got["apart"] and got["whole"] and got["together"], got
     assert got["text"].startswith("Claude ·") and "selected, starts with your next message" in got["text"], got
+    window.page.set_viewport_size({"width": 1280, "height": 800})  # the model can go to its own row, and all buttons stay on one
+    got = window.page.evaluate(BAR, part)
+    assert got["row"][1] and got["together"] and got["apart"], got
 
 
 @pytest.mark.parametrize("width", [380, 721, 900, 1400])
@@ -693,6 +701,7 @@ def test_a_narrow_top_bar_cuts_no_button_and_puts_none_on_another(h, window, wid
         window.page.locator(f"{part} .head select").wait_for()
         got = window.page.evaluate(BAR, part)
         assert got["inside"] and got["apart"] and got["whole"], (part, got)
+        assert got["row"][1] or not got["fits"], (part, got)  # Compact stays beside the other buttons. No room -> the buttons wrap
 
 
 def test_the_model_list_and_the_focus_stay_when_the_window_draws_again(h, w, window):
@@ -709,8 +718,9 @@ def test_the_model_list_and_the_focus_stay_when_the_window_draws_again(h, w, win
         assert window.page.locator(f"{part} .head select").count() == 1
 
 
-def test_compact_in_the_top_bar_says_why_it_is_off(h, w, window, monkeypatch):
+def test_compact_in_the_top_bar_runs_or_says_that_it_waits(h, w, window, monkeypatch):
     monkeypatch.setenv("COMPACT", "wait")
+    monkeypatch.setattr("chats.SETTLE", 0)  # a press at a pause starts it at once
     item_chat(h)
     window.open()
     h.post("send", {"chat": "lead", "text": "hello"})
@@ -722,9 +732,32 @@ def test_compact_in_the_top_bar_says_why_it_is_off(h, w, window, monkeypatch):
     h.post("interrupt", {"chat": "lead"})
     bar.get_by_text("Compacts now").wait_for(state="detached")
     h.post("send", {"chat": "lead", "text": "WAIT"})
-    bar.get_by_text("You can compact when the agent stops").wait_for()
-    assert bar.get_by_role("button", name="Compact").is_disabled()
-    h.post("interrupt", {"chat": "lead"})
+    window.page.locator("#lead").get_by_role("button", name="Stop").wait_for()
+    bar.get_by_role("button", name="Compact").click()
+    bar.get_by_text("Compact is queued").wait_for()
+    window.page.reload()
+    bar.get_by_text("Compact is queued").wait_for()
+    assert bar.get_by_role("button", name="Compact").is_enabled()
+    window.page.locator("#lead").get_by_role("button", name="Stop").click()
+    bar.get_by_text("Compact is queued").wait_for(state="detached")
+
+
+@pytest.mark.parametrize("provider", list(providers.PROVIDERS))
+def test_stop_drops_a_compaction_that_waits_only_for_a_background_command(h, window, provider):
+    chat = h.post("talk", {"card": "app:T-1", "provider": provider})["chat"]
+    long_chat(h, chat)
+    window.open()
+    h.post("send", {"chat": chat, "text": "BACKGROUND"})
+    until(lambda: chat in h.chats.live and h.chats.live[chat]["client"].background and not h.chats.about(chat)["busy"])
+    window.page.locator("#rail button.row", has_text=h.chats.about(chat)["title"]).first.click()
+    pane = window.page.locator("#pane")
+    stop = pane.get_by_role("button", name="Stop")
+    pane.locator(".head").get_by_role("button", name="Compact").click()
+    pane.locator(".head").get_by_text("Compact is queued").wait_for()
+    stop.click()
+    pane.locator(".head").get_by_text("Compact is queued").wait_for(state="detached")
+    stop.wait_for(state="hidden")
+    assert chat not in h.chats.queued
 
 
 def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
@@ -737,8 +770,19 @@ def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
 def test_a_status_message_does_not_separate_compact_and_the_other_actions(h, window):
     h.post("send", {"chat": item_chat(h), "text": "ASK"})
     window.open()
-    window.page.locator("#pane .head").get_by_text("Answer the question first").wait_for()
-    assert window.page.evaluate(BAR, "#pane")["row"] == [False, True]
+    head = window.page.locator("#pane .head")
+    head.get_by_role("button", name="Compact").click()
+    head.get_by_text("Compact is queued").wait_for()
+    got = window.page.evaluate(BAR, "#pane")
+    assert got["row"] == [False, True] and got["together"] and got["apart"], got
+    # Make the panel only as wide as the buttons need. The long status must not move one of them.
+    spare = head.evaluate("""head => {
+      const row = head.querySelector(".buttons"), all = [...row.querySelectorAll("button")];
+      return head.querySelector(".tools").getBoundingClientRect().width - all.reduce((n, x) => n + x.getBoundingClientRect().width, 0) - (all.length - 1) * parseFloat(getComputedStyle(row).columnGap);
+    }""")
+    window.drag("pane", spare - 4)
+    got = window.page.evaluate(BAR, "#pane")
+    assert got["together"] and got["apart"] and got["whole"] and got["inside"], got
 
 
 @pytest.mark.parametrize("kind", ["item", "work"])

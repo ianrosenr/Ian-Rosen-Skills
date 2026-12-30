@@ -27,6 +27,7 @@ BROWSER_SKILL = Path(__file__).resolve().parents[1] / "skills" / "browser" / "SK
 NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
 SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
+SETTLE = 3  # seconds that a pause must hold before a compaction starts. A program needs less to start the turn of a message or of an ended command
 SHOWN = 400  # the newest messages that the window gets
 CARRY = 12000  # characters of the last messages that go to the agent of another provider
 CLIENTS = {"claude": ClaudeClient, "codex": CodexClient}
@@ -42,11 +43,13 @@ def is_skill(mode):
 class Chats:
     """changed: called with an event for the window: {"type": "entry"|"command"|"delta"|"chat"|"gone", "chat": id, ...}.
     models: a Models. args: what each Claude session gets, on top of its contract. env: what each session gets. lead_env: what only the lead chat gets, on top of env. key: gives the key of another chat.
-    chosen: a Chosen. It says which provider gets a new chat, and which provider is full.
+    chosen: a Chosen. It says which provider gets a new chat, and which provider is full. compacts: called with the id of a chat when its compaction starts.
 
     A chat stays with its provider. With the choice `auto`, it moves to the next provider only when its own one reached its usage limit, and it never moves back by itself."""
 
-    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None):
+    def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None, compacts=lambda chat: None):
+        self.compacts, self.queued = compacts, set()  # queued: the chats whose compaction waits for a safe pause. A restart of the app drops them
+        self.calm = {}  # chat -> when a turn or a background command of it last ended, or a queued compaction last saw it with no safe pause
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
         self.chosen = chosen or Chosen()
         self.lead_env, self.key = lead_env or {}, key
@@ -102,7 +105,7 @@ class Chats:
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
-                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction),
+                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction), "compact_queued": chat in self.queued,
                 "queued": self.outbox.ids(chat), "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):
@@ -139,6 +142,8 @@ class Chats:
             raise ValueError("The lead chat stays")
         with self.lock:
             live = self.live.pop(chat, None)
+            self.queued.discard(chat)
+            self.calm.pop(chat, None)
             self.all.pop(chat, None)
             self.save()
             self.outbox.drop(chat)
@@ -165,6 +170,8 @@ class Chats:
         with self.lock:
             live = self.live.pop(chat, None)
             self.waits.cancel(chat)
+            self.queued.discard(chat)
+            self.calm.pop(chat, None)
             self.outbox.drop(chat)
             self.put_away(chat)
             pictures.delete(self.images(chat))
@@ -225,19 +232,60 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return (why, new) if new else ("", None)
 
     def compact(self, chat):
-        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat."""
+        """Replace the conversation by a summary of it. The answer comes later, as a line in the chat.
+        With no safe pause that held for SETTLE seconds, the compaction waits for one: look_queued() starts it then."""
         with self.lock:
             if chat not in self.all:
                 raise ValueError("This chat is not there any more")
-            if self.gate():
-                raise ValueError("A new version of the app waits to start, so Compact does not start now. Try it again after the restart")
+            if isinstance(self.live.get(chat, {}).get("client"), Compaction):
+                raise ValueError("The chat is compacted now")
+            if chat in self.queued:  # look_queued() starts it: a start from here would skip the wait of SETTLE
+                return
+            self.refuse_at_restart()
+            old = None
+            if self.settled(chat):
+                old = self.start_compaction(chat)
+            else:
+                self.queued.add(chat)
+        if old:
+            old["client"].close()
+        self.tell_about(chat)
+
+    def refuse_at_restart(self):
+        if self.gate():
+            raise ValueError("A new version of the app waits to start, so Compact does not start now. Try it again after the restart")
+
+    def pauses(self, chat):
+        """True at a safe pause: no turn runs, no message goes, no question is open, no command works in the background, and no usage limit holds the chat.
+        A build of the chat is no reason to wait: it has its own process."""
+        live = self.live.get(chat)
+        return "wait" not in self.all[chat] and not (live and (live["busy"] or live["asks"] or live.get("sending") or live["client"].background))
+
+    def settled(self, chat):
+        """True when the safe pause held for SETTLE seconds. A turn can end before the program took the last message, and a command can end before the turn about its result."""
+        return self.pauses(chat) and time.monotonic() - self.calm.get(chat, -SETTLE) >= SETTLE
+
+    def look_queued(self):
+        """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it."""
+        with self.lock:
+            for chat in list(self.queued):
+                if not self.settled(chat):
+                    if not self.pauses(chat):
+                        self.calm[chat] = time.monotonic()  # a usage limit or a question holds it: the pause counts from its end
+                    continue
+                self.queued.remove(chat)
+                try:
+                    self.refuse_at_restart()
+                    if old := self.start_compaction(chat):
+                        old["client"].close()
+                except ValueError as e:
+                    self.entry(chat, "note", f"The queued compaction did not start. {e}.")
+                self.tell_about(chat)
+
+    def start_compaction(self, chat):
+        """Put a Compaction in the place of the program of a chat. The caller has the lock, and closes the program that this returns."""
+        with self.lock:
             old = self.live.get(chat)
-            if old and old["asks"]:
-                raise ValueError("Answer the open question first. Then compact the chat")
-            if old and (old["busy"] or old.get("sending")):
-                raise ValueError("The chat is compacted now" if isinstance(old["client"], Compaction) else "The agent works. Compact the chat when it stops")
-            if old and old["client"].background:
-                raise ValueError("A command of the agent works in the background, and it would stop. Compact the chat when the command ends")
             all_ = self.entries(chat, 0)  # 0: all of them
             new = all_[max((n + 1 for n, e in enumerate(all_) if e["role"] == "compact"), default=0):]
             answers = sum(e["role"] in ("agent", "tool") for e in new)
@@ -250,9 +298,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.keep(chat, session)
 
             live["client"] = Compaction(lambda on_event, fresh: self.program(chat, on_event, began if fresh else lambda _: None, fresh, tools=False), owner_words(all_), lambda c: self.compacted(chat, live, c))
-        if old:
-            old["client"].close()
-        self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+            self.compacts(chat)
+            return old
 
     def keep(self, chat, session):
         """Remember a session that is not the one of the chat, so progress.py does not take it for an agent of shipit."""
@@ -502,6 +549,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if not live or live["busy"] == value:
                 return
             live["busy"], live["used"] = value, time.time()
+            self.calm[chat] = time.monotonic()  # a turn started or ended: the pause counts from zero
             if not value and live["late"]:  # the turn had no step after the change, so the new model did not answer yet
                 live["model"], live["late"] = "", False
             if not value:
@@ -532,6 +580,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
         elif kind == "busy":
             self.busy(chat, data)
+        elif kind == "background_end":
+            self.calm[chat] = time.monotonic()
         elif kind == "error" and self.limit(chat, data):
             sent, live["sent"] = live["sent"], []
             self.waits.add(chat, sent, live["did"], data)
@@ -560,22 +610,25 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return bool(providers.adapter(self.all[chat]["provider"]).USAGE_LIMIT.search(text))
 
     def answer(self, chat, ask, reply):
-        live = self.live.get(chat)
-        if not live or ask not in live["asks"]:
-            raise ValueError("This question is not open any more")
-        live["client"].answer(ask, reply)
-        asked = live["asks"].pop(ask)
-        if "answers" in reply:
-            names = {q["id"]: q["question"] for q in asked["questions"]}
-            said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
-        else:
-            said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
-        self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
+        with self.lock:  # the next words of the program must come after the answer of the owner in the record
+            live = self.live.get(chat)
+            if not live or ask not in live["asks"]:
+                raise ValueError("This question is not open any more")
+            live["client"].answer(ask, reply)
+            asked = live["asks"].pop(ask)
+            if "answers" in reply:
+                names = {q["id"]: q["question"] for q in asked["questions"]}
+                said = "\n".join(f"{names.get(q, q)} **{a}**" for q, a in reply["answers"].items())
+            else:
+                said = f"{'Allowed' if reply.get('allow') else 'Not allowed'}: `{asked['text'][:200]}`"
+            self.entry(chat, "owner", said, answers={names.get(q, q): a for q, a in reply["answers"].items()} if "answers" in reply else {})
         self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
     def interrupt(self, chat):
         with self.lock:
             self.waits.cancel(chat)
+            self.queued.discard(chat)
+        self.tell_about(chat)
         if live := self.live.get(chat):
             live["client"].interrupt()
 

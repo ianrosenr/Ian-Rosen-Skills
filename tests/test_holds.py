@@ -11,10 +11,8 @@ from test_builds import WORK, act, chat  # noqa: F401
 from test_home import git, works_on  # noqa: F401
 from test_home import app, cards, h, lists, make, needs_node, other_pr, repos, show, skills, until, w, wave  # noqa: F401
 
-import builds  # noqa: E402
 import held  # noqa: E402
 import holds  # noqa: E402
-from chats import LEAD  # noqa: E402
 
 OTHER = "https://github.com/me/app/pull/9"
 

@@ -1,7 +1,7 @@
 """One conversation with the installed Claude Code. It stays open: one JSON object per line goes in, and one per line comes out.
 
 The events for the owner of this object (on_event): ("delta", text) ("text", text) ("tool", text) ("ask", ask) ("ask_gone", id)
-("model", id of the model that answers) ("busy", bool) ("size", tokens that the model read) ("error", text) ("sign_in", "") ("closed", "").
+("model", id of the model that answers) ("busy", bool) ("background_end", "": a command or helper in the background ended) ("size", tokens that the model read) ("error", text) ("sign_in", "") ("closed", "").
 """
 
 import json
@@ -157,7 +157,10 @@ class ClaudeClient:
                 self.on_event("busy", running)
             self.ended = False
         elif kind == "system" and m.get("subtype") == "background_tasks_changed":
-            self.background = m.get("tasks") or []
+            tasks = m.get("tasks") or []
+            if {t.get("task_id") for t in self.background} - {t.get("task_id") for t in tasks}:
+                self.on_event("background_end", "")  # before the command goes: no moment with no command and no new pause
+            self.background = tasks
         elif kind == "result":
             if m.get("api_error_status") == 401:
                 self.on_event("sign_in", "")

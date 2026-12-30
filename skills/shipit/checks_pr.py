@@ -122,6 +122,7 @@ def correct(top, common, number, state):
             raise End(WAITS, reason)
         state.save(unreviewed=True)  # before the push, so that no merge can come first
         push(top, folder, branch, head)
+        state.save(pushed=int(time.time()))
     finally:
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
     code = [f for f in changed if not TEXT.search(f)]

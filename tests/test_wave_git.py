@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import worktrees  # noqa: E402
-from test_wave import NO_QUESTIONS, ONE, QUESTION, git, sandbox, wave  # noqa: E402
+from test_wave import ONE, QUESTION, git, sandbox, wave  # noqa: E402
 
 
 def commit(repo, name, text, message="change", push=False):

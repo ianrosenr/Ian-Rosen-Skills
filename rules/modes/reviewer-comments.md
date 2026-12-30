@@ -15,7 +15,7 @@ The prompt gives each path and value.
 - `tools`: the folder with `reviewer-ui.md` and `reviewer-tiers.md`. `browser.py`: the path of a script for the browser proof.
 
 The prompt holds `spec`, `rules`, `input` and `comments file` whole. Do not open their files.
-A part of `input` is missing or says `not run` -> do that step yourself, and say so in `notes`. `Checks` says `not run` -> run each lint, format and typecheck command of `.github/workflows/`, and the tests of the changed code, one time each, quietly. Do not run a full test suite that a workflow runs on each PR. No workflow runs `test_cmd` on a PR -> run `test_cmd` one time. `truth.py` says `not run` -> skip it.
+{{reviewer-input-missing}}
 
 {{text-of-others}}
 
@@ -28,12 +28,7 @@ A part of `input` is missing or says `not run` -> do that step yourself, and say
 - Grep each changed symbol (function, class, key, term) and read its callers and users. List them in `read`.
 - Read other code only for a comment, for the caller grep, for a file-wide rule, or for a proof.
 - A reply states a fact about the code -> check that fact in the code.
-- Do not open plan.md. The spec has the purpose, and `Out of scope` names the later item that owns a gap (`(T-n does it)`). The spec does not say who owns a gap -> search only that item: `git grep -n "T-<n>" -- plan.md`.
-- A decision row in the spec is the rule. Open an ADR only when `read` names it, for a reason or for its `Rules in force` list.
-- Do not read `page-instructions.md` or `page-update.md`, also when `read` lists one: they hold the rules of the writer, and most of them are style.
-- Read many files in one tool call. Keep each Bash output below about 25,000 characters: a longer one goes to a file, and you pay one more call to read it. A long diff or many files -> two Bash calls in the same reply.
-- One job, one Bash call. Each model call reads the whole conversation again.
-  - Run all the caller greps in one call. Never use one call per command.
+{{reviewer-read-rules}}
   - Run all the proofs in as few Bash calls as you can.
 
 {{reviewer-findings}}
@@ -74,16 +69,7 @@ There is one full review of this comment run. Be exhaustive, security first.
 Round 1 has only findings that are docs defects -> give the proof too: after a text fix there is no round 2.
 This proof replaces the proof of the PR. So prove each item again, not only the changed ones. The script keeps the earlier `before_you_merge` lines.
 This is the full check. The owner can read it in a local file. Use the change yourself, as the owner would, and show that it works. Give one `proof` entry for each Done-when item that changes code. Also give one for each comment that changed the code.
-- A Done-when item that changes only documentation gets an entry with only `item` and the kind `docs`. Config, CI, deploy and test files count as code.
-- Use the first kind that is possible:
-  1. `run`: use the real feature and show the result. Examples: call the endpoint with `curl`, run the CLI command, query the database after the action. A person can see the effect on a page -> use that page in a real browser and add a screenshot (see Browser). Your instructions have no Browser part -> read `reviewer-ui.md` in the `tools` folder first.
-  2. `test`: run the test that proves the item, by name and verbose, and show its result line. This is the weakest proof. Use it only when a `run` is not possible, and say in `why` what stopped the `run`.
-  3. `none`: say why in `why`. Example: it needs the live server. The owner can run it -> put the complete command for the owner in `command`. It starts in the repo folder on the branch of the PR. Never put a secret in it.
-- Write `did` for each `run` and `test`: what you did and what you saw, in 1-2 plain sentences. Example: "I opened /posts, typed a title and clicked Save. The page showed 'Saved'." Never write it as a step for the owner.
-- Run it yourself at the current HEAD. Copy the command and its output word for word, 15 lines max per entry. Mark each cut with `[...]`. Never write an output that you did not see.
-- A `run` uses temporary data outside the repo.
-- Put no secret or personal data in `output`.
-- The output shows that the item does not work -> it is a finding, not a proof.
+{{reviewer-proof-kinds}}
 
 {{reviewer-real-run}}
 
