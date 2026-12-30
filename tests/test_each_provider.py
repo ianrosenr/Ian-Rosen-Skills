@@ -71,6 +71,14 @@ def sessions_of(w):
 # ---------------------------------------------------------------- one item, from the build to the PR
 
 
+@pytest.mark.parametrize("ci", ["pass", "fail"])
+def test_the_pr_of_a_build_is_a_draft_until_its_checks_pass(tmp_path, name, ci):
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": CLEAN})
+    w.gh(ci=ci)
+    assert w.build()["state"] == "pr", w.out
+    assert "--draft" in w.gh_calls("pr", "create")[0] and w.pr()["isDraft"] is (ci == "fail")
+
+
 def test_a_clean_build_gives_a_pr(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": CODE, "review-1": CLEAN})
     r = w.build()
@@ -196,6 +204,7 @@ def test_each_headless_mode_starts_with_its_rules_its_input_its_limits_and_its_a
     call = w.all_calls()[0]
     # the input, and who the session is
     assert call["program"] == name and call["prompt"].startswith(f"the input of {mode}") and call["role"] == c["role"] == call["env"]["IRS_ROLE"]
+    assert call["env"]["IRS_UNATTENDED"] == "1"  # no owner is there: browser.py opens no visible window
     # the rules: the session got the text of its contract
     rules = (w.R / "session-x-rules.md").read_text()
     assert rules == rules_text(mode, added) and rules_given(name, call["args"], c) == rules
@@ -211,6 +220,12 @@ def test_each_headless_mode_starts_with_its_rules_its_input_its_limits_and_its_a
     # the answer: one JSON file with the same fields, and the answer file of the agent
     saved = json.loads(out.read_text())
     assert (saved["provider"], saved["session_id"], saved["result"], bool(saved.get("is_error"))) == (name, "id-x", "ok", False) and json.loads((w.R / "x.json").read_text()) == {"ok": 1}
+
+
+@pytest.mark.parametrize("mode", TYPED)
+def test_a_session_with_the_owner_in_it_can_open_a_window(monkeypatch, name, mode):
+    monkeypatch.delenv("IRS_UNATTENDED", raising=False)
+    assert "IRS_UNATTENDED" not in session_env(mode, name)
 
 
 def rules_given(name, args, c):

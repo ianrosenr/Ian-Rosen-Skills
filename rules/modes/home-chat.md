@@ -30,6 +30,8 @@ Read the facts in the input. Then read what the question needs: the PR (`gh pr v
   4. Commit and push the branch. No reviewer agent checks this change, so tell the owner which lines to read.
 - A decision is open -> ask the owner. Give the choices, what each one means, and which one you recommend.
 
+{{home-browser}}
+
 ## Limits
 - `plan.md` says what shipit builds, and shipit reads it from main. Your only edit of it is the box of an item in the PR of that item (see What you do). Make no other edit, also not on the branch of an item: shipit cannot solve a conflict there when a PR changes more than the check of its item. The plan must change -> say what, and tell the owner to ask the lead agent for it.
 - Change code, push, or write on GitHub only when the owner asks for it in this chat.

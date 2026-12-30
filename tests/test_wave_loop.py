@@ -75,6 +75,12 @@ if not plan:
             Path("plan.md").write_text(Path("plan.md").read_text().replace(f"[ ] {tid}:", f"[x] {tid}:"))
             git("commit", "-q", "-am", f"{tid}: done")
             git("push", "-q", "origin", "HEAD")
+            if cfg.get("draft"):  # a managed PR that is a draft, as build.py opens it
+                record = Path(git("rev-parse", "--git-common-dir")) / "shipit" / "drafts" / f"{int(tid[2:])}.json"
+                record.parent.mkdir(parents=True, exist_ok=True)
+                record.write_text(json.dumps({"branch": git("branch", "--show-current"), "approved": git("rev-parse", "HEAD"), "due": True, "next": ""}))
+                (tmp / "draft").touch()
+                (tmp / "ready-fails").touch()
         Path("IMPLEMENTME.md").unlink()  # as shipit build step 7
         with (tmp / "prs.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -110,6 +116,8 @@ if a[0] == "label" or a[:2] in (["pr", "comment"], ["pr", "edit"]):
     sys.exit()
 if a[:2] == ["pr", "view"]:
     p = next((p for p in prs if str(p["number"]) == a[2]), None)
+    if p is not None and (tmp / "draft").exists():
+        extra = {"isDraft": True, "state": "OPEN", **extra}
     if p is None:  # not open: the owner closed it
         if (tmp / "gh-fails").exists():
             sys.exit("error connecting to api.github.com")
@@ -118,6 +126,12 @@ if a[:2] == ["pr", "view"]:
     behind = subprocess.run(["git", "merge-base", "--is-ancestor", "main", p["headRefOid"]], cwd=tmp / "app.git").returncode
     print(json.dumps({**p, "baseRefName": "main", "isDraft": False, "mergeStateStatus": "BEHIND" if behind else "CLEAN", "labels": [], "reviews": [], "comments": [],
                       "statusCheckRollup": [{"conclusion": "SUCCESS"}], **extra}))
+    sys.exit()
+if a[:2] == ["pr", "ready"]:
+    if (tmp / "ready-fails").exists():  # one time
+        (tmp / "ready-fails").unlink()
+        sys.exit("error connecting to api.github.com")
+    (tmp / "draft").unlink()
     sys.exit()
 if a[:2] == ["pr", "merge"]:  # a squash merge, as on GitHub
     p = next(p for p in prs if str(p["number"]) == a[2])
@@ -643,6 +657,14 @@ def test_by_default_shipit_merges_safe_items_one_after_the_other(world):
         assert "--squash" in call and "--match-head-commit" in call and "--admin" not in call and "--auto" not in call
     assert {c[2] for c in w.gh("pr", "merge")} == {"1", "2", "3"}
     assert "merged by shipit" in next(i["detail"] for i in out["items"] if i["item"] == "T-1")
+
+
+def test_shipit_merges_an_item_pr_that_is_still_a_draft_when_the_look_starts(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {**code("n1"), "draft": True}})  # `gh pr ready` fails the first time
+    critical_list(w)
+    w.start()
+    assert states(w.end()) == {"T-1": "merged"}
+    assert len(w.gh("pr", "ready")) == 2 and {c[2] for c in w.gh("pr", "merge")} == {"1"}
 
 
 @pytest.mark.parametrize("reason, review, facts", [

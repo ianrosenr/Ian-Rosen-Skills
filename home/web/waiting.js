@@ -19,28 +19,39 @@ const PART = { grill: "Grill", architecture: "Architecture", ready: "Ready check
 // The chats that show only in the row of their session.
 export const inSession = (sessions) => new Set(sessions.map((x) => x.chat));
 
-function place(card, cards, chats, runs) {
-  // {part, chat} of one card. part null: a run corrects the PR, and "Working" has a row for that run already.
+function places(card, cards, chats, runs) {
+  // Each {part, chat} of one card. A PR that is not a draft is always in "PRs": only the draft flag of GitHub takes it out.
+  // A draft is in "Questions" or "Working", and else in "Drafts". A run or a row of its repo (card.works) shows it under "Working" already.
   const mine = chats.filter((x) => cardOf(x, cards) === card), asker = mine.find(asks);
-  if (asker) return { part: "Questions", chat: asker };
-  const busy = isPr(card) && mine.find((x) => x.busy);
-  if (busy) return { part: "Working", chat: busy };
-  if (isPr(card) && runs.some((r) => r.repo === card.repo && String(r.pr) === String(card.pr?.number))) return { part: null };
-  return { part: hasQuestion(card) ? "Questions" : isPr(card) ? "PRs" : "Tasks" };
+  if (!isPr(card)) return [asker ? { part: "Questions", chat: asker } : { part: hasQuestion(card) ? "Questions" : "Tasks" }];
+  const busy = mine.find((x) => x.busy), draft = Boolean(card.pr?.draft);
+  const out = draft ? [] : [{ part: "PRs", chat: asker || busy }];
+  if (asker || hasQuestion(card)) out.push({ part: "Questions", chat: asker });
+  if (!asker && busy) out.push({ part: "Working", chat: busy });
+  const run = runs.some((r) => r.repo === card.repo && String(r.pr) === String(card.pr?.number));
+  if (!out.length && !card.works && !run) out.push({ part: "Drafts" });
+  return out;
 }
+
+const all = (cards, chats, runs) => cards.flatMap((card) => places(card, cards, chats, runs).map((p) => ({ card, ...p })));
 
 export function waiting(cards, chats, runs, sessions = []) {
   // [{title, items: [{card, chat} or {session, chat}]}], with no empty one. chat: the one that asks. A card takes one chat. Each other chat that asks has its own row.
-  const all = cards.map((card) => ({ card, ...place(card, cards, chats, runs) }));
+  const found = all(cards, chats, runs);
   const hidden = inSession(sessions);
-  const alone = chats.filter((x) => asks(x) && !hidden.has(x.id) && !all.some((i) => i.chat === x)).map((chat) => ({ part: "Questions", chat }));
+  const alone = chats.filter((x) => asks(x) && !hidden.has(x.id) && !found.some((i) => i.chat === x)).map((chat) => ({ part: "Questions", chat }));
   const next = sessions.map((session) => ({ part: PART[session.next], session, chat: chats.find((x) => x.id === session.chat) }));
-  return ["PRs", "Questions", "Tasks", ...Object.values(PART)].map((title) => ({ title, items: [...all, ...alone, ...next].filter((i) => i.part === title).map(({ card, session, chat }) => (session ? { session, chat } : { card, chat })) })).filter((g) => g.items.length);
+  return ["PRs", "Questions", "Tasks", ...Object.values(PART)].map((title) => ({ title, items: [...found, ...alone, ...next].filter((i) => i.part === title).map(({ card, session, chat }) => (session ? { session, chat } : { card, chat })) })).filter((g) => g.items.length);
+}
+
+export function drafts(cards, chats, runs) {
+  // [{card}]: the draft PRs that no other part shows. They do not wait for the owner.
+  return all(cards, chats, runs).filter((i) => i.part === "Drafts").map(({ card }) => ({ card }));
 }
 
 export function working(cards, chats, sessions = []) {
   // {rows: [{card, chat}], others: [chat]}. rows: the PRs that a chat works on. others: the chats that work and are not in such a row.
-  const rows = cards.map((card) => ({ card, ...place(card, cards, chats, []) })).filter((i) => i.part === "Working").map(({ card, chat }) => ({ card, chat }));
+  const rows = all(cards, chats, []).filter((i) => i.part === "Working").map(({ card, chat }) => ({ card, chat }));
   const hidden = inSession(sessions);
   return { rows, others: chats.filter((x) => x.busy && !asks(x) && !hidden.has(x.id) && !rows.some((i) => i.chat === x)) };
 }

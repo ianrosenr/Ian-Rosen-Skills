@@ -71,6 +71,11 @@ A pick: choose the simplest option that is safe and easy to change. Test it. Nam
   - No line can hold it (encrypted or generated file) -> put it in the nearest plain `touch` file that describes it (e.g. its PLAN.md step).
   - No other shortcuts: a known limit Approach doesn't name -> andon.
 
+{{test-mix}}
+- The task file decides which tests this item gets. It has no line `integration:` (an older plan) -> add the integration test of the main path. Its new file is in scope.
+
+{{implementer-test-failures}}
+
 {{test-setup}}
 - A new fixture goes in the test file. Change `conftest.py` only when `touch` names it.
 

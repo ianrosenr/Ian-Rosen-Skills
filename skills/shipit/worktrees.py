@@ -6,9 +6,10 @@ import time
 
 import automerge
 import decisions_md
+import drafts
 from implementme_md import compared
 from plan_md import check_items, plan_checks
-from shell import Stop, run, stop
+from shell import Stop, common_dir, run, stop
 
 
 def earlier_build(wt, base, planned_on):
@@ -72,6 +73,7 @@ def update_branch(top, folder, branch):
     run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)  # of a run that was killed. Never `prune`: it also drops worktrees of the owner
     run("git", "worktree", "add", "-q", "--detach", str(folder), f"origin/{branch}", cwd=top)
     try:
+        before = run("git", "rev-parse", "HEAD", cwd=folder)
         try:
             run("git", "merge", "-q", "--no-edit", "-m", f"Merge main into {branch}", "origin/main", cwd=folder)
         except Stop as e:
@@ -81,7 +83,8 @@ def update_branch(top, folder, branch):
             if not solve_plan(folder):
                 return "conflict with main in plan.md, and the PR changes more there than the check of its item"
             run("git", "commit", "-q", "--no-edit", cwd=folder)
-        run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
+        with drafts.pushing(top, common_dir(top), branch, run("git", "rev-parse", "HEAD", cwd=folder), merged_into=before):
+            run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=folder)
     finally:
         run("git", "worktree", "remove", "--force", str(folder), cwd=top, check=False)
 

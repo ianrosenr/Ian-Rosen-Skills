@@ -20,6 +20,9 @@
 <One row per item, from each item's `.git/shipit/T-<n>/report.md` (Change size, Outcome, Review findings, Cost total, Time). Headless sessions: `total_cost_usd` of `wave-implementme.json` + `usd` of `result.json` in the same folder. Re-runs: only the last build. A value the report does not have -> `not recorded`.>
 | total | | | | | | | |
 
+### Value of the tests
+<The table of `test_value.py` for the items of this chunk: each kind of test, with the count of each value. Then what the numbers say. Compare two chunks before you change the balance.>
+
 ## Size check
 - Items per chunk: <count>. In 2-10: yes | no.
 - Largest item: T-<n>, <lines> lines. Under 400: yes | no.

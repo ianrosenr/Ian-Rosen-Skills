@@ -16,9 +16,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import drafts
 from checks import line, wait_checks
 from plan_md import plan_landed
-from shell import run
+from shell import Stop, run
 from worktrees import drop_merged
 
 BRANCH = "plan-chunk-"
@@ -62,6 +63,10 @@ def merge(pr, cwd=None, timeout=570, stay_on_main=False):
     state, failed = wait_checks(number, cwd, timeout)
     if state in ("failed", "pending"):
         return False, f"#{number}: {line(state, failed, timeout)}"
+    try:
+        drafts.promote(cwd or ".", Path(cwd or ".") / common, pr["number"])  # the small PR of shipit home opens as a draft
+    except Stop as e:
+        return False, f"#{number}: it cannot be marked ready: {e}"
     if stay_on_main and subprocess.run(["git", "branch", "--show-current"], cwd=cwd, capture_output=True, text=True).stdout.strip() != "main":
         return False, f"#{number}: the folder is not on the branch main"
     code, out = gh(cwd, "pr", "merge", number, "--squash", "--delete-branch", "--match-head-commit", pr["headRefOid"])

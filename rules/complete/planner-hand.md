@@ -130,6 +130,29 @@ Write the file `IMPLEMENTME.md` in the root of your folder, with your tool that 
 - Length: about 80 lines, the pasted rows not counted. Much longer -> the item is probably too big: see the split rule.
 - After the write, run the command `check` of the input in your folder, in one shell call. It prints each problem: a heading or a line that is not in the fixed form, a path that is not in the repo, a decision that is not in force, the line count. Correct each problem with your tool that edits a file and run it again. It prints `ok` -> give your final reply. The same problem comes back after two corrections -> stop. Name it in `notes` as `not checked: plan_check: <the line>`, and go on. Do not read the file back by other means.
 
+## Which tests to write (owner)
+These rules follow the "testing trophy": write tests, not too many, mostly integration tests.
+- A unit test checks one small part, for example the rule that calculates a price.
+- An integration test starts the app and uses it through its real entrance: an HTTP request or a CLI command. It uses the real parts and the real storage of the app. It checks what a user or a caller sees.
+- An end-to-end test uses the whole app as a user does, for example in a browser.
+
+Choose the kind by what can go wrong:
+- A change of what a user or a caller can do gets at least one integration test: the main path, from start to end. Add one for a failure that goes through more than one part.
+- The path uses an earlier feature -> use that feature in the test too. Example: save the recipe with the API, then read it with the API.
+- Write a unit test only for logic with many cases (parse, calculate, dates, states, limits), or for an error that you cannot cause through the entrance. Use one test with a table of cases.
+- Only a main path that the owner cannot lose gets an end-to-end test. An integration test can prove it -> write no end-to-end test.
+- An integration test proves the result -> write no unit test for the same result.
+
+Write each test so that it finds real bugs:
+- Test a behavior, not a method. Call the code as its users do, not its private parts. A change of only the inside of the code must not break a test.
+- Use the real code of this repo, also in a unit test. An integration test never replaces code of this repo with a mock or a `monkeypatch`. Storage is the same engine as in production, with temporary data.
+- Fake only what is slow, random or outside the app: another service, the clock, random values. The fake gives a real sample of the answer, and also an error.
+- Assert the result, not that a function was called.
+- Put integration tests in `tests/integration/` and end-to-end tests in `tests/e2e/`. In another layout, put `integration` or `e2e` in the path. shipit counts them by that word. `test_cmd` runs the integration tests: no mark and no option leaves them out.
+- No integration test is necessary when the change alters nothing that a user or a caller can do (documentation, a move of code). Give the reason.
+- Tests gets a line `- integration:` for each integration test, or one line `- integration: none: <why>`. `plan_check.py` looks for it.
+- The repo has no integration test yet -> this item adds the first one and its setup: a fixture that starts the app with temporary storage. Put `tests/integration/conftest.py` in `touch`. The lines of this setup do not count for the size of the item.
+
 ## Special items
 Use a line only when the item is of that kind.
 - The item makes a top-level folder -> `touch` gets its `README.md` and `AGENTS.md` (the Layout line).
@@ -192,6 +215,7 @@ purpose: <who gets what from this item, and which part of Vision it serves>
 - reuse: `<path>:<function>`: <for what>
 
 ## Tests
+- integration: `tests/integration/<file>::<test name>`: <what it does through the real entrance>, asserts <what the user sees> | none: <why>
 - `<test file>::<test name>`: asserts <what>
 
 ## Out of scope

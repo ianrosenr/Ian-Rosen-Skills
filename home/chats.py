@@ -23,6 +23,7 @@ from session_rules import session_rules
 
 LEAD = "lead"
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
+BROWSER_SKILL = Path(__file__).resolve().parents[1] / "skills" / "browser" / "SKILL.md"
 NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
 SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
@@ -395,6 +396,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         skill = is_skill(c["mode"])
         compacted = fresh or bool(c.get("old"))  # the new conversation does not have the message that loaded the skill
         rules = session_rules(MODES[c["mode"]]["role"], compacted, c["provider"]) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
+        if not skill:  # not in `given`, so a chat that was made before has it too
+            rules += f"The browser skill: {BROWSER_SKILL}\n"
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         env = {**session_env(c["mode"], c["provider"]), **self.env, **(self.lead_env if chat == LEAD else {"IRS_HOME_TOKEN": self.key(chat)} if self.key else {})}

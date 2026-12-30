@@ -67,9 +67,9 @@ def test_plan_items_follow_their_dependencies_also_through_other_items(app):
     assert order(app([pr(13, "t-3-c"), pr(12, "t-2-b"), pr(11, "t-1-a")])) == [(11, ""), (12, "Merge #11 first"), (13, "Merge #12 first")]
 
 
-def test_a_pr_of_an_item_that_works_has_no_card_but_still_counts(app):
+def test_a_pr_of_an_item_that_works_keeps_its_card_and_its_place(app):
     look = app([pr(13, "t-3-c"), pr(12, "t-2-b"), pr(11, "t-1-a")], rows=[{"item": "T-2", "name": "Two", "group": "works"}])
-    assert order(look) == [(11, ""), (13, "Merge #12 first")]
+    assert order(look) == [(11, ""), (12, "Merge #11 first"), (13, "Merge #12 first")]
 
 
 @pytest.mark.parametrize("body", ["Merge after: #1", "Text.\r\n- Merge after: #1\r\n", "Merge after: #1 (the API)"])

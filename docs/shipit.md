@@ -159,6 +159,18 @@ A mark can also name a decision (`rests on D-7`) or another repo (`rests on info
 
 Merge an open plan PR before you start a session for the next chunk. The session stops when you forget it.
 
+## Draft and ready PRs
+A PR of a build or of a work chat opens as a draft. A draft is not finished, so you do not have to look at it.
+- shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A repo with no CI: after the clean review.
+- The checks fail, or are not finished -> the PR stays a draft. They pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing.
+- Before shipit pushes a new commit, the PR becomes a draft again: comment mode, a later change of a work chat, a merge of `main`, and a conflict correction. It becomes ready by the same rule. A conflict correction has no review, so only the checks count.
+- A merge of `main` with no other change keeps the review, also when you do it on GitHub. The checks must pass again.
+- A merge of `main` or a conflict correction on other code that shipit did not push stays a draft.
+- You set a ready PR back to draft -> it stays a draft until shipit does new work on it. A merge of `main` or a conflict correction is not new work.
+- Of the runs of one check, a newer run replaces a run that was cancelled or that ended before it. A skipped check counts as passed.
+- shipit changes only the PRs that it opened in a build or a work chat, and records each one in `.git/shipit/drafts/`. PRs from before this rule, and from `pr.py`, `/irs:quick`, `/irs:ready` and retro, do not change.
+- GitHub refuses a draft PR in your repo (a limit of your plan) -> shipit opens a normal PR and notes it.
+
 ## Merge the PRs of a wave
 
 With "up to date before merging" on, merge one PR at a time:
@@ -288,6 +300,30 @@ The branch, the folder and the report stay. shipit does not build the item again
 An agent stopped to ask a question -> answer it: `/irs:implementme T-<n>` in `<repo>-worktrees/T-<n>`, then `/irs:shipit` there. That build starts from zero. The commits of the earlier build stay on a branch `old/...`.
 
 The run saves its report in the private repo `shipit-reports`. A build of a work chat of [shipit home](home.md) saves a work report there too. A daily review job (a Claude cloud scheduled task) reads the new reports, and opens a PR in this repo when a skill needs a change. `/irs:retro T-<n>` is optional. Use it when you want to look at one miss yourself.
+
+## Unit tests and integration tests
+
+A unit test checks one function. An integration test starts the app and uses it as a user does, with its real storage.
+An end-to-end test uses the whole app, for example in a browser. Only the most important paths get one.
+
+Each item that changes what a user can do gets at least one integration test. The rules are in `rules/parts/test-mix.md`. They follow the [testing trophy](https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications): write tests, not too many, mostly integration tests.
+
+shipit records how useful each kind is. For each test that fails, the implementer gives one value:
+
+| Value | Meaning |
+|---|---|
+| `real bug` | The code was wrong. The test was useful. |
+| `old test` | The code was right. The test expected the old behavior, or the inside of the code. |
+| `test fault` | The test or its setup was wrong from the start. |
+| `flaky` | The test failed and passed with no change. |
+
+The first fail of a new test, before its code exists, does not count. For each bug that only a review found, the reviewer gives the kind of test that would show it.
+
+- One item: `### Value of the tests` in its report.
+- One chunk: the same heading in the chunk report, as a table.
+- The whole repo: run `python3 <skills repo>/skills/shipit/test_value.py` in the repo.
+
+The script compares the two kinds only after 10 failures of each. An agent gives these values, so read some causes yourself before you change the balance.
 
 ## Settings
 
