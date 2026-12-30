@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+from contextlib import suppress
 from types import SimpleNamespace
 
 import pytest
@@ -374,7 +375,12 @@ def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch, provider
     monkeypatch.setattr(chats, "SETTLE", 0.5)
     monkeypatch.setattr(home, "LOOK", 0.05)
     h.chats.calm[chat] = time.monotonic()  # a turn just ended
-    loop = threading.Thread(target=h.watch, daemon=True)
+
+    def run():
+        with suppress(SystemExit):  # end() raises it
+            h.watch()
+
+    loop = threading.Thread(target=run, daemon=True)
     loop.start()
     try:
         h.post("compact", {"chat": chat})
@@ -383,7 +389,7 @@ def test_the_loop_of_the_app_starts_a_queued_compaction(h, monkeypatch, provider
         assert line["text"].startswith("Compacted.") and not h.chats.about(chat)["queued"]
     finally:
         def end(seconds):
-            raise SystemExit  # it ends the thread of the loop
+            raise SystemExit  # it ends the loop, which takes each Exception and goes on
 
         wake, h.wake = h.wake, SimpleNamespace(wait=end, clear=lambda: None, set=lambda: None)
         wake.set()
