@@ -200,6 +200,34 @@ def test_a_decision_goes_to_the_owner_and_the_answer_to_the_next_agent(h, w):
     assert asks(h.turn()) == {} and w.show("a.py") == "LIMIT = 9" and "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
 
 
+def test_an_answer_on_a_plan_card_corrects_the_pr_in_its_own_repo(h, w):
+    w.conflict("a.py", "LIMIT = 5\n", "LIMIT = 9\n")
+    plan = w.app.parent / "plan"
+    plan.mkdir()
+    git(plan, "init", "-q", "-b", "main")
+    (plan / "plan.md").write_text("# Plan\n")
+    repo = repos.Repo(plan)
+    repo.github = "me/plan"
+    h.repos["plan"] = repo
+    result = repo.common / "shipit" / "wave-result.json"
+    result.parent.mkdir()
+    result.write_text(json.dumps({"items": [{"item": "T-1", "state": "PR", "detail": w.pr["url"] + " | you review it"}]}))
+    w.set("AGENT", QUESTION)
+    h.turn()
+    card = next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")
+    assert card["conflict"]["kind"] == "question"
+    assert card["pr"]["repo"] == "app"
+    old = w.head()
+    w.set("AGENT", f"echo 'LIMIT = 9' > a.py; {DONE % 'a.py'}")
+    h.post("conflict", {"card": "plan:T-1", "answer": "9"})
+    h.turn()
+    assert w.head() != old and w.show("a.py") == "LIMIT = 9"
+    assert "Question: Which limit?\nAnswer: 9" in (w.tmp / "log.prompt").read_text()
+    assert not (repo.common / "shipit" / "conflicts").exists()
+    assert h.agent("state", []).count(w.pr["url"]) == 1
+    assert next(c for look in h.state for c in look["cards"] if c["id"] == "plan:T-1")["pr"]["conflict"] is False
+
+
 @pytest.mark.parametrize("agent, why", [
     ("exit 1", "gave no result"),
     ("say '{\"status\":\"failing\",\"problem\":\"a test fails\"}'", "a test fails"),
