@@ -299,6 +299,15 @@ To take an item off yourself, open it, press **Done**, then **Yes, wipe its chat
 - A PR stays open. A draft PR or a question comes back when a newer run still needs you.
 - A mistake? Press the item under "Checked off by you" to put it back. Its chat starts from zero.
 
+## A PR on hold
+A hold is for a PR that is not ready, for example because you changed a decision that it uses.
+- You change a decision in the lead chat -> the lead agent holds each open PR and building item that uses the old one, and tells you why.
+- A held PR is not under "Waiting on you". It is under "Working" as "On hold: <reason>". Its card has no **Merge**, and has **End the hold**. A held PR whose chat asks a question stays under "Questions". A held PR shows no "Merge … first" line, and a held draft is not under "Drafts".
+- A hold also works for a PR in a repo that the app does not list, when a plan item builds there (`repo: <name>`, clone at `../<name>`).
+- No automatic merge of shipit merges it. The automatic merge of `/irs:quick` does not read holds. A hold posts nothing on GitHub, and you can still merge the PR there yourself.
+- A hold ends when you or the lead agent end it, when its PR is merged or closed, or after the PR that must merge first is merged. A PR that was closed and opens again is on hold again.
+- The holds are in `.git/shipit/holds.json` of the repo, so they stay after a restart.
+
 ## When a build starts by itself
 The app starts shipit about one minute after an item can build: after a merge, a finished task, a new ready chunk, or your answers to the questions of an item. You press nothing.
 
@@ -333,7 +342,7 @@ A conflict: your PR and main changed the same lines, so GitHub cannot merge the 
 - **Merge button:** after the merge of an item, the app looks at main. The box of the item is not checked -> it checks it with a small PR.
 - **Merge on GitHub:** the app does not check the box by itself. The box is still open -> a chat can run `act.py done <repo>:<item>`, and the app then checks it with a small PR.
   - It works only when GitHub shows a merged PR of the item: base `main`, not from a fork, a branch `t-<n>-...` and a title that starts with `T-<n>: `.
-- **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary.
+- **A PR that only checks boxes:** the app merges it by itself when its checks pass, also a PR that a work chat opened. You press nothing, and no run of shipit is necessary. The app does not merge a [PR on hold](#a-pr-on-hold).
   - "Only checks boxes": the only file is `plan.md`, and the only change is new check marks. A chunk with each box checked can also get `status: done`.
   - The app does not merge a draft, a PR from a fork, or a PR with a base other than `main`. In a repo with CI, it waits until the checks show and pass.
   - While it waits, the PR does not show under "Waiting on you". It cannot merge -> the PR shows there again, and the lead chat says why, one time for each commit. Examples: a failed check, a conflict, no check for 10 minutes, or no answer of GitHub for 10 minutes.

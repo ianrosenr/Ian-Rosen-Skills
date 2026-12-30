@@ -2,6 +2,7 @@
 
 Owner, 2026-12-27: "merges that just change the plan are always allowed to go without my approval".
 The merge is the one of shipit (plan_pr.py): it never uses --admin, and the file `.git/irs-owner-merges` turns it off.
+A PR on hold keeps its card, and the app does not merge it.
 """
 
 import re
@@ -9,6 +10,7 @@ import subprocess
 import threading
 import time
 
+import holds
 import plan_pr
 import plan_tick
 from checks import has_ci, runs_on_pr
@@ -121,6 +123,8 @@ class PlanMerges:
             for p in repo.prs or []:
                 if not may(p) or p["headRefName"] in ours or not self.only_checks(repo, p):
                     continue
+                if holds.find(repo.common, number=p["number"], branch=p["headRefName"]):
+                    continue  # its card stays, and held.py shows the hold on it
                 card = next((c for c in look["cards"] if c["url"].lower() == p["url"].lower()), None)
                 if p["mergeable"] == "CONFLICTING" and not card:
                     continue  # an agent corrects it now (conflicts.py)
@@ -197,12 +201,12 @@ class PlanMerges:
                 elif not found:
                     self.boxes[(repo.folder, sha)], changed = False, True  # main moved: the owner decides
                 else:
-                    merged, why = plan_pr.merge({"number": number, "headRefOid": sha, "files": [{"path": "plan.md"}]}, repo.folder, timeout=0)
+                    merged, why = plan_pr.merge({"number": number, "headRefName": p["headRefName"], "headRefOid": sha, "files": [{"path": "plan.md"}]}, repo.folder, timeout=0)
                     if not merged and "checks: not done" in why:
                         nothing = "Its checks are not done."
                     else:
                         changed = True
-                        if not merged:
+                        if not merged and ": on hold: " not in why:  # after the hold ends, the app tries this commit again
                             self.refused[key] = (sha, why)
                 repo.refresh()  # else the merged PR shows as a card for some seconds
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:

@@ -71,14 +71,16 @@ function drawRail() {
   const chats = [...s.chats.values()].filter((c) => c.id !== LEAD).sort((a, b) => b.at - a.at);
   const itemRow = (repo, item, name, word) => row("works", name, word, s.open?.work?.repo === repo && s.open.work.item === item, () => openPane({ work: { repo, item } }));
   const works = (c) => c.busy && !asks(c); // a chat that asks something waits for the owner
-  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
+  const holdOf = (c) => s.repos.find((r) => r.name === c.repo)?.held?.[c.id];
+  const chatRow = (c) => row(asks(c) ? "you" : c.busy ? "works" : "", c.title, holdOf(c) ? `${asks(c) ? "asks you · " : ""}On hold: ${holdOf(c).reason} · ${c.repo}` : asks(c) ? `asks you · ${c.repo}` : c.busy ? c.builds || `chat · ${c.repo}` : s.unread.has(c.id) ? "new message" : s.accounts[c.provider]?.name || c.provider, s.open?.chat === c.id, () => openPane({ chat: c.id }));
   const cardRow = (c, chat, part) => {
     const state = c.state === "needs you" && !c.questions ? "needs you" : STATE[c.state] || c.state;
-    const words = part === "Working" ? ["an agent works on the PR"]
+    const hold = c.held ? `On hold: ${c.held.reason}` : "";
+    const words = part === "Working" ? [hold || "an agent works on the PR"]
       : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
-        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`];
-    const dot = part === "Working" ? "works" : part === "Drafts" ? "" : "you";
-    return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+        : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${state}`, hold];
+    const dot = part === "Working" ? (hold && !chat?.busy ? "" : "works") : part === "Drafts" ? "" : "you";
+    return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   const now = working(cards(), chats);
   const parts = waits().map((g) => h("section", { className: "part" }, h("h3", {}, `${g.title} (${g.items.length})`), g.items.map((i) => i.card ? cardRow(i.card, i.chat, g.title) : chatRow(i.chat))));
@@ -90,7 +92,7 @@ function drawRail() {
     providerPart.el,
     ...[
       group(count ? `Waiting on you (${count})` : "Waiting on you", parts, "Nothing waits for you."),
-      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
+      group("Working", [...rows("works").map((x) => itemRow(x.repo, x.item, x.name, `${x.held ? `On hold: ${x.held.reason}` : x.word} · ${x.repo}`)), ...s.runs.filter((r) => r.pr && !now.rows.some((i) => i.card.held && i.card.repo === r.repo && String(i.card.pr?.number) === String(r.pr))).map((r) => itemRow(r.repo, `pr-${r.pr}`, `Your comments on PR ${r.pr}`, r.repo)), ...now.rows.map((i) => cardRow(i.card, i.chat, "Working")), ...now.others.map(chatRow)]),
       group("Drafts", drafts(cards(), chats, s.runs).map((i) => cardRow(i.card, undefined, "Drafts"))),
       group("Can start", rows("next").map((x) => row("", x.name, `${x.hold || "starts by itself"} · ${x.repo}`))),
       group("Starts after a merge", rows("waits").map((x) => row("", x.name, x.repo))),
@@ -442,13 +444,14 @@ function prCard(c) {
   const [checks, style] = pr ? CHECKS[pr.checks] : ["Asks GitHub…", ""];
   const words = h("textarea", { "aria-label": "What must change", placeholder: "What must change, and where?", value: s.drafts.get(`change ${c.id}`) || "", oninput: () => s.drafts.set(`change ${c.id}`, words.value) });
   return [
+    holdPart(c),
     c.conflict ? conflictPart(c) : null,
     h("div", { className: "facts" }, h("span", {}, `${repo} #${c.url.split("/").at(-1)}`), h("span", { className: style }, checks), pr ? h("span", {}, `${pr.files} files, +${pr.added} −${pr.removed} lines`) : null, pr?.conflict ? h("span", { className: "bad" }, "Conflict with main") : null, pr?.draft ? h("span", { className: "warn" }, "Draft: it cannot merge yet") : null),
     c.check ? h("p", {}, h("strong", {}, "Look at: "), inline(c.check)) : null,
     c.corrected ? h("p", {}, h("strong", {}, "An agent corrected a conflict with main in: "), c.corrected.files.join(", "), `. No reviewer read ${c.corrected.code.length ? `the result, and it changed code: ${c.corrected.code.join(", ")}` : "the result"}. A comment on the PR says what it did.`) : null,
     c.test ? h("div", {}, h("p", {}, "Test it first, in a terminal:"), codeBlock(`cd ${s.repos.find((r) => r.name === c.repo).folder} && ${c.test}`)) : null,
     h("div", { className: "actions" },
-      twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
+      c.held ? null : twoSteps(`merge ${c.id}`, "Merge", pr?.checks === "passed" ? `Yes, merge #${pr?.number}` : `Merge #${pr?.number} with no passed checks`, async () => { await ask("merge", { card: c.id, sha: pr.sha }); toast(`PR ${pr.number} is merged.`); }, { disabled: !pr || pr.conflict || pr.draft }),
       h("a", { className: "btn", href: `${c.url}/files`, target: "_blank", rel: "noreferrer" }, "Read the code"),
       pr && !pr.agents ? null : h("button", { type: "button", className: "btn", "aria-expanded": String(s.changing), onclick: () => { s.changing = !s.changing; drawPane(); document.querySelector(".change textarea")?.focus(); } }, "Ask for a change")),
     pr && !pr.agents ? h("p", { className: "empty" }, "You want a change? Write it in the chat below.") : null,
@@ -456,6 +459,13 @@ function prCard(c) {
       h("div", { className: "actions" }, h("button", { type: "button", className: "btn main", onclick: act(async () => { await ask("change", { card: c.id, text: words.value }); s.drafts.delete(`change ${c.id}`); s.changing = false; toast("The agents start to correct the PR."); drawPane(); }) }, "Send to the agents"))) : null,
     pr?.body ? h("details", { className: "pr" }, h("summary", {}, "What the PR says"), h("div", { className: "body" }, markdown(pr.body))) : null,
   ];
+}
+
+function holdPart(c) {
+  if (!c.held) return null;
+  return h("div", {}, h("p", {}, h("strong", { className: "warn" }, "On hold: "), inline(c.held.reason)),
+    c.held.after ? h("p", { className: "empty" }, "It ends by itself after this PR is merged: ", h("a", { href: /^https:/.test(c.held.after) ? c.held.after : undefined, target: "_blank", rel: "noreferrer" }, c.held.after)) : null,
+    h("div", { className: "actions" }, h("button", { type: "button", className: "btn", onclick: act(async () => { await ask("release", { card: c.id }); toast("The hold ended."); }) }, "End the hold")));
 }
 
 function conflictPart(c) {
@@ -481,7 +491,7 @@ function taskCard(c) {
 
 function otherCard(c) {
   const repo = s.repos.find((r) => r.name === c.repo);
-  return [c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
+  return [holdPart(c), c.step ? h("p", {}, inline(c.step)) : null, c.detail ? h("div", { className: "body" }, markdown(c.detail)) : null,
     h("div", { className: "actions" },
       c.questions ? h("button", { type: "button", className: "btn main", onclick: act(async () => openPane({ card: c.id, chat: (await ask("questions", { card: c.id })).chat })) }, "Answer the questions") : null,
       repo.running ? null : h("button", { type: "button", className: `btn ${c.questions ? "" : "main"}`, onclick: act(async () => { await ask("run", { repo: c.repo }); toast(`shipit starts in ${c.repo}.`); }) }, c.state === "approve plan" ? "Approve and build" : "Run shipit again"))];

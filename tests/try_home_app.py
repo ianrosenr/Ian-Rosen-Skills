@@ -114,10 +114,12 @@ def main(folder):
     for chat in (login, export):
         home.builds.start(chat, TASK)
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
-    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft])
+    held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held])
     for r in home.repos.values():
         r.refresh()
     home.look()
+    home.agent("hold", [held["url"], "It still has the video length that you no longer pick"], app.LEAD)
     part = folder / "link.part"
     part.write_text(home.enter())
     part.rename(folder / "link")
