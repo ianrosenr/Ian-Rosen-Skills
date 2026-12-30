@@ -27,6 +27,9 @@ import providers  # noqa: E402
 import roles  # noqa: E402
 import sessions  # noqa: E402
 import correction  # noqa: E402
+import home_world  # noqa: E402
+from chats import Chats  # noqa: E402
+from models import Models  # noqa: E402
 import usage_stop  # noqa: E402
 from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
@@ -219,6 +222,7 @@ def test_each_headless_mode_starts_with_its_rules_its_input_its_limits_and_its_a
     # the input, and who the session is
     assert call["program"] == name and call["prompt"].startswith(f"the input of {mode}") and call["role"] == c["role"] == call["env"]["IRS_ROLE"]
     assert call["env"]["IRS_UNATTENDED"] == "1"  # no owner is there: browser.py opens no visible window
+    assert "--chrome" not in call["args"]  # and no tab in the owner's Chrome
     # the rules: the session got the text of its contract
     rules = (w.R / "session-x-rules.md").read_text()
     assert rules == rules_text(mode, added) and rules_given(name, call["args"], c) == rules
@@ -240,6 +244,33 @@ def test_each_headless_mode_starts_with_its_rules_its_input_its_limits_and_its_a
 def test_a_session_with_the_owner_in_it_can_open_a_window(monkeypatch, name, mode):
     monkeypatch.delenv("IRS_UNATTENDED", raising=False)
     assert "IRS_UNATTENDED" not in session_env(mode, name)
+
+
+@pytest.mark.parametrize("mode", [m for m in TYPED if MODES[m]["role"] == "home"])
+def test_a_chat_of_the_app_learns_when_to_work_in_a_tab_of_the_owner(tmp_path, monkeypatch, name, mode):
+    """Through `Chats.send`, with the false programs of the app tests. A provider with no tool for the tab gets the same text, and it says so to the owner."""
+    w = home_world.World(tmp_path)
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    chats = Chats(tmp_path / "chats", lambda event: None, Models(tmp_path, lambda: None))
+    chats.add("app:x", "x", w.app, mode, provider=name)
+    try:
+        chats.send("app:x", "hi")
+        end = time.time() + 10
+        while not any(e["role"] == "agent" for e in chats.entries("app:x")):
+            assert time.time() < end, chats.entries("app:x")
+            time.sleep(0.02)
+    finally:
+        chats.stop()
+    rules = chat_rules(name, chats, w)
+    assert "new tab of the owner's Chrome" in rules and "this chat cannot open a tab" in rules
+
+
+def chat_rules(name, chats, w):
+    """The rules that the program of a chat got. Claude Code reads a file, and Codex gets them when its thread starts."""
+    if name == "claude":
+        return (chats.folder / f"{chats.path('app:x').stem}-rules.md").read_text()
+    return next(m for m in w.calls("codex") if m.get("method") == "thread/start")["params"]["developerInstructions"]
 
 
 def rules_given(name, args, c):
