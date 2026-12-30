@@ -27,6 +27,7 @@ irs home
 A repo with no `plan.md` that is not in `repos.txt`: the app shows its open PRs and only looks.
 - It does not run `git fetch` there, and it starts no agent there by itself.
 - A PR with a conflict shows "Conflict with main". The app does not correct it.
+- The app does not mark a draft PR [ready](shipit.md#draft-and-ready-prs) there, also when its checks passed. **Merge** stays off. Press **Add repo** (see below), or mark the PR ready on GitHub.
 - The lead agent knows that the app only looks there. It gets the number and the URL of each PR, but not its title: a stranger can write a title.
 - The repo has no **Start** and no **Stop** button. **Chat** works.
 - To let the app work there, press **Add repo** and type its folder, or write the folder on a line of `repos.txt`. It then works like each repo of the list, with no restart.
@@ -254,7 +255,7 @@ Each open PR of your repos is on the list, except a PR that the app will merge i
 - An item and its PR have one card together.
 - An item that agents of shipit work on now is under "Working". Its ready PR also stays under "PRs".
 - A draft PR shows too, under "Drafts", "Working" or "Questions". Its card says "Draft", and **Merge** is off.
-- The app asks GitHub once a minute. It then marks each draft PR of shipit [ready](shipit.md#draft-and-ready-prs) when its checks passed.
+- The app asks GitHub once a minute. It then marks each draft PR of shipit [ready](shipit.md#draft-and-ready-prs) when its checks passed. It does not do this in a repo that it [only looks at](#a-repo-that-the-app-only-looks-at).
 - The PR of a work chat shows as soon as it is open. It is under "Working" while the chat works. New code after you opened the card stops the merge.
 - The small PR that checks a finished task follows the same draft rule. It opens as a draft, and becomes ready when its checks pass, just before the merge.
 - Other PRs that only check boxes in `plan.md` do not show while the app merges them ([how](#how-the-app-keeps-planmd-right)).

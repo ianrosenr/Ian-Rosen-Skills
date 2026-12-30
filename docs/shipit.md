@@ -162,7 +162,7 @@ Merge an open plan PR before you start a session for the next chunk. The session
 ## Draft and ready PRs
 A PR of a build or of a work chat opens as a draft. A draft is not finished, so you do not have to look at it.
 - shipit marks the PR ready when its reviews are clean and the checks of GitHub pass for the current commit. A repo with no CI: after the clean review.
-- The checks fail, or are not finished -> the PR stays a draft. They pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing.
+- The checks fail, or are not finished -> the PR stays a draft. They pass later -> the next run of `/irs:shipit`, or [shipit home](home.md), marks it ready. You do nothing. In a repo that shipit home [only looks at](home.md#a-repo-that-the-app-only-looks-at), the app does not mark the PR ready. Press **Add repo** in the app, or mark the PR ready on GitHub.
 - Before shipit pushes a new commit, the PR becomes a draft again: comment mode, a later change of a work chat, a merge of `main`, and a conflict correction. It becomes ready by the same rule. A conflict correction has no review, so only the checks count.
 - A merge of `main` with no other change keeps the review, also when you do it on GitHub. The checks must pass again.
 - A merge of `main` or a conflict correction on other code that shipit did not push stays a draft.
