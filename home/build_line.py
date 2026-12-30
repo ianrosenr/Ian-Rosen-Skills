@@ -6,8 +6,6 @@ The step comes from steps.log, and only its known forms count, so no other text 
 import re
 
 AGENT = re.compile(r"((?:impl|review|security)-\d+)b?: (.+)")
-CHECKS = re.compile(r"PR \d+: waiting for its checks")
-GITHUB = "Waits for the checks of GitHub"
 STARTS = "The build starts"
 
 
@@ -16,9 +14,7 @@ def step(lines, words):
     Two agents can work at the same time: the security review shows only when it is the one that is left."""
     running, last = {}, None
     for line in lines:
-        if CHECKS.fullmatch(line):
-            running, last = {"checks": GITHUB}, GITHUB
-        elif m := AGENT.fullmatch(line):
+        if m := AGENT.fullmatch(line):
             label, said = m[1], m[2]
             name = words(f"{label}: ").partition(":")[0]
             if said.startswith(("the checks", "it ran on ")):  # a result, or the provider of a session: the step stays

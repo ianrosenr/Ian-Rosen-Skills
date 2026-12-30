@@ -12,15 +12,17 @@ from contextlib import suppress
 from pathlib import Path
 
 import build_line
+import check_news
 import build_news
 import build_wait
 import usage_stop
 import work_md
 from board import stage
+from check_news import inside
 from contracts import ROOT
-from item_steps import github_result
 from programs import clean_env
 from run_lock import stop_run
+from repos import PULL
 from run_record import PAUSED, PR, read_json
 from work import place
 
@@ -37,11 +39,6 @@ def words(line):
     label, mark, said = line.partition(": ")
     name = stage("runs", label)[1] if label.partition("-")[0] in ("impl", "review", "security") and mark else label
     return f"{name[:1].upper()}{name[1:]}{mark}{said}"
-
-
-def inside(text):
-    """A text for a <build> block. It has no tag, so it cannot close the block."""
-    return text.replace("<", "\\u003c")
 
 
 def limit_wait(result):
@@ -180,8 +177,8 @@ class Builds:
         self.mine.pop(chat, None)
         waits = hold or result["state"] == PAUSED
         self.chats.update(chat, build=None, facts=facts if waits else "")
-        if result["state"] == PR and (checks := github_result(result.get("checks") or "")):
-            self.chats.entry(chat, "event", checks)
+        if result["state"] == PR and (url := PULL.search(result.get("url") or "")):
+            check_news.watch(self.chats, chat, int(url[0].rsplit("/", 1)[1]))
         if waits:
             self.chats.entry(chat, "event", said)
         else:

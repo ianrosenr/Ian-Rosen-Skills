@@ -24,7 +24,7 @@ def ends_soon(home):
     """What ends by itself, and the restart waits for it."""
     answers = [f"the answer in the chat “{home.chats.all[c]['title']}”" for c in home.chats.answering() if c in home.chats.all]
     steps = (("a merge of a plan PR", home.merges.active() or home.sessions.running), ("a check mark in plan.md", home.ticks), ("a sign-in", home.logins.running),
-             ("the start of a correction of a conflict", home.conflicts.starting()), ("the end of a run of shipit", home.runs.finishing),
+             ("the start of a correction of a PR", home.conflicts.starting()), ("the end of a run of shipit", home.runs.finishing),
              ("a message for the lead agent", home.events_pending), ("the stop of a build", home.builds.stopping), ("a step of the app", home.posts))
     return answers + [name for name, now in steps if now]
 

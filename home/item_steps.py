@@ -57,6 +57,8 @@ def of_run(run_dir):
             out.append((changed(file), "The code is written."))
         elif label == MODE:
             out.append((began, "An agent corrects the conflict."))
+        elif label == "check-fix":  # MODE of checks_pr.py
+            out.append((began, "An agent corrects the failed check."))
     out += [(x["at"], checks_result(x["passed"])) for x in (state.get("repo_checks") or {}).values()]
     end = (read_json(run_dir / "result.json") or {}).get("state")
     last = changed(run_dir / "result.json") or changed(run_dir / "state.json")
@@ -83,11 +85,12 @@ def of_item(run_dir, plan, started, asks):
 
 
 def of_conflict(folder, number, since):
-    """folder: `shipit/conflicts` of the repo. since: the start of this correction, or 0: the last one."""
+    """folder: `shipit/conflicts` or `shipit/checks` of the repo. since: the start of this correction, or 0: the last one."""
     runs = sorted((p for p in folder.glob(f"{number}-*") if p.is_dir() and changed(p) >= since), key=changed)
     found = of_run(runs[-1]) if runs else []
     file = folder / f"{number}.json"
-    end = {CORRECTED: "The conflict is corrected.", QUESTION: ASKS, FAILED: "The agent did not correct the conflict."}.get((read_json(file) or {}).get("state"))
+    what = "failed check" if folder.name == "checks" else "conflict"
+    end = {CORRECTED: f"The {what} is corrected.", QUESTION: ASKS, FAILED: f"The agent did not correct the {what}."}.get((read_json(file) or {}).get("state"))
     return listed(found + ([(changed(file), end)] if end else []))
 
 

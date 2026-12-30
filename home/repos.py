@@ -1,7 +1,8 @@
-"""What shipit does in each repo, and what waits for the owner. It only reads: files of the repo, and the open PRs on GitHub."""
+"""What shipit does in each repo, and what waits for the owner. Refresh can also mark a managed draft PR ready."""
 
 import calendar
 import json
+import os
 import re
 import subprocess
 import time
@@ -22,7 +23,7 @@ from wave_report import DONE, PULL, WAITS, kind, next_step, to_check
 LINE = re.compile(r"(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: [+-]\d{4})?) (\S+): ")
 STATE = re.compile(r"([^:]+): (.*)", re.S)
 ITEM_BRANCH = re.compile(r"(?:t-(\d+)-|(plan-chunk-\d+)$)")
-ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:;|\.|\)|$)", re.M)
+ASKED = re.compile(r"/irs:implementme (T-\d+)(?: plan=(\S+))?`? in (/.+?)(?:, then `/irs:shipit`|;|\.|\)|$)", re.M)
 FIELDS = "number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,statusCheckRollup,body,isDraft,author,isCrossRepository,baseRefName"
 
 
@@ -31,11 +32,63 @@ def has_plan(folder):
     return "plan.md" in (f.name for f in folder.iterdir())
 
 
+def lines(file):
+    """The folders that the owner wrote in the file, as typed."""
+    with suppress(OSError):
+        for line in file.read_text(errors="replace").splitlines() if file else []:
+            if line.strip() and not line.strip().startswith("#"):
+                yield line.strip()
+
+
+def listed(file):
+    """The folders of the file, as real paths."""
+    found = set()
+    for line in lines(file):
+        with suppress(OSError, RuntimeError, ValueError):
+            found.add(Path(line).expanduser().resolve())
+    return found
+
+
+def same_as(folder, others):
+    """True when one of the others is the same folder, also through a link or with other capital letters."""
+    for other in others:
+        with suppress(OSError):
+            if folder.samefile(other):
+                return True
+    return False
+
+
 def find_repos(root, file=None):
-    """The repos in the folder that have a plan.md, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count."""
-    lines = file.read_text().splitlines() if file and file.exists() else []
-    typed = {Path(x.strip()).expanduser().resolve() for x in lines if x.strip() and not x.strip().startswith("#")}
-    return sorted({p for p in Path(root).resolve().iterdir() if (p / ".git").is_dir() and has_plan(p)} | {p for p in typed if (p / ".git").is_dir()})
+    """Each git repo in the folder, and each repo that the owner wrote in the file (one folder per line, `#` for a comment). A worktree has no .git folder, so it does not count.
+    A link in the folder keeps its own name. A line of the file has another repo with that name -> the target of the link keeps its folder name.
+    One repo for each folder name: first a repo of the folder with a plan.md, then the lines of the file, then the other repos of the folder.
+    A bad line or a folder that the app cannot read does not count."""
+    found = {}
+
+    def take(folder, typed=False):
+        with suppress(OSError, RuntimeError, ValueError):  # RuntimeError: ~name, and no user has this name. ValueError: a line that is no path
+            p = Path(folder).expanduser()
+            if typed:  # the app knows a repo by its name, so a link in the folder keeps its name, also with a line for its target
+                p = p.resolve()
+                link = None if p in shown else next((s for s in shown if same_as(p, [s])), None)
+                if link and not any(f.name == link.name and os.path.isdir(f / ".git") and not same_as(f, [p]) for f in on_list):
+                    p = link
+            next(p.iterdir(), None)  # the app must be able to read it
+            if (p / ".git").is_dir() and not same_as(p, found.values()):
+                found.setdefault(p.name, p)
+
+    shown, on_list = [], listed(file)
+    with suppress(OSError):
+        shown = sorted(Path(root).resolve().iterdir())
+    for p in shown:
+        with suppress(OSError):
+            if has_plan(p):
+                take(p)
+    for line in lines(file):
+        take(line, True)
+    for p in shown:
+        take(p)
+    return sorted(found.values())
 
 
 def git(folder, *args):
@@ -110,18 +163,42 @@ class Repo:
     def __init__(self, folder):
         self.folder, self.name, self.github, self.prs = Path(folder), Path(folder).name, github_name(folder), None
         self.common = self.folder / ".git"
+        self.read = 0.0  # when the last read of the PRs that GitHub answered started
+        self.listed = False  # True: repos.txt names this folder
 
     def plan(self):
         """plan.md of main: the owner can have another branch open. No plan.md -> an empty text."""
         return git(self.folder, "show", "origin/main:plan.md") or ((self.folder / "plan.md").read_text() if has_plan(self.folder) else "")
 
+    def only_look(self):
+        """True for a repo with no plan.md that is not in repos.txt: the app shows its PRs, and does not fetch it or start an agent in it."""
+        if self.listed:
+            return False
+        with suppress(OSError, subprocess.TimeoutExpired):  # the app cannot read the repo: only look
+            return not (has_plan(self.folder) or git(self.folder, "cat-file", "-t", "origin/main:plan.md"))
+        return True
+
+    def find_github(self):
+        """A repo can get its GitHub address after the app found it. True when it has one now."""
+        with suppress(OSError, subprocess.TimeoutExpired):
+            self.github = github_name(self.folder)
+        return bool(self.github)
+
     def refresh(self):
         """Ask GitHub for the PRs and the newest plan.md. No answer -> keep what we know."""
-        with suppress(subprocess.TimeoutExpired):
-            git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
+        at = time.time()
+        only_look = self.only_look()
+        if not only_look:
+            with suppress(OSError, subprocess.TimeoutExpired):  # OSError: the folder is gone
+                git(self.folder, "fetch", "-q", "--no-write-fetch-head", "origin", "main")
         if self.github and (prs := open_prs(self.github)) is not None:
-            drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
-            self.prs = prs
+            if not only_look:
+                drafts.promote_all(self.folder, self.common, prs)  # a PR of shipit becomes ready when its checks pass
+            self.prs, self.read = prs, at
+
+    def unread(self):
+        """The look of a repo that the app cannot read, when it has no older one."""
+        return {"name": self.name, "folder": str(self.folder), "plan": False, "running": False, "started": "", "rows": [], "cards": [], "checked": [], "session": None, "stopped": False, "hold": "", "only_look": True}
 
     def merged_item(self, tid):
         """The item, when GitHub shows its merged PR: then the app can check its box. Else ValueError with the reason."""
@@ -171,7 +248,7 @@ class Repo:
             seen = {r["item"] for r in rows} | {c["item"] for c in cards}
             rows += [{"item": t, "name": items[t]["name"], "group": "next", "word": "can start"} for t in find_wave(parse_plan(plan))[0] if t not in seen]
         return {"name": self.name, "folder": str(self.folder), "plan": bool(plan), "running": bool(record), "started": (record or {}).get("started", ""), "rows": rows,
-                "cards": [c for c in cards if c["item"] not in busy or c["url"]]}  # an open PR keeps its card while an agent works
+                "only_look": self.only_look(), "cards": [c for c in cards if c["item"] not in busy or c["url"]]}
 
     def card(self, tid, name, s):
         pull = PULL.search(s["detail"]) if s["state"].startswith(("PR", "plan PR", "docs PR")) else None
