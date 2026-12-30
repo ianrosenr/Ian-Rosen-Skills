@@ -47,13 +47,15 @@ This applies to app code, CI, deploys and scripts.
 
 {{commit-and-one-call}}
 
+{{test-mix}}
+
 {{test-setup}}
 
 ## Build (TDD, per "Done when" item)
 1. Write the test; run it; see it fail for the right reason.
 2. Write the minimum code to pass; run it.
 3. Clean up with tests green.
-4. Add one end-to-end test. It runs the tool as a user does (for example with `subprocess`), with the spec's End-to-end check input, and asserts the expected result.
+4. Add one integration test in `tests/integration/`. It runs the tool as a user does (for example with `subprocess`), with the spec's End-to-end check input, and asserts the expected result.
 5. README.md: what the tool does, how to install it, how to run it, each environment variable and each login step it needs.
 6. Each folder where this branch adds, removes or renames a file, and that has a README.md: update that README.md. This includes `docs/README.md` for the spec in `docs/quick/`. A new top folder -> add its line to the `## Layout` section of `AGENTS.md`.
 7. Before returning:

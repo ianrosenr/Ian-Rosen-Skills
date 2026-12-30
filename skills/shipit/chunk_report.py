@@ -7,6 +7,7 @@ import json
 import re
 import time
 
+import test_value
 from failure_report import fact, save_report
 from plan_md import parse_plan
 from run_record import read_json
@@ -59,8 +60,8 @@ def show(value):
     return UNKNOWN if value is None else f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
-def text(repo, n, name, items, owner_tasks, plan, decisions, dates):
-    """items: {item id: item_facts}. plan, decisions and dates: values of the Facts table."""
+def text(repo, n, name, items, owner_tasks, plan, decisions, dates, tests):
+    """items: {item id: item_facts}. plan, decisions and dates: values of the Facts table. tests: the table of test_value.py."""
     columns = ("lines", "rounds", "findings", "cache", "minutes", "usd")
     table = [f"| {tid} | {'#' + f['pr'] if f['pr'] else UNKNOWN} | " + " | ".join(show(f[c]) for c in columns) + " |" for tid, f in items.items()]
     totals = [[f[c] for f in items.values() if f[c] is not None] for c in columns]
@@ -84,6 +85,9 @@ def text(repo, n, name, items, owner_tasks, plan, decisions, dates):
 {chr(10).join(table)}
 | total | | {' | '.join(show(sum(t)) if t else UNKNOWN for t in totals)} |
 
+### Value of the tests
+{tests}
+
 ## Size check
 - Items per chunk: {len(items)}. In 2-10: {'yes' if 2 <= len(items) <= 10 else 'no'}.
 - Largest item: {f"{largest}, {show(sizes[largest])} lines. Under {MAX_LINES}: {'yes' if sizes[largest] < MAX_LINES else 'no'}." if largest else UNKNOWN + '.'}
@@ -101,12 +105,15 @@ def write(top, repo, n):
     plan_md = run("git", "show", "origin/main:plan.md", cwd=top)
     chunk = next(c for c in parse_plan(plan_md) if c["n"] == n)
     title = re.search(rf"(?m)^### Chunk {n}: (.*?) \| status:", plan_md).group(1)
-    items, folders = {}, {}
+    items, folders, fails, bugs = {}, {}, [], []
     for i in chunk["items"]:
         if not i["owner"]:
             other = i["repo"] and i["repo"].split("/")[-1]
             folders[i["id"]] = top if not other or other == name else top.parent / other
-            items[i["id"]] = item_facts((common_dir(folders[i["id"]]) if folders[i["id"]].is_dir() else common) / "shipit" / i["id"])
+            run_dir = (common_dir(folders[i["id"]]) if folders[i["id"]].is_dir() else common) / "shipit" / i["id"]
+            items[i["id"]] = item_facts(run_dir)
+            more = test_value.of_run(run_dir)
+            fails, bugs = fails + more[0], bugs + more[1]
     fields = "number,createdAt,mergedAt,files"
     found = json.loads(run("gh", "pr", "list", "--state", "merged", "--head", f"plan-chunk-{n}", "--json", fields, cwd=top) or "[]")
     pr = found[0] if found else None
@@ -118,7 +125,7 @@ def write(top, repo, n):
     merged = [run("gh", "pr", "view", f["pr"], "--json", "mergedAt", "-q", ".mergedAt", cwd=folders[tid], check=False)[:10] for tid, f in items.items() if f["pr"] and folders[tid].is_dir()]
     decided = run("git", "grep", "-lE", rf"^- chunk: {n}([^0-9]|$)", "origin/main", "--", "docs/adr/", cwd=top, check=False).splitlines()  # each decision has one ADR
     report = text(repo, n, title, items, len(chunk["items"]) - len(items), plan, str(len(decided)),
-                  f"{start} to {max(filter(None, merged), default=UNKNOWN)}")
+                  f"{start} to {max(filter(None, merged), default=UNKNOWN)}", test_value.table(fails, bugs, test_value.suite(top)))
     path = common / "shipit" / f"chunk-{n}.md"
     path.parent.mkdir(exist_ok=True)
     path.write_text(report)

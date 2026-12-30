@@ -3,6 +3,7 @@
 report-template.md has the format of the report. check_report.py in the private repo shipit-reports checks it.
 """
 
+import test_value
 from contracts import MODES
 from run_record import ANDON, BUILT, FAILED, FAILING, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED
 
@@ -83,6 +84,9 @@ def report(r):
 - Andons (the implementer or reviewer stopped to ask): {andon}{bullets([r['reason']] if andon else [])}
 - Owner steps (the owner had to act during the run): 0
 - Found outside this task (`notes` of the planner, the implementer and the reviewer): {len(normal) + len(security)}{bullets(normal + [f'security: {n}' for n in security])}
+
+### Value of the tests
+{test_value.item_text([d for _, d in r['implementations']], r['reviews'])}
 
 ## Steps
 {chr(10).join(f'{k}. {s}' for k, s in enumerate(steps, 1))}
