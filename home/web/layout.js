@@ -7,8 +7,7 @@ const app = document.getElementById("app"), pane = document.getElementById("pane
 // panel, box: give the element that changes its size, and the one around it. sign: 1 when the panel grows as the border moves right or down.
 // across: it changes a width, else a height. The size is a percent of box, in --name on #app, and layout.css uses it.
 // own: the size is in pixels, in --size on the panel. For a panel that app.js draws again: call apply() after that. limit: the largest size in pixels.
-// grows: layout.css also gets --name-grow, so a panel with a set size does not grow.
-export function border(name, label, { sign = 1, panel, box, controls, across = false, own = false, grows = false, limit }) {
+export function border(name, label, { sign = 1, panel, box, controls, across = false, own = false, limit }) {
   const side = across ? "width" : "height", key = `size-${name}`;
   const el = h("div", { className: `border ${across ? "upright" : "level"} of-${own ? "group" : name}`, role: "separator", tabIndex: 0, "aria-label": label, "aria-orientation": across ? "vertical" : "horizontal", "aria-controls": controls, "aria-valuemin": 0, "aria-valuemax": 100 });
   const size = (of) => of()?.getBoundingClientRect()[side] || 0; // 0: not on the screen
@@ -26,7 +25,6 @@ export function border(name, label, { sign = 1, panel, box, controls, across = f
     }
     app.style.setProperty(`--${name}`, `${v}%`);
     if (!across) box().setAttribute(`data-${name}`, ""); // layout.css: the chat in it can then get smaller
-    if (grows) app.style.setProperty(`--${name}-grow`, "0");
   }
 
   function unset() {
@@ -37,7 +35,7 @@ export function border(name, label, { sign = 1, panel, box, controls, across = f
       delete panel()?.dataset.sized;
       return;
     }
-    for (const x of [`--${name}`, `--${name}-grow`]) app.style.removeProperty(x);
+    app.style.removeProperty(`--${name}`);
     if (!across) box().removeAttribute(`data-${name}`);
   }
 
@@ -128,13 +126,11 @@ const list = document.getElementById("rail"), lead = document.getElementById("le
 const rail = border("rail", "Width of the list", { across: true, panel: () => list, box: () => app, controls: "rail" });
 const item = border("pane", "Width of the open item", { across: true, sign: -1, panel: () => pane, box: () => app, controls: "pane" });
 const card = border("card", "Height of the facts of the item", { panel: () => pane.querySelector(".card"), box: () => pane });
-const commands = (name, of, within) => border(name, `Height of the commands of the ${of}`, { sign: -1, grows: true, panel: () => within.querySelector(".term-place"), box: () => within }).el;
 list.after(rail.el);
 pane.before(item.el);
 rail.tell();
 
 export const cardBorder = card.el; // app.js puts it after the card at each redraw
-export const commandBorders = { lead: commands("term-lead", "lead agent", lead), pane: commands("term-item", "item", pane) };
 
 const groups = new Map(); // name -> its border
 
