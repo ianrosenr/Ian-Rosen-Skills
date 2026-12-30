@@ -307,6 +307,8 @@ def test_a_version_that_fails_after_it_loads_is_not_taken_as_good(tmp_path, name
 
 
 def test_the_window_shows_the_version_the_wait_and_the_queue_and_keeps_the_text_over_a_reload(h, chrome):
+    from playwright.sync_api import expect  # here: the other tests of this file run without playwright
+
     h.versions.running, h.page_version = "aaaaaaaaaaaa", "one"
     busy = new_chat(h, "WAIT")
     context = chrome.new_context(viewport={"width": 1400, "height": 900})
@@ -321,10 +323,10 @@ def test_the_window_shows_the_version_the_wait_and_the_queue_and_keeps_the_text_
         h.post("send", {"chat": LEAD, "text": "for later"})
         page.locator("#lead .queued", has_text="for later").wait_for()
         page.locator("#lead textarea").fill("not sent yet")
-        page.evaluate("window.before = true")
-        h.page_version = "two"
-        h.windows.tell({"type": "version", "version": restart.facts(h)})
-        page.wait_for_function("!window.before && document.querySelector('#lead textarea')?.value === 'not sent yet'")
+        with page.expect_event("load"):  # no page.wait_for_function: it uses eval, which the policy of the page blocks
+            h.page_version = "two"
+            h.windows.tell({"type": "version", "version": restart.facts(h)})
+        expect(page.locator("#lead textarea")).to_have_value("not sent yet")
     finally:
         context.close()
 
