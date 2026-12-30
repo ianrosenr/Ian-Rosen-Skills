@@ -25,6 +25,7 @@ PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_p
 NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
 SHORT = 8000  # characters
 IDLE_MINUTES = 20  # then the program of a chat closes. The next message opens the same conversation again
+SETTLE = 3  # seconds that a pause must hold before a queued compaction starts. A program needs less to start the turn of a message or of an ended command
 SHOWN = 400  # the newest messages that the window gets
 CARRY = 12000  # characters of the last messages that go to the agent of another provider
 CLIENTS = {"claude": ClaudeClient, "codex": CodexClient}
@@ -41,6 +42,7 @@ class Chats:
 
     def __init__(self, folder, changed, models, args=(), env=None, lead_env=None, key=None, chosen=None, compacts=lambda chat: None):
         self.compacts, self.queued = compacts, set()  # queued: the chats whose compaction waits for a safe pause. A restart of the app drops them
+        self.calm = {}  # queued chat -> since when it pauses
         self.folder, self.changed, self.lock, self.args, self.env = Path(folder), changed, threading.RLock(), list(args), env or {}
         self.chosen = chosen or Chosen()
         self.lead_env, self.key = lead_env or {}, key
@@ -209,6 +211,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if isinstance(self.live.get(chat, {}).get("client"), Compaction):
                 raise ValueError("The chat is compacted now")
             old = None
+            self.calm.pop(chat, None)
             if self.pauses(chat):
                 self.queued.discard(chat)
                 old = self.start_compaction(chat)
@@ -225,9 +228,16 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return "wait" not in self.all[chat] and not (live and (live["busy"] or live["asks"] or live.get("sending") or live["client"].background))
 
     def look_queued(self):
-        """Start each queued compaction whose chat pauses now. The loop of the app calls it."""
+        """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it.
+        A turn can end before the program took the last message, and a command can end before the turn about its result. So one look at the chat is not enough."""
         with self.lock:
-            for chat in [c for c in self.queued if self.pauses(c)]:
+            for chat in list(self.queued):
+                if not self.pauses(chat):
+                    self.calm.pop(chat, None)
+                    continue
+                since = self.calm.setdefault(chat, time.monotonic())
+                if time.monotonic() - since < SETTLE:
+                    continue
                 self.queued.remove(chat)
                 try:
                     if old := self.start_compaction(chat):
@@ -434,6 +444,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if not live or live["busy"] == value:
                 return
             live["busy"], live["used"] = value, time.time()
+            self.calm.pop(chat, None)  # a turn started or ended: the pause counts from zero
             if not value and live["late"]:  # the turn had no step after the change, so the new model did not answer yet
                 live["model"], live["late"] = "", False
             if not value:

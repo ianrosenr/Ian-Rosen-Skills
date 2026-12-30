@@ -392,7 +392,7 @@ function drawChat(where) {
   while (v.inner.childNodes.length > now.length) v.inner.lastChild.remove();
   v.works.lastChild.textContent = about?.compacts ? "Compacts the chat… A message that you send now waits for the end." : about?.builds || "Working…";
   had?.focus();
-  v.stop.hidden = !about?.busy && !about?.waits;
+  v.stop.hidden = !about?.busy && !about?.waits && !about?.queued;
   if (v.bar) {
     v.bar.model?.draw();
     v.bar.compact.disabled = Boolean(about?.compacts);

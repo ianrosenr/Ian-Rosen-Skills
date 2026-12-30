@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+import providers
 from home_world import PR, ROOT
 from test_home import call, h, models, until, w, wave  # noqa: F401 (fixtures)
 
@@ -719,6 +720,24 @@ def test_compact_in_the_top_bar_runs_or_says_that_it_waits(h, w, window, monkeyp
     assert bar.get_by_role("button", name="Compact").is_enabled()
     window.page.locator("#lead").get_by_role("button", name="Stop").click()
     bar.get_by_text("Compact is queued").wait_for(state="detached")
+
+
+@pytest.mark.parametrize("provider", list(providers.PROVIDERS))
+def test_stop_drops_a_compaction_that_waits_only_for_a_background_command(h, window, provider):
+    chat = h.post("talk", {"card": "app:T-1", "provider": provider})["chat"]
+    long_chat(h, chat)
+    window.open()
+    h.post("send", {"chat": chat, "text": "BACKGROUND"})
+    until(lambda: chat in h.chats.live and h.chats.live[chat]["client"].background and not h.chats.about(chat)["busy"])
+    window.page.locator("#rail button.row", has_text=h.chats.about(chat)["title"]).first.click()
+    pane = window.page.locator("#pane")
+    stop = pane.get_by_role("button", name="Stop")
+    pane.locator(".head").get_by_role("button", name="Compact").click()
+    pane.locator(".head").get_by_text("Compact is queued").wait_for()
+    stop.click()
+    pane.locator(".head").get_by_text("Compact is queued").wait_for(state="detached")
+    stop.wait_for(state="hidden")
+    assert chat not in h.chats.queued
 
 
 def test_the_model_list_in_the_top_bar_changes_the_model(h, models, window):
