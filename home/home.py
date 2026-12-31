@@ -1019,7 +1019,8 @@ def serve(root):
                 home.versions.started()
                 home.versions.prune([(c.get("build") or {}).get("script", "") for c in list(home.chats.all.values())])
                 threading.Thread(target=home.versions.follow, daemon=True).start()
-            if home.restarting.wait(GITHUB if proven else min(GITHUB, max(since + SETTLE - time.monotonic(), 1))):
+            # A short wait: a stop signal that another thread gets does not end this wait, and end() runs only after it.
+            if home.restarting.wait(1):
                 print(f"The new version {home.versions.pending} is there. The app starts again.", flush=True)
                 restart.prepare(home)
                 return home.versions.adopt()

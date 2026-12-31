@@ -22,6 +22,18 @@ sys.path.insert(0, str(ROOT / "home"))
 import server  # noqa: E402
 
 COOKIE = {"Cookie": "shipit_home=c"}
+# Runs home.py, and sends SIGTERM to a thread that is not the main thread, as the system can do. The signal then ends no wait of the main thread.
+STOP_ON_ANOTHER_THREAD = """
+import os, runpy, signal, sys, threading, time
+main, ask = threading.main_thread().ident, sys.argv.pop(1)
+def stop():
+    while not (os.path.exists(ask) and sys._current_frames()[main].f_code.co_filename == threading.__file__):
+        time.sleep(0.01)
+    signal.pthread_kill(threading.get_ident(), signal.SIGTERM)
+threading.Thread(target=stop, daemon=True).start()
+del sys.argv[0]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 
 
 def free():
@@ -60,7 +72,7 @@ def ask(port, path, method="GET", headers=(), body=None):
 class App:
     """`home.py --service` of this branch. docker: the text of the false program, or None when there is no such program."""
 
-    def __init__(self, tmp, docker, port=None, dialog="exit 1"):
+    def __init__(self, tmp, docker, port=None, dialog="exit 1", start=()):
         world, self.port = World(tmp), port or free()
         bin_, folder, self.calls = tmp / "bin", tmp / "home", tmp / "calls"
         for name, then in (("open", "exit 1"), ("osascript", dialog)):
@@ -80,7 +92,7 @@ class App:
         for name in ("IRS_PROVIDER", "IRS_HOME_PAGE", "IRS_HOME_VERSION"):
             env.pop(name, None)
         self.log = (tmp / "app.log").open("w+")
-        self.process = subprocess.Popen([sys.executable, str(ROOT / "home" / "home.py"), "--service"], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.process = subprocess.Popen([sys.executable, *start, str(ROOT / "home" / "home.py"), "--service"], env=env, stdout=self.log, stderr=subprocess.STDOUT)
 
     def said(self):
         self.log.seek(0)
@@ -120,6 +132,20 @@ def test_the_app_opens_with_no_docker(tmp_path, docker):
         opens(x.up())
         assert x.called() == []  # the port is free: no container goes away, and Docker Desktop does not open
     finally:
+        x.stop()
+
+
+def test_a_stop_signal_that_does_not_wake_the_main_thread_still_stops_the_app(tmp_path):
+    script, ask_now = tmp_path / "stop.py", tmp_path / "stop-now"
+    script.write_text(STOP_ON_ANOTHER_THREAD)
+    x = App(tmp_path, "exit 1", start=(str(script), str(ask_now)))
+    try:
+        x.up()
+        until(lambda: "The page:" in x.said())  # the main thread started all the others
+        ask_now.touch()
+        assert x.process.wait(10) == 0 and "shipit home stops." in x.said(), x.said()
+    finally:
+        x.process.kill()
         x.stop()
 
 
