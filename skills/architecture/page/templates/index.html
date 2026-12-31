@@ -49,6 +49,19 @@
   dl.hop { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; font-size: .92em; }
   dl.hop dt { color: var(--muted); font-weight: 600; }
   dl.hop dd { margin: 0; }
+  .quiz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; align-items: start; }
+  .flip { display: block; position: relative; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+  .flip input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; }
+  .flip span { display: block; }
+  .flip .q { font-weight: 600; }
+  .flip .q::before, .flip .a::before { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .flip .q::before { content: "Question"; }
+  .flip .a::before { content: "Answer"; }
+  .flip .a span { margin-top: 8px; }
+  .flip .a, .flip input:checked ~ .q { display: none; }
+  .flip input:checked ~ .a { display: block; }
+  .flip:has(input:checked) { border-color: var(--accent); }
+  .flip:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -59,6 +72,7 @@
     <a href="#what">What it does</a><a href="#picture">Big picture</a>
     <a href="#steps">Step by step</a><a href="#parts">The parts</a><a href="#glossary">Glossary</a>
     <a href="#decisions">Decisions</a><a href="#changes">What changed</a>
+    <a href="#cards">Question cards</a>
   </nav>
 
   <h2 id="what">1. What it does</h2>
@@ -126,6 +140,41 @@
   <ul>
     <li><strong>Chunk 1:</strong> First version: list and show notes.</li>
   </ul>
+
+  <h2 id="cards">8. Question cards</h2>
+  <p>Each card is one idea that you can use in other systems. Say your answer, then click or tap the card (keyboard: Tab, then Space).</p>
+  <div class="quiz">
+    <label class="flip">
+      <input type="checkbox">
+      <span class="q">A program uses text from a person to decide which file to open. What happens if it does not check the text first?</span>
+      <span class="a">
+        <span><strong>Idea:</strong> check input where it enters the program, and accept only the shapes that you expect.</span>
+        <span><strong>Use it when</strong> text from outside chooses a file, a database query or a command.</span>
+        <span><strong>It costs:</strong> the check refuses some harmless input, and you must change it when the rules change.</span>
+        <span><strong>In this app:</strong> a note name can hold only letters, numbers, <code>-</code> and <code>_</code>.</span>
+      </span>
+    </label>
+    <label class="flip">
+      <input type="checkbox">
+      <span class="q">When is a folder of plain files a better store than a database?</span>
+      <span class="a">
+        <span><strong>Idea:</strong> use the simplest store that does what you need.</span>
+        <span><strong>Use it when</strong> one program on one computer reads and writes a small amount of data.</span>
+        <span><strong>It costs:</strong> you get no fast search, and two writers at the same time can overwrite each other.</span>
+        <span><strong>In this app:</strong> each note is one file in the <code>notes/</code> folder.</span>
+      </span>
+    </label>
+    <label class="flip">
+      <input type="checkbox">
+      <span class="q">Why does a program wait for one step to finish before it starts the next, and when is that a problem?</span>
+      <span class="a">
+        <span><strong>Idea:</strong> wait for the result of a step before you start the next. The code is then easy to follow.</span>
+        <span><strong>Use it when</strong> the step is fast and the next step needs its result.</span>
+        <span><strong>It costs:</strong> a slow or stuck step stops the whole program until it ends.</span>
+        <span><strong>In this app:</strong> the command that shows a note waits until the file is read.</span>
+      </span>
+    </label>
+  </div>
   <p class="meta">Rebuild the diagram: <code>docs/architecture/build.sh</code></p>
 </main>
 </body>

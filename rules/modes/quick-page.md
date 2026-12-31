@@ -43,6 +43,9 @@ Nobody can answer you. You run alone, in a fresh session, on branch `quick-<slug
 5. Glossary: every acronym and infrastructure/security term on the page, alphabetical: the full form, a definition a junior engineer can use, an example from this app.
 6. Decisions: the `## Decisions` lines of each spec in `docs/quick/`, one line each. Link the spec file. Keep the lines of earlier specs that are still true.
 7. What changed: one entry per quick tool, newest first: the spec's title and 1-3 lines.
+8. Question cards: see the section Question cards.
+
+{{page-cards}}
 
 {{page-any-screen}}
 
@@ -75,6 +78,10 @@ Nobody can answer you. You run alone, in a fresh session, on branch `quick-<slug
 - Given `docs/architecture/build.sh` runs, then `architecture.svg` is rebuilt without errors.
 - Given `open docs/architecture/index.html`, then the diagram shows.
 - Given a phone-width and a large desktop window, then nothing overflows sideways and the diagram fits the window.
+- Given the page, then section `8. Question cards` (id `cards`) has a navigation link and no script. Each card shows only its question until a click or tap flips it.
+- Given each card question, then it asks "why", "when" or "what happens if" about a general idea, with no app, file or class name.
+- Given each card answer, then it gives the idea in plain words, when to use it, what it costs, and one short example from this app that agrees with the code.
+- Given the cards, then each main idea of the architecture has one card, and no idea has two. A first page has 6 cards, or fewer only when the architecture has fewer ideas.
 
 ## Return
 Save the JSON below in the `out` file and check it, in one Bash call: a quoted heredoc, then `python3 -m json.tool <out> >/dev/null && echo saved`. Then reply with one line only: `{"status":"<status>","file":"<out>"}`. quick.py reads the file.

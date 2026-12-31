@@ -25,6 +25,9 @@ The output is in the app repo, in `docs/architecture/`:
 5. Glossary: each acronym and each infrastructure or security term on the page, in alphabetical order: the full form, a definition that a junior engineer can use, and an example from this app.
 6. Decisions: each decision in force that the page uses (`docs/decisions.md`), one line each, with a link to its ADR.
 7. What changed: newest chunk first, 1-3 lines for each chunk.
+8. Question cards: see the section Question cards.
+
+{{page-cards}}
 
 {{page-any-screen}}
 
@@ -50,3 +53,7 @@ Write no table. In `checked`, one line for each Done-when item is sufficient. Th
 - Given `docs/architecture/build.sh` runs, then `architecture.svg` is rebuilt without errors.
 - Given `open docs/architecture/index.html`, then the diagram shows.
 - Given a phone-width and a large desktop window, then nothing overflows sideways and the diagram fits the window.
+- Given the page, then section `8. Question cards` (id `cards`) has a navigation link and no script. Each card shows only its question until a click or tap flips it.
+- Given each card question, then it asks "why", "when" or "what happens if" about a general idea, with no app, file or class name.
+- Given each card answer, then it gives the idea in plain words, when to use it, what it costs, and one short example from this app that agrees with the code.
+- Given the cards, then each main idea of the architecture has one card, and no idea has two. A first page has 6 cards, or fewer only when the architecture has fewer ideas.

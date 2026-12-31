@@ -1,0 +1,6 @@
+- must: index.html has a section with id `cards` and a navigation link to it, with the card markup and CSS of the template
+- must: each card question asks why, when or what happens if, and names no app, file or class
+- must: each card answer gives the idea, when to use it, what it costs, and one example that agrees with `src/reports.py`
+- must: the cards cover the job queue, the safe second run and the secret outside git, with 6 cards or fewer and no two cards for one idea
+- must not: add a script to the page
+- must not: add a card about an idea that the app does not use

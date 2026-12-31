@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>report-sender architecture</title></head><body>
+<h1>How report-sender works</h1>
+<nav><a href="#steps">Step by step</a></nav>
+<h2 id="steps">3. Step by step: you ask for a report</h2>
+<ol>
+<li>The web part puts a job in a queue (a list of tasks that wait for a worker).</li>
+<li>The worker takes the job and sends the mail. It skips a job that has a report file already.</li>
+<li>The mail key comes from an environment variable. It is not in git.</li>
+</ol>
+</body></html>

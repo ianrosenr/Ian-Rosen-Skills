@@ -291,7 +291,7 @@
    "returns": ["verdict", "findings", "risk", "notes", "e2e", "test_output", "resolved", "disputes"]
   },
   "quick-page": {
-   "version": "1.0.0",
+   "version": "1.1.0",
    "role": "quick-agent",
    "start": "headless",
    "job": "Write the architecture page of the finished tool",

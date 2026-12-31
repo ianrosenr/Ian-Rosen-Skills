@@ -41,6 +41,17 @@ Name these each time they apply: pull or push, trust boundaries, and where plain
 5. Glossary: each acronym and each infrastructure or security term on the page, in alphabetical order: the full form, a definition that a junior engineer can use, and an example from this app.
 6. Decisions: each decision in force that the page uses (`docs/decisions.md`), one line each, with a link to its ADR.
 7. What changed: newest chunk first, 1-3 lines for each chunk.
+8. Question cards: see the section Question cards.
+
+## Question cards (section `cards`)
+The cards teach architecture ideas that the reader can use again in other systems.
+- One card for one general idea that the architecture uses (for example "check input at the trust boundary"). Never two cards for one idea.
+- Question: a person who never saw the app can answer it. It has no app, file or class name. It asks "why", "when" or "what happens if", not only for a definition.
+- Answer: the idea in plain words, when to use it, what it costs, then one short example from this app that agrees with the code.
+- A first page has 6 cards, one for each main idea. Fewer only when the architecture has fewer ideas. A later full pass keeps the cards and adds one for each idea with no card.
+- A card whose app example is false now -> correct it.
+- The page has no cards section -> add it, with cards for the main ideas that the page has already.
+- Markup and CSS: copy them from `index.html` in the page templates folder (the prompt gives its path): the section `<h2 id="cards">` with its cards, the `.quiz` and `.flip` CSS rules, and the `#cards` navigation link. Use no script: the page can run where scripts are blocked.
 
 ## Any screen
 The page adapts to the display. Keep the CSS of the template: width and text size scale with the screen, the diagram fits the height of the window, and a click on the diagram zooms. Check the page at desktop width and at phone width before you finish.
@@ -78,3 +89,7 @@ Write no table. In `checked`, one line for each Done-when item is sufficient. Th
 - Given `docs/architecture/build.sh` runs, then `architecture.svg` is rebuilt without errors.
 - Given `open docs/architecture/index.html`, then the diagram shows.
 - Given a phone-width and a large desktop window, then nothing overflows sideways and the diagram fits the window.
+- Given the page, then section `8. Question cards` (id `cards`) has a navigation link and no script. Each card shows only its question until a click or tap flips it.
+- Given each card question, then it asks "why", "when" or "what happens if" about a general idea, with no app, file or class name.
+- Given each card answer, then it gives the idea in plain words, when to use it, what it costs, and one short example from this app that agrees with the code.
+- Given the cards, then each main idea of the architecture has one card, and no idea has two. A first page has 6 cards, or fewer only when the architecture has fewer ideas.
