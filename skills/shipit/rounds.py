@@ -54,10 +54,10 @@ def open_findings(path):
 class Rounds:
     """spec: the file of the task (IMPLEMENTME.md, or the text of the issue). comments: the file of the review comments, only in a comment run.
     items: the number of Done-when items, or 0: not known. work: the task comes from a work chat (work.py). Then each fix gets a review,
-    and a security review that did not run ends the build."""
+    and a security review that did not run ends the build. security_base: a function that gives the commit that the security review compares with. None -> base."""
 
-    def __init__(self, agents, wt, run_dir, base, spec, items=0, comments=None, work=False):
-        self.agents, self.wt, self.run_dir, self.base, self.items, self.work = agents, wt, run_dir, base, items, work
+    def __init__(self, agents, wt, run_dir, base, spec, items=0, comments=None, work=False, security_base=None):
+        self.agents, self.wt, self.run_dir, self.base, self.items, self.work, self.security_base = agents, wt, run_dir, base, items, work, security_base
         self.spec = spec.read_text().split("\n## Learn\n", 1)[0]  # those notes are for the owner
         self.comments = comments and comments.read_text()
 
@@ -131,7 +131,7 @@ class Rounds:
 
     def first_review(self):
         """The review of round 1 and the security review, at the same time. Return one answer with the findings of both."""
-        security = SecurityReview(self.agents, self.wt, self.run_dir, self.base)
+        security = SecurityReview(self.agents, self.wt, self.run_dir, self.security_base() if self.security_base else self.base)
         security.start()
         try:
             data = self.reviewer(1)

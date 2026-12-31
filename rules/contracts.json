@@ -2,7 +2,7 @@
  "about": "What each agent gets. The scripts read this file at each start: the adapter of the chosen provider (skills/shipit/provider_<name>.py) makes the options of its program from it. level: strong or standard, and rules/providers.json has the model of each level. tools: the names are those of Claude Code, and each other adapter gives the nearest limit of its program (docs/providers.md). start: headless (a script starts it, nobody answers), typed (the owner starts it with `irs <skill>`). rules: replace (rules/complete/<mode>.md is the whole system prompt), append (it comes after the default prompt of the program), skill (skills/<role>/SKILL.md). added: texts of rules/added/ that a script adds, and when. prompt and returns: for the reader; tests/test_rules.py does not check them. never_pushes: a typed session that cannot push, as each headless one. never_edits: a session that must not change a file with a tool of its program (a reviewer, and an agent that only talks). Claude Code gives it no Edit and no Write tool, and hooks/agent_guard.py blocks the edit tool of a program that always has one. chrome: a chat that can work in a new tab of the owner's Chrome, with the logins of the owner. Claude Code gets the Claude in Chrome extension and ToolSearch, on top of `tools`. Codex has no such tab. A change of a text or of a contract raises the version of its mode.",
  "modes": {
   "implementer-build": {
-   "version": "1.8.0",
+   "version": "1.8.1",
    "role": "implementer",
    "start": "headless",
    "job": "Build one item, test first, and commit it",
@@ -17,7 +17,7 @@
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix": {
-   "version": "1.10.0",
+   "version": "1.10.1",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -32,7 +32,7 @@
    "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-comments": {
-   "version": "1.5.1",
+   "version": "1.5.2",
    "role": "implementer",
    "start": "headless",
    "job": "Answer each review comment of the owner on the PR",
@@ -47,7 +47,7 @@
    "returns": ["status", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix-comments": {
-   "version": "1.7.1",
+   "version": "1.7.2",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review in a comment run",

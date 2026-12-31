@@ -12,6 +12,7 @@ import roles
 import service
 
 EVERY = float(os.environ.get("IRS_HOME_EVERY", 240))  # seconds between two looks for a new version: at least one in 5 minutes, also when the update takes some time
+LINK_DAYS = 30  # how long the name of a deleted copy stays as a link to a newer version
 LOAD = """import importlib, sys
 from pathlib import Path
 folders = [Path(sys.argv[1]) / "home", Path(sys.argv[1]) / "skills" / "shipit"]
@@ -114,10 +115,16 @@ class Versions:
         boot.write(self.folder, {**boot.read(self.folder), "tries": 0})
 
     def prune(self, used=()):
-        """Delete the copies that no start and no process needs. used: the files of the builds that are not at their end."""
+        """Delete the copies that no start and no process needs. used: the files of the builds that are not at their end.
+        A deleted copy leaves a link with its name to this version, for LINK_DAYS: the conversation of a chat from before still has the old paths of act.py and of the proof script."""
         state = boot.read(self.folder)
         processes = subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True, errors="replace").stdout
         for copy in (self.folder / "versions").glob("*"):
             path = str(copy)
-            if copy.name not in (self.running, self.pending, state["good"], state["next"]) and path not in processes and not any(path in x for x in used):
+            if copy.is_symlink():
+                if time.time() - copy.lstat().st_mtime > LINK_DAYS * 86400:
+                    copy.unlink(missing_ok=True)
+            elif copy.name not in (self.running, self.pending, state["good"], state["next"]) and path not in processes and not any(path in x for x in used):
                 shutil.rmtree(copy, ignore_errors=True)
+                if not copy.exists() and (self.folder / "versions" / self.running).is_dir():
+                    copy.symlink_to(self.running)  # a later version makes that copy a link too, so the chain ends at the version that runs

@@ -170,6 +170,20 @@ def test_a_reviewer_that_changes_the_repo_gives_no_pr(tmp_path, name, change):
     assert r["state"] == "not clean" and "the reviewer (review-1) changed the repo" in r["reason"] and not published(w), w.out
 
 
+def test_a_git_hook_of_the_owner_does_not_run_in_a_review(tmp_path, name):
+    """A reviewer tries a merge or a checkout in a temporary folder. A hook of the Mac must not change the repo then. The implementer keeps the hooks: one of them looks for secrets."""
+    trial = "git worktree add -q --detach ../trial HEAD && git worktree remove ../trial"
+    w = world(tmp_path, name, {"impl-1": {**CODE, "script": trial}, "review-1": {**CLEAN, "script": trial}})
+    ran = tmp_path / "hook-ran"
+    hook = w.app / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f'#!/bin/sh\necho "$IRS_ROLE" >> "{ran}"\n')
+    hook.chmod(0o755)
+    r = w.build()
+    assert r["state"] == "pr" and ran.read_text().split() == ["implementer"], w.out
+    assert all(x["env"].get("GIT_CONFIG_KEY_1") == "core.hooksPath" for x in w.all_calls() if x["label"] != "impl-1") and len(w.all_calls()) == 3
+
+
 def test_a_reviewer_cannot_use_the_edit_tool(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": CODE, "review-1": {**CLEAN, "edit": "README.md"}})
     r = w.build()
@@ -386,6 +400,36 @@ def test_a_work_chat_build_saves_a_report_with_no_security_text(tmp_path, name):
     text = c.report()
     assert f"sessions of {providers.name(name)}, each" in text and "security finding (text not in the report)" in text
     assert "SECRETPICK" not in text and SECURITY["answer"]["findings"][0]["title"] not in text
+
+
+@pytest.mark.parametrize("task", ["merge main", "a later change"])
+def test_the_security_review_does_not_read_again_the_code_that_a_merge_of_main_brought(tmp_path, name, task):
+    """A build that merges main, because the task says so or because the builder did it. The PR had its reviews, and the code of main had them in its own PR."""
+    from test_work import TASK, Chat
+
+    c = Chat(tmp_path, {"impl-1": CODE, "review-1": CLEAN}, provider=name)
+    assert c.work()["state"] == "pr", c.out
+    c.git("checkout", "-q", "--detach", "origin/main")
+    (c.app / "main_code.py").write_text("main\n")
+    c.git("add", "-A")
+    c.git("commit", "-q", "-m", "main")
+    c.git("push", "-q", "origin", "HEAD:main")
+    c.git("checkout", "-q", "work-x-1")
+    merge = "git merge -q --no-edit origin/main"
+    c.cfg({"impl-1": {"script": merge, "files": {"src/c.py": "c\n"}}, "review-1": CLEAN})
+    assert c.work(TASK.replace("purpose:", "merge main: yes\npurpose:") if task == "merge main" else TASK)["state"] == "pr", c.out
+    read = c.security_calls()[-1]["prompt"]
+    assert len(c.security_calls()) == 2 and "+++ b/src/c.py" in read and "main_code.py" not in read and "+++ b/src/a.py" not in read
+    assert ("- src/a.py" in c.calls()[-1]["prompt"]) == (task == "merge main")  # the reviewer of a merge of main still reads the whole PR
+    assert "- Security review: done, and no finding is open. It read what this build changed, not the code that the merge of main brought" in c.pr()["body"]
+    c.git("checkout", "-q", "--detach", "origin/main")
+    (c.app / "main_code.py").write_text("main 2\n")
+    c.git("commit", "-q", "-am", "main 2")
+    c.git("push", "-q", "origin", "HEAD:main")
+    c.git("checkout", "-q", "work-x-1")
+    c.cfg({"impl-1": {"script": merge}, "review-1": CLEAN})  # only the merge: the security review has nothing to read
+    assert c.work(TASK.replace("purpose:", "merge main: yes\npurpose:"))["state"] == "pr", c.out
+    assert len(c.security_calls()) == 2 and "- Security review: not needed, because besides the merge of main, only documents" in c.pr()["body"]
 
 
 def test_a_failed_work_chat_build_saves_a_report(tmp_path, name):
