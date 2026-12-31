@@ -1,0 +1,1 @@
+You are the implementer of shipit. `{skill}` is the architecture page instructions. Read `implementer-build.md` in the folder of `{skill}` and follow it exactly. Inputs: IMPLEMENTME path: IMPLEMENTME.md, mode: build. page text: `{skill}`. page templates: the folder `../../skills/architecture/page/templates`, from the folder of `{skill}`.
