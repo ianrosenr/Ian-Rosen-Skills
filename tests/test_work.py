@@ -132,6 +132,7 @@ def test_a_fix_of_only_text_gets_a_review_too(chat):
 
 def test_a_change_of_documents_gets_no_security_review(chat):
     c = chat({"impl-1": WORDS, "review-1": {"answer": {"verdict": "clean"}}})
+    (c.place / "work.json").write_text("{}")  # an earlier build of the chat: the change gets the full review
     assert c.work()["state"] == "pr" and not c.security_calls()
     assert "security-1: not needed" in (c.place / "steps.log").read_text()
     assert "Security review: not needed" in c.pr()["body"] and "Only documentation changed" in c.pr()["body"]
@@ -354,6 +355,16 @@ def test_a_later_change_updates_a_pr_in_the_old_form():
     assert "## Proof: a real run\n### r" in after and "## Before you merge\n- old line\n- one\n" in after and "## Summary" not in after
     docs = work_body.add(after, TASK, "s3", ["- c"], pr_body.proof({}, False))
     assert "Only documentation" not in docs and "- old line\n- one\n" in docs
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("`README.md` names `PORT`.", "`README.md` names `PORT`."), ("``a ` b`` is code.", "``a ` b`` is code."), ("#156 is merged.", "#156 is merged."),
+    ("## Done\nnow.", "Done now."), ("```py\nx = 1", "py x = 1"), ("~~~~\nx", "x"), ("  # ``` ## Done", "Done"),
+])
+def test_the_text_of_an_agent_keeps_its_code_names_and_starts_no_block(text, kept):
+    spec = TASK.replace("The owner asked for x.", "`x` is slow.")
+    body = work_body.new(spec, text, ["- a"], "## Proof")
+    assert body.startswith(f"## Summary\n{kept}\n\n## Why\n`x` is slow.\n\n## Reviews\n")
 
 
 def test_a_work_pr_keeps_why_short():

@@ -86,6 +86,20 @@ def test_a_pr_from_a_fork_never_merges_alone(repo):
     assert plan_pr.merge(fork, repo, timeout=0) == (False, "#7 is from a fork") and not calls(repo, "pr", "merge")
 
 
+@pytest.mark.parametrize("record", [{"push": "work-x-1"}, {"push": "other", "pr": "7"}], ids=["by its branch", "by its number"])
+def test_a_pr_that_the_local_record_marks_as_unread_never_merges_alone(repo, record):
+    place = repo / ".git" / "shipit" / "work" / "x"
+    place.mkdir(parents=True)
+    (place / "work.json").write_text(json.dumps({"unreviewed": True, **record}))
+    open_pr = {**pr("docs/x.md"), "number": 7, "headRefName": "work-x-1", "body": "## Reviews\n"}
+    assert plan_pr.merge_open([open_pr], "", repo) == ([], False) and not calls(repo, "pr", "merge")
+
+
+def test_a_pr_that_no_reviewer_read_never_merges_alone(repo):
+    unread = {**pr("docs/x.md"), "headRefName": "work-x-1", "body": "## Reviews\n- No reviewer read this change, and no security review ran. Why: only documentation changed.\n"}
+    assert plan_pr.merge_open([unread], "", repo) == ([], False) and not calls(repo, "pr", "merge")
+
+
 def test_a_code_file_failed_checks_or_the_off_file_leave_the_pr_for_the_owner(repo):
     ok, why = plan_pr.merge(pr("plan.md", "src/app/main.py"), repo, timeout=0)
     assert not ok and "src/app/main.py" in why

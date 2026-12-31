@@ -13,7 +13,6 @@ Ctrl+C one time: the running agent finishes, then the build pauses. Two times: t
 
 import argparse
 import datetime
-import hashlib
 import json
 import re
 import subprocess
@@ -42,7 +41,7 @@ from plan_md import check_items
 from repo_state import differences, repo_state
 from rounds import Rounds, changed_files, changes_code
 from run_lock import one_build
-from run_record import BUILT, FAILED, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED, End, State, archive, can_continue, read_json, write_json
+from run_record import BUILT, FAILED, NOT_CLEAN, OUTDATED, PAUSED, PR, SETTLED, STOPPED, End, State, archive, can_continue, plan_hash, read_json, write_json
 from shell import Stop, common_dir, run
 from worktrees import save_partial
 
@@ -217,6 +216,8 @@ class Build:
     def finish(self, end):
         """Write result.json first, then the report. A report that fails never hides the result."""
         state, ended = self.state, NOW()
+        if end.state in SETTLED and (plan := self.wt / "IMPLEMENTME.md").exists():
+            state.save(settled=plan_hash(plan.read_text()))  # as it is now: a change by the build is no correction
         facts = self.facts(end, ended)
         answers = facts["answers"]
         path = self.run_dir / "report.md"
@@ -272,7 +273,7 @@ class ItemBuild(Build):
         self.title = re.sub(r"^#\s*(T-\d+:\s*)?", "", text.splitlines()[0]).strip()
         self.line = next((x[2:] for x in text.splitlines() if x.startswith("> ")), f"- [ ] {self.item}: {self.title}")
         self.goal = text.split("## Change", 1)[-1].split("\n## ", 1)[0].strip().split("\n")[0]
-        plan = hashlib.sha256(re.sub(r"(?m)^issue: .*$", "", text).encode()).hexdigest()  # another plan is another build
+        plan = plan_hash(text)
         go_on = publishing or (unfinished and old.get("plan") == plan)
         earlier = (run_dir / "state.json").exists() or (run_dir / "report.md").exists()
         dirty = [x for x in run("git", "status", "--porcelain", "--untracked-files=no", cwd=self.wt).splitlines() if not x.endswith("IMPLEMENTME.md")]
@@ -282,6 +283,8 @@ class ItemBuild(Build):
         if go_on:
             return
         start = self.on or run("git", "merge-base", "origin/main", "HEAD", cwd=self.wt)
+        if old.get("on") and not old.get("landed") and not self.on:  # the earlier build was on a PR that is merged now: start from main
+            start = run("git", "rev-parse", "origin/main", cwd=self.wt)
         if earlier or re.search(r"(?m)^issue: #\d", text):  # the commits of the earlier build stay on a branch, and this one starts from zero
             if kept := save_partial(self.wt, start, "earlier-build"):
                 self.state["old_branches"].append(kept)

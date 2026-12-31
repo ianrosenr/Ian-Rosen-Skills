@@ -34,6 +34,7 @@ from models import Models  # noqa: E402
 import usage_stop  # noqa: E402
 from build_world import BUG, CLEAN, CODE, FAKES, World, found  # noqa: E402
 from contracts import MODES, rules_text, session_env  # noqa: E402
+from run_record import corrected  # noqa: E402
 
 NAMES = list(providers.PROVIDERS)
 HEADLESS = [m for m, c in MODES.items() if c["start"] == "headless"]
@@ -200,6 +201,37 @@ def test_the_build_of_a_work_chat_gives_the_same_line_and_major_steps(tmp_path, 
     assert sorted(text for _, text in item_steps.of_run(w.place)) == sorted(["The code is written.", "The checks of the repo passed.", "Review 1 started.", "Review 1: no problem found.", "Security review: no problem found.", "The PR is open."])
     state = json.loads((w.place / "state.json").read_text())
     assert state["pr_at"] and all(state["agents"][x]["at"] for x in ("impl-1", "review-1"))  # the page reads when each one started
+
+
+@pytest.mark.parametrize("path", ["documentation", "small"])
+def test_a_safe_change_of_a_work_chat_gets_its_pr_with_no_reviewer(tmp_path, name, path):
+    """The path with no review. The small one asks the finished builder session for the proof."""
+    from test_work import Chat
+
+    proof = {"item": "Done when 1: x", "kind": "run", "did": "I ran a.", "command": "python3 src/a.py", "output": "x", "fails_without": "pytest -> 1 failed"}
+    answer = {"status": "done", "summary": "The app says x.", "proof": [proof], "real_run": {"did": "I ran a.", "command": "python3 src/a.py", "output": "x"}, "before_you_merge": ["Nothing is deleted."]}
+    files = {"README.md": "new\n"} if path == "documentation" else {"src/a.py": "b\n", "tests/test_a.py": "def test_a():\n    pass\n"}
+    w = Chat(tmp_path, {"impl-1": {"files": files, "answer": {"status": "done", "summary": "The app says x."}, "resumed": answer}}, provider=name)
+    (w.app / "AGENTS.md").write_text("## Checks\n- `true`\n- Test command: `true`\n")
+    (w.app / ".github").mkdir()
+    (w.app / ".github" / "shipit-critical.txt").write_text("app/pay/  money\n")
+    w.git("add", "-A")
+    w.git("commit", "-q", "-m", "checks")
+    w.git("push", "-q", "origin", "HEAD:main")
+    assert w.work()["state"] == "pr", w.out
+    assert json.loads((w.place / "path.json").read_text())["path"] == path, (w.place / "steps.log").read_text()
+    assert w.labels() == ["impl-1"] + ["impl-1+"] * (path == "small") and not w.security_calls()
+    assert "No reviewer read this change" in w.pr()["body"]
+
+
+def test_a_corrected_plan_of_a_failed_build_builds_again(tmp_path, name):
+    w = world(tmp_path, name, {"impl-1": {**CODE, "answer": {"status": "andon", "andon": {"question": "Which colour?"}}}})
+    assert w.build()["state"] == "andon" and not corrected(w.R, w.app), w.out  # the same plan, also with the `issue:` line of the build
+    plan = w.app / "IMPLEMENTME.md"
+    plan.write_text(plan.read_text().replace("It adds x.", "It adds x in red."))
+    assert corrected(w.R, w.app)
+    w.cfg({"impl-1": CODE, "review-1": CLEAN})
+    assert w.build()["state"] == "pr" and not corrected(w.R, w.app), w.out
 
 
 # ---------------------------------------------------------------- each mode starts with its contract

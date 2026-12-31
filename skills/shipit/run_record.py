@@ -1,6 +1,10 @@
 """The files of one item build in its run dir: state.json (what is done), result.json (how it ended) and the JSON of each agent."""
 
+import hashlib
 import json
+import re
+
+from implementme_md import questions_none
 
 # How a build can end. result.json has one of these in `state`.
 PR = "pr"  # the last review is clean and the PR is open. In comment mode: pushed and answered
@@ -59,6 +63,26 @@ def result(run_dir):
 def can_continue(run_dir):
     """True when a build started here and did not come to an end that only the owner can change."""
     return (run_dir / "state.json").exists() and result(run_dir).get("state") not in (PR, *SETTLED)
+
+
+def plan_hash(text):
+    """The hash of an IMPLEMENTME.md: another plan is another build. The `issue:` line does not count: the build writes it."""
+    return hashlib.sha256(re.sub(r"(?m)^issue: .*$", "", text).encode()).hexdigest()
+
+
+def corrected(run_dir, wt):
+    """The hash of the plan in wt when the owner can build it again, else "". The build in run_dir ended in SETTLED, and the plan
+    is another one than the plan of that build and has no open question."""
+    plan, state = wt / "IMPLEMENTME.md", read_json(run_dir / "state.json")
+    if result(run_dir).get("state") not in SETTLED or not state or not plan.exists():
+        return ""
+    old = [state.get("settled")]
+    if not old[0]:  # a build from before `settled`: its copy of the plan has the `issue:` line that the build put in
+        copy = run_dir / "IMPLEMENTME.md"
+        old = [state.get("plan"), plan_hash(copy.read_text()) if copy.exists() else None]
+    text = plan.read_text()
+    now = plan_hash(text)
+    return now if now not in old and questions_none(text) else ""
 
 
 def archive(run_dir):

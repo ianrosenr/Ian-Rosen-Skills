@@ -43,7 +43,7 @@ from item_prs import ItemPrs
 from wave_report import HELD
 from plan_input import plan_input
 from plan_md import find_ahead, find_wave, parse_plan
-from run_record import BUILT, OUTDATED, PR, SETTLED, archive, can_continue, read_json, write_json
+from run_record import BUILT, OUTDATED, PR, SETTLED, archive, can_continue, corrected, read_json, write_json
 from run_record import result as build_result
 from sessions import headless, session, stop_all
 from shell import Stop, common_dir, run, stop
@@ -90,6 +90,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     one_wave(this_full, top, log, stop_file)
     stop_file.unlink(missing_ok=True)
     started(stop_file)
+    began = time.time()
     worktrees = top.parent / f"{top.name}-worktrees"
     this_repo = this_full.split("/")[-1]
     # An item built in another repo: its PR body says this line (build.py). Several apps can share
@@ -181,7 +182,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
     def look(again):
         """Read main, plan.md and the PRs. Start each session that can start now. Return the data of the summary."""
         # Read the PRs before main. A PR that merges between the two then shows as open, and its files stay held for one more look.
-        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft,isCrossRepository", cwd=top))
+        open_prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,url,files,isDraft,isCrossRepository,body", cwd=top))
         run("git", "fetch", "-q", "--prune", "origin", cwd=top)
         if not again and run("git", "branch", "--show-current", cwd=top) == "main":
             run("git", "merge", "-q", "--ff-only", "origin/main", cwd=top, check=False)  # only at the start. Changes of the owner -> main stays
@@ -239,6 +240,12 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             base[tid] = "origin/main"
             wt[tid] = root[tid].parent / f"{root[tid].name}-worktrees" / (f"{this_repo}-{tid}" if name else tid)
         shipit = lambda tid: commons[tid] / "shipit" / tid  # noqa: E731
+
+        def build_again(tid):
+            """True when the plan of a failed item was corrected before this run, and no chat of the item works now.
+            A correction during the run waits for the next run: a chat can still write the plan."""
+            chats = os.environ.get("IRS_CHATS_FILE")  # shipit home writes there the items whose chat works, at each change
+            return not (chats and tid in (read_json(Path(chats)) or {}).get("items", [])) and bool(corrected(shipit(tid), wt[tid])) and (wt[tid] / "IMPLEMENTME.md").stat().st_mtime < began
 
         def saved_pr(tid):
             """The PR of the item that a run saw open. A later run must know it: the owner merges after the end of the run.
@@ -320,6 +327,8 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
                 continue
             elif wt[tid].exists() and can_continue(shipit(tid)):  # a build that stopped or failed: build.py continues at the next step
                 planned.append(tid)
+            elif build_again(tid):  # the plan of a failed build is corrected: build.py starts from zero
+                planned.append(tid)
             elif wt[tid].exists() and build_result(shipit(tid)).get("state") in SETTLED:
                 summary.append(build_line(tid, build_result(shipit(tid))))
             elif wt[tid].exists() and (shipit(tid) / "report.md").exists():  # a build of shipit 1
@@ -397,7 +406,7 @@ def run_wave(show=lambda tid, state, detail, name="": None, started=lambda stop_
             if tid in jobs or tid in ended:
                 continue
             result = build_result(shipit(tid)) if on_top.get(ahead[tid]) == tid else {}
-            if result.get("state") in SETTLED:
+            if result.get("state") in SETTLED and not build_again(tid):
                 summary.append(build_line(tid, result))
             elif result.get("state") == BUILT:
                 summary.append({"item": tid, "state": "planned", "detail": built_on(ahead[tid])})

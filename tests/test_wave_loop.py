@@ -93,6 +93,11 @@ if not plan:
             (tmp / "prs.new").write_text(json.dumps(prs))
             (tmp / "prs.new").replace(tmp / "prs.json")  # a reader never sees half a file
     ends = {"pr": {"result": "clean after round 1", "url": f"https://x/pull/{tid[2:]}", "checks": "checks: pass" if Path(".github/workflows").exists() else "checks: none (repo has no CI)"}}
+    if result in ("not clean", "andon", "failing"):  # as build.py: the plan as it is at the end
+        sys.path.insert(0, os.environ["SHIPIT"])
+        import run_record
+        saved = {**state, **({"on": on} if on else {}), "settled": run_record.plan_hash(Path("IMPLEMENTME.md").read_text())}
+        (run_dir / "state.json").write_text(json.dumps(saved))
     if result != "no result":
         (run_dir / "result.json").write_text(json.dumps({"state": result, "reason": "round 3 findings", "next": "Ask Claude", "usd": 1, "minutes": 2, **ends.get(result, {})}))
 event("end")
@@ -345,6 +350,64 @@ def test_failed_and_not_clean_items_stop_once_and_the_other_items_continue(world
     w.until(lambda: w.pr_open("T-5"))
     out = states(w.end())
     assert out["T-3"] == "not clean" and out["T-5"] == "PR, no CI" and w.count("build", "T-3") == 1
+
+
+def correct(w, tid, cfg):
+    """The owner corrects the plan of an item. Its next build ends as cfg says."""
+    plan = w.tmp / "app-worktrees" / tid / "IMPLEMENTME.md"
+    plan.write_text(plan.read_text().replace("## Questions", "The corrected part.\n\n## Questions"))
+    (w.tmp / "cfg.json").write_text(json.dumps({**json.loads((w.tmp / "cfg.json").read_text()), tid: cfg}))
+
+
+def test_a_corrected_plan_builds_the_failed_item_again(world):
+    w = world(["T-1: a (after: none)"], {"T-1": {"result": "not clean"}})
+    assert states(w.end(w.start())) == {"T-1": "not clean"}
+    assert states(w.end(w.start())) == {"T-1": "not clean"} and w.count("build", "T-1") == 1
+    correct(w, "T-1", {})
+    assert states(w.end(w.start())) == {"T-1": "PR, no CI"} and w.count("build", "T-1") == 2 and w.count("plan", "T-1") == 1
+
+
+def test_a_corrected_plan_builds_an_item_on_an_open_pr_again(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: T-1)"], {"T-1": code("n1"), "T-2": {**code("n2"), "result": "andon"}})
+    assert states(w.end(w.start()))["T-2"] == "andon"
+    assert states(w.end(w.start()))["T-2"] == "andon" and w.count("build", "T-2") == 1
+    correct(w, "T-2", code("n2"))
+    assert states(w.end(w.start()))["T-2"] == "planned" and w.count("build", "T-2") == 2 and w.count("plan", "T-2") == 1
+
+
+def test_a_run_leaves_a_corrected_item_whose_chat_works(world, monkeypatch, tmp_path):
+    w = world(["T-1: a (after: none)"], {"T-1": {"result": "not clean"}})
+    w.end(w.start())
+    correct(w, "T-1", {})
+    (tmp_path / "chats.json").write_text('{"items": ["T-1"]}')  # shipit home: the chat of T-1 works
+    monkeypatch.setenv("IRS_CHATS_FILE", str(tmp_path / "chats.json"))
+    assert states(w.end(w.start())) == {"T-1": "not clean"} and w.count("build", "T-1") == 1
+    (tmp_path / "chats.json").write_text('{"items": []}')
+    assert states(w.end(w.start())) == {"T-1": "PR, no CI"} and w.count("build", "T-1") == 2
+
+
+def test_a_chat_that_starts_during_a_run_keeps_the_waiting_corrected_item(world, monkeypatch, tmp_path):
+    shared = {"result": "not clean", "touch": ["src/a.py"]}
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": shared, "T-2": shared})
+    monkeypatch.setenv("IRS_CHATS_FILE", str(tmp_path / "chats.json"))
+    w.end(w.start())
+    correct(w, "T-1", {"build": 2})
+    correct(w, "T-2", {})
+    w.start()
+    w.until(lambda: w.count("build", "T-1") == 2)  # T-2 waits: T-1 holds the file
+    (tmp_path / "chats.json").write_text('{"items": ["T-2"]}')  # the chat of T-2 starts to work
+    assert states(w.end()) == {"T-1": "PR, no CI", "T-2": "not clean"} and w.count("build", "T-2") == 1
+
+
+def test_a_plan_that_is_corrected_during_a_run_waits_for_the_next_run(world):
+    w = world(["T-1: a (after: none)", "T-2: b (after: none)"], {"T-1": {"result": "not clean"}, "T-2": {"result": "failing"}})
+    w.end(w.start())
+    correct(w, "T-2", {"build": 3})
+    w.start()
+    w.until(lambda: w.count("build", "T-2") == 2)
+    correct(w, "T-1", {})
+    assert states(w.end()) == {"T-1": "not clean", "T-2": "PR, no CI"} and w.count("build", "T-1") == 1
+    assert states(w.end(w.start()))["T-1"] == "PR, no CI" and w.count("build", "T-1") == 2
 
 
 def test_restart_after_a_kill_does_not_lose_or_double_work(world):
