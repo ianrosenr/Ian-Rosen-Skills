@@ -8,14 +8,14 @@ import time
 
 import usage_stop
 from conflict_pr import automatic
-from correction import CORRECTED, FAILED, QUESTION, WORKS, in_use, state_file
-from corrections import USED, Corrections
-from repos import ITEM_BRANCH, git
+from correction import CORRECTED, FAILED, QUESTION, WORKS, state_file
+from corrections import OFF, SOON, USED, Corrections
+from repos import git
 from run_record import read_json
 from shell import Stop
 
 CALM = 60  # seconds that a conflict stays the same before a start: the owner can merge more, or press Stop
-SOON, LATER, OFF = "soon", "later", "off"
+LATER = "later"
 WORDS = {WORKS: "an agent corrects its conflict with main", SOON: "its conflict with main is corrected soon"}  # the rows under Working
 
 
@@ -38,7 +38,7 @@ class Conflicts(Corrections):
 
     def about(self, repo, look, p, chats, runs, cards):
         """(kind, why) of a PR with a conflict. cards: the cards of all repos. chats: the chats of the app that work now, or that ended with a question. runs: the runs of shipit for one PR."""
-        number, branch = p["number"], p["headRefName"]
+        number = p["number"]
         state, main = read_json(state_file(repo.common, number)) or {}, git(repo.folder, "rev-parse", "-q", "--verify", "origin/main")
         if self.works(repo, number, state):
             return WORKS, ""
@@ -56,15 +56,7 @@ class Conflicts(Corrections):
                     return LATER, f"Your usage limit is reached. The app corrects it by itself after {usage_stop.clock(again)}."
         if (repo.common / "shipit" / "wave-stop").exists():
             return OFF, "You pressed Stop in this repo, so the app does not correct it."
-        item = ITEM_BRANCH.match(branch)
-        tid = f"T-{item[1]}" if item and item[1] else None
-        if any(r["item"] == tid and r["group"] == "works" for r in look["rows"]):
-            return USED, tid
-        if self.used(repo, look["rows"], p, chats, runs, cards):
-            return USED, ""
-        if reason := in_use(repo.folder, branch):
-            return OFF, f"The app does not correct it now: {reason}."
-        return SOON, ""
+        return self.free(repo, look, p, chats, runs, cards)
 
     # ------------------------------------------------------------ what the owner sees
 
