@@ -242,6 +242,7 @@ A PR of a work chat has the same form as a PR of shipit:
 
 - The full check of each result, with its commands and output, is not in the PR. It is in `proof-check.md` in the run folder, `.git/shipit/work/<name of the folder of the chat>/`. Its pictures are there too.
 - A later change adds its proof and its lines. No earlier line of `## Before you merge` is lost.
+- A later change can make the earlier summary and proof false, for example a second design that replaces the first one. The chat then puts the line `replaces: yes` in its instructions. The PR shows only the summary and the proof of that change. `## Reviews` and `## Before you merge` keep each line.
 - The reviewer makes the proof, or the implementer when no reviewer reads the change. `work.py` writes it in the PR. The agent of the chat must run a script (`skills/shipit/pr_proof.py`) on the text of the PR before it says that the work is done. In most repos this is a rule in its text, not a lock.
 - In the repo of these skills it is also a check on GitHub with the name `proof` (`.github/workflows/proof.yml`). It fails for each PR with no proof, from any tool, and says what is missing. It runs again when the text of the PR changes.
 - A failed check stops the merge only when the rules of the repo require that check. Before that, GitHub shows it in red, and **Merge** still works.

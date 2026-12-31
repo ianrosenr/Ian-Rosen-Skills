@@ -68,7 +68,7 @@ class Agents:
         self.say(f"{label}: started")
         said, stopped = self.start(label, text)
         data = answer(mode, out)
-        if not data and not stopped and "full" not in self.last:
+        if not data and not stopped and "full" not in self.last and self.state["sessions"][-1].get("id"):  # no id: shipit stopped the session, so nothing can be asked
             self.note(f"{label} gave no valid JSON, so shipit asked for it one more time")
             data = self.ask(label, f"Your work is done, but {out} has no valid JSON: {'the file does not have the form of your Return part' if out.exists() else 'there is no file'}.\n"
                                    f"Save your JSON there now, in the form of your Return part. Check it with `python3 -m json.tool {out} >/dev/null && echo saved`.\nDo no other work: run no test and read no file.")

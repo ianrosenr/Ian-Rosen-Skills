@@ -150,6 +150,7 @@ def test_the_time_limit_of_the_contract_stops_the_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "sleep": 60}})
     r = w.build(patch=SHORT)
     assert r["state"] == "failed" and "did not end after" in r["reason"] and not published(w), w.out
+    assert "asked for it one more time" not in (w.R / "report.md").read_text()  # shipit stopped the session, so it asked nothing
     assert subprocess.run(["pgrep", "-f", str(tmp_path / "bin" / name)], capture_output=True).returncode == 1
 
 
