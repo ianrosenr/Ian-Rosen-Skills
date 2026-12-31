@@ -38,6 +38,8 @@ def copy(folder, source):
     """Copy a version into the folder of the app, one time. Return its id."""
     name = ident(source)
     target = folder / "versions" / name
+    if target.is_symlink():  # the name of a deleted copy (versions.py, prune). This version is back, and it needs its own files
+        target.unlink()
     if not target.is_dir():
         part = folder / "versions" / f".{name}.part"
         shutil.rmtree(part, ignore_errors=True)

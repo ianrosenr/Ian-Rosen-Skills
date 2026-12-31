@@ -322,7 +322,7 @@ Builds, runs of shipit, corrections of conflicts and failed checks, and a questi
 
 A version counts as one that starts correctly after its page started and it answered for 30 seconds. Only then the app deletes the older copies. The window names a bad version until a newer one starts correctly.
 
-Each version is a copy in `~/.claude/shipit/home-app/versions/`. `home/boot.py` starts one of them. The app deletes a copy when nothing uses it. This folder is not the folder of a chat, so the sandbox of an agent cannot write what the app runs.
+Each version is a copy in `~/.claude/shipit/home-app/versions/`. `home/boot.py` starts one of them. The app deletes a copy when nothing uses it. The name of a deleted copy stays for 30 days, as a link to the version that runs. So a path of `act.py` or of the proof script that a chat got from an earlier version still works. This folder is not the folder of a chat, so the sandbox of an agent cannot write what the app runs.
 
 ## How "Waiting on you" works
 The app reads the list again every 3 seconds, and asks GitHub once a minute. It also asks when a build of a work chat ends.

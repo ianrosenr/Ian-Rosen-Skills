@@ -190,6 +190,34 @@ def test_a_chat_of_an_earlier_version_gets_the_paths_of_this_one(h, w, tmp_path)
         close(x)
 
 
+def test_the_path_of_a_deleted_version_gives_the_files_of_the_version_that_runs(tmp_path):
+    """The conversation of a chat keeps the paths of act.py and of the proof script of the version that started it."""
+    for name in ("old", "busy", "new"):
+        (tmp_path / "versions" / name / "home").mkdir(parents=True)
+        (tmp_path / "versions" / name / "home" / "act.py").write_text(name)
+    boot.write(tmp_path, {**boot.read(tmp_path), "good": "new"})
+    x = versions.Versions(tmp_path, "new")
+    x.prune([str(tmp_path / "versions" / "busy" / "skills" / "shipit" / "work.py")])  # a build still uses `busy`
+    assert (tmp_path / "versions" / "old").is_symlink() and (tmp_path / "versions" / "old" / "home" / "act.py").read_text() == "new"
+    assert not (tmp_path / "versions" / "busy").is_symlink() and (tmp_path / "versions" / "busy" / "home" / "act.py").read_text() == "busy"
+    (tmp_path / "versions" / "newest" / "home").mkdir(parents=True)
+    (tmp_path / "versions" / "newest" / "home" / "act.py").write_text("newest")
+    boot.write(tmp_path, {**boot.read(tmp_path), "good": "newest"})
+    versions.Versions(tmp_path, "newest").prune()
+    assert [(tmp_path / "versions" / name / "home" / "act.py").read_text() for name in ("old", "busy", "new")] == ["newest"] * 3  # a link to a link
+    os.utime(tmp_path / "versions" / "old", (0, 0), follow_symlinks=False)
+    versions.Versions(tmp_path, "newest").prune()
+    assert not (tmp_path / "versions" / "old").is_symlink() and (tmp_path / "versions" / "new").is_symlink()  # an old link goes away
+    (tmp_path / "source" / "home").mkdir(parents=True)
+    (tmp_path / "source" / "home" / "act.py").write_text("back")
+    (tmp_path / "source").rename(tmp_path / "new-source")
+    name = boot.copy(tmp_path, tmp_path / "new-source")
+    (tmp_path / "versions" / name).rename(tmp_path / "kept")
+    (tmp_path / "versions" / name).symlink_to("newest")
+    assert boot.copy(tmp_path, tmp_path / "new-source") == name and not (tmp_path / "versions" / name).is_symlink()  # a version that comes back gets its own files
+    assert (tmp_path / "versions" / name / "home" / "act.py").read_text() == "back"
+
+
 def test_a_queued_message_of_the_app_that_fails_waits_for_the_next_message(h, tmp_path):
     chat = h.chats.add("app:gone", "Gone", tmp_path / "gone", repo="app")  # no folder: the program cannot start
     h.versions.pending = "new"
