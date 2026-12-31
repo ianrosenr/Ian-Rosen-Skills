@@ -74,13 +74,14 @@ class Cards(HTMLParser):
 
     def __init__(self, page):
         super().__init__()
-        self.scripts, self.links, self.cards, self.nav, self.card, self.face = [], [], [], False, None, None
+        self.scripts, self.links, self.ids, self.cards, self.nav, self.card, self.face = [], [], [], [], False, None, None
         self.feed(page)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         classes = (a.get("class") or "").split()
         self.scripts += [name for name in (tag, *a) if name == "script" or name.startswith("on")]
+        self.ids.append(a.get("id"))
         self.nav |= tag == "nav"
         if self.nav and tag == "a":
             self.links.append(a.get("href"))
@@ -104,7 +105,7 @@ class Cards(HTMLParser):
 
 def card_faults(page):
     p = Cards(page)
-    faults = ["script"] * bool(p.scripts) + ["no navigation link"] * ("#cards" not in p.links) + ["no cards"] * (not p.cards)
+    faults = ["script"] * bool(p.scripts) + ["no navigation link"] * ("#cards" not in p.links) + ["no link target"] * ("cards" not in p.ids) + ["no cards"] * (not p.cards)
     return faults + [f"card {n}: no {part}" for n, card in enumerate(p.cards, 1) for part, there in card.items() if not there]
 
 
@@ -116,6 +117,7 @@ def test_the_page_template_has_question_cards_without_a_script():
     ("</body>", "<script></script></body>", "script"),
     ("<body>", '<body onload="x()">', "script"),
     ('href="#cards"', 'href="#changes"', "no navigation link"),
+    ('id="cards"', "", "no link target"),
     ('<input type="checkbox">', "", "card 1: no control"),
     ('<span class="q">', "<span>", "card 1: no q"),
     ('<span class="a">', "<span>", "card 1: no a"),
