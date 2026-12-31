@@ -177,7 +177,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 - Not clean, or the security review did not run -> no push and no PR. The agent says what is wrong.
 - An agent has a question that only you can decide -> the agent of the chat asks you.
 - You want a change after the PR is open -> write it in the same chat. It gets the full review before the push, and goes on the same PR. The chat of the card of that PR is the same chat.
-- A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewers read the whole PR again. The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
+- A work chat can also correct another open PR, or its conflict with main. Give the number of the PR. For a conflict, the reviewer reads the whole PR again. A build merged main, and a reviewer read the PR before -> the security review reads only what that build changed. It does not read again the code that main brought (`security_base` in `work.py`). The app also corrects a new conflict by itself ([how](#when-a-pr-gets-a-conflict)). No reviewer reads that merge.
 - A build goes on when the app stops or starts again. The build itself died -> the app starts it again at the step where it stopped, at most two times.
 - A build uses the files of the version that started it until it ends, also when it starts again after a [new version](#a-new-version-of-the-app).
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.

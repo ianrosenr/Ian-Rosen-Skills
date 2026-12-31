@@ -15,15 +15,17 @@ UNREAD = "- No reviewer read this change, and no security review ran"
 READ_ALL = "- This review read all changes of the PR, also the changes that no reviewer read before"
 
 
-def reviews(answers, security):
-    """The lines that say which reviews ran. answers: the answer of each review, in order. security: the answer of the security review."""
+def reviews(answers, security, after_merge=False):
+    """The lines that say which reviews ran. answers: the answer of each review, in order. security: the answer of the security review.
+    after_merge: the build merged main, and the security review read only what the build changed (work.py, security_base)."""
     out = []
     for k, d in enumerate(answers, 1):
         found = [f for f in d.get("findings") or [] if not str(f.get("id")).startswith("S-")]
         out.append(f"- Review {k}{' (after a correction)' if k > 1 else ''}: {'it found defects' if found else 'clean'}")
     if security.get("skipped"):
-        return [*out, "- Security review: not needed, because only documents, tests, lock files or generated files changed"]
-    return [*out, f"- Security review: done, and no finding is open{'. The change was too large to give all of it to the agent at once' if security.get('partly') else ''}"]
+        return [*out, f"- Security review: not needed, because {'besides the merge of main, ' if after_merge else ''}only documents, tests, lock files or generated files changed"]
+    return [*out, f"- Security review: done, and no finding is open{'. The change was too large to give all of it to the agent at once' if security.get('partly') else ''}"
+                  f"{'. It read what this build changed, not the code that the merge of main brought' if after_merge else ''}"]
 
 
 def unread(why):
