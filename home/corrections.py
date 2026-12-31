@@ -11,13 +11,13 @@ from pathlib import Path
 import conflict_pr
 from actions import gh
 from contracts import ROOT
-from correction import KINDS, WORKS, state_file
+from correction import KINDS, WORKS, in_use, state_file
 from programs import clean_env
 from repos import ITEM_BRANCH, facts
 from run_record import read_json, write_json
 from waiting import card_of
 
-USED = "used"
+USED, OFF, SOON = "used", "off", "soon"
 
 
 class Corrections:
@@ -81,6 +81,18 @@ class Corrections:
         return (repo.name, str(number)) in runs or any(r["item"] == tid and r["group"] == "works" for r in rows) or any(
             str(Path(c["cwd"]).resolve()) in folders or c["repo"] == repo.name and c["item"] in items or (card_of(c, cards) or {}).get("url", "").lower() == url  # the card of a plan in another repo
             for c in chats)
+
+    def free(self, repo, look, p, chats, runs, cards):
+        """(kind, why) of a PR that needs a correction: USED when a run or a chat works on its branch, OFF when the branch is in use on this Mac, else SOON."""
+        item = ITEM_BRANCH.match(p["headRefName"])
+        tid = f"T-{item[1]}" if item and item[1] else None
+        if any(r["item"] == tid and r["group"] == "works" for r in look["rows"]):
+            return USED, tid  # the item of a row of shipit, which shows the agents
+        if self.used(repo, look["rows"], p, chats, runs, cards):
+            return USED, ""
+        if reason := in_use(repo.folder, p["headRefName"]):
+            return OFF, f"The app does not correct it now: {reason}."
+        return SOON, ""
 
     @staticmethod
     def card(look, repo, p, cards, state):

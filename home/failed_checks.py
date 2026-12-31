@@ -9,14 +9,13 @@ import time
 import drafts
 import usage_stop
 from checks import rollup_state
-from correction import CORRECTED, FAILED, WORKS, in_use, state_file
-from corrections import USED, Corrections
-from repos import ITEM_BRANCH
+from correction import CORRECTED, FAILED, WORKS, state_file
+from corrections import OFF, SOON, USED, Corrections
 from run_record import read_json, write_json
 
 TRIES = 2
 SHOWS = 600  # seconds that GitHub can take to show the commit of a correction
-SOON, LATER, WAIT, OFF = "soon", "later", "wait", "off"
+LATER, WAIT = "later", "wait"
 WORDS = {WORKS: "an agent corrects its failed check", SOON: "its failed check is corrected soon"}  # the rows under Working
 
 
@@ -29,7 +28,7 @@ class CheckFixes(Corrections):
 
     def about(self, repo, look, p, chats, runs, cards):
         """(kind, why) of a PR, or None when there is nothing to do or to show. cards: the cards of all repos."""
-        number, branch = p["number"], p["headRefName"]
+        number = p["number"]
         file = state_file(repo.common, number, self.KIND)
         state = read_json(file) or {}
         if self.works(repo, number, state):
@@ -56,15 +55,7 @@ class CheckFixes(Corrections):
             return OFF, "You pressed Stop in this repo, so the app does not correct it."
         if unknown:  # GitHub gave no steps: the check can be a draft gate
             return WAIT, "GitHub does not say yet why the check failed. The app asks again."
-        item = ITEM_BRANCH.match(branch)
-        tid = f"T-{item[1]}" if item and item[1] else None
-        if any(r["item"] == tid and r["group"] == "works" for r in look["rows"]):
-            return USED, tid
-        if self.used(repo, look["rows"], p, chats, runs, cards):
-            return USED, ""
-        if reason := in_use(repo.folder, branch):
-            return OFF, f"The app does not correct it now: {reason}."
-        return SOON, ""
+        return self.free(repo, look, p, chats, runs, cards)
 
     def show(self, looks, repos, chats, runs):
         """Put each PR with a failed check under Working, or on a card with the reason. Return the (repo name, PR number) that can start."""
