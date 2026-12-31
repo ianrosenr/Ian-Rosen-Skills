@@ -35,6 +35,7 @@ import check_news  # noqa: E402
 import held  # noqa: E402
 import holds  # noqa: E402
 import merge_order  # noqa: E402
+import old_container  # noqa: E402
 import page  # noqa: E402
 import pictures  # noqa: E402
 import plan_merge  # noqa: E402
@@ -98,7 +99,7 @@ class Home:
         self.refused: float = -PAUSE  # when the owner said no to a terminal
         self.posts, self.events_pending, self.step_lock, self.restarting = 0, 0, threading.Lock(), threading.Event()  # posts: the requests that change something now
         self.versions = Versions(boot.app_folder(folder), version or boot.ident(HERE.parent), self.wake.set)
-        self.page_version, self.said_version = page.version(), None  # page_version: "" while the container of the page is not the one of this version
+        self.page_version, self.said_version = page.version(), None  # page_version: an open page loads again when it changes
         self.auto = AutoStart(folder / "auto-start.json")
         self.logins = accounts.Logins(self.login_changed)
         self.usage = Usage(folder, self.usage_changed)
@@ -110,7 +111,7 @@ class Home:
         self.merges = plan_merge.PlanMerges(folder / "plan-merges.json", lambda text: self.chats.entry(LEAD, "note", text), self.wake.set)
         self.server = make_server(self, port)
         self.versions.live()  # after the port: a second app that finds it in use must not set the time
-        self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The container has another address
+        self.url = self.page = f"http://127.0.0.1:{self.server.server_port}"  # page: what the window opens. The test container has another address
         self.chosen = Chosen(self.tell_provider)  # it starts with no reading of the usage, so the start of the app does not wait
         self.chats: Chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                             {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen, self.compaction_starts)
@@ -990,7 +991,13 @@ def serve(root):
     running, version = FOLDER / "running.json", os.environ.pop("IRS_HOME_VERSION", "")  # set by boot.py. Else the app gets no new version
     os.environ.pop("IRS_HOME_FOLDER", None)  # an agent that starts a test copy of the app must not get the folder of this one
     try:
+        old_container.free_port(page.PORT)
         home = Home(FOLDER, root, page.PORT, LIST, version)
+    except KeyboardInterrupt:
+        print("shipit home stops.", flush=True)
+        if version:
+            Versions(boot.app_folder(FOLDER), version).not_tried()  # a stop from outside says nothing about the version
+        return None
     except OSError as e:
         if e.errno != errno.EADDRINUSE:  # an error of this version: the start counts
             raise
@@ -1000,29 +1007,20 @@ def serve(root):
     running.touch(mode=0o600)
     running.chmod(0o600)
     running.write_text(json.dumps({"url": home.url, "key": home.doors.agent}))
-    home.page_version = ""  # until the container has the page of this version
     for job in (home.watch, home.check_accounts, home.server.serve_forever):
         threading.Thread(target=job, daemon=True).start()
-    proven, since = not version, None  # proven: this version started correctly. since: when its page started
+    proven, since = not version, time.monotonic()  # proven: this version started correctly
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} shipit home shows the repos in {root}: {', '.join(home.repos) or 'none'}", flush=True)
+    print(f"The page: {page.URL}", flush=True)
     try:
-        page.open_docker()
-        problem = "not started"
         while True:
-            if problem:  # Docker needs some time after the login
-                old, problem = problem, page.start()
-                home.page = home.url if problem else page.URL
-                if problem != old:
-                    print(f"The page: {problem or page.URL}", flush=True)
-                home.page_version = page.version()
-            since = since or time.monotonic()
             if not proven and time.monotonic() - since >= SETTLE and answers(home.url):
                 proven = True  # only now is it the version to go back to, and the old copies can go
                 home.versions.started()
                 home.versions.prune([(c.get("build") or {}).get("script", "") for c in list(home.chats.all.values())])
                 threading.Thread(target=home.versions.follow, daemon=True).start()
-            pause = 10 if problem else GITHUB
-            if home.restarting.wait(pause if proven else min(pause, max(since + SETTLE - time.monotonic(), 1))):
+            # A short wait: a stop signal that another thread gets does not end this wait, and end() runs only after it.
+            if home.restarting.wait(1):
                 print(f"The new version {home.versions.pending} is there. The app starts again.", flush=True)
                 restart.prepare(home)
                 return home.versions.adopt()
@@ -1048,7 +1046,6 @@ def main():
         return None
     if words == ["stop"]:
         service.remove()
-        page.stop()
         print("shipit home is stopped, and does not start at the login any more. The runs of shipit go on. To start it: irs home")
         return None
     if not words and service.FILE.exists() and already_open(running):

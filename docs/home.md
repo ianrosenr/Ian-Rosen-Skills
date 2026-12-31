@@ -20,7 +20,8 @@ irs home
 - Your browser stays logged in for one year. A new browser: press **Let this browser in**, then **Allow** in the dialog of your Mac.
 - `irs home stop` stops the app, and it does not start at the login any more. A run of shipit goes on, and each chat continues at the next start. Each [terminal](#terminals) ends, with its programs.
 - The app gets each merged version of the skills, and starts again by itself for it ([how](#a-new-version-of-the-app)). Builds and runs do not delay that.
-- Docker serves the page at `http://127.0.0.1:4747` (image `shipit-dash`, built again only when a file of the page changed, `home/container/`). The app on the Mac gives the data on port 4749, because a container cannot use the login of your programs. The app opens Docker Desktop when it does not run. No Docker -> the app serves the page itself, on port 4749.
+- The app serves its page itself at `http://127.0.0.1:4747`, with no Docker. The same address with `localhost` goes to it, so you have one login. An open page loads again when a new version has other page files.
+- An earlier version served the page with the container `shipit-dash`. When port 4747 is busy at the start, the app removes that container (`docker rm -f shipit-dash`) and waits for the port. It removes no other container.
 - You need `gh` (logged in), Python 3.12 or later, and one of the two programs: Claude Code or Codex. [Which one works](#claude-and-codex) is your choice.
 
 ## A repo that the app only looks at
@@ -114,7 +115,7 @@ The shell starts in the repo of the item or chat that is open on the right. None
 - **A new version of the skills:** a terminal with a program besides its shell delays the [restart of the app](#a-new-version-of-the-app). The app then closes the idle terminals. It never closes a terminal that runs a program. A program in the background counts, and so does a `claude` that waits for you. A shell that keeps a helper program for its prompt is never idle. The app cannot find out -> the terminal counts as busy. A command that the shell runs itself, with no program (for example `read`), does not count.
 - **Environment:** the app makes it new: `TERM`, `LANG` (UTF-8), `HOME`, `USER`, `SHELL` and a short `PATH`. Your shell files add the rest, as in the Terminal app. No key and no `IRS_` value of the app is in it.
 - **Privacy:** what you type and what shows goes to no file, log, agent or chat. The app keeps the newest 1 MB of output of each terminal in memory, and the terminal modes that older output set (bracketed paste, arrow keys, full screen). Your shell keeps its own history file.
-- **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. The page and the dialog show the same code of 4 digits. Press **Allow** only when they match, and the terminal opens. After a **No**, the app shows no new dialog for 10 seconds. The browser keeps the key. It asks again only when the app does not know the key, or cannot prove itself at a click on **Terminal** (for example after its file of the logins is new).
+- **Who can use it:** only a browser with your login that also has its terminal key. No key of an agent opens a terminal. A browser gets the key at its first **Terminal**: your Mac asks if you pressed **Terminal** now, and says that this browser can then run any command. The page and the dialog show the same code of 4 digits. Press **Allow** only when they match, and the terminal opens. After a **No**, the app shows no new dialog for 10 seconds. The browser keeps the key until the app ends. The app keeps it only in memory. So after each start of the app, your Mac asks again at your next **Terminal**. It also asks again when the app cannot prove itself at a click on **Terminal** (for example after its file of the logins is new).
 - Two windows show the same terminals. The size is the one of the window that set it last.
 
 ### Why it works like this
@@ -125,10 +126,11 @@ These parts are new in the app, or different from shipit:
 | A pty for each terminal (`pty_session.py`) | shipit reads the output of its programs through a pipe. A shell and `claude` need a real terminal |
 | A process that owns each shell (`pty_guard.py`) | The runs of shipit go on when the app stops. A terminal must end, also after a crash. This process sees that the app is gone and ends the programs |
 | One stream for the output of all terminals, apart from `/events` | A browser allows only 6 connections to the app. A flood of output in `/events` would cut off the window |
-| Input, size, open and close are POSTs, no WebSocket | The HTTP server of the app and nginx already do them, with the same checks |
+| Input, size, open and close are POSTs, no WebSocket | The HTTP server of the app already does them, with the same checks |
 | A terminal needs a second key, not only the login cookie | A browser sends a cookie to each server on `127.0.0.1`, whatever its port. Another server there must not get a shell. The page keeps the key in the storage of its own address and sends it in a header |
 | The dialog shows a code of the page | The owner sees that the dialog belongs to the page where they pressed **Terminal** |
 | The app proves itself before the page sends the key (`/api/peer`) | While the app is down, another program can listen on its port. It cannot make the proof, so the page sends it no key. After a wrong proof, a click on **Terminal** removes the stored key and asks for a new one |
+| A terminal key works only until the app ends | While the app is down, another program can serve a page on its address and read the key that the browser keeps. That key opens nothing after the next start |
 | The app keeps the terminal modes of dropped output (`pty_modes.py`) | A program sets bracketed paste or the full screen one time. A reload after much output still needs them |
 | The page reads the stream with `fetch`, not with `EventSource` | `EventSource` cannot send a header |
 | Old output is marked | The page can answer a question of a program to the terminal. For output that shows a second time, no answer goes to the shell |
@@ -642,7 +644,8 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `limit_wait.py`: a chat that a usage limit stopped goes on by itself
 - `models.py`: the models that a chat can use
 - `outbox.py`: the messages that wait for a restart
-- `page.py`: Docker
+- `old_container.py`: frees the port from the container of an earlier version
+- `page.py`: the address of the page, and the version of its files
 - `pictures.py`: the images in a message
 - `plan_merge.py`: merges a PR that only checks boxes
 - `plan_tick.py`: checks a finished task in `plan.md`
@@ -667,7 +670,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `web/`
 - `work_folder.py`: the worktree of a work chat
 
-Only your Mac can reach the app (`127.0.0.1`), and only a browser that `irs home` opened or that you allowed. The app keeps a hash of each login and of each terminal key, not the login or the key. In the same file it keeps the secret for its proofs, which opens nothing.
+Only your Mac can reach the app (`127.0.0.1`). Each browser on it gets the files of the page. Only a browser that `irs home` opened, or that you allowed, gets your data and can act. The app keeps a hash of each login and of each terminal key, not the login or the key. The hashes of the logins are in a file, and the hashes of the terminal keys only in memory. In the same file it keeps the secret for its proofs, which opens nothing.
 
 ## Test a change of the app
 The test container shows the page and the app of one branch, with made-up data, while the real app runs. You need Docker Desktop, a macOS computer and this repo.
@@ -678,8 +681,8 @@ python3 ~/.claude/plugins/marketplaces/irskills/tests/try_home.py stop
 - `start` takes the code of the branch from GitHub, and prints a link. Open it. A folder works too, with its changes that are not committed: `start ~/Projects/Skills`. A new `start` replaces what was there.
 - `stop` removes the container, its image and its data. The container also ends by itself after 60 minutes. An empty file `~/.claude/shipit/home-test.lock` and the build cache of Docker stay.
 - There is one test container. It belongs to the folder where you type `start`. A `start` from another folder waits until it is free, and says who has it. `stop --force` ends the test of somebody else.
-- It builds the image from the files of the branch, but has its own name (`shipit-dash-test`), ports (4757 and 4759) and folder. Its address is `localhost`, not `127.0.0.1`, so your browser does not send it the login of the real app.
-- The start code (`home/page.py`) and `compose.yaml` always come from the folder of the `try_home.py` that you run. They run outside the sandbox. To test a change of them, run the `try_home.py` of that branch, after you read the change.
+- The real app uses no Docker. In the test, a container (nginx, `home/container/`) serves the page of the branch. It has its own name (`shipit-dash-test`), ports (4757 and 4759) and folder. Its address is `localhost`, not `127.0.0.1`, so your browser does not send it the login of the real app.
+- `try_home.py` and `compose.yaml` always come from the folder of the `try_home.py` that you run. They control what runs outside the sandbox. To test a change of them, run the `try_home.py` of that branch, after you read the change.
 - The repo, the PR, the chats, `claude`, `codex`, `gh` and shipit are false. A sandbox of macOS runs the app: it cannot read your home folder, change other files or use the network. The sandbox is not a full wall: start only a branch that you trust.
 - After **Merge** or **Done**, the lead chat says that an item is not checked in plan.md, because the test has no GitHub.
 

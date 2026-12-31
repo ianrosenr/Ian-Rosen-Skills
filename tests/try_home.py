@@ -6,7 +6,7 @@
 There is one test container. It belongs to the folder where you type the command: a start from there replaces it, and a start from another folder waits.
 It ends by itself after 60 minutes. Guide: docs/home.md, "Test a change of the app".
 The app of the branch runs in a sandbox of macOS. It cannot read your home folder, change other files or use the network.
-Outside the sandbox, only home/page.py and compose.yaml of the folder of this file run. From the branch, Docker gets only the files of the image.
+Outside the sandbox, only this file and home/container/compose.yaml of its folder count. From the branch, Docker gets only the files of the image.
 """
 
 import fcntl
@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,7 @@ DATA = Path.home().resolve() / ".claude" / "shipit" / "home-test"  # the code, t
 LOCK = DATA.with_suffix(".lock")  # who has the test container. A program that ends, also by a crash, frees it
 NAME, PAGE, MINUTES = "shipit-dash-test", 4757, 60
 # localhost, not 127.0.0.1: a browser then never sends the login cookie of the real app to the code of a branch.
-SETTINGS = {"IRS_HOME_NAME": NAME, "IRS_HOME_PAGE": f"http://localhost:{PAGE}", "IRS_HOME_PAGE_PORT": str(PAGE), "IRS_HOME_PORT": "4759", "IRS_HOME_RESTART": "no"}
+SETTINGS = {"IRS_HOME_PAGE": f"http://localhost:{PAGE}", "IRS_HOME_PORT": "4759"}  # the app of the branch. compose.yaml has the same values
 APP = Path("tests") / "try_home_app.py"
 
 
@@ -173,16 +174,29 @@ def docker_env():
 
 
 def build_input():
-    """page.py and compose.yaml of this folder, and the files of the image of the branch. Call it before the app of the branch starts."""
+    """compose.yaml of this folder, and the files of the image of the branch. Call it before the app of the branch starts."""
     branch, build = DATA / "code" / "home", build_dir()
     for part in ("web", "container"):
         files = [branch.parent, branch, branch / part, *(branch / part).rglob("*")]
         if any(f.is_symlink() for f in files):  # it can name a file of the owner
             sys.exit(f"The branch has a link in home/{part}. The image takes only real files")
         shutil.copytree(branch / part, build / part, ignore=shutil.ignore_patterns(".*"))  # .env can change what compose does
-    shutil.copy(ROOT / "home" / "page.py", build / "page.py")
     shutil.copy(ROOT / "home" / "container" / "compose.yaml", build / "container" / "compose.yaml")
     return build
+
+
+def start_page(build):
+    """Build the image from the files in build, and start its container."""
+    if not shutil.which("docker"):
+        sys.exit("The container: Docker is not installed")
+    try:
+        r = run("docker", "compose", "-f", build / "container" / "compose.yaml", "up", "-d", "--wait", "--build", env=docker_env(), timeout=120)
+        if r.returncode:
+            sys.exit(f"The container: {(r.stderr.strip().splitlines() or ['docker compose failed'])[-1]}")
+        with urllib.request.urlopen(f"{SETTINGS['IRS_HOME_PAGE']}/healthz", timeout=5):
+            pass
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"The container: {e}")
 
 
 def hold(lock):
@@ -193,10 +207,7 @@ def hold(lock):
         (DATA / "tmp").mkdir()
         build = build_input()
         app = subprocess.Popen(["sandbox-exec", "-p", sandbox(), sys.executable, str(DATA / "code" / APP), str(DATA)], env=app_env(), cwd=DATA, stdin=subprocess.DEVNULL)
-        # The same code that starts the real container (home/page.py), with the settings of the test.
-        page = run(sys.executable, "-c", "import sys, page; sys.exit(page.start() or None)", cwd=build, env=docker_env())
-        if page.returncode:
-            sys.exit(f"The container: {page.stderr.strip()}")
+        start_page(build)
         until = time.monotonic() + 30
         while not (DATA / "link").exists():
             if app.poll() is not None or time.monotonic() > until:

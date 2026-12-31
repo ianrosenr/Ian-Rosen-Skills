@@ -1,13 +1,14 @@
 """The local web server of the app: the window of the owner, and the commands of the lead agent (act.py).
 
-Only this Mac can reach it (127.0.0.1). A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
+Only this Mac can reach it (127.0.0.1). It also serves the files of the page (web/), with no login. A browser gets in with a code that works one time, or when the owner allows it in a dialog of the Mac.
 Then it has a cookie for one year. The app keeps only a hash of the cookie, so an agent that reads the file cannot get in.
 The keys of the agents open only `/agent`: they cannot merge. Each chat gets its own key, which names the chat: a chat starts only its own build.
 The lead agent gets the key `lead`, which can also write in another chat. The key `agent` names no chat, so it starts no build. It is in running.json.
 The key `lead`, the keys of the chats and their secret are in no file.
 A terminal of the window (terminals.py) needs the cookie and also the terminal key of that login: no key of an agent reaches it.
 A browser sends the cookie to each server on 127.0.0.1, whatever its port. So the terminal key is not a cookie: only the page of the app has it,
-in its storage, and sends it in a header. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
+in its storage, and sends it in a header. The app keeps terminal keys only in memory. While the app is down, another program can serve a page on its
+address and read that storage: each key there is then from an app that ended, and opens nothing. A browser with the cookie gets it from /api/unlock, after the owner allows it in a second dialog of the Mac.
 Before the page sends the key, the app proves with /api/peer that it is the app: another program can listen on its port while it is down.
 """
 
@@ -40,6 +41,7 @@ TERMINAL_KEY = "X-Terminal-Key"
 LOCKED = "This browser cannot open a terminal yet."
 LIMIT = 1_000_000  # bytes of one request
 SEND_LIMIT = 28_000_000  # a message with images: 20 MB of images (pictures.py) as base64, and its text. nginx.conf has the same limit
+IDLE = 60  # seconds. A client that sends nothing of its request, or reads nothing of the answer, loses its connection after this time
 
 
 class Windows:
@@ -72,11 +74,12 @@ class Windows:
 
 
 class Doors:
-    """Who can get in. file: the hashes of the cookies, and of the terminal keys. Also the secret of the proofs (peer())."""
+    """Who can get in. file: the hashes of the cookies, and the secret of the proofs (peer()). The hashes of the terminal keys are only in memory."""
 
     def __init__(self, file):
         self.file, self.agent, self.lead, self.codes, self.lock = Path(file), secrets.token_urlsafe(32), secrets.token_urlsafe(32), set(), threading.Lock()
         self.secret = secrets.token_bytes(32)  # for the keys of the chats
+        self.terminals = set()  # never in a file: a stored key must not work after the app ended
         try:
             self.windows = set(json.loads(self.file.read_text()))
         except (OSError, ValueError):
@@ -111,13 +114,16 @@ class Doors:
     def keep(self, login):
         with self.lock:
             self.windows.add(self.mark(login))
-            self.file.touch(mode=0o600)
-            self.file.write_text(json.dumps(sorted(self.windows)))
+            self.write()
+
+    def write(self):
+        self.file.touch(mode=0o600)
+        self.file.write_text(json.dumps(sorted(self.windows)))
 
     def terminal_key(self, cookie):
         """A new key that opens the terminals, only together with this cookie."""
         key = secrets.token_urlsafe(32)
-        self.keep(f"{cookie} {key}")
+        self.terminals.add(self.mark(f"{cookie} {key}"))
         return key
 
     def peer(self, name):
@@ -126,14 +132,15 @@ class Doors:
             secret = next((x for x in self.windows if x.startswith(PROOF)), None)
             if not secret:
                 secret = PROOF + secrets.token_hex(32)
-                self.windows.add(secret)  # in the file with the logins: the next keep() writes it
+                self.windows.add(secret)  # in the file with the logins
+                self.write()
         return hmac.new(secret.encode(), name.encode(), hashlib.sha256).hexdigest()
 
     def proof(self, name, nonce):
         return hmac.new(self.peer(name).encode(), nonce.encode(), hashlib.sha256).hexdigest()
 
     def opens_terminals(self, cookie, key):
-        return self.mark(f"{cookie} {key}") in self.windows
+        return self.mark(f"{cookie} {key}") in self.terminals
 
     def knows(self, cookie):
         return self.mark(cookie) in self.windows
@@ -162,17 +169,63 @@ def make_server(home, port=0):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        timeout = IDLE  # an event stream reads nothing from its window, so this does not cut it
+
+        def handle_one_request(self):
+            """All headers of a request get IDLE seconds together, as in nginx: `timeout` starts again at each byte."""
+            try:
+                self.rfile.peek(1)  # the wait for a request is not part of the time of its headers
+            except OSError:
+                self.close_connection = True
+                return
+            self.late = threading.Event()
+            self.timer = threading.Timer(IDLE, self.cut)
+            self.timer.start()
+            try:
+                super().handle_one_request()
+            finally:
+                self.timer.cancel()
+
+        def cut(self):
+            """End the read of headers that take too long."""
+            self.late.set()
+            try:
+                self.connection.shutdown(socket.SHUT_RD)
+            except OSError:
+                pass  # closed already
+
+        def parse_request(self):
+            """Refuse a request whose end is not clear: the rest of it can count as the next request."""
+            clear = super().parse_request()
+            self.timer.cancel()
+            self.timer.join()  # it cannot cut the answer now
+            if self.late.is_set():  # the headers that came are not all of them
+                self.close_connection = True
+                return False
+            if not clear:
+                return False
+            sizes = self.headers.get_all("Content-Length", ["0"])
+            if "Transfer-Encoding" in self.headers or len(sizes) != 1 or not re.fullmatch("[0-9]{1,12}", sizes[0].strip()):
+                self.reply(400, {"error": "wrong request"}, Connection="close")
+                return False
+            self.size = int(sizes[0])
+            return True
 
         def log_message(self, *_):
             pass
 
         def reply(self, code, body, kind="application/json", **headers):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(code)
-            for name, value in {**SAFE, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data)), **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
-                self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(code)
+                for name, value in {**SAFE, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(data)), **{k.replace("_", "-"): v for k, v in headers.items()}}.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                rest = memoryview(data)
+                while rest:  # each send() has its own time limit. sendall() has one for all of it, so it cuts a slow reader
+                    rest = rest[self.connection.send(rest):]
+            except OSError:  # the window closed, or reads nothing. No second answer must go into this one
+                self.close_connection = True
 
         def here(self):
             """False for a page of another site: its name can point to this Mac (DNS rebinding), or it can send a form."""
@@ -194,13 +247,22 @@ def make_server(home, port=0):
         def do_GET(self):
             url = urlsplit(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            if self.size:  # nothing reads the body of a GET, so it must not count as the next request
+                self.close_connection = True
             if not self.here():
+                port = self.server.server_port
+                if self.headers.get("Host") == f"localhost:{port}" and self.path.startswith("/"):  # one address, so one login
+                    return self.reply(302, b"", "text/plain", Location=f"http://127.0.0.1:{port}{self.path}")
                 return self.reply(403, {"error": "wrong address"})
+            if url.path == "/healthz":
+                return self.reply(200, b"ok", "text/plain")
             if url.path == "/enter":
                 cookie = home.doors.enter(query.get("code", ""))
                 if not cookie:
                     return self.reply(403, b"This link was used before. Run `irs home` again.", "text/plain")
                 return self.reply(303, b"", "text/plain", Location="/", Set_Cookie=cookie_line(cookie))
+            if url.path != "/events" and not url.path.startswith("/api/"):  # no login: a new browser needs the page to ask for one
+                return self.page_file(url.path)
             if not self.owner():
                 return self.reply(403, b"This browser is not logged in.", "text/plain")
             if url.path == "/events":
@@ -213,9 +275,10 @@ def make_server(home, port=0):
                 return self.reply(200, {"proof": home.doors.proof(query.get("name", ""), query.get("nonce", ""))})
             if url.path == "/api/image":
                 return self.image(query)
-            if url.path.startswith("/api/"):
-                return self.answer(lambda: home.get(url.path[5:], query))
-            file = WEB / (url.path.lstrip("/") or "index.html")
+            self.answer(lambda: home.get(url.path[5:], query))
+
+        def page_file(self, path):
+            file = WEB / (path.lstrip("/") or "index.html")
             if file.parent != WEB or file.suffix not in TYPES or not file.is_file():
                 return self.reply(404, {"error": "not found"})
             self.reply(200, file.read_bytes(), TYPES[file.suffix])
@@ -223,11 +286,15 @@ def make_server(home, port=0):
         def do_POST(self):
             if not self.here() or self.headers.get("Content-Type") != "application/json":
                 return self.reply(403, {"error": "wrong address"}, Connection="close")
-            size = int(self.headers.get("Content-Length") or 0)
-            if size > (SEND_LIMIT if self.path == "/api/send" and self.owner() else LIMIT):  # only the owner can send much
+            if self.size > (SEND_LIMIT if self.path == "/api/send" and self.owner() else LIMIT):  # only the owner can send much
                 return self.reply(413, {"error": "The message is too large"}, Connection="close")
             try:
-                data = json.loads(self.rfile.read(size) or b"{}")
+                body = self.rfile.read(self.size)
+            except TimeoutError:
+                self.close_connection = True
+                return
+            try:
+                data = json.loads(body or b"{}")
             except ValueError:
                 return self.reply(400, {"error": "no JSON"})
             if self.path == "/agent":
@@ -246,7 +313,7 @@ def make_server(home, port=0):
                 code = str(data.get("code", ""))
                 if self.headers.get("Origin") and re.fullmatch("[0-9]{4}", code) and home.allow_terminal(code):  # the code goes into the dialog
                     name = secrets.token_hex(8)
-                    peer = f"{name}:{home.doors.peer(name)}"  # before terminal_key(), which writes the file
+                    peer = f"{name}:{home.doors.peer(name)}"
                     return self.reply(200, {"terminals": home.doors.terminal_key(self.cookie()), "peer": peer})
                 return self.reply(403, {"error": "You did not allow it."})
             if self.path.startswith("/api/terminal_") and not self.shell():
@@ -279,7 +346,6 @@ def make_server(home, port=0):
 
         def terminal_stream(self, query):
             """The output of all terminals, on one connection of the window. It has no queue, so a flood cuts nothing off."""
-            self.connection.settimeout(60)  # a window that reads nothing does not hold this thread for all time
             def gone():  # an open window sends nothing more, so input that can be read and is empty is its end
                 return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
 

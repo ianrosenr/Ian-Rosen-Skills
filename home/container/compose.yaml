@@ -1,16 +1,16 @@
-# Each value after `:-` is the one of the real app. tests/try_home.py gives other ones to the test container.
-name: ${IRS_HOME_NAME:-shipit-dash}
+# Only for the test container (tests/try_home.py). The real app serves its page itself, with no Docker.
+name: shipit-dash-test
 services:
   page:
     build:
       context: ..
       dockerfile: container/Dockerfile
       args:
-        APP_PORT: ${IRS_HOME_PORT:-4749}
-    image: ${IRS_HOME_NAME:-shipit-dash}:${PAGE_VERSION:-latest}  # home/page.py
-    container_name: ${IRS_HOME_NAME:-shipit-dash}
-    ports: ["127.0.0.1:${IRS_HOME_PAGE_PORT:-4747}:8080"]
-    restart: "${IRS_HOME_RESTART:-unless-stopped}"
+        APP_PORT: "4759"
+    image: shipit-dash-test
+    container_name: shipit-dash-test
+    ports: ["127.0.0.1:4757:8080"]
+    restart: "no"
     read_only: true
     tmpfs: ["/tmp"]
     cap_drop: [ALL]
