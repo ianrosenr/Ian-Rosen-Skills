@@ -62,7 +62,7 @@
    "returns": ["status", "fixed", "disputed", "comments", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "reviewer-round1": {
-   "version": "1.9.3",
+   "version": "1.9.4",
    "role": "reviewer",
    "start": "headless",
    "job": "The one full review of the code of an item, with proof",
@@ -94,7 +94,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.10.3",
+   "version": "1.10.4",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",
@@ -110,7 +110,7 @@
    "returns": ["verdict", "findings", "andon", "resolved", "disputes", "comments_unaddressed", "proof", "head", "owner_review", "notes", "read", "real_run", "before_you_merge"]
   },
   "reviewer-comments": {
-   "version": "1.8.3",
+   "version": "1.8.4",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the answers and changes of a comment run",
