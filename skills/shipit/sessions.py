@@ -13,7 +13,7 @@ import providers
 import run_lock
 import usage_limits
 import usage_stop
-from contracts import MODES, ROOT, rules_text, session_env
+from contracts import MODES, ROOT, no_git_hooks, rules_text, session_env
 from run_record import write_json
 
 RUNNING = set()  # the sessions of this process that run now
@@ -113,8 +113,9 @@ def one(wt, mode, prompt, out, added, add_dir, resume, provider, model):
     rules.write_text(rules_text(mode, added))
     limit = MODES[mode]["minutes"] * 60  # without a limit, a session that hangs keeps the run open forever
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="irs-"))  # its own folder, so no session sees the files of another one
+    env = {**session_env(mode, provider), "TMPDIR": tmp}
     try:
-        return providers.adapter(provider).headless(session, mode, model, rules, wt, {**session_env(mode, provider), "TMPDIR": tmp}, limit, prompt, out, add_dir, resume)
+        return providers.adapter(provider).headless(session, mode, model, rules, wt, no_git_hooks(env) if MODES[mode].get("never_edits") else env, limit, prompt, out, add_dir, resume)
     finally:
         remove_copies(wt, tmp)
         shutil.rmtree(tmp, ignore_errors=True)

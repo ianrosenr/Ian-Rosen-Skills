@@ -23,6 +23,13 @@ def session_env(mode, provider=None):
             **({"IRS_UNATTENDED": "1"} if c["start"] == "headless" else {})}
 
 
+def no_git_hooks(env):
+    """`env` with one more setting for git: no git hook runs. For a headless session that never commits: its git commands only read or try,
+    and a hook of the owner's Mac (for example after a merge in a temporary folder) must not change the repo. The checks of the repo keep the hooks."""
+    n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    return {**env, "GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "core.hooksPath", f"GIT_CONFIG_VALUE_{n}": os.devnull}
+
+
 def rules_text(mode, added=()):
     """The rules of a mode, with the texts that count for this item at the end."""
     if unknown := set(added) - set(MODES[mode].get("added", {})):

@@ -170,6 +170,20 @@ def test_a_reviewer_that_changes_the_repo_gives_no_pr(tmp_path, name, change):
     assert r["state"] == "not clean" and "the reviewer (review-1) changed the repo" in r["reason"] and not published(w), w.out
 
 
+def test_a_git_hook_of_the_owner_does_not_run_in_a_review(tmp_path, name):
+    """A reviewer tries a merge or a checkout in a temporary folder. A hook of the Mac must not change the repo then. The implementer keeps the hooks: one of them looks for secrets."""
+    trial = "git worktree add -q --detach ../trial HEAD && git worktree remove ../trial"
+    w = world(tmp_path, name, {"impl-1": {**CODE, "script": trial}, "review-1": {**CLEAN, "script": trial}})
+    ran = tmp_path / "hook-ran"
+    hook = w.app / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f'#!/bin/sh\necho "$IRS_ROLE" >> "{ran}"\n')
+    hook.chmod(0o755)
+    r = w.build()
+    assert r["state"] == "pr" and ran.read_text().split() == ["implementer"], w.out
+    assert all(x["env"].get("GIT_CONFIG_KEY_1") == "core.hooksPath" for x in w.all_calls() if x["label"] != "impl-1") and len(w.all_calls()) == 3
+
+
 def test_a_reviewer_cannot_use_the_edit_tool(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": CODE, "review-1": {**CLEAN, "edit": "README.md"}})
     r = w.build()
