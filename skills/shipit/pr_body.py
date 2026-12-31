@@ -83,9 +83,15 @@ def picture(review):
     return real(review).get("screenshot") or next((p["screenshot"] for p in entries(review) if p.get("screenshot")), None)
 
 
+def before(review):
+    """The picture of the same view before the change, or None. It counts only beside the picture of the result, and with another file name."""
+    old, shot = real(review).get("before"), picture(review)
+    return old if old and shot and isinstance(old, str) and old.rsplit("/", 1)[-1] != str(shot).rsplit("/", 1)[-1] else None
+
+
 def screenshots(review):
-    """The files that go up with the text of the PR."""
-    return [str(picture(review))] if picture(review) else []
+    """The files that go up with the text of the PR: the picture before the change, when there is one, then the one picture of the result."""
+    return [str(p) for p in (before(review), picture(review)) if p]
 
 
 def real_run(review, images):
@@ -109,6 +115,8 @@ def real_run(review, images):
         why = flat(run.get("none")) or ("the reviewer gave only a test." if only_test else "")
         out = [f"No real run: {why}" if why else NO_REASON, f"Checked instead: {did}" if did else ""]
     if shot:
+        if images and (old := before(review)):
+            out.append(f"#### Before the change\n\n![Before the change](./{old.rsplit('/', 1)[-1]})\n\n#### After the change")  # `####`: pr_proof.py counts no heading as text of the run
         out.append(f"![The real run](./{str(shot).rsplit('/', 1)[-1]})" if images else "Screenshot not uploaded.")
     elif run.get("why"):
         out.append(f"No picture: {flat(run['why'])}")

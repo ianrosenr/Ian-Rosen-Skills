@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "shipit"))
 import pr_body  # noqa: E402
+import pr_proof  # noqa: E402
 import stored_check  # noqa: E402
 
 RUN = {"item": "a run", "kind": "run", "did": "I ran it.", "command": "x", "output": "ok"}
@@ -85,3 +86,19 @@ def test_only_documentation_is_never_said_of_a_change_with_code():
     text = pr_body.replace_proof(docs, pr_body.proof({}, True))
     assert pr_body.NO_NOTE in text and pr_body.DOCS_NOTE not in text
     assert pr_body.DOCS_NOTE in pr_body.replace_proof("## Summary\ns\n", docs)
+
+
+def test_a_picture_from_before_the_change_goes_up_with_the_picture_of_the_result():
+    review = {"real_run": {"did": "d", "steps": [{"step": "Open the page", "result": "The new color shows"}], "screenshot": "/R/proof-1.png", "before": "/R/proof-0.png"}}
+    assert pr_body.screenshots(review) == ["/R/proof-0.png", "/R/proof-1.png"]
+    text = pr_body.proof(review, True)
+    assert "#### Before the change\n\n![Before the change](./proof-0.png)\n\n#### After the change\n\n![The real run](./proof-1.png)" in text
+    whole = f"## Summary\ns\n\n{text}\n- nothing is deleted\n"
+    assert pr_proof.look(whole, ["web/app.css"], True, False)[0] == [] and pr_proof.look(whole.replace("d\n\n|", "|"), ["web/app.css"], True, False)[0] == ["Say in the real run what was real."]
+    assert pr_body.proof(review, True, images=False).count("Screenshot not uploaded.") == 1 and "proof-0.png" not in pr_body.proof(review, True, images=False)
+
+
+def test_a_picture_from_before_counts_only_beside_another_picture_of_the_result():
+    for run in ({"before": "/R/proof-0.png"}, {"before": "/other/proof-1.png", "screenshot": "/R/proof-1.png"}, {"before": ["/R/proof-0.png"], "screenshot": "/R/proof-1.png"}):
+        review = {"real_run": {"did": "d", "command": "c", "output": "o", **run}}
+        assert "Before the change" not in pr_body.proof(review, True) and len(pr_body.screenshots(review)) == (1 if "screenshot" in run else 0)

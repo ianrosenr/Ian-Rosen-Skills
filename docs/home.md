@@ -236,7 +236,7 @@ A PR of a work chat has the same form as a PR of shipit:
 |---|---|
 | `## Summary` | What changes, in plain words |
 | `## Why` and `## Reviews` | Why the change is there, and which reviews ran or that none ran. Both are short |
-| `## Proof: a real run` | One short real use of the feature, from start to end |
+| `## Proof: a real run` | One short real use of the feature, from start to end. A page changed -> one picture of the result. You ask for a picture from before the change -> the PR shows both |
 | `## Proof: no real run` | Why no real use was possible, and what was checked instead |
 | `## Before you merge` | Migrations, deletions, known limits, and what the real run did not cover. Each result that nobody proved has a line "Not proven: ..." |
 

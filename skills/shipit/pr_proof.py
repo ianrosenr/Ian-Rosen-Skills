@@ -11,7 +11,7 @@ proof.json has the full check (it stays local) and the short text for the PR:
     {"proof": [{"item": "<the result>", "kind": "run|test|none", "did": "<what you did and saw>", "command": "...",
                 "output": "<the real output>", "screenshot": "<path of a picture>", "why": "..."}],
      "real_run": {"did": "<what was real>", "steps": [{"step": "...", "result": "..."}], "command": "...", "output": "...",
-                  "example": "<one real output>", "screenshot": "<path of a picture>", "why": "<why no picture>"},
+                  "example": "<one real output>", "screenshot": "<path of a picture>", "before": "<path of a picture from before the change, when it is asked for>", "why": "<why no picture>"},
      "before_you_merge": ["<a migration, a deletion, a known limit, or what the real run did not cover>"]}
 `proof` has one entry for each result that the owner asked for:
 - run: you used the real feature. A page changed -> give a `screenshot`, or say in `why` why there is none.
