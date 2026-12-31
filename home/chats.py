@@ -312,7 +312,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         with self.lock:
             if self.live.get(chat) is not live:  # the owner cleared or ended the chat, or the app stops
                 return
-            del self.live[chat]
             sent = live["sent"]  # the messages that waited for the end of the compaction
             tokens = f" Context: {c.before:,} tokens before, {c.after:,} tokens after." if c.before and c.after else ""
             if c.problem:
@@ -323,6 +322,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.keep(chat, self.all[chat]["session"])
                 self.update(chat, session=live["session"], started=True)
                 self.entry(chat, "compact", f"Compacted. The agent goes on with a summary of the conversation.{tokens}\n\n{c.summary}")
+            del self.live[chat]  # after the line: about() takes no lock, so the line is there when "compacts" is over
             if c.later and self.gate():
                 for (role, full, files), (entry, *_) in zip(c.later, sent):
                     self.outbox.add(chat, role, full, entry, [f.name for f in files])
