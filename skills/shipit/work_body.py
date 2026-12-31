@@ -62,13 +62,20 @@ def new(spec, summary, lines, proof):
 
 
 def add(text, spec, summary, lines, proof):
-    """The text of an open PR with one more change in it. What was there stays."""
+    """The text of an open PR with one more change in it. What was there stays.
+    The instructions say `replaces: yes` -> the summary and the proof of this change replace the old ones. `## Reviews` keeps each line."""
     name = work_md.title(spec)
     text = text.replace("\r\n", "\n")
     old = pr_body.part(text, REVIEWS)
     if old and unread_left(text) and not lines[0].startswith(UNREAD):  # work.py starts such a review at main
         lines = [*lines, READ_ALL]
     head = OLD_SUMMARY if pr_body.part(text, OLD_SUMMARY) else SUMMARY
+    if work_md.replaces(spec):
+        text = put(text, head, clean(paragraph(summary)))
+        text = add_to(text, REVIEWS, clean(f"Replaces the changes before it: {name}\n" + "\n".join(lines)))
+        if not pr_body.part(proof, pr_body.PROOF)[2].startswith(pr_body.ONLY_DOCS):  # only documents changed: the older proof stays
+            return pr_body.replace_proof(text, clean(proof))
+        return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
     text = add_to(text, head, clean(f"**Also in this PR: {name}.** {paragraph(summary)}"))
     text = add_to(text, REVIEWS, clean(f"Also in this PR: {name}\n" + "\n".join(lines)))
     return pr_body.replace_proof(text, joined(pr_body.part(text, pr_body.PROOF), clean(proof), clean(name)))
@@ -93,6 +100,14 @@ def real_use(old):
     _, results = pr_proof.section(f"## {pr_body.PROOF}\n{old}")
     return any(pr_proof.reason(r["text"], "Only a test:") is None and pr_proof.reason(r["text"], "Not proven:") is None
                and any(x.startswith("$ ") and not pr_body.TESTS.search(x) for x in r["code"]) for r in results)
+
+
+def put(text, name, new):
+    """Replace the text of a section. No such section -> make it at the end."""
+    old = pr_body.part(text, name)
+    if not old:
+        return add_to(text, name, new)
+    return "\n".join([*old[0], old[3], new, "", *old[1]]).rstrip() + "\n"
 
 
 def add_to(text, name, more):

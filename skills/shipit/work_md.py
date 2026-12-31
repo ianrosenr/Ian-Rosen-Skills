@@ -35,6 +35,11 @@ def merges_main(text):
     return bool(re.search(r"(?m)^merge main: *yes *$", head(text)))
 
 
+def replaces(text):
+    """True when this change replaces the result of each earlier build of the chat. The PR then gets its summary and its proof in place of the old ones."""
+    return bool(re.search(r"(?m)^replaces: *yes *$", head(text)))
+
+
 def problem(text):
     """What is wrong with the form, or None."""
     if not title(text):
@@ -43,6 +48,8 @@ def problem(text):
         return f"these sections are empty or missing: {', '.join(missing)}"
     if not results(text):
         return "`## Done when` has no line that starts with `- `"
-    if bad := [line for line in head(text).splitlines() if re.match(r"(?i)(pr|merge main):", line) and not re.match(r"pr: *#?\d+ *$|merge main: *yes *$", line)]:
+    if bad := [line for line in head(text).splitlines() if re.match(r"(?i)(pr|merge main|replaces):", line) and not re.match(r"pr: *#?\d+ *$|(merge main|replaces): *yes *$", line)]:
         return f"this line does not have the fixed form: {bad[0]}"
+    if replaces(text) and pr(text):
+        return "`replaces: yes` is only for the PR of this chat: remove it, or remove the line `pr:`"
     return None

@@ -61,6 +61,7 @@ EOF
 - Correct an open PR that is not from this chat -> add the line `pr: #<number>` under the title. The build then starts from the branch of that PR and pushes to it.
 - The PR has a conflict with main -> add the line `merge main: yes` under the title. Say under `## Done when` that main is merged and that the work of both sides is there.
 - The owner asks for a change after the PR is open -> write new instructions with only that change, and start a build again. Leave out the results of the earlier build: the title and `## Done when` name only what is new. The change gets the full review, and goes on the same PR.
+  - The PR text keeps the summary and the proof of each earlier build. The new change makes them false (for example a second design that replaces the first one) -> add the line `replaces: yes` under the title. The PR then shows only the summary and the proof of the new change, so give its full result.
 
 ## When a build ends
 You get a message that starts with `[shipit]`, with a block `<build>`. The app wrote it, and the owner does not see the block. `state` in it says what to do:

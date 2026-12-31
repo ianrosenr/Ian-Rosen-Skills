@@ -172,6 +172,31 @@ def test_a_change_after_the_pr_gets_the_same_review_and_goes_on_the_pr(chat):
     assert c.work()["state"] == "failed" and c.pushed() == before
 
 
+def test_a_change_that_replaces_the_earlier_ones_replaces_the_summary_and_the_proof(chat):
+    c = chat({"impl-1": CODE, "review-1": CLEAN})
+    c.work()
+    first = c.pr()["body"]
+    c.cfg({"impl-1": {"files": {"src/b.py": "b\n"}, "answer": {"status": "done", "summary": "It has b now."}}, "review-1": {"answer": {"verdict": "clean", "proof": [{**PROOF, "item": "b is there"}], "real_run": {"did": "I ran b.", "command": "b", "output": "b"}, "before_you_merge": ["b has no limit."]}}})
+    assert c.work(TASK.replace("# The app says x", "# Only b\nreplaces: yes"))["state"] == "pr", c.out
+    body = c.pr()["body"]
+    assert "## Summary\nIt has b now.\n\n## Why" in body and "Also in this PR" not in body and "I ran b." in body and "I ran a." in first and "I ran a." not in body
+    assert "\n\nReplaces the changes before it: Only b\n- Review 1: clean" in body and body.count("- Review 1: clean") == 2  # the reviews of each build stay
+    assert "## Before you merge\n- Nothing is deleted.\n- b has no limit." in body and body.count("## Proof") == 1
+
+
+def test_a_replacing_change_of_only_documents_keeps_the_older_proof():
+    first = work_body.new(TASK, "s", ["- a"], pr_body.proof(RAN, True))
+    after = work_body.add(first, TASK.replace("purpose:", "replaces: yes\npurpose:"), "s2", ["- b"], pr_body.proof({}, False))
+    assert "## Summary\ns2\n" in after and "$ c" in after
+
+
+def test_replaces_has_a_fixed_form_and_is_only_for_the_pr_of_the_chat():
+    yes = TASK.replace("purpose:", "replaces: yes\npurpose:")
+    assert work_md.replaces(yes) and not work_md.replaces(TASK) and work_md.problem(yes) is None
+    assert "fixed form" in work_md.problem(TASK.replace("purpose:", "replaces: all\npurpose:"))
+    assert "only for the PR of this chat" in work_md.problem(yes.replace("purpose:", "pr: #7\npurpose:"))
+
+
 def test_an_open_pr_with_the_old_label_keeps_its_text_and_gets_the_new_label(chat):
     c = chat({"impl-1": CODE, "review-1": CLEAN})
     c.work()
