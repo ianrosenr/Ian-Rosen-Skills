@@ -94,7 +94,7 @@ These rules follow the "testing trophy": write tests, not too many, mostly integ
 Choose the kind by what can go wrong:
 - A change of what a user or a caller can do gets at least one integration test: the main path, from start to end. Add one for a failure that goes through more than one part.
 - The path uses an earlier feature -> use that feature in the test too. Example: save the recipe with the API, then read it with the API.
-- Write a unit test only for logic with many cases (parse, calculate, dates, states, limits), or for an error that you cannot cause through the entrance. Use one test with a table of cases.
+- Write a unit test only for logic with many cases (parse, calculate, dates, states, limits), or for an error that you cannot cause through the entrance. Use one test with a table of cases. The table has one input that each rule refuses, and each wrong form that the input can have: empty, missing, too short, the wrong type, a value at a limit.
 - Only a main path that the owner cannot lose gets an end-to-end test. An integration test can prove it -> write no end-to-end test.
 - An integration test proves the result -> write no unit test for the same result.
 
