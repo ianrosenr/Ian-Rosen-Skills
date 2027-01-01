@@ -80,6 +80,7 @@ class Rounds:
             *project_rules(self.wt), block("task file", self.spec),
             *([block("comments", self.comments)] if self.comments else []),
             *([block("findings", open_findings(findings))] if findings else []),
+            *([block("summary", said)] if findings and not self.comments and (said := self.summary()) else []),
             out=out, **page_paths(self.spec), **({"truth.py": HERE / "truth.py"} if self.comments else {})),
             [*(["implementer-work"] if self.work else []), *(["implementer-ui"] if changes_page(self.wt, [*touch_files(self.spec), *changed_files(self.wt, self.base)]) else [])])
         if data["status"] == "andon":
@@ -87,6 +88,11 @@ class Rounds:
         if data["status"] == "failing":
             raise End(FAILING, f"the implementer could not finish: {data.get('test_output') or 'it gave no reason'}")
         return data
+
+    def summary(self):
+        """The newest summary that an implementer of this run gave, or "". The PR opens with it, so the agent of a fix must see it to correct it."""
+        done = sorted(x for x, seen in self.agents.state["agents"].items() if x.startswith("impl-") and seen.get("done"))
+        return next((str(d["summary"]) for x in reversed(done) if (d := read_json(self.run_dir / f"{x}.json")) and d.get("summary")), "")
 
     def gaps(self, label, data):
         """What the implementer left open. state.json keeps the answer: later, the folder can have changes of another agent."""
