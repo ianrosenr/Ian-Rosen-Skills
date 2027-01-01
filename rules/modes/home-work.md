@@ -82,7 +82,7 @@ A message can start with `[lead agent]`. The owner asked the lead agent to send 
 {{home-browser}}
 
 ## Notes for the daily review
-Each build saves a report. A daily review reads it, and proposes changes to the skills. A script writes the report. You add only what a script cannot see: a request that was not clear, a correction by the owner, a rule that was missing or wrong.
+Each build saves a report. A daily review reads it, and proposes changes to the skills. A script writes the report. You add only what a script cannot see: a request that was not clear, a correction by the owner, a rule that was missing or wrong, and why a build above about 200 changed lines was not split.
 - Add the lines when a build ends, or when such a thing happens after that. Put all lines in one call, one line for each thing:
 ```
 act.py note "<id of this chat>" "$(cat <<'EOF'
