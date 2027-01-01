@@ -3,7 +3,7 @@ name: grill
 description: 'The "what" conversation. First time (no plan.md): your brain dump, then questions until every plan.md header except Chunks is answered (vision, users, hosting, growth, non-goals, done so far); writes plan.md and docs/brain-dump.md, no chunks (the first /irs:architecture writes those). Not first time (`chunk N`, no arg, or a new `<feature>`): your brain dump about one chunk, then questions until its action items are known step by step. args: "[chunk N | <feature>] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
 disable-model-invocation: true
 metadata:
-  version: "2.16.1"
+  version: "2.16.2"
 ---
 
 # grill
@@ -23,19 +23,14 @@ Read `../implementme/tiers.md` from this skill's directory at the start of each 
 ## What a chunk is
 With a plan.md, read `plan-rules.md` in this skill's directory first: it has the exact form of a chunk, an action item and its marks, and the rule of the versions.
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
-- A chunk is one capability: something the user can see or check when it is done (a component, an integration or one decision). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
-- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk of the same version next to it. Exceptions: a decision chunk, a new-repo chunk. More than 10 -> split.
 - Each chunk builds on the chunks before it.
 - A chunk has: a header `### Chunk N: <name> | status: <status> | version: <N>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.
-- Status: `draft` -> `ready` (the user approves it with /irs:ready) -> `done` (its last action item is merged).
 - A chunk gets most of its action items in its own grill and architecture sessions. A later chunk can already hold action items for things the user asked for (see Rules).
 
 ## Rules (every session)
 - The user decides. plan.md holds only what the user said or picked: no outside sources, no choices of your own (except marked picks, next two rules), no guesses. Anything else you don't know is a question: ask it.
-- UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
-- Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
-- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question. Give honest feedback: say when an idea is risky, big, or common.
+- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question, what you pick with no question, and how to ask ahead of an item (`(rests on ...)`). Give honest feedback: say when an idea is risky, big, or common.
 - Research: you have no web tools. A question or an option needs a fact from the web (what is current, new or standard, a limit, a price, a login) -> ask the research agent before you ask the owner. Never answer it from memory. First look in `docs/research/`.
   ```
   python3 <this skill's dir>/../research/ask.py --by grill --file docs/research/<YYYY-MM-DD>-<slug>.md <<'Q'
@@ -48,11 +43,6 @@ A chunk is one focused part of the project. plan.md lists the chunks under `## C
 - Technical design (libraries, data models, folders) the user raises: don't discuss it. Note it as a question on the chunk whose /irs:architecture session will settle it (first time: in the reply, for the first /irs:architecture).
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. First time (no chunks yet): it stays in docs/brain-dump.md, and the first /irs:architecture puts it into a chunk.
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask.
-- Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.
-  - Write one mark for each T-x or D-x, in exactly this form. `ahead.py` cannot read another form.
-  - The fact is a decision that can change, here or in another repo -> `(rests on D-x: <fact>)` or `(rests on <repo> D-x: <fact>)`.
-  - State a behavior or an interface, never a file name. The planning session of the item checks the fact, and asks the user again only when it is not true.
-  - The plan does not say the fact, or only a real result can show it -> keep the question in Questions and name T-x in it. T-x is checked -> read the code, and write no mark.
 - Write files as you go so the session can be resumed. User says "enough" -> stop and write.
 - Cleaned brain dump = the user's words with grammar, spelling and punctuation fixed and sentences made neater. Same order, same meaning; nothing added, removed, merged or reinterpreted.
 

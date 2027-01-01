@@ -3,7 +3,7 @@ name: architecture
 description: 'The "how" conversation. First time (plan.md has no chunks): settles with you the versions (each one works from start to end), how many chunks the project takes and what each one, at its core, will figure out and build: a header + description per chunk and its grill + architecture session items; the step-by-step action items come later. Not first time (`chunk N` after its grill, `T-n`, or no arg): decides what the chunk needs to be built, writes an ADR per decision, updates the decision map/table/log, and completes the action items, sets the chunk''s Architecture page line (rework or skip), and on rework ends with an architecture page + diagram item. args: "[chunk N | T-n] [learn on|off] [edge-cases all|key|core] [flow all|key|core]"'
 disable-model-invocation: true
 metadata:
-  version: "2.33.0"
+  version: "2.33.1"
 ---
 
 # architecture
@@ -21,30 +21,20 @@ Read `../implementme/tiers.md` from this skill's directory at the start of each 
 ## What a chunk is
 Read `../grill/plan-rules.md` from this skill's directory at the start of each session: it has the exact form of a chunk, an action item and its marks, and the rule of the versions. Read `docs/decisions.md` in full: it holds each decision in force.
 A chunk is one focused part of the project. plan.md lists the chunks under `## Chunks`, in build order.
-- A chunk is one capability: something the user can see or check when it is done (a component, an integration or one decision). It can join related subjects that one grill session and one architecture session can settle. Two unrelated capabilities make two chunks.
-- Size: 2-10 action items, each one feature (owner tasks not counted), so the user can review the chunk's plan commit (plan.md and ADRs) in about one hour. One action item -> merge the chunk into a related chunk of the same version next to it. Exceptions: a decision chunk, a new-repo chunk. More than 10 -> split.
 - Each chunk builds on the chunks before it.
 - A chunk has: a header `### Chunk N: <name> | status: <status> | version: <N>`, a description, its Questions, two session items (`Grill session`, `Architecture session`) and its action items.
 - The description tells what the chunk is for and what it must figure out and produce.
-- Status: `draft` -> `ready` (the user approves it with /irs:ready) -> `done` (its last action item is merged).
 - A chunk gets most of its action items in its own grill and architecture sessions. A later chunk can already hold action items for things the user asked for (see Rules).
 
 ## Core principle
 Build the simplest thing that fits now and can reach `## Growth`'s maximum potential faster than the app could grow there. Every question's options include the simplest one; recommend it unless its path to the maximum is too slow (a data migration or rewrite when growth could come in weeks), and then say so and recommend the next option up. Record each decision's growth path and its trigger in the ADR.
 
 ## Rules (every session)
-- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question.
-- The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks, next two rules). No outside sources and no guesses in plan.md: anything else you don't know, ask.
-- UI details are yours to pick (owner rule), except at `flow all`: then ask. A UI detail = how a screen looks and is used: layout, navigation, controls, gestures, keys, style, labels. Follow `## UI preferences` in plan.md. Where it says nothing, pick the option you would recommend, and do not ask. Write the pick into the action item that builds it, with `(UI pick)` after it.
-- Edge cases and flow below the tier are also yours to pick (Question tiers). Still ask what the app does, which data it shows or stores, the always-ask list, and each design or implementation choice.
+- Read `../implementme/asking.md` from this skill's directory at the start of each session. It has the form of each question, what you pick with no question, and how to ask ahead of an item (`(rests on ...)`).
+- The user decides. Offer options with your recommendation; write down only what the user picked or said (except marked picks: `asking.md`, `What you pick`). No outside sources and no guesses in plan.md: anything else you don't know, ask.
 - Defaults to offer: Python 3.12+, uv, pytest, pytest-xdist with `-n 4`, unless the user picks otherwise. Use the services the user agreed to in `docs/research/` (and an old `docs/research.md`), and the earlier findings there.
 - A thing the user wants or decides becomes an action item. It goes into this session's chunk if it belongs there. Else it goes into the chunk where it fits. A decision also gets its D-n and ADR (Write).
 - Stored data is output: each field this service stores is returned by its own API or used by its own later code, through an action item. Design the API around this service's job, never around a named caller (callers pick what they need; config joins services). Outside data (a feed, an API response): list the fields it gives. A field this service's job needs and the plan drops for good -> ask. The ADR's `exposed by:` line names the endpoint or later code and its T-n.
-- Answer ahead: the user can answer while items build. An answer needs a thing that an unchecked item T-x will add (a field, an endpoint, a behavior) -> do not wait for T-x. Ask the question with the line of T-x and its decisions as the fact. Then end the line of each action item that uses the fact with `(after: T-x) (rests on T-x: <the fact in one sentence>)`. Example: `(rests on T-12: it returns the topic id in the JSON)`.
-  - Write one mark for each T-x or D-x, in exactly this form. `ahead.py` cannot read another form.
-  - The fact is a decision that can change, here or in another repo -> `(rests on D-x: <fact>)` or `(rests on <repo> D-x: <fact>)`.
-  - State a behavior or an interface, never a file name. The planning session of the item checks the fact, and asks the user again only when it is not true.
-  - The plan does not say the fact, or only a real result can show it -> keep the question in Questions and name T-x in it. T-x is checked -> read the code, and write no mark.
 - A decision that replaces or amends D-x -> `grep -n 'rests on D-x:' plan.md`. The new decision makes a fact false -> ask that question again now.
 
 ## Brain dump (first message of every session)
