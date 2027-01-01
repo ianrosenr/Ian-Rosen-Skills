@@ -17,7 +17,7 @@
    "returns": ["status", "summary", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-fix": {
-   "version": "1.10.2",
+   "version": "1.11.0",
    "role": "implementer",
    "start": "headless",
    "job": "Correct the findings of a review, or its own open gaps (G-n)",
@@ -28,7 +28,7 @@
    "budget_usd": 3,
    "minutes": 60,
    "added": {"implementer-work": "the task comes from a work chat of shipit home (skills/shipit/work.py)", "implementer-ui": "a `touch` file or a changed file is a page file (skills/shipit/page_files.py)"},
-   "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "paths: out, page text"],
+   "prompt": ["AGENTS.md whole (a repo with none: CLAUDE.md and README.md)", "IMPLEMENTME.md whole, with the decision rows that a script pasted", "findings whole", "summary: the text that opens the PR now", "paths: out, page text"],
    "returns": ["status", "summary", "fixed", "disputed", "checked", "tried", "andon", "gaps", "notes", "read", "test_output", "test_failures"]
   },
   "implementer-comments": {

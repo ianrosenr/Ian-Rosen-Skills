@@ -103,6 +103,15 @@ def test_findings_are_fixed_in_the_same_session_family(tmp_path, name):
     assert w.labels() == ["impl-1", "review-1", "impl-2", "review-2"] and sessions_of(w)[1] == {name}
 
 
+def test_the_agent_of_a_fix_gets_the_summary_that_opens_the_pr(tmp_path, name):
+    """It can correct a summary only when it sees it. The PR then opens with the corrected one."""
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": found(BUG), "impl-2": FIX, "review-2": CLEAN})
+    assert w.build()["state"] == "pr", w.out
+    build, _, fix, _ = w.calls()
+    assert "<summary>\nThe app now has x.\n</summary>" in fix["prompt"] and "<summary>" not in build["prompt"]
+    assert "Fixed." in w.pr()["body"] and "The app now has x." not in w.pr()["body"]
+
+
 def test_an_answer_that_is_not_json_gets_one_more_request_in_the_same_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "answer": None, "resumed": CODE["answer"]}, "review-1": CLEAN})
     r = w.build()
