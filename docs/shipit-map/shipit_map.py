@@ -109,8 +109,14 @@ def changed_functions(old, new):
     return sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
 
 
-def same_code(old, new):
-    return ast.dump(tree(old)) == ast.dump(tree(new)) and bool(old) == bool(new)
+def same(path, old, new):
+    """True when the page needs no look: only comments changed, or only values of contracts.json that the page reads itself."""
+    if not (old and new):
+        return False
+    if path == "rules/contracts.json":
+        a, b = ({k for mode in json.loads(t)["modes"].values() for k in mode} for t in (old, new))
+        return a == b
+    return path.endswith(".py") and ast.dump(tree(old)) == ast.dump(tree(new))
 
 
 def runs():
@@ -184,7 +190,7 @@ def look(ci=False):
             problem = f"The file is gone. Delete {entry}" if (ROOT / entry).exists() else ""
         elif not (ROOT / entry).exists():
             problem = f"The file has no entry. Write {entry}"
-        elif entry not in changed and path not in said and not (py and same_code(old, new)):
+        elif entry not in changed and path not in said and not same(path, old, new):
             problem = f"Correct {entry}, or say why it stays right"
         mine = [s for s in steps(all_runs) if any(u.partition("::")[0] == path for u in s.get("uses", []))]
         near = [s for s in mine if any(u.partition("::")[2] in names for u in s["uses"] if u.startswith(path + "::"))]

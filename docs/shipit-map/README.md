@@ -17,7 +17,7 @@ One page that shows each file of shipit, and the order in which a run uses them.
 5. A new order of the steps, a new agent or a new kind of run -> change the steps in `runs/` too.
 
 The check runs in the job `proof` on each PR. It stops the merge when an entry is missing or was not looked at.
-After a merge, `.github/workflows/shipit-map.yml` makes the page and puts it on the branch `shipit-map`. Nobody commits the page.
+After a merge, `.github/workflows/shipit-map.yml` makes the page and puts it on the branch `shipit-map-page`. Nobody commits the page.
 
 ## Entry
 ```toml
