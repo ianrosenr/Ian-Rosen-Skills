@@ -12,13 +12,11 @@ from functools import lru_cache
 from pathlib import Path
 
 import holds
-import work_md
-from builds import MODE as WORK
+import work_pr
+from work_pr import MODE as WORK
 from plan_md import parse_plan
 from repos import Repo
-from run_record import read_json
 from wave_report import PULL
-from work import place
 
 LOCK = threading.Lock()  # one change of a holds file at a time
 ENDED = ("MERGED", "CLOSED")
@@ -104,15 +102,8 @@ def of_pr(repo, number):
 
 def of_work_chat(repo, chat_id, chat):
     """The branch that the work chat pushes, and its PR when it has one."""
-    folder = Path(chat["cwd"])
-    branch, number = folder.name, ""
-    if folder.is_dir():
-        run = place(folder)
-        state, known = read_json(run / "state.json") or {}, read_json(run / "work.json") or {}
-        text = run / "instructions.md"
-        branch = state.get("push") or known.get("push") or branch
-        number = state.get("pr") or known.get("pr") or (work_md.pr(text.read_text()) if text.exists() else "")
-    return repo, {"pr": int(number) if number else 0, "branch": branch, "item": "", "chat": chat_id}
+    branch, number = work_pr.known(chat)
+    return repo, {"pr": number, "branch": branch, "item": "", "chat": chat_id}
 
 
 def target(repos, chats, looks, word):

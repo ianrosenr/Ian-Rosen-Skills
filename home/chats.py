@@ -14,6 +14,7 @@ from claude_client import ClaudeClient, Refused
 from codex_client import CodexClient
 from compact import Compaction, owner_words
 import providers
+import work_pr
 from chosen import Chosen
 from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from limit_wait import MOVED, LimitWait
@@ -105,8 +106,10 @@ class Chats:
         c, live = self.all[chat], self.live.get(chat, {})
         build = c.get("build")  # builds.py: the agents that build the work of this chat
         busy = live.get("busy", False) or bool(build)
+        question = not live.get("busy") and self.question(chat)
+        pr = work_pr.number(c) if busy or question else 0  # an idle chat does not keep its PR under "Working"
         return {**{k: c[k] for k in ("id", "title", "provider", "repo", "item", "at")}, "busy": busy, "builds": (build or {}).get("line") or (build or {}).get("step", ""), "waits": "wait" in c, "asks": list(live.get("asks", {}).values()),
-                "question": not live.get("busy") and self.question(chat), "compacts": isinstance(live.get("client"), Compaction), "compact_queued": chat in self.queued,
+                "question": question, "pr": pr, "compacts": isinstance(live.get("client"), Compaction), "compact_queued": chat in self.queued,
                 "queued": self.outbox.ids(chat), "model": c.get("model", ""), "default": self.default(chat), "uses": live.get("model", ""), "late": live.get("late", False)}
 
     def tell_about(self, chat):

@@ -342,13 +342,14 @@ A chat asks you something when it shows a question with choices, wants a yes for
 - Your answer takes the chat off the list, and **End chat** does too. A question in the text stays after a restart of the app. A question with choices, and a yes for a command, do not: write in the chat to go on.
 - Each open PR is in one place of the window. Its row says why it is not ready.
 - A second chat of the same item that asks has its own row. A second chat that works on the same PR also has its own row.
-- An agent starts to work on a PR -> the PR is under "Working". Its row says "an agent works on the PR" or shows the current step. The agent stops -> the PR goes to its next place by itself.
-- This is true for the chat of the item, and for the work chat that has the branch of the PR. An item that is not a PR gets no such row.
-- A chat goes with one card only. First the app looks for the card where the chat started, then the PR of its branch, then a card of its item.
-- A PR from a fork does not get the chat of its branch or its item.
+- An agent starts to work on a PR -> the PR is under "Working". Its row says "an agent works on the PR" or shows the current step. The row also names the chat when the chat has another title than the PR. The agent stops -> the PR goes to its next place by itself.
+- This is true for the chat of the item, for the work chat that has the branch of the PR, and for a work chat whose work is on that PR. An item that is not a PR gets no such row.
+- A work chat of another branch has the PR from the start of its build: its instructions name the PR. While that chat or its build works, the app starts no correction of the PR. A question at the end of its last message also stops the correction of a conflict, but not of a failed check.
+- A chat goes with one card only. First the app looks for the card where the chat started, then the PR that its work names, then the PR of its branch, then a card of its item.
+- A PR from a fork does not get the chat of its work, its branch or its item.
 - The agents that correct a PR after your comments have a row under "Working": "Your comments on PR ...".
 - A draft PR that no other row shows is under "Drafts". It does not count as waiting for you. A [stuck draft](#a-draft-that-cannot-become-ready) of shipit is under "Tasks".
-- Limit: a chat that works on a PR from another folder or branch is not known. Its PR does not go to "Working" for that chat.
+- Limit: before a work chat starts its first build, nothing names its PR of another branch. The PR can show as ready until then, which can be some minutes. A chat that is not a work chat, and works on a PR of another branch, is not known.
 - The lead chat is always on the screen, so its questions are not on the list.
 
 ### Which PRs you can merge now
@@ -670,6 +671,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `waiting.py`: where each item is, for the state of the lead agent
 - `web/`
 - `work_folder.py`: the worktree of a work chat
+- `work_pr.py`: the branch and the PR that a work chat works on
 
 Only your Mac can reach the app (`127.0.0.1`). Each browser on it gets the files of the page. Only a browser that `irs home` opened, or that you allowed, gets your data and can act. The app keeps a hash of each login and of each terminal key, not the login or the key. The hashes of the logins are in a file, and the hashes of the terminal keys only in memory. In the same file it keeps the secret for its proofs, which opens nothing.
 

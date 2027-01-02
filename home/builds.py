@@ -25,9 +25,9 @@ from run_lock import stop_run
 from repos import PULL
 from run_record import PAUSED, PR, read_json
 from work import place
+from work_pr import MODE
 
 SCRIPT = ROOT / "skills" / "shipit" / "work.py"
-MODE = "home-work"
 STARTS = 3  # a build that dies with no result starts again. Not more often: something is wrong then
 ENDS = {PR: "The build is ready", PAUSED: "The build stopped, and its finished steps stay. Write here to go on",
         "andon": "An agent has a question for you", "not clean": "The work is not done: the review is not clean", "failing": "The work is not done: an agent could not finish it",
