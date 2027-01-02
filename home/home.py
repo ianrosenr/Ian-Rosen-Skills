@@ -33,6 +33,7 @@ import actions  # noqa: E402
 import boot  # noqa: E402
 import check_news  # noqa: E402
 import held  # noqa: E402
+import work_pr  # noqa: E402
 import holds  # noqa: E402
 import merge_order  # noqa: E402
 import old_container  # noqa: E402
@@ -52,7 +53,7 @@ import work_folder  # noqa: E402
 import work_report  # noqa: E402
 from auto_start import AutoStart  # noqa: E402
 from builds import ENDS, Builds, limit_wait  # noqa: E402
-from builds import MODE as WORK  # noqa: E402
+from work_pr import MODE as WORK  # noqa: E402
 from checked import Checked  # noqa: E402
 from conflicts import Conflicts  # noqa: E402
 from failed_checks import CheckFixes  # noqa: E402
@@ -212,7 +213,7 @@ class Home:
             self.windows.tell({"type": "state", **self.about()})
 
     def busy_chats(self):
-        return [{**self.chats.all[c["id"]]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
+        return [{**self.chats.all[c["id"]], "pr": c["pr"]} for c in self.chats.list() if (c["busy"] or c["question"]) and c["id"] in self.chats.all]
 
     def busy_ids(self):
         return {c["id"] for c in self.chats.list() if c["busy"]}
@@ -220,7 +221,7 @@ class Home:
     def working_chats(self):
         """The chats whose agent or build works now. An idle chat does not use its branch."""
         busy = self.busy_ids()
-        return [{**c} for chat, c in list(self.chats.all.items()) if chat in busy or c.get("build")]
+        return [{**c, "pr": work_pr.number(c)} for chat, c in list(self.chats.all.items()) if chat in busy or c.get("build")]
 
     def pr_runs(self):
         return {(a["repo"], a["pr"]) for a in self.runs.active()}

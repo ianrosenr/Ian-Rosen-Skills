@@ -14,11 +14,17 @@ def has_question(card):
     return bool(card.get("questions")) or card["state"] == "andon" or (card.get("conflict") or {}).get("kind") == "question" or (card.get("checkfix") or {}).get("kind") == "failed"
 
 
+def on_pr(chat, repo, number):
+    """True when the chat works on this PR, or asks about it, by the PR number that it gives (work_pr.py). Also a PR of another branch."""
+    return chat["repo"] == repo and chat.get("pr") == number
+
+
 def card_of(chat, cards):
-    """One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item. None: no card.
-    A PR from a fork gets a chat only by the card id."""
+    """One card for each chat: the card of its id, else its PR, else the PR of its branch (a work chat has no item), else the first card of its item.
+    None: no card. A PR from a fork gets a chat only by the card id."""
     same = [c for c in cards if c["repo"] == chat["repo"] and not (c["pr"] and c["pr"]["fork"])]
     return (next((c for c in cards if chat["id"] == c["id"] or chat["id"].startswith(f"{c['id']}:")), None)
+            or next((c for c in cards if c["pr"] and not c["pr"]["fork"] and on_pr(chat, c["pr"].get("repo") or c["repo"], c["pr"]["number"])), None)
             or next((c for c in cards if c["pr"] and not c["pr"]["fork"] and chat["repo"] == (c["pr"].get("repo") or c["repo"])
                      and chat["id"] == f"{chat['repo']}:{c['pr']['branch']}"), None)
             or next((c for c in same if chat["item"] and chat["item"] == c["item"]), None))

@@ -6,10 +6,12 @@ export const asks = (chat) => chat.asks.length > 0 || chat.question;
 const isPr = (c) => /^(PR(?! closed)|plan PR|docs PR)/.test(c.state);
 const hasQuestion = (c) => Boolean(c.questions) || c.state === "andon" || c.conflict?.kind === "question" || c.checkfix?.kind === "failed";
 
-// One card for each chat: the card of its id, else the PR of its branch (a work chat has no item), else the first card of its item.
+// One card for each chat: the card of its id, else its PR, else the PR of its branch (a work chat has no item), else the first card of its item.
+// chat.pr: the PR that a work chat works on or asks about, also of another branch. 0: none.
 // A PR from a fork gets a chat only by the card id.
 function cardOf(chat, cards) {
   return cards.find((c) => chat.id === c.id || chat.id.startsWith(`${c.id}:`))
+    || cards.find((c) => c.pr && !c.pr.fork && chat.repo === (c.pr.repo || c.repo) && chat.pr === c.pr.number)
     || cards.find((c) => c.pr && !c.pr.fork && chat.repo === (c.pr.repo || c.repo) && chat.id === `${chat.repo}:${c.pr.branch}`)
     || cards.find((c) => !c.pr?.fork && chat.item && chat.repo === c.repo && chat.item === c.item);
 }

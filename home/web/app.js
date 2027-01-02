@@ -80,8 +80,9 @@ function drawRail() {
     const words = part === "Working" ? [hold || why || "an agent works on the PR"]
       : (part === "PRs" || part === "Drafts") && c.pr ? [CHECK_WORDS[c.pr.checks], conflictWord(c.pr)]
         : [`${chat || c.conflict?.kind === "question" ? "asks you · " : ""}${why || state}`, hold];
+    const by = part === "Working" && chat && chat.title !== c.name && `the chat “${chat.title}” works on it`; // also a chat of another branch
     const dot = part === "Working" ? (hold && !chat?.busy ? "" : "works") : part === "Drafts" ? "" : "you";
-    return row(dot, c.name, [c.order, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...words, c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
+    return row(dot, c.name, [c.order, by, ...(part === "Working" && chat?.builds && !hold ? [chat.builds] : [...(by && !why && !hold ? [] : words), c.repo])].filter(Boolean).join(" · "), s.open?.card === c.id, () => openPane({ card: c.id, chat: chat?.id }));
   };
   // A row of "Grill", "Architecture" or "Ready checks". No chat yet -> it has the check mark.
   const sessionRow = (i) => {

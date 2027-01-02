@@ -134,6 +134,7 @@ def main(folder):
     drafts.register(w.app / ".git", w.stuck["number"], w.stuck["headRefName"], w.stuck["headRefOid"])
     drafts.save(w.app / ".git", w.stuck["number"], seen=[w.stuck["headRefOid"], 0])
     import home as app
+    import work_pr
     actions.ROLES = folder / "world" / "bin" / "ship.py"
     builds.SCRIPT = folder / "world" / "bin" / "work.py"
     (folder / "home").mkdir()
@@ -169,10 +170,15 @@ def main(folder):
         home.builds.start(chat, TASK)
     # The key of one made-up chat, to send its message with `act.py tell-lead` from outside the sandbox: the sandbox stops that call here.
     (folder / "chat-key").write_text(home.doors.key(login))
+    mapped = home.work("app", "Add a map to the contact page", "WAIT until the tests end.")  # it works on PR 16, which has another branch
+    run = work_pr.run_dir(Path(home.chats.all[mapped]["cwd"]))
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "instructions.md").write_text("# Add a map\npr: 16\n")
+    contact = {**w.later, "number": 16, "title": "Add a contact page", "url": "https://github.com/me/app/pull/16", "headRefName": "contact-page", "headRefOid": "c0n7ac7", "body": "## Summary\nA contact page."}
     branch = login.split(":")[1]  # the open PR of this chat: its row shows the line too
     held = {**home_world.PR, "baseRefName": "main", "number": 10, "url": "https://github.com/me/app/pull/10", "title": "T-4: Search", "headRefName": "t-4-search", "headRefOid": "def456"}
     fix = {**w.later, "number": 14, "url": "https://github.com/me/app/pull/14", "title": "Fix the signup form", "headRefName": "signup-form", "author": {"login": "me"}, "headRefOid": "f1x123", "body": "## Summary\nThe form takes long names.", "mergeable": "CONFLICTING"}
-    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w), fix, w.stuck])  # the fix waits: a correction of a check runs in the repo
+    w.set_prs([{**w.later, "headRefName": branch}, {**home_world.PR, "baseRefName": "main"}, w.draft, held, *corrections(w), fix, w.stuck, contact])  # the fix waits: a correction of a check runs in the repo
     for r in home.repos.values():
         r.refresh()
     home.conflicts.refresh()  # the name of the owner: the app corrects only their PRs
