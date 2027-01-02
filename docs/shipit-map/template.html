@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>shipit map</title>
+<style>
+/* Layout: one column of views under a sticky bar of tabs. The run view has a timeline on top, then the step and the map side by side. A file card opens at the right. */
+:root {
+  --bg: #f5f6f9; --panel: #ffffff; --ink: #18202e; --mute: #566178; --line: #d3d9e3; --soft: #e9edf3;
+  --acc: #2149c1; --acc-ink: #ffffff; --acc-soft: #e1e8fb; --in: #a32c69; --in-soft: #f9e3ee;
+  --warn-bg: #fff3d1; --warn-ink: #6a4700; --gl: 42%; --gs: 58%;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10141b; --panel: #171c26; --ink: #e5e9f1; --mute: #9ba6ba; --line: #2b3342; --soft: #1f2634;
+    --acc: #8fadff; --acc-ink: #0c1430; --acc-soft: #1e2a4f; --in: #f393c4; --in-soft: #40203172;
+    --warn-bg: #382d0e; --warn-ink: #ffd88a; --gl: 68%; --gs: 60%;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); overflow-x: hidden; }
+[hidden] { display: none !important; }
+a { color: var(--acc); text-underline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--soft); border-radius: 3px; padding: .05em .3em; overflow-wrap: anywhere; }
+a code { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.25; text-wrap: balance; }
+h2 { font-size: 1.3rem; } h3 { font-size: 1.05rem; } h4 { font-size: .95rem; }
+p { margin: 0; }
+ul, ol { margin: 0; padding-left: 1.2em; }
+.wrap { max-width: 1340px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.eyebrow { font: 600 .72rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.mute { color: var(--mute); }
+.small { font-size: .85rem; }
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: hsl(var(--h) var(--gs) var(--gl)); flex: none; }
+
+/* bar */
+#bar { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); }
+#bar .wrap { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; padding-block: 6px; }
+#bar h1 { font: 700 1rem var(--mono); letter-spacing: -.01em; }
+#tabs { display: flex; gap: 2px; overflow-x: auto; min-width: 0; }
+#tabs a { padding: 6px 10px; border-radius: 6px; text-decoration: none; color: var(--mute); font-weight: 600; font-size: .9rem; white-space: nowrap; }
+#tabs a[aria-current="page"] { background: var(--acc-soft); color: var(--acc); }
+#made { margin-left: auto; font: .75rem var(--mono); color: var(--mute); }
+main { padding-block: 18px 90px; }
+#errors { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid currentColor; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+#errors summary { font-weight: 600; cursor: pointer; }
+#errors li { font: .8rem var(--mono); overflow-wrap: anywhere; }
+
+/* controls */
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: .9rem; text-decoration: none; color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--acc); }
+.btn[aria-pressed="true"], .btn.on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+.btn[disabled] { opacity: .4; cursor: default; }
+.chip { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; font: .78rem var(--mono); background: var(--panel); max-width: 100%; overflow-wrap: anywhere; }
+.chip b { font-weight: 600; color: var(--mute); }
+.badge { font: 600 .72rem var(--mono); border-radius: 4px; padding: 1px 6px; background: var(--soft); color: var(--mute); white-space: nowrap; }
+.badge.item { background: var(--in-soft); color: var(--in); }
+.badge.agent { background: var(--acc-soft); color: var(--acc); }
+.badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
+a.file { font: .85rem var(--mono); text-decoration: none; color: var(--ink); border-bottom: 1px dashed var(--mute); overflow-wrap: anywhere; }
+a.file:hover { color: var(--acc); border-color: var(--acc); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+
+/* timeline */
+.tl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.tl-grid { display: grid; grid-auto-rows: 24px; align-items: center; width: max-content; min-width: 100%; padding: 6px 8px 8px 0; }
+.tl-lab { position: sticky; left: 0; z-index: 2; background: var(--panel); font: 600 .72rem var(--mono); color: var(--mute); padding: 0 8px; align-self: stretch; display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-part { font: 600 .72rem var(--mono); color: var(--mute); border-left: 2px solid var(--line); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; align-self: stretch; display: flex; align-items: center; }
+.tl-part.cur { color: var(--acc); border-color: var(--acc); }
+.tl-span { height: 8px; border-radius: 4px; background: var(--in-soft); border: 1px solid var(--in); opacity: .55; grid-row-end: span 1; }
+.tl-span.none { background: var(--soft); border-color: var(--line); }
+.tl-step { width: 22px; height: 22px; display: grid; place-items: center; justify-self: center; position: relative; z-index: 1; text-decoration: none; }
+.tl-step i { width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--mute); }
+.tl-step.has-agent i { border-radius: 1px; transform: rotate(45deg); background: var(--mute); }
+.tl-step.cur i { border-color: var(--acc); background: var(--acc); box-shadow: 0 0 0 4px var(--acc-soft); }
+.tl-step:hover i { border-color: var(--acc); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .78rem; color: var(--mute); align-items: center; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key .tl-step { width: 14px; height: 14px; }
+.key .tl-span { width: 26px; }
+.key .sw { width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--line); background: var(--soft); }
+.key .sw.lit { background: var(--acc); border-color: var(--acc); }
+.key .sw.out { background: var(--acc-soft); border-color: var(--acc); }
+.key .sw.inn { background: var(--in-soft); border-color: var(--in); }
+
+/* run view */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 430px); gap: 18px; align-items: start; }
+.side { position: sticky; top: 60px; max-height: calc(100vh - 76px); overflow-y: auto; }
+@media (max-width: 980px) { .cols { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: none; } .maphold { order: 2; } }
+.step { scroll-margin-top: 64px; }
+.step.cur { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.step h3 { font-size: 1.2rem; }
+.step .text { max-width: 68ch; }
+.chain { list-style: none; padding: 0; counter-reset: c; display: flex; flex-direction: column; }
+.chain li { counter-increment: c; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 10px; position: relative; padding-bottom: 12px; }
+.chain li::before { content: counter(c); width: 24px; height: 24px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); font: 700 .75rem/24px var(--mono); text-align: center; z-index: 1; }
+.chain li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--acc); opacity: .35; }
+.chain li:last-child { padding-bottom: 0; }
+.chain .fn { font: .82rem var(--mono); color: var(--mute); overflow-wrap: anywhere; }
+.chain .what { font-size: .88rem; color: var(--mute); }
+.agentbox { border: 1px solid var(--acc); border-radius: 6px; padding: 10px 12px; background: var(--acc-soft); }
+.agentbox details { margin-top: 4px; }
+pre { margin: 0; background: var(--soft); border-radius: 6px; padding: 10px 12px; font: .8rem/1.45 var(--mono); overflow-x: auto; white-space: pre; max-width: 100%; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: .88rem; margin: 0; }
+.kv dt { font: 600 .78rem var(--mono); color: var(--mute); padding-top: 2px; }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .kv { grid-template-columns: minmax(0, 1fr); } .kv dd { margin-bottom: 4px; } }
+summary { cursor: pointer; font-weight: 600; font-size: .88rem; }
+.nav { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); margin-top: 2px; box-shadow: 0 -4px 14px -8px rgba(0,0,0,.35); }
+.nav .where { flex: 1; font: .8rem var(--mono); color: var(--mute); text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* map */
+.map svg { display: block; max-width: 100%; }
+.map text { font-family: var(--mono); fill: var(--mute); }
+.map .gt { font-size: 10.5px; font-weight: 600; }
+.map .cell { cursor: pointer; }
+.map .cell rect { fill: var(--soft); stroke: var(--line); stroke-width: 1; }
+.map .cell text { font-size: 10.5px; fill: var(--ink); pointer-events: none; }
+.map .cell.unused rect { stroke-dasharray: 2 2; }
+.map .cell:hover rect { stroke: var(--acc); }
+.map .cell.dim { opacity: .45; }
+.map .cell.out rect { fill: var(--acc-soft); stroke: var(--acc); }
+.map .cell.inn rect { fill: var(--in-soft); stroke: var(--in); }
+.map .cell.lit rect { fill: var(--acc); stroke: var(--acc); }
+.map .cell.lit text { fill: var(--acc-ink); font-weight: 700; }
+.map .cell.sel rect { stroke: var(--ink); stroke-width: 2.5; }
+.map .edge { fill: none; stroke-width: 1.3; opacity: .7; pointer-events: none; }
+.map .edge.out { stroke: var(--acc); } .map .edge.inn { stroke: var(--in); }
+.map .arrow.out { fill: var(--acc); } .map .arrow.inn { fill: var(--in); }
+.map .seq { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: .6; pointer-events: none; }
+.map .num circle { fill: var(--ink); } .map .num text { fill: var(--bg); font-size: 9px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+
+/* files */
+.filters input[type="search"] { flex: 1 1 220px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.flist { list-style: none; padding: 0; display: flex; flex-direction: column; }
+.flist li { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto; gap: 2px 14px; padding: 7px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.flist li > span { font-size: .88rem; color: var(--mute); }
+@media (max-width: 760px) { .flist li { grid-template-columns: minmax(0, 1fr); } }
+.ghead { display: flex; gap: 8px; align-items: center; margin-top: 18px; padding-bottom: 6px; }
+.links { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.links li { min-width: 0; }
+
+/* drawer */
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100%); z-index: 30; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 30px -18px rgba(0,0,0,.5); overflow-y: auto; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 40px 16px; overscroll-behavior: contain; }
+#drawer .top { display: flex; justify-content: space-between; gap: 10px; align-items: start; position: sticky; top: -14px; background: var(--panel); padding: 10px 0 8px; margin-top: -10px; z-index: 1; border-bottom: 1px solid var(--line); }
+#drawer h2 { font: 700 1rem/1.3 var(--mono); overflow-wrap: anywhere; }
+#drawer section { padding-top: 12px; }
+#drawer section > h4 { margin-bottom: 6px; }
+@media (min-width: 1240px) { body.has-drawer main, body.has-drawer #bar .wrap { margin-right: 540px; } }
+.fnlist { list-style: none; padding: 0; font-size: .85rem; display: flex; flex-direction: column; gap: 4px; }
+.change { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+@media (max-width: 620px) { .change { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header id="bar"><div class="wrap">
+  <h1>shipit map</h1>
+  <nav id="tabs" aria-label="Views"></nav>
+  <span id="made"></span>
+</div></header>
+<main class="wrap"><div id="errors" hidden></div><div id="view"></div></main>
+<aside id="drawer" role="dialog" aria-label="File card" tabindex="-1" hidden></aside>
+<noscript><p style="padding:16px">This page needs JavaScript to draw the map.</p></noscript>
+<script>
+"use strict";
+const MAP = /*MAP-DATA*/null;
+
+// ---------- small tools ----------
+const NS = "http://www.w3.org/2000/svg";
+function make(ns, tag, attrs, kids) {
+  const e = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const h = (tag, attrs, ...kids) => make(null, tag, attrs, kids);
+const s = (tag, attrs, ...kids) => make(NS, tag, attrs, kids);
+const D = MAP || {};
+const FILES = D.files || {}, GROUPS = D.groups || [], RUNS = D.runs || [], HOME = D.home || {};
+const PATHS = Object.keys(FILES);
+const list = x => Array.isArray(x) ? x : x == null ? [] : [x];
+const base = p => p.split("/").pop();
+const hue = g => { const i = GROUPS.findIndex(x => x.id === g); return Math.round(((i < 0 ? GROUPS.length : i) * 137.5 + 215) % 360); };
+const dot = g => h("span", { class: "dot", style: "--h:" + hue(g), "aria-hidden": "true" });
+const groupTitle = g => (GROUPS.find(x => x.id === g) || {}).title || g;
+const label = k => String(k).replace(/_/g, " ");
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+
+// A name of the data -> the path of its file, when exactly one file fits.
+const byName = {};
+for (const p of PATHS) for (const k of [base(p), base(p).replace(/\.[a-z0-9]+$/, "")]) (byName[k] = byName[k] || []).push(p);
+const resolve = name => FILES[name] ? name : (byName[name] || []).length === 1 ? byName[name][0] : (byName[name] || []).find(p => FILES[p].contract) || null;
+
+// ---------- the runs, made flat ----------
+for (const r of RUNS) {
+  r.flat = [];
+  for (const [pi, part] of list(r.parts).entries()) for (const st of list(part.steps)) r.flat.push(Object.assign(st, { part, pi, n: r.flat.length, run: r, title: String(st.title).replace(/`/g, "") }));
+  for (const st of r.flat) {
+    st.calls = list(st.uses).map(u => { const i = String(u).indexOf("::"); return i < 0 ? { path: String(u), name: "" } : { path: u.slice(0, i), name: u.slice(i + 2) }; });
+    st.agentFile = st.agent ? resolve(st.agent) : null;
+    st.paths = [...new Set(st.calls.map(c => c.path))];
+  }
+}
+function partsOf(path, seen = new Set()) {
+  for (const p of list((FILES[path] || {}).parts)) if (!seen.has(p)) { seen.add(p); partsOf(p, seen); }
+  return seen;
+}
+// where[path] = [{step, how}] in the order of the runs. how: "" = a step calls it, "agent" = its agent starts, a path = it comes with the rules of that agent.
+const where = {};
+const note = (p, step, how) => { const a = where[p] = where[p] || []; if (!a.some(x => x.step === step)) a.push({ step, how }); };
+for (const r of RUNS) for (const st of r.flat) {
+  for (const p of st.paths) note(p, st, "");
+  if (st.agentFile) { note(st.agentFile, st, "agent"); for (const p of partsOf(st.agentFile)) note(p, st, st.agentFile); }
+}
+const KINDS = [["imports", "imports"], ["starts", "starts as a program"], ["agents", "starts the agent"], ["parts", "has the part"], ["added", "adds when a fact is true"]];
+function linksOut(path) {
+  const f = FILES[path] || {}, out = [];
+  for (const [k, word] of KINDS) for (const p of Array.isArray(f[k]) ? f[k] : Object.keys(f[k] || {})) out.push({ path: p, kind: word, why: Array.isArray(f[k]) ? "" : f[k][p] });
+  return out;
+}
+const linksIn = path => list((FILES[path] || {}).used_by).map(p => ({ path: p, kind: (linksOut(p).find(x => x.path === path) || {}).kind || "uses" }));
+
+// ---------- the address: #view/... and @file for the open card ----------
+const VIEWS = [["run", "Runs"], ["map", "Map"], ["files", "Files"], ["changes", "What changed"], ["guide", "Guide"]];
+const S = { view: "run", run: RUNS[0] ? RUNS[0].id : "", step: 0, all: false, sel: "", file: "", q: "", group: "", unused: false };
+const curRun = () => RUNS.find(r => r.id === S.run) || RUNS[0];
+const curStep = () => { const r = curRun(); return r ? r.flat[Math.min(S.step, r.flat.length - 1)] : null; };
+function mainHash(o = {}) {
+  const v = o.view || S.view;
+  if (v === "run") {
+    const r = RUNS.find(x => x.id === (o.run || S.run)) || RUNS[0];
+    if (!r) return "run";
+    const st = o.stepId || (r.flat[o.step != null ? o.step : (o.run && o.run !== S.run ? 0 : S.step)] || r.flat[0] || {}).id || "";
+    return ((o.all != null ? o.all : S.all) ? "walk/" : "run/") + r.id + "/" + st;
+  }
+  if (v === "map") { const sel = o.sel != null ? o.sel : S.sel; return "map" + (sel ? "/" + sel : ""); }
+  return v;
+}
+const href = (o = {}) => "#" + mainHash(o) + (("file" in o ? o.file : "") ? "@" + o.file : "");
+const stepHref = st => "#run/" + st.run.id + "/" + st.id;
+function parse() {
+  let raw = location.hash.slice(1);
+  try { raw = decodeURIComponent(raw); } catch (e) { /* keep it as it is */ }
+  const at = raw.indexOf("@");
+  S.file = at >= 0 ? raw.slice(at + 1) : "";
+  if (at >= 0) raw = raw.slice(0, at);
+  const [view, ...rest] = raw.split("/");
+  if (view === "run" || view === "walk") {
+    S.view = "run"; S.all = view === "walk";
+    const r = RUNS.find(x => x.id === rest[0]) || curRun();
+    if (r) { S.run = r.id; const i = r.flat.findIndex(x => x.id === rest[1]); S.step = i < 0 ? (r.id === rest[0] && !rest[1] ? 0 : Math.min(S.step, Math.max(r.flat.length - 1, 0))) : i; }
+  } else if (view === "map") { S.view = "map"; S.sel = rest.join("/"); }
+  else if (VIEWS.some(v => v[0] === view)) S.view = view;
+  else if (!raw) S.view = "run";
+}
+function goStep(i) {
+  const r = curRun();
+  if (!r || i < 0 || i >= r.flat.length) return;
+  if (S.view === "map") { S.step = i; render(true); } else { location.replace(href({ view: "run", step: i })); parse(); render(); }
+}
+
+// ---------- pieces that each view uses ----------
+function prose(text) {
+  return String(text == null ? "" : text).split("`").map((t, i) => {
+    if (i % 2 === 0) return t;
+    const p = t.split("::")[0];
+    const code = h("code", { text: t });
+    return FILES[p] ? h("a", { href: href({ file: p }), title: "Open the card of " + p }, code) : code;
+  });
+}
+const fileLink = (path, text) => FILES[path]
+  ? h("a", { class: "file", href: href({ file: path }), title: path }, text || path)
+  : h("span", { class: "mono", title: "This file is not in the map" }, text || path);
+const proseList = items => h("ul", null, list(items).map(x => h("li", null, prose(x))));
+function value(v) {
+  if (Array.isArray(v)) return v.every(x => typeof x !== "object") && v.join("").length < 60 ? h("span", { class: "row" }, v.map(x => h("span", { class: "chip", text: String(x) }))) : h("ul", null, v.map(x => h("li", null, typeof x === "object" ? value(x) : prose(x))));
+  if (v && typeof v === "object") return h("dl", { class: "kv" }, Object.entries(v).map(([k, x]) => [h("dt", null, resolve(k) ? fileLink(resolve(k), k) : label(k)), h("dd", null, value(x))]));
+  return h("span", null, prose(v));
+}
+// A contract: the short facts as chips, the long ones below.
+function contract(c, open) {
+  const short = [], long = [];
+  for (const [k, v] of Object.entries(c || {})) {
+    const text = Array.isArray(v) && v.every(x => typeof x !== "object") ? v.join(", ") : v;
+    (typeof text !== "object" && String(text).length <= 40 ? short : long).push([k, v, text]);
+  }
+  const rows = long.map(([k, v]) => [h("dt", { text: label(k) }), h("dd", null, value(v))]);
+  return h("div", { class: "stack", style: "gap:8px" },
+    h("div", { class: "row" }, short.map(([k, , text]) => h("span", { class: "chip" }, h("b", { text: label(k) }), String(text)))),
+    long.length ? (open ? h("dl", { class: "kv" }, rows) : h("details", null, h("summary", { text: "The full contract: " + long.map(x => label(x[0])).join(", ") }), h("dl", { class: "kv", style: "margin-top:8px" }, rows))) : null);
+}
+function stepCard(st, cur) {
+  const f = st.agentFile && FILES[st.agentFile];
+  const total = st.run.flat.length;
+  return h("article", { class: "panel step stack" + (cur ? " cur" : ""), id: "s-" + st.id, "data-n": st.n },
+    h("div", { class: "row" },
+      h("span", { class: "eyebrow", text: "Step " + (st.n + 1) + " of " + total }),
+      st.item ? h("span", { class: "badge item", title: "The item that this step is about", text: st.item }) : null,
+      st.agent ? h("span", { class: "badge agent", title: "An agent starts in this step", text: "agent " + st.agent }) : null),
+    h("h3", null, S.all ? h("a", { href: stepHref(st), style: "color:inherit;text-decoration:none", title: "Show only this step" }, st.title) : st.title),
+    h("p", { class: "text" }, prose(st.text)),
+    st.calls.length ? h("div", { class: "stack", style: "gap:8px" },
+      h("h4", { text: "Files, in the order of the calls" }),
+      h("ol", { class: "chain" }, st.calls.map(c => {
+        const file = FILES[c.path], fn = file && c.name ? list(file.functions).find(x => x.name === c.name) : null;
+        return h("li", null, h("div", { class: "stack", style: "gap:1px" },
+          h("div", { class: "row", style: "gap:6px" }, file ? dot(file.group) : h("span", { class: "badge warn", text: "not in the map" }), fileLink(c.path)),
+          c.name ? h("div", { class: "fn" }, c.name + (fn ? "()" : ""), fn && D.repo ? [" · ", h("a", { href: D.repo + "/blob/main/" + c.path + "#L" + fn.line, target: "_blank", rel: "noopener" }, "line " + fn.line)] : null) : null,
+          h("div", { class: "what" }, prose((fn && fn.doc) || (file && file.entry && file.entry.job) || (file && file.doc) || ""))));
+      }))) : null,
+    st.agent ? h("div", { class: "agentbox stack", style: "gap:8px" },
+      h("h4", null, "The agent that starts here: ", st.agentFile ? fileLink(st.agentFile, st.agent) : st.agent),
+      f && f.entry && f.entry.job ? h("p", { class: "small" }, prose(f.entry.job)) : null,
+      f && f.contract ? contract(f.contract) : h("p", { class: "small mute", text: "The map has no contract for this agent." })) : null,
+    list(st.makes).length ? h("div", null, h("h4", { text: "After this step, there is" }), proseList(st.makes)) : null,
+    st.example ? h("div", { class: "stack", style: "gap:6px" }, h("h4", { text: "Example of the output" }), h("pre", { tabindex: "0", text: String(st.example).replace(/^\n+|\s+$/g, "") })) : null,
+    st.at && D.repo ? h("p", { class: "small mute" }, "This step is told in ", h("a", { href: D.repo + "/blob/main/" + st.at.replace(/:(\d+)$/, "#L$1"), target: "_blank", rel: "noopener", class: "mono" }, st.at)) : null);
+}
+function timeline(r, cur) {
+  const n = r.flat.length, lanes = [];
+  for (const st of r.flat) { const k = st.item || ""; if (!lanes.includes(k)) lanes.push(k); }
+  lanes.sort((a, b) => (a === "") - (b === "") || 0);
+  if (lanes.includes("")) { lanes.splice(lanes.indexOf(""), 1); lanes.unshift(""); }
+  const grid = h("div", { class: "tl-grid", style: "grid-template-columns: 72px repeat(" + n + ", minmax(24px, 1fr))" });
+  grid.append(h("span", { class: "tl-lab", style: "grid-row:1;grid-column:1", text: "part" }));
+  let at = 0;
+  for (const [pi, part] of list(r.parts).entries()) {
+    const len = list(part.steps).length;
+    if (len) grid.append(h("a", { class: "tl-part" + (r.flat[cur] && r.flat[cur].pi === pi ? " cur" : ""), "data-pi": pi, href: href({ view: "run", step: at }), title: part.title, style: "grid-row:1;grid-column:" + (at + 2) + "/span " + len }, (pi + 1) + " " + part.title));
+    at += len;
+  }
+  lanes.forEach((lane, li) => {
+    const mine = r.flat.filter(st => (st.item || "") === lane), row = li + 2;
+    grid.append(h("span", { class: "tl-lab", style: "grid-row:" + row + ";grid-column:1", title: lane ? "Steps about the item " + lane : "Steps about no single item", text: lane || "all items" }));
+    grid.append(h("span", { class: "tl-span" + (lane ? "" : " none"), "aria-hidden": "true", style: "grid-row:" + row + ";grid-column:" + (mine[0].n + 2) + "/" + (mine[mine.length - 1].n + 3) }));
+    for (const st of mine) grid.append(h("a", { class: "tl-step" + (st.agent ? " has-agent" : "") + (st.n === cur ? " cur" : ""), id: "t-" + st.id, "data-n": st.n, href: href({ view: "run", step: st.n }), title: (st.n + 1) + ". " + st.title, "aria-label": "Step " + (st.n + 1) + ": " + st.title + (st.item ? ", item " + st.item : "") + (st.agent ? ", agent " + st.agent : ""), "aria-current": st.n === cur ? "step" : null, style: "grid-row:" + row + ";grid-column:" + (st.n + 2) }, h("i")));
+  });
+  return h("nav", { class: "tl", "aria-label": "Timeline of the run", tabindex: "0" }, grid);
+}
+function markTimeline(root, n) {
+  const r = curRun();
+  for (const a of root.querySelectorAll(".tl-step")) { const on = +a.dataset.n === n; a.classList.toggle("cur", on); if (on) a.setAttribute("aria-current", "step"); else a.removeAttribute("aria-current"); }
+  for (const a of root.querySelectorAll(".tl-part")) a.classList.toggle("cur", !!r.flat[n] && +a.dataset.pi === r.flat[n].pi);
+  showInTimeline(root, false);
+}
+function showInTimeline(root, now) {
+  const box = root.querySelector(".tl"), cur = root.querySelector(".tl-step.cur");
+  if (box && cur) box.scrollTo({ left: Math.max(0, cur.offsetLeft - box.clientWidth / 2), behavior: now ? "auto" : "smooth" });
+}
+const keyLine = () => h("div", { class: "key", "aria-label": "Key" },
+  h("span", null, h("span", { class: "tl-step" }, h("i")), "a step"),
+  h("span", null, h("span", { class: "tl-step has-agent" }, h("i")), "a step that starts an agent"),
+  h("span", null, h("span", { class: "tl-span", style: "display:inline-block" }), "from the first to the last step of one item"),
+  h("span", null, h("span", { class: "sw lit" }), "a file of the step"));
+
+// ---------- the drawing of the files ----------
+// One small box for each file, in its group. compact: no names. lit: the paths of the step, in order. sel: the chosen file, with its links.
+function drawMap(box, o) {
+  box.textContent = "";
+  const W = Math.max(240, Math.floor(box.clientWidth || 600)), compact = !!o.compact, gap = compact ? 3 : 4;
+  const cols = compact ? Math.floor((W + gap) / (14 + gap)) : Math.max(2, Math.floor(W / 164));
+  const cw = compact ? 14 : (W - (cols - 1) * gap) / cols, ch = compact ? 14 : 22, chars = Math.floor((cw - 10) / 6.4);
+  const lit = list(o.lit), out = {}, inn = {};
+  if (o.sel) { for (const l of linksOut(o.sel)) out[l.path] = 1; for (const l of linksIn(o.sel)) inn[l.path] = 1; }
+  const svg = s("svg", { width: W, role: "img", "aria-label": "Drawing of " + PATHS.length + " files in " + GROUPS.length + " groups." + (lit.length ? " The step uses: " + lit.join(", ") + "." : "") });
+  svg.append(s("defs", null, ["out", "inn"].map(k => s("marker", { id: "arrow-" + k + (compact ? "-c" : ""), viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" }, s("path", { d: "M0 0 8 4 0 8z", class: "arrow " + k })))));
+  const pos = {}, cells = s("g");
+  let y = 0;
+  for (const g of GROUPS) {
+    const mine = PATHS.filter(p => FILES[p].group === g.id);
+    if (!mine.length) continue;
+    const names = mine.map(base);
+    const title = g.title + " · " + mine.length, room = Math.floor((W - 16) / 6.6);
+    cells.append(s("rect", { x: 0, y: y + 2, width: 9, height: 9, rx: 2, fill: "hsl(" + hue(g.id) + " 58% 50%)" }), s("text", { class: "gt", x: 15, y: y + 11 }, title.length > room ? title.slice(0, room - 1) + "…" : title));
+    y += 18;
+    mine.forEach((p, i) => {
+      const x = (i % cols) * (cw + gap), yy = y + Math.floor(i / cols) * (ch + gap);
+      pos[p] = { x, y: yy, cx: x + cw / 2, cy: yy + ch / 2 };
+      const nums = lit.map((q, k) => q === p ? k + 1 : 0).filter(Boolean);
+      let cls = "cell" + (nums.length ? " lit" : "") + (p === o.sel ? " sel" : "") + (out[p] ? " out" : "") + (inn[p] && !out[p] ? " inn" : "") + (where[p] ? "" : " unused");
+      if (o.sel && p !== o.sel && !out[p] && !inn[p] && !nums.length) cls += " dim";
+      let name = names.filter(x => x === base(p)).length > 1 ? p.split("/").slice(-2).join("/") : base(p);
+      if (name.length > chars) name = name.slice(0, Math.max(1, chars - 1)) + "…";
+      const job = (FILES[p].entry || {}).job;
+      cells.append(s("g", { class: cls, onclick: () => o.pick(p) }, s("title", null, p + (job ? "\n" + job.replace(/`/g, "") : "")), s("rect", { x, y: yy, width: cw, height: ch, rx: 2 }), compact ? null : s("text", { x: x + 5, y: yy + 15 }, name)));
+    });
+    y += Math.ceil(mine.length / cols) * (ch + gap) + 10;
+  }
+  svg.setAttribute("height", y);
+  svg.setAttribute("viewBox", "0 0 " + W + " " + y);
+  svg.append(cells);
+  const a = pos[o.sel];
+  if (a) for (const [set, k] of [[inn, "inn"], [out, "out"]]) for (const p in set) {
+    const b = pos[p];
+    if (!b || p === o.sel) continue;
+    const from = k === "out" ? a : b, to = k === "out" ? b : a, dx = to.cx - from.cx, dy = to.cy - from.cy;
+    const ex = compact || Math.abs(dx) < 1 ? to.cx : to.cx - Math.sign(dx) * (cw / 2), bend = Math.abs(dx) < 1 ? cw * .7 : 0;
+    svg.append(s("path", { class: "edge " + k, "marker-end": "url(#arrow-" + k + (compact ? "-c" : "") + ")", d: "M" + from.cx + " " + from.cy + " Q" + (from.cx + dx * .5 + bend + dy * .12) + " " + (from.cy + dy * .5 - dx * .08) + " " + ex + " " + to.cy }));
+  }
+  const pts = lit.map(p => pos[p]).filter(Boolean);
+  if (pts.length > 1 && pts.length <= 14) svg.append(s("polyline", { class: "seq", points: pts.map(p => p.cx + "," + p.cy).join(" ") }));
+  const seen = {};
+  lit.forEach((p, i) => {
+    const c = pos[p];
+    if (!c || seen[p]) return;
+    seen[p] = 1;
+    const nx = compact ? c.cx : c.x + cw - 9, ny = compact ? c.cy : c.y + ch / 2;
+    svg.append(s("g", { class: "num" }, s("circle", { cx: nx, cy: ny, r: compact ? 6.5 : 7 }), s("text", { x: nx, y: ny + 3 }, i + 1)));
+  });
+  box.append(svg);
+}
+let redraw = () => {};
+let timer = 0, lastW = 0;
+addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => { if (innerWidth !== lastW) { lastW = innerWidth; redraw(); } }, 120); });
+
+// ---------- the views ----------
+let watcher = null;
+function viewRun(root) {
+  const r = curRun();
+  if (!r) return root.append(h("p", { class: "panel", text: "The map has no example run yet." }));
+  const st = curStep();
+  const extra = Object.entries(r).filter(([k, v]) => !["id", "title", "intro", "parts", "flat", "order"].includes(k) && typeof v !== "object");
+  root.append(h("div", { class: "stack" },
+    h("div", { class: "row", style: "justify-content:space-between;align-items:start" },
+      h("div", { class: "stack", style: "gap:6px;flex:1 1 320px" },
+        h("span", { class: "eyebrow", text: "Example run · " + plural(r.flat.length, "step") + " in " + plural(list(r.parts).length, "part") }),
+        h("h2", { text: r.title || r.id }),
+        r.intro ? h("p", { class: "mute", style: "max-width:75ch" }, prose(r.intro)) : null,
+        Object.entries(r).filter(([k, v]) => k !== "parts" && k !== "flat" && Array.isArray(v) && v.length).map(([k, v]) => h("details", null, h("summary", { text: "The " + label(k) + " of this run (" + v.length + ")" }), h("div", { style: "max-width:75ch;margin-top:6px" }, value(v)))),
+        extra.length ? h("div", { class: "row" }, extra.map(([k, v]) => h("span", { class: "chip" }, h("b", { text: label(k) }), prose(v)))) : null),
+      h("div", { class: "row", role: "group", "aria-label": "How to read the run" },
+        h("a", { class: "btn" + (S.all ? "" : " on"), id: "b-one", href: href({ view: "run", all: false }), "aria-current": S.all ? null : "true", text: "One step" }),
+        h("a", { class: "btn" + (S.all ? " on" : ""), id: "b-all", href: href({ view: "run", all: true }), "aria-current": S.all ? "true" : null, text: "All steps" }))),
+    RUNS.length > 1 ? h("div", { class: "row", role: "group", "aria-label": "Choose a run" }, RUNS.map(x => h("a", { class: "btn" + (x === r ? " on" : ""), id: "r-" + x.id, href: href({ view: "run", run: x.id }), "aria-current": x === r ? "true" : null, text: x.title || x.id }))) : null,
+    timeline(r, S.step), keyLine()));
+  if (!st) return;
+  const mapBox = h("div", { class: "map" }), mapNote = h("p", { class: "small mute" });
+  let shown = S.step;
+  redraw = () => { const x = r.flat[shown]; drawMap(mapBox, { compact: true, lit: x.calls.map(c => c.path).concat(x.agentFile || []), pick: p => { location.hash = href({ file: p }); } }); mapNote.textContent = "Step " + (shown + 1) + " uses the " + plural(new Set(x.calls.map(c => c.path).concat(x.agentFile || [])).size, "file") + " with a number, in that order. Touch a box to open its card."; };
+  const side = h("aside", { class: "panel side stack", "aria-label": "Where the files of the step are" }, h("h4", { text: "Where these files are" }), mapBox, mapNote, h("a", { class: "small", href: "#map", text: "Open the large map" }));
+  const body = h("div", { class: "stack" });
+  if (S.all) {
+    let pi = -1;
+    for (const x of r.flat) {
+      if (x.pi !== pi) { pi = x.pi; body.append(h("div", { class: "stack", style: "gap:4px;margin-top:10px" }, h("span", { class: "eyebrow", text: "Part " + (pi + 1) + " of " + r.parts.length }), h("h3", { text: x.part.title }), x.part.intro ? h("p", { class: "mute", style: "max-width:75ch" }, prose(x.part.intro)) : null)); }
+      body.append(stepCard(x, x.n === S.step));
+    }
+  } else {
+    const first = !r.flat[S.step - 1] || r.flat[S.step - 1].pi !== st.pi;
+    body.append(h("div", { class: "stack", style: "gap:4px" }, h("span", { class: "eyebrow", text: "Part " + (st.pi + 1) + " of " + r.parts.length + " · " + st.part.title }), first && st.part.intro ? h("p", { class: "mute", style: "max-width:75ch" }, prose(st.part.intro)) : null), stepCard(st, false));
+  }
+  if (!S.all) body.append(stepNav(r));
+  root.append(h("div", { class: "cols", style: "margin-top:16px" }, body, side));
+  redraw();
+  showInTimeline(root, true);
+  if (S.all) {
+    const card = document.getElementById("s-" + st.id);
+    if (card && S.step) card.scrollIntoView({ block: "start", behavior: "instant" });
+    if (window.IntersectionObserver) {
+      watcher = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { shown = +e.target.dataset.n; markTimeline(root, shown); redraw(); } }, { rootMargin: "-25% 0px -65% 0px" });
+      for (const c of body.querySelectorAll(".step")) watcher.observe(c);
+    }
+  }
+}
+function stepNav(r) {
+  const st = curStep(), n = r.flat.length;
+  return h("div", { class: "nav" },
+    h("button", { class: "btn", id: "b-prev", type: "button", disabled: S.step <= 0, onclick: () => goStep(S.step - 1), "aria-label": "Previous step", "aria-keyshortcuts": "ArrowLeft" }, "← Previous"),
+    h("span", { class: "where", "aria-live": "polite", text: (S.step + 1) + " / " + n + (st ? " · " + st.title : "") }),
+    h("button", { class: "btn", id: "b-next", type: "button", disabled: S.step >= n - 1, onclick: () => goStep(S.step + 1), "aria-label": "Next step", "aria-keyshortcuts": "ArrowRight" }, "Next →"));
+}
+function viewMap(root) {
+  const r = curRun(), st = curStep(), sel = FILES[S.sel] ? S.sel : "";
+  const box = h("div", { class: "map" }), info = h("div", { class: "panel stack side" });
+  const lit = st ? st.calls.map(c => c.path).concat(st.agentFile || []) : [];
+  redraw = () => drawMap(box, { lit, sel, pick: p => { location.hash = href({ view: "map", sel: p === sel ? "" : p }); } });
+  const pickList = (title, links) => links.length ? h("div", null, h("h4", { text: title + " (" + links.length + ")" }), h("ul", { class: "links" }, links.map(l => h("li", null, h("a", { class: "file", href: href({ view: "map", sel: l.path }), text: l.path }), " ", h("span", { class: "small mute", text: l.kind })))) ) : null;
+  if (sel) {
+    const e = FILES[sel].entry || {};
+    info.append(...[h("span", { class: "eyebrow", text: "Chosen file" }), h("h3", { class: "mono", style: "overflow-wrap:anywhere", text: sel }), e.job ? h("p", null, prose(e.job)) : null,
+      h("div", { class: "row" }, h("a", { class: "btn", href: href({ file: sel }), text: "Open its card" }), h("a", { class: "btn", href: href({ view: "map", sel: "" }), text: "Clear" })),
+      pickList("It uses", linksOut(sel)), pickList("Used by", linksIn(sel)),
+      !linksOut(sel).length && !linksIn(sel).length ? h("p", { class: "small mute", text: "The code shows no link from or to this file." }) : null].filter(Boolean));
+  } else info.append(h("span", { class: "eyebrow", text: "Links of one file" }), h("p", { class: "small", text: "Touch a box. The map then shows the files that it uses, and the files that use it." }));
+  info.append(h("label", { class: "stack small", style: "gap:4px" }, "Choose a file by name",
+    h("input", { id: "map-pick", type: "search", list: "all-paths", placeholder: "wave.py", autocomplete: "off", onchange: e => { const p = resolve(e.target.value.trim()); if (p) location.hash = href({ view: "map", sel: p }); } })),
+    h("datalist", { id: "all-paths" }, PATHS.map(p => h("option", { value: p }))));
+  root.append(h("div", { class: "stack" },
+    h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow", text: plural(PATHS.length, "file") + " in " + plural(GROUPS.length, "group") }), h("h2", { text: "The map of the files" })),
+    st ? h("div", { class: "panel row", style: "justify-content:space-between" },
+      h("div", { style: "flex:1 1 260px;min-width:0" }, h("span", { class: "eyebrow", text: (r.title || r.id) + " · step " + (S.step + 1) + " of " + r.flat.length }), h("div", null, h("a", { href: stepHref(st), text: st.title }))),
+      h("div", { class: "row" },
+        h("button", { class: "btn", id: "b-prev", type: "button", disabled: S.step <= 0, onclick: () => goStep(S.step - 1), "aria-label": "Previous step" }, "←"),
+        h("button", { class: "btn", id: "b-next", type: "button", disabled: S.step >= r.flat.length - 1, onclick: () => goStep(S.step + 1), "aria-label": "Next step" }, "→"))) : null,
+    h("div", { class: "key" },
+      h("span", null, h("span", { class: "sw lit" }), "a file of the step, with its place in the order"),
+      h("span", null, h("span", { class: "sw out" }), "the chosen file uses it"),
+      h("span", null, h("span", { class: "sw inn" }), "it uses the chosen file"),
+      h("span", null, h("span", { class: "sw", style: "border-style:dashed" }), "no example run uses it")),
+    h("div", { class: "cols", style: "grid-template-columns:minmax(0,1fr) minmax(0,340px)" }, h("div", { class: "panel maphold" }, box), info)));
+  if (innerWidth <= 980) root.querySelector(".cols").style.gridTemplateColumns = "";
+  redraw();
+}
+function matches(p, q) {
+  const f = FILES[p], e = f.entry || {};
+  return !q || [p, e.job, e.when, f.doc, ...list(f.functions).map(x => x.name)].join("\n").toLowerCase().includes(q);
+}
+function viewFiles(root) {
+  const out = h("div"), count = h("span", { class: "small mute", "aria-live": "polite" });
+  const fill = () => {
+    out.textContent = "";
+    const q = S.q.trim().toLowerCase();
+    let n = 0;
+    for (const g of GROUPS) {
+      if (S.group && S.group !== g.id) continue;
+      const mine = PATHS.filter(p => FILES[p].group === g.id && matches(p, q) && (!S.unused || !where[p]));
+      if (!mine.length) continue;
+      n += mine.length;
+      out.append(h("div", { class: "ghead" }, dot(g.id), h("h3", { text: g.title }), h("span", { class: "badge", text: mine.length })),
+        h("ul", { class: "flist" }, mine.map(p => h("li", null, fileLink(p), h("span", null, prose((FILES[p].entry || {}).job || FILES[p].doc || "")),
+          where[p] ? h("span", { class: "badge", title: "Steps of the example runs that use it", text: plural(where[p].length, "step") }) : h("span", { class: "badge warn", text: "no run uses it" })))));
+    }
+    count.textContent = plural(n, "file") + (n ? "" : ". Nothing fits: change the words or the group.");
+    for (const b of root.querySelectorAll("[data-g]")) b.setAttribute("aria-pressed", String(b.dataset.g === S.group));
+  };
+  const idle = PATHS.filter(p => !where[p]).length;
+  root.append(h("div", { class: "stack" },
+    h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow", text: plural(PATHS.length, "file") }), h("h2", { text: "Each file, and what it is for" })),
+    h("div", { class: "row filters" },
+      h("input", { id: "q", type: "search", placeholder: "Search a path, a job or a function", "aria-label": "Search the files", value: S.q, oninput: e => { S.q = e.target.value; fill(); } }),
+      h("label", { class: "row small", style: "gap:6px" }, h("input", { id: "only-unused", type: "checkbox", checked: S.unused, onchange: e => { S.unused = e.target.checked; fill(); } }), "Only the " + idle + " that no run uses")),
+    h("div", { class: "row", role: "group", "aria-label": "Show one group" },
+      h("button", { class: "btn", type: "button", "data-g": "", id: "g-all", onclick: () => { S.group = ""; fill(); } }, "All"),
+      GROUPS.map(g => h("button", { class: "btn", type: "button", "data-g": g.id, id: "g-" + g.id, title: g.title, onclick: () => { S.group = g.id; fill(); } }, dot(g.id), g.id))),
+    count, out));
+  fill();
+}
+function viewChanges(root) {
+  root.append(h("div", { class: "stack" },
+    h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow", text: "Newest first" }), h("h2", { text: "What changed" }),
+      h("p", { class: "mute" }, "This page was made from the commit ", D.repo && D.commit ? h("a", { class: "mono", href: D.repo + "/commit/" + D.commit, target: "_blank", rel: "noopener", text: D.commit }) : h("span", { class: "mono", text: D.commit || "?" }), " of " + String(D.day || "").replace("T", ", ").slice(0, 17) + ".")),
+    h("div", null, list(D.changes).map(c => h("div", { class: "change" },
+      h("div", { class: "small mono mute" }, c.day, h("br"), D.repo ? h("a", { href: D.repo + "/commit/" + c.commit, target: "_blank", rel: "noopener", text: c.commit }) : c.commit),
+      h("div", { class: "stack", style: "gap:4px" }, h("strong", { text: c.title }),
+        list(c.files).length ? h("ul", { class: "links" }, c.files.map(p => h("li", null, fileLink(p)))) : h("span", { class: "small mute", text: "No file of the map." }))))),
+    list(D.changes).length ? null : h("p", { class: "mute", text: "The map has no list of changes." })));
+}
+function viewGuide(root) {
+  const steps = RUNS.reduce((n, r) => n + r.flat.length, 0), agents = new Set(RUNS.flatMap(r => r.flat.map(x => x.agent).filter(Boolean)));
+  const line = (...kids) => h("li", null, kids);
+  root.append(h("div", { class: "stack", style: "gap:22px;max-width:900px" },
+    h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow", text: "First time here" }), h("h2", { text: "How to read this page" })),
+    h("div", { class: "panel stack" },
+      h("p", null, "This page shows " + plural(PATHS.length, "file") + " in " + plural(GROUPS.length, "group") + ". " + plural(RUNS.length, "example run") + " with " + plural(steps, "step") + " show the order in which the files work. " + plural(agents.size, "kind") + " of agent start in these runs."),
+      h("ul", null,
+        line(h("a", { href: "#run", text: "Runs" }), ": one example run, step by step. Each step names its files in the order of the calls. Use the buttons or the left and right arrow keys. “All steps” puts the full run on one page."),
+        line("A ", h("strong", { text: "part" }), " is one stage of a run. An ", h("strong", { text: "item" }), " is one task of the plan. Each item has its own row in the timeline, so you see which items are open at the same time."),
+        line("An ", h("strong", { text: "agent" }), " is a session of a model that a script starts. Its contract gives its level, its tools and its limits."),
+        line(h("a", { href: "#map", text: "Map" }), ": one box for each file. The files of the current step have a number. Choose a box to see its links."),
+        line(h("a", { href: "#files", text: "Files" }), ": search each file. A card shows the job of the file, its facts from the code and the steps that use it."),
+        line(h("a", { href: "#changes", text: "What changed" }), ": the last commits that changed a file of the map."),
+        line("The data of the example runs is made up."))),
+    h("div", { class: "stack" }, h("h3", { text: "The groups" }),
+      h("ul", { class: "links" }, GROUPS.map(g => h("li", { class: "row" }, dot(g.id), h("span", { text: g.title }), h("span", { class: "badge", text: plural(PATHS.filter(p => FILES[p].group === g.id).length, "file") }))))),
+    Object.keys(HOME).length ? h("div", { class: "stack" }, h("h3", { text: "The app on top: shipit home" }),
+      h("p", { class: "mute small", text: "These files are not part of the runs. They start the scripts of the map, or show their results." }),
+      h("div", null, Object.entries(HOME).map(([p, x]) => h("div", { class: "change", style: "grid-template-columns:minmax(0,200px) minmax(0,1fr)" },
+        D.repo ? h("a", { class: "mono small", href: D.repo + "/blob/main/" + p, target: "_blank", rel: "noopener", text: p }) : h("span", { class: "mono small", text: p }),
+        h("div", { class: "stack", style: "gap:4px" }, h("span", null, prose(x.doc)), h("div", { class: "row small" }, h("span", { class: "mute", text: "uses" }), list(x.uses).map(u => fileLink(u, base(u))))))))) : null));
+}
+
+// ---------- the card of one file ----------
+function card(path) {
+  const f = FILES[path], close = h("a", { class: "btn", id: "card-close", href: "#" + mainHash(), "aria-label": "Close the card", text: "Close" });
+  if (!f) return [h("div", { class: "top" }, h("h2", { text: path }), close), h("p", { style: "padding-top:12px", text: "The map has no file with this path." })];
+  const e = f.entry || {}, uses = where[path] || [], homes = Object.keys(HOME).filter(p => list(HOME[p].uses).includes(path));
+  const sec = (title, ...kids) => kids.flat(9).some(Boolean) ? h("section", null, h("h4", { text: title }), kids) : null;
+  const links = paths => h("ul", { class: "links" }, paths.map(l => h("li", null, fileLink(l.path || l), l.kind ? [" ", h("span", { class: "small mute" }, l.kind, l.why ? ": " : "", l.why ? prose(l.why) : null)] : null)));
+  const fns = list(f.functions), changes = list(D.changes).filter(c => list(c.files).includes(path));
+  const fnList = () => h("ul", { class: "fnlist" }, fns.map(x => h("li", null, D.repo ? h("a", { class: "mono", href: D.repo + "/blob/main/" + path + "#L" + x.line, target: "_blank", rel: "noopener", text: x.name }) : h("span", { class: "mono", text: x.name }), h("span", { class: "mute small", text: " line " + x.line }), x.doc ? h("div", { class: "mute" }, prose(x.doc)) : null)));
+  const perRun = RUNS.map(r => [r, uses.filter(u => u.step.run === r)]).filter(x => x[1].length);
+  return [
+    h("div", { class: "top" }, h("div", { class: "stack", style: "gap:4px" }, h("span", { class: "eyebrow" }, dot(f.group), " ", groupTitle(f.group)), h("h2", { id: "card-title", text: path })), close),
+    h("section", { class: "stack", style: "gap:8px" },
+      h("div", { class: "row" }, h("span", { class: "chip" }, h("b", { text: "lines" }), f.lines), fns.length ? h("span", { class: "chip" }, h("b", { text: "functions" }), fns.length) : null,
+        uses.length ? null : h("span", { class: "badge warn", text: "no example run uses it" }),
+        D.repo ? h("a", { href: D.repo + "/blob/main/" + path, target: "_blank", rel: "noopener", text: "Source on GitHub" }) : null),
+      e.job ? h("p", { style: "font-size:1.02rem" }, prose(e.job)) : h("p", { class: "badge warn", text: "This file has no entry in the map yet." }),
+      !e.job && f.doc ? h("p", { class: "mute" }, prose(f.doc)) : null),
+    sec("When a run uses it", e.when ? h("p", null, prose(e.when)) : null),
+    sec("How it works", list(e.detail).length ? proseList(e.detail) : null),
+    sec("It reads", list(e.reads).length ? proseList(e.reads) : null),
+    sec("It writes", list(e.writes).length ? proseList(e.writes) : null),
+    sec("Its contract, from the code", f.contract ? contract(f.contract, true) : null),
+    sec("What its own text says", e.job && f.doc ? h("p", { class: "mute" }, prose(f.doc)) : null),
+    sec("It uses (" + linksOut(path).length + ")", linksOut(path).length ? links(linksOut(path)) : null),
+    sec("Used by (" + (linksIn(path).length + homes.length) + ")", linksIn(path).length ? links(linksIn(path)) : null,
+      homes.length ? h("p", { class: "small mute", style: "margin-top:6px" }, "In the app on top: ", homes.join(", ")) : null),
+    perRun.length ? perRun.map(([r, us]) => sec("Steps of the run “" + (r.title || r.id) + "” (" + us.length + ")", h("ol", { class: "links", style: "list-style:none" }, us.map(u => h("li", null,
+      h("a", { href: stepHref(u.step) }, (u.step.n + 1) + ". " + u.step.title), u.step.item ? [" ", h("span", { class: "badge item", text: u.step.item })] : null,
+      u.how ? h("span", { class: "small mute", text: u.how === "agent" ? " · its agent starts here" : " · comes with the rules of " + base(u.how) }) : null))))) : null,
+    sec("Functions, from the code (" + fns.length + ")", !fns.length ? null : fns.length > 10 ? h("details", null, h("summary", { text: "Show the " + fns.length + " names" }), fnList()) : fnList()),
+    sec("Last changes", changes.length ? h("ul", { class: "links" }, changes.slice(0, 8).map(c => h("li", { class: "small" }, h("span", { class: "mono mute", text: c.day + " " }), D.repo ? h("a", { class: "mono", href: D.repo + "/commit/" + c.commit, target: "_blank", rel: "noopener", text: c.commit }) : c.commit, " ", c.title))) : null),
+    h("section", null, h("a", { class: "btn", href: "#map/" + path, text: "Show it in the map" })),
+  ];
+}
+
+// ---------- put it on the page ----------
+const VIEW = { run: viewRun, map: viewMap, files: viewFiles, changes: viewChanges, guide: viewGuide };
+let shownMain = null, shownFile = null, before = null;
+function render(force) {
+  const key = mainHash() + "|" + S.step, root = document.getElementById("view"), drawer = document.getElementById("drawer");
+  if (force || key !== shownMain) {
+    const id = document.activeElement && document.activeElement.id, keep = shownMain && shownMain.split("/")[0] === key.split("/")[0] && !S.all ? scrollY : null;
+    if (watcher) { watcher.disconnect(); watcher = null; }
+    redraw = () => {};
+    root.textContent = "";
+    VIEW[S.view](root);
+    shownMain = key;
+    const tabs = document.getElementById("tabs");
+    tabs.textContent = "";
+    for (const [v, text] of VIEWS) tabs.append(h("a", { id: "tab-" + v, href: "#" + mainHash({ view: v }), "aria-current": v === S.view ? "page" : null, text }));
+    if (keep != null) scrollTo(0, keep); else if (!S.all) scrollTo(0, 0);
+    const again = id && document.getElementById(id);
+    if (again && !drawer.contains(again)) again.focus({ preventScroll: true });
+  }
+  if (S.file !== shownFile) {
+    const was = !!shownFile;
+    shownFile = S.file;
+    document.body.classList.toggle("has-drawer", !!S.file);
+    drawer.hidden = !S.file;
+    drawer.textContent = "";
+    if (S.file) {
+      if (!was) before = document.activeElement;
+      drawer.append(...card(S.file).flat(9).filter(Boolean));
+      drawer.setAttribute("aria-label", "File card: " + S.file);
+      drawer.scrollTop = 0;
+      drawer.focus({ preventScroll: true });
+    } else if (before && before.id && document.getElementById(before.id)) document.getElementById(before.id).focus({ preventScroll: true });
+    if (was !== !!S.file) redraw();
+  }
+}
+function start() {
+  if (!MAP) { document.getElementById("view").append(h("p", { class: "panel", text: "This page has no data. Make it with: python3 docs/shipit-map/shipit_map.py build <out.html>" })); return; }
+  document.getElementById("made").textContent = (D.commit || "") + " · " + String(D.day || "").slice(0, 10);
+  const errs = list(D.errors);
+  if (errs.length) {
+    const box = document.getElementById("errors");
+    box.hidden = false;
+    box.append(h("details", null, h("summary", { text: "The map is not complete: " + plural(errs.length, "problem") + ". Some facts on this page can be missing." }), h("ul", null, errs.map(x => h("li", { text: x })))));
+  }
+  lastW = innerWidth;
+  parse(); render();
+  addEventListener("hashchange", () => { parse(); render(); });
+  addEventListener("keydown", e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === "Escape" && S.file) { location.hash = "#" + mainHash(); return; }
+    if (/^(INPUT|SELECT|TEXTAREA|PRE)$/.test(e.target.tagName) || e.target.classList.contains("tl") || S.file) return;
+    if ((S.view === "run" || S.view === "map") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); goStep(S.step + (e.key === "ArrowRight" ? 1 : -1)); }
+  });
+}
+start();
+</script>
+</body>
+</html>

@@ -142,6 +142,25 @@ def test_a_wrong_entry_is_refused(repo, entry):
     assert tool(repo, "check")[0] == 1
 
 
+@pytest.mark.parametrize("files, text", [
+    ({ENTRY: "job = x"}, ENTRY),
+    ({ENTRY: 'job = "x"\n'}, "`when` is missing"),
+    ({"docs/shipit-map/files/skills/shipit/gone.py.toml": 'job = "x"\nwhen = "y"\n'}, "gone.py.toml: shipit has no such file"),
+    ({"docs/shipit-map/runs/demo/run.toml": 'title = "Demo"\nparts = ["start", "end"]\n'}, "end.toml: this file is missing"),
+    ({"docs/shipit-map/runs/demo/end.toml": STEP}, "end.toml: run.toml does not name this part"),
+    ({STEPS: STEP.replace("title = \"It", "name = \"It")}, "unknown key `name`"),
+])
+def test_a_wrong_change_of_only_the_map_is_refused(repo, files, text):
+    write(repo, files)
+    code, out = tool(repo, "check")
+    assert code == 1 and text in out and "needs nothing" not in out
+
+
+def test_a_deleted_part_is_refused(repo):
+    (repo / STEPS).unlink()
+    assert tool(repo, "check")[0] == 1
+
+
 def test_a_problem_from_before_this_branch_does_not_stop_it(repo):
     git(repo, "checkout", "-q", "main")
     change(repo, "def pick", "def choose")

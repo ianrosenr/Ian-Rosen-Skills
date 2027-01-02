@@ -130,7 +130,7 @@ def runs():
         for name in run.get("parts", []):
             path = f"{base}/{name}.toml"
             part, wrong = load(path)
-            problems += wrong
+            problems += [f"{base}/run.toml: {x}" for x in wrong]
             text = (ROOT / path).read_text() if (ROOT / path).exists() else ""
             for s in part.get("step", []):
                 problems += wrong_keys(f"{path} step {s.get('id')}", s, STEP_KEYS, ("id", "title", "uses", "text"))
@@ -195,9 +195,13 @@ def look(ci=False):
         mine = [s for s in steps(all_runs) if any(u.partition("::")[0] == path for u in s.get("uses", []))]
         near = [s for s in mine if any(u.partition("::")[2] in names for u in s["uses"] if u.startswith(path + "::"))]
         reports.append({"path": path, "base": base, "problem": problem, "functions": names, "steps": near if py else mine, "count": len(mine)})
-        if here and (ROOT / entry).exists():
-            run_problems += load(entry, ENTRY_KEYS)[1]
-    others = [x for x in run_problems if x.split(":")[0].split(" ")[0] in changed or x.startswith(MAP + "/files/")]
+    ours = sorted(p for p in changed if p.startswith(MAP + "/"))
+    others = [x for x in run_problems if any(p in x for p in ours)]
+    for p in ours:
+        if p.startswith(f"{MAP}/files/") and (ROOT / p).exists():
+            others += load(p, ENTRY_KEYS)[1]
+            if p not in map(entry_path, known) and not any(p in r["problem"] for r in reports):
+                others.append(f"{p}: shipit has no such file")
     others += [text for path, s, text in uses if path in changed or s["at"].rsplit(":", 1)[0] in changed]
     return reports, others
 
