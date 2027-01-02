@@ -1,5 +1,6 @@
 """A work chat that works on a PR of another branch holds it under "Working": real chats, builds and git, with false agents and a false gh.
 Run: uv run --with-requirements tests/requirements.txt pytest tests/integration/test_work_chat_pr.py"""
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -74,6 +75,19 @@ def test_a_work_chat_that_works_blocks_a_correction_of_its_pr_of_another_branch(
     assert used() == [True, True]
     stops(h, chat_id)
     assert used() == [False, False]
+
+
+def test_a_work_chat_whose_worktree_git_cannot_read_does_not_stop_the_list(h, tmp_path):
+    chat_id = work_on_pr(h, tmp_path, "work-a", 7)
+    works_on(h, chat_id)
+    folder = tmp_path / "work-a"
+    shutil.rmtree(folder / ".git")
+    (folder / ".git").write_text(f"gitdir: {tmp_path / 'gone'}\n")  # as after a move of the main folder of the repo
+    work_pr.run_dir.cache_clear()  # as after a start of the app
+    h.look()
+    assert [c["pr"] for c in h.chats.list() if c["id"] == chat_id] == [0]
+    assert [c["pr"] for c in h.working_chats()] == [0]
+    assert h.agent("state", [])
 
 
 @needs_node

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import work_md
 from run_record import read_json
+from shell import Stop
 from work import place
 
 MODE = "home-work"
@@ -34,5 +35,5 @@ def number(chat) -> int:
         return 0
     try:
         return known(chat)[1]
-    except (OSError, UnicodeError, ValueError):  # the window must show the other chats
+    except (Stop, OSError, UnicodeError, ValueError):  # the window must show the other chats
         return 0
