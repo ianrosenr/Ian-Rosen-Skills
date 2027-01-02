@@ -26,5 +26,5 @@ jobs:
           fetch-depth: 0 # the merge of the PR into its base, and the message of each commit (`Map-ok:`)
           persist-credentials: false
       - run: python3 skills/shipit/pr_proof.py ci
-      - if: ${{ !cancelled() }} # also when the proof fails, so that one run shows both problems
+      - if: "!cancelled()" # also when the proof fails, so that one run shows both problems
         run: python3 docs/shipit-map/shipit_map.py check --ci
