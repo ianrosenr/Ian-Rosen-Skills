@@ -379,9 +379,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context="", images=(), entry=None, **more):
+    def send(self, chat, text, role="owner", context="", images=(), entry=None, now=None, only_now=False, **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
         entry: the id of a message that the chat shows already. Then the chat gets no new line.
+        now: gives more facts, with the lock, only for a message that does not go into the queue. only_now: with no such fact, send nothing and return "later".
         Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests". "queued": the message waits for the restart of the app."""
         with self.lock:
             if chat not in self.all:
@@ -389,6 +390,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if role in ("owner", "lead"):  # not an event of shipit: the stopped work still waits
                 self.waits.cancel(chat)
             queued = self.gate() or self.outbox.has(chat)  # a new message never passes one that waits
+            fresh = now() if now and not queued else ""
+            if only_now and not fresh:
+                return "later"
+            context = "\n\n".join(x for x in (context, fresh) if x)
             if queued:
                 files = pictures.save(self.images(chat), images) if images else []
                 new, names = entry or str(uuid.uuid4()), [f.name for f in files]

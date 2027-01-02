@@ -66,8 +66,8 @@ class Mail:
             return not (live.get("busy") or live.get("asks") or live.get("sending") or self.home.chats.loose(LEAD))
 
     def blocks(self):
-        """The text of the free messages."""
-        return "\n\n".join(u["text"] for u in self.free())
+        """The text of the free messages, for a message that goes now. "" while the lead agent does not rest."""
+        return "\n\n".join(u["text"] for u in self.free()) if self.rests() else ""
 
     def waiting(self):
         """The id in the chat of the first message that waits, or None."""
@@ -93,10 +93,13 @@ class Mail:
                     return
             facts, mark = home.builds.context(LEAD)
             try:
-                chats.send(LEAD, SAID, "event", "\n\n".join(x for x in (home.context(), facts, self.blocks()) if x), entry=entry)
+                sent = chats.send(LEAD, SAID, "event", "\n\n".join(x for x in (home.context(), facts) if x), entry=entry, now=self.blocks, only_now=True)
             except (ValueError, OSError):  # the program is not there: the message stays for later
                 home.told = None
                 chats.mail_lost = LEAD in chats.live  # it started, so do not start it again and again
+                return
+            if sent == "later":  # a turn or a new version came first: the state did not go
+                home.told = None
                 return
             home.builds.given(LEAD, mark)
         finally:

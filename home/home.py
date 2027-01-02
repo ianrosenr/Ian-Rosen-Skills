@@ -580,9 +580,9 @@ class Home:
                 context, mark = self.builds.context(data["chat"])  # the lead chat has no build: only the facts of a message that did not arrive
                 if lead:
                     self.chats.mail_lost = False
-                    mail = self.mail.blocks() if self.mail.rests() else ""  # in a running turn they wait for its end
-                    context = "\n\n".join(x for x in (self.context(), context, mail) if x)
-                self.chats.send(data["chat"], text, context=context, images=images, typed=True)
+                    context = "\n\n".join(x for x in (self.context(), context) if x)
+                # the messages of chats do not go into a running turn or the queue: the end of an earlier turn would remove them
+                self.chats.send(data["chat"], text, context=context, images=images, now=self.mail.blocks if lead else None, typed=True)
                 self.builds.given(data["chat"], mark)  # not before: send() fails when the program is not there
             self.mail.owner_wrote(data["chat"])
 

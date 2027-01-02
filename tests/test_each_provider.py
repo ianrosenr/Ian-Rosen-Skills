@@ -348,7 +348,7 @@ def test_a_chat_of_the_app_learns_how_to_send_to_the_lead_agent(tmp_path, monkey
     finally:
         chats.stop()
     rules = chat_rules(name, chats, w)
-    assert rules.count("## A message to the lead agent") == 1 and 'act.py tell-lead "<text>"' in rules
+    assert rules.count("## A message to the lead agent") == 1 and 'act.py tell-lead "$(cat <<\'EOF\'\n<text>\nEOF\n)"' in rules
 
 
 def test_a_message_for_the_lead_agent_leaves_the_waiting_list_only_when_its_turn_ends(tmp_path, monkeypatch, name):

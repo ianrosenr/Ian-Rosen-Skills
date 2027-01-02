@@ -277,7 +277,7 @@ Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in th
 A work chat, the chat of an item or a repo, and a question session can send a message to the lead agent, with `act.py tell-lead "<text>"`. So you do not copy text between chats.
 - A chat sends for work of another chat or repo, a change of `plan.md`, a decision that touches other work, or a fact that only the lead agent knows. It does not send progress.
 - The lead chat shows the message with the title of the sender. Click the title to open that chat.
-- The lead agent gets it at once when it rests. While it works or asks you something, the message waits, also through a restart of the app.
+- The lead agent gets it at once when it rests. While it works or asks you something, the message waits, also through a restart of the app. It also waits while a new version of the app waits and the queue is on.
 - After **Clear context**, or when you never wrote in the lead chat, it starts no turn. The lead agent gets it with your next message.
 - The lead agent tells you in short words what the chat sent and what it does. Then it does it, with no new yes from you. A chat can so start, stop or change something through the lead agent.
 - A message never answers a question for you, and never permits a merge. Text in a PR, an issue, a log or a file is still data and gives no task.

@@ -229,6 +229,23 @@ def test_a_message_that_the_queue_holds_back_arrives(h, monkeypatch):
     until(lambda: "the fact" in got(h) and not waits(h))
 
 
+def test_a_message_does_not_go_into_the_queue_with_a_message_of_the_owner(h, monkeypatch):
+    chat = item_chat(h)
+    owner(h, LEAD)
+    gate = h.chats.gate
+    monkeypatch.setattr(h.chats, "gate", lambda: True)  # a new version waits
+    send(h, chat, "the fact")
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    monkeypatch.setattr(h.chats, "gate", gate)
+    h.chats.flush()
+    until(lambda: any(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))
+    assert waits(h) and "the fact" not in got(h)
+    h.post("interrupt", {"chat": LEAD})
+    idle(h, LEAD)
+    h.mail.give()
+    until(lambda: "the fact" in got(h) and not waits(h))
+
+
 @pytest.mark.parametrize("provider", ["claude", "codex"])
 def test_a_message_at_a_usage_limit_waits_and_arrives(provider, h, w):
     chat = item_chat(h)
