@@ -1,6 +1,7 @@
 """The report of a build of a work chat: the lines that the chat adds, and the report that goes to the daily review.
 
 It has the form of the report of an item (run_report.py). It never has the text of a security finding or of a security note.
+Of a security finding it shows only the class, as a CWE number: the daily review counts which class repeats.
 The run dir keeps the lines in NOTES, and in RECORD the facts of the last saved report, so a later line can save that report again.
 """
 
@@ -18,6 +19,7 @@ from security_review import LABEL as SECURITY
 
 NOTES, RECORD, CHAT_MODE = "chat-notes.txt", "work-report.json", "home-work"
 HIDDEN = "text not in the report"
+CLASS = re.compile(r"\bCWE-\d{1,5}\b")  # only this fixed form goes in the report: another text of an agent can describe the hole
 LATE = "work chat (notes added after the build)"
 LOCK = threading.Lock()  # two late lines at the same time: the app saves them in two threads
 
@@ -139,10 +141,16 @@ def safe_failures(answer, hidden):
 def safe_review(review, secret):
     """The review with no text of a security finding."""
     out = dict(review)
-    out["findings"] = [{"id": f.get("id"), "type": "security", "problem": f"security finding ({HIDDEN})"} if str(f.get("id")) in secret else f for f in review.get("findings") or []]
+    out["findings"] = [{"id": f.get("id"), "type": "security", "problem": f"security finding ({HIDDEN}), class: {kind(f)}"} if str(f.get("id")) in secret else f for f in review.get("findings") or []]
     for key, text in (("resolved", "miss_reason"), ("disputes", "ruling")):
         out[key] = [{**x, text: "not shown"} if isinstance(x, dict) and str(x.get("id")) in secret else x for x in review.get(key) or []]
     return out
+
+
+def kind(finding):
+    """The class of a security finding: its CWE number, or `not known`."""
+    found = CLASS.search(str(finding.get("rule")))
+    return found[0] if found else "not known"
 
 
 def cut_steps(cost):

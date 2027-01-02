@@ -99,8 +99,20 @@ def test_no_security_text_is_in_the_report(chat):
     text = c.report()
     for word in ("SECRETNOTE", "SECRETMISS", "SECRETSPEC", finding["title"], finding["impact"]):
         assert word not in text
-    assert "| S-1 | 1 | security | security finding (text not in the report) |" in text and "| the task named the case: not shown |" in text and "| no test |" in text
+    assert "| S-1 | 1 | security | security finding (text not in the report), class: CWE-770 |" in text and "| the task named the case: not shown |" in text and "| no test |" in text
     assert "security: security note 1 (text not in the report)" in text and "x is \\| wrong" in text
+
+
+@pytest.mark.parametrize("rule, shown", [("CWE-770", "CWE-770"), ("SECRETRULE, see CWE-89 and CWE-22", "CWE-89"), ("secret-hole-in-the-login", "not known"), ("CWE-1234567", "not known"), ("cwe-22", "not known"),
+                                         ("", "not known"), (None, "not known"), (770, "not known")])
+def test_the_class_of_a_security_finding_is_only_a_cwe_number(rule, shown):
+    review = {"findings": [{"id": "S-1", "type": "security", "problem": "SECRETHOLE", "rule": rule, "evidence": "SECRETPROOF"}, {"id": "F-1", "type": "bug", "problem": "x", "rule": "CWE-1"}]}
+    hidden, plain = work_report.safe_review(review, {"S-1"})["findings"]
+    assert hidden == {"id": "S-1", "type": "security", "problem": f"security finding (text not in the report), class: {shown}"} and plain == review["findings"][1]
+
+
+def test_a_finding_with_no_rule_has_no_known_class():
+    assert work_report.kind({}) == "not known"
 
 
 def test_a_plain_note_of_an_agent_is_not_in_the_report_of_a_build_with_a_security_finding(chat):

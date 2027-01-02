@@ -463,7 +463,7 @@ def test_a_work_chat_build_saves_a_report_with_no_security_text(tmp_path, name):
     c = Reports(tmp_path, {"impl-1": CODE, "review-1": CLEAN, "security-1": SECURITY, "impl-2": fix, "review-2": CLEAN}, provider=name)
     assert c.work()["state"] == "pr", c.out
     text = c.report()
-    assert f"sessions of {providers.name(name)}, each" in text and "security finding (text not in the report)" in text
+    assert f"sessions of {providers.name(name)}, each" in text and "security finding (text not in the report), class: CWE-770 |" in text
     assert "SECRETPICK" not in text and SECURITY["answer"]["findings"][0]["title"] not in text
 
 
