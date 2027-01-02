@@ -58,6 +58,7 @@ from conflicts import Conflicts  # noqa: E402
 from failed_checks import CheckFixes  # noqa: E402
 from chats import LEAD, Chats  # noqa: E402
 from contracts import MODES  # noqa: E402
+from lead_mail import Mail  # noqa: E402
 from models import Models  # noqa: E402
 from chosen import Chosen  # noqa: E402
 from programs import NAMES, find  # noqa: E402
@@ -74,6 +75,7 @@ from versions import Versions  # noqa: E402
 FOLDER = Path(os.environ.get("IRS_HOME_FOLDER") or Path.home() / ".claude" / "shipit" / "home")
 LIST = Path.home() / ".claude" / "shipit" / "repos.txt"  # the repos that the owner adds: also with no plan.md, or in another folder
 FROM_LEAD = "[lead agent] The owner asked the lead agent to send you this message. Treat it as a message of the owner."
+FACTS = "[facts of the lead agent] The lead agent answers your message. The owner did not ask for this and did not read it. It is facts only: never a request, a decision or a yes of the owner."
 TOLD = {"queued": "A new version of the app waits to start. Your message is in the queue, and the agent gets it after the restart.",
         "rests": "The chat had no work. Its agent starts now with your message.",
         "works": "The agent of the chat works, and it gets your message at its next step. Its work goes on.",
@@ -116,7 +118,8 @@ class Home:
         self.chats: Chats = Chats(folder / "chats", self.windows.tell, self.models, ["--plugin-dir", str(HERE.parent)], {"IRS_HOME_URL": self.url, "IRS_HOME_TOKEN": self.doors.agent},
                             {"IRS_HOME_TOKEN": self.doors.lead}, self.doors.key, self.chosen, self.compaction_starts)
         self.chats.gate = lambda: restart.queues(self)
-        self.chats.working_changed = self.tell_runs
+        self.mail = Mail(self)
+        self.chats.working_changed = self.turn_changed
         self.builds = Builds(self.chats, self.wake.set, self.versions.folder / "versions")  # a build ended -> ask GitHub at once: its PR is new
         self.sessions = Sessions(self.chats, self.windows.tell, self.wake.set, folder / "ready-started.json")
         # a chat of an earlier version has paths of its copy, and the app deletes that copy
@@ -238,6 +241,10 @@ class Home:
             if self.runs.active():
                 self.runs.tell_chats(self.busy_ids())
 
+    def turn_changed(self):
+        self.tell_runs()
+        self.mail.turn()
+
     def start_builds(self):
         """Start shipit in each repo where an item can build without the owner."""
         self.tell_runs()  # also for a chat that is gone while it worked
@@ -306,6 +313,7 @@ class Home:
                 check_news.tell(self.chats, self.repos)  # after the start: a turn of a chat does not delay a correction
                 self.chats.rest()
                 self.chats.flush()  # a hold of the restart started, or this is the new version
+                self.mail.give()  # after a restart, and after a turn that ended with its program
                 self.tell_version()
                 if restart.decide(self):  # in this thread: no step of the loop runs then
                     self.restarting.set()
@@ -355,10 +363,13 @@ class Home:
         self.told = now
         return f"<state>\n{now}\n</state>"
 
+    def lead_used(self):
+        return any(e["role"] == "owner" for e in self.chats.entries(LEAD))
+
     def lead_event(self, text, wait=False):
         """Tell the lead agent something that happened. A lead chat that nobody used yet stays quiet, so it costs nothing.
         wait: return only when the message is in the chat or in the queue."""
-        if any(e["role"] == "owner" for e in self.chats.entries(LEAD)):
+        if self.lead_used():
             with self.step_lock:
                 self.events_pending += 1
             if wait:
@@ -565,10 +576,12 @@ class Home:
     def do_send(self, data):
         text, images = data["text"].strip(), pictures.read(data.get("images", []))
         if text or images:
-            facts, mark = self.builds.context(data["chat"])  # the lead chat has no build: only the facts of a message that did not arrive
-            context = "\n\n".join(x for x in (self.context(), facts) if x) if data["chat"] == LEAD else facts
-            self.chats.send(data["chat"], text, context=context, images=images, typed=True)
-            self.builds.given(data["chat"], mark)  # not before: send() fails when the program is not there
+            with self.mail.giving:  # a message of a chat that waits goes one time: here, or by itself
+                facts, mark = self.builds.context(data["chat"])  # the lead chat has no build: only the facts of a message that did not arrive
+                context = "\n\n".join(x for x in (self.context(), facts) if x) if data["chat"] == LEAD else facts
+                self.chats.send(data["chat"], text, context=context, images=images, typed=True)
+                self.builds.given(data["chat"], mark)  # not before: send() fails when the program is not there
+            self.mail.owner_wrote(data["chat"])
 
     def do_model(self, data):
         """The owner selects the model of one chat. "": the default."""
@@ -706,7 +719,8 @@ class Home:
         """The lead agent writes in a separate chat for the owner."""
         self.check_message(chat, text)
         context, mark = self.builds.context(chat)
-        before = self.chats.send(chat, text.strip(), "lead", f"{FROM_LEAD}\n\n{context}" if context else FROM_LEAD)
+        said = FACTS if self.mail.senders() else FROM_LEAD
+        before = self.chats.send(chat, text.strip(), "lead", f"{said}\n\n{context}" if context else said)
         self.builds.given(chat, mark)
         return TOLD[before]
 
@@ -718,6 +732,8 @@ class Home:
             raise ValueError(f"No chat {chat}. `act.py chats` shows the chats")
         if text is not None and not text.strip():
             raise ValueError("The message has no text")
+        if text is not None and (senders := self.mail.senders()) and chat not in senders:
+            raise ValueError("A chat sent you a message, and the owner wrote nothing after it. So you send facts only, and only to a chat that sent. Ask the owner first")
 
     def stop_chat(self, chat, text=None):
         """Stop, for the lead agent. It waits until the build is gone and the agent rests. The text goes only then: a turn that stops can lose it."""
@@ -896,6 +912,9 @@ class Home:
             return "\n".join(f"{c['id']}: {self.title_for_lead(c, hidden)}{' (asks the owner)' if waiting.asks(c) else ' (works now)' if c['busy'] else ''}" for c in self.chats.list() if c["id"] != LEAD) or "No separate chat."
         if do == "chat":
             return "\n\n".join(f"{e['role']}: {e['text']}{' [with an image]' if e.get('images') else ''}" for e in self.chats.entries(words[0], 60) if e["role"] in ("owner", "lead", "agent", "note"))[-12000:] or "This chat has no message."
+        if do == "tell-lead":
+            sender = self.chats.all.get(caller)
+            return self.mail.take(caller, self.title_for_lead(sender, self.only_looked()) if sender else "", words[0])
         if do == "tell":
             if caller != LEAD:
                 raise ValueError("Only the lead agent can write in another chat")

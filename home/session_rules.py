@@ -20,6 +20,12 @@ def first_message(provider, role, words):
     return f"{start} {words}"
 
 
+def to_lead():
+    """The part of session_rules.md that each separate chat needs."""
+    text = Path(__file__).with_name("session_rules.md").read_text()
+    return text[text.index("## A message to the lead agent"):]
+
+
 def session_rules(role, compacted, provider):
     """"" when there is nothing to add. compacted: the conversation does not have the message that loaded the skill, so its text comes too.
     A program that does not load skills gets the text of the skill each time."""

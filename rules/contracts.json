@@ -347,7 +347,7 @@
    "returns": ["status", "files", "checks", "problem"]
   },
   "home-lead": {
-   "version": "1.10.0",
+   "version": "1.11.0",
    "role": "home",
    "start": "typed",
    "job": "The one agent of the app that the owner can always talk to: say what shipit does, start it, stop it, open a work chat, and send a message to a chat",
@@ -361,7 +361,7 @@
    "returns": ["reply to the owner"]
   },
   "home-chat": {
-   "version": "1.8.0",
+   "version": "1.9.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one item of YOUR TURN, or about one repo",
@@ -374,7 +374,7 @@
    "returns": ["reply to the owner"]
   },
   "home-work": {
-   "version": "2.13.0",
+   "version": "2.14.0",
    "role": "home",
    "start": "typed",
    "job": "Talk with the owner about one piece of work, and write its instructions. work.py then runs the agents that build it, and review it when the change is not safe, and opens the PR",

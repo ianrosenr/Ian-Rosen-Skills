@@ -223,6 +223,7 @@ function entry(e, chat) {
     return h("div", { className: "msg event" }, summary.length ? h("details", { className: "steps" }, h("summary", {}, text), h("div", { className: "body" }, markdown(summary.join("\n\n")))) : h("p", {}, text));
   }
   if (e.role === "event") return h("div", { className: "msg event" }, markdown(e.text.replace(/^\[shipit\] /, "")));
+  if (e.role === "chat") return h("div", { className: "msg event chat" }, h("button", { type: "button", className: "btn small", title: "Open this chat", onclick: act(() => s.chats.has(e.from_chat) ? openPane({ chat: e.from_chat }) : toast("This chat is not there any more.")) }, `From the chat “${e.title}”`), h("p", {}, e.text));
   if (e.role === "lead") return h("div", { className: "msg owner" }, h("p", { className: "from" }, "From the lead agent"), markdown(e.text));
   return h("div", { className: `msg ${e.role}` }, pictures(e, chat), e.role === "note" ? h("p", {}, e.text) : markdown(e.text));
 }

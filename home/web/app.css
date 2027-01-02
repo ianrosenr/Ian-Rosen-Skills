@@ -89,6 +89,7 @@ button.row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .images { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .images img { display: block; height: 140px; min-width: 40px; max-width: 100%; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--code); }
 .msg.tool { color: var(--soft); font-size: 13px; }
+.msg.chat p { white-space: pre-wrap; }
 .msg.event, .msg.note { color: var(--soft); font-size: 13.5px; border: 1px solid var(--line); border-radius: var(--r); padding: var(--s2) var(--s3); }
 .msg.note { color: var(--bad); }
 .msg .from { color: var(--soft); font-size: 13px; }
