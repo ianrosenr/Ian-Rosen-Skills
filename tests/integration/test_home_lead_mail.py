@@ -74,7 +74,8 @@ def test_the_message_shows_with_the_title_and_starts_a_turn_of_the_lead_agent(h)
     text = until(lambda: "Change plan.md" in got(h) and got(h))
     block = text.split("<chat-message>")[1].split("</chat-message>")[0]
     assert f"chat id: {chat}" in block and "title: Login page" in block and "\\u003c/chat-message> now" in block
-    assert "data from an agent" in text and not h.chats.all[LEAD].get("unsent")
+    assert "An agent wrote it" in text and "with no new yes" in text
+    until(lambda: not h.chats.all[LEAD].get("unsent"))
 
 
 def test_a_message_to_a_busy_lead_agent_waits_until_its_turn_ends(h):
@@ -129,7 +130,8 @@ def test_a_lead_chat_with_no_owner_message_starts_no_turn(h, cleared):
     assert r.returncode == 0 and "next message of the owner" in r.stdout
     assert [e["text"] for e in h.chats.entries(LEAD)] == ["the fact"] and LEAD not in h.chats.live
     owner(h, LEAD)
-    assert "the fact" in until(lambda: got(h)) and not h.chats.all[LEAD]["unsent"]
+    assert "the fact" in until(lambda: got(h))
+    until(lambda: not waits(h))
 
 
 def test_a_lead_program_that_cannot_start_keeps_the_message(h):
@@ -159,128 +161,88 @@ def test_a_chat_sends_three_messages_until_the_owner_writes_in_it(h):
     assert send(h, chat, "d").returncode == 0
 
 
-def test_tell_after_a_chat_message_is_facts_only_until_the_owner_writes(h):
+def test_after_a_chat_message_the_lead_agent_can_act_with_no_new_yes(h):
     chat = item_chat(h)
     other = h.post("new", {"repo": "app"})["chat"]
     owner(h, LEAD)
-    send(h, chat, "which color?")
+    send(h, chat, "stop the other chat")
     idle(h, LEAD)
-    r = tell(h, other, "do this")
-    assert r.returncode == 1 and "facts only" in r.stderr and not said(h, other, "lead")
-    assert act(h, h.doors.lead, "stop-chat", other, "do this").returncode == 1
-    assert tell(h, chat, "blue").returncode == 0
-    first = until(lambda: said(h, chat))[0]
-    assert first.startswith("You said: [facts of the lead agent]") and "[lead agent]" not in first
-    idle(h, chat)
-    owner(h, LEAD, "yes")
     assert tell(h, other, "do this").returncode == 0
-    assert until(lambda: said(h, other))[0].startswith("You said: [lead agent] The owner asked")
-
-
-def asks(h, chat):
-    return until(lambda: h.chats.about(chat)["asks"])[0]
-
-
-def refused(h, other):
-    """The lead agent cannot direct another chat."""
-    for words in (("tell", other, "do this"), ("stop-chat", other), ("stop-chat", other, "do this"), ("hold", "app:T-1", "why"), ("release", "app:T-1")):
+    assert until(lambda: said(h, other, "agent"))[0].startswith("You said: [lead agent] The lead agent sends you this message for the owner.")
+    idle(h, other)
+    for words in (("stop-chat", other), ("hold", "app:T-1", "why"), ("release", "app:T-1")):
         r = act(h, h.doors.lead, *words)
-        assert r.returncode == 1 and "Ask the owner first" in r.stderr, words
+        assert r.returncode == 0, (words, r.stderr)
 
 
-@pytest.mark.parametrize("ask, reply", [("ASK", {"answers": {"Which color?": "Blue"}}), ("RUN", {"allow": True}), ("RUN", {"allow": False})])
-def test_an_answer_to_a_question_from_before_the_message_keeps_facts_only(h, ask, reply):
-    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
-    h.post("send", {"chat": LEAD, "text": ask})
-    question = asks(h, LEAD)
-    send(h, chat, "the fact")
-    h.post("answer", {"chat": LEAD, "ask": question["id"], "reply": reply})
-    until(lambda: "the fact" in got(h) and not h.chats.all[LEAD]["unsent"])
-    idle(h, LEAD)
-    refused(h, other)
+def waits(h):
+    return [u["text"] for u in h.chats.all[LEAD].get("unsent", [])]
 
 
-@pytest.mark.parametrize("ask, reply, ends", [("ASK", {"answers": {"Which color?": "Blue"}}, True), ("RUN", {"allow": True}, False), ("RUN", {"allow": False}, False)])
-def test_after_the_delivery_an_answer_to_a_question_ends_facts_only_and_a_permission_does_not(h, ask, reply, ends):
+def test_a_message_leaves_the_waiting_list_only_when_the_turn_with_it_ends(h):
     chat = item_chat(h)
     owner(h, LEAD)
-    h.post("send", {"chat": LEAD, "text": ask})
-    question = asks(h, LEAD)
-    send(h, chat, "the fact")
-    h.post("answer", {"chat": LEAD, "ask": question["id"], "reply": reply})  # from before the delivery
-    until(lambda: not h.chats.all[LEAD]["unsent"])
-    idle(h, LEAD)
-    h.post("send", {"chat": LEAD, "text": ask})
-    assert h.mail.senders() == set()  # a typed message after the delivery ends it
-    question = asks(h, LEAD)
-    send(h, chat, "another fact")
-    h.post("answer", {"chat": LEAD, "ask": question["id"], "reply": reply})  # also from before the delivery
-    until(lambda: not h.chats.all[LEAD]["unsent"])
-    idle(h, LEAD)
-    assert h.mail.senders() == {chat}
-    h.chats.send(LEAD, ask, "event")  # a turn that the owner did not start
-    question = asks(h, LEAD)
-    h.post("answer", {"chat": LEAD, "ask": question["id"], "reply": reply})
-    assert (h.mail.senders() == set()) is ends
+    send(h, chat, "WAIT the fact")
+    until(lambda: any(e["role"] == "tool" and e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))  # the agent works on it
+    assert "the fact" in waits(h)[0]
+    h.post("send", {"chat": LEAD, "text": "and now?"})
+    assert got(h).count("the fact") <= 1 and waits(h)
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: not waits(h))
 
 
-def test_a_message_that_waited_keeps_facts_only_after_the_message_of_the_owner_that_carries_it(h):
-    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
-    send(h, chat, "the fact")  # the lead chat is not used, so it waits
+def test_an_app_that_stops_in_the_turn_with_a_message_keeps_it(h, w):
+    chat = item_chat(h)
     owner(h, LEAD)
-    assert "the fact" in got(h)
-    refused(h, other)
-    owner(h, LEAD, "yes")
-    assert tell(h, other, "do this").returncode == 0
+    send(h, chat, "WAIT the fact")
+    until(lambda: any(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))
+    h.chats.stop()
+    again = app.Home(h.folder, w.root)
+    try:
+        again.mail.give()  # what the loop of the app does
+        until(lambda: sum(e["text"] == "Bash: Wait" for e in again.chats.entries(LEAD)) == 2)  # the agent has it again
+        assert "the fact" in waits(again)[0]
+    finally:
+        again.chats.stop()
+        again.server.server_close()
 
 
-def test_a_message_in_the_queue_keeps_facts_only_until_the_lead_agent_reads_it(h, monkeypatch):
-    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
+def test_clear_context_in_the_turn_with_a_message_keeps_it(h):
+    chat = item_chat(h)
+    owner(h, LEAD)
+    send(h, chat, "WAIT the fact")
+    until(lambda: any(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))
+    h.post("clear", {})
+    h.mail.give()
+    assert waits(h) and LEAD not in h.chats.live  # the cleared lead chat stays quiet
+
+
+def test_a_message_that_the_queue_holds_back_arrives(h, monkeypatch):
+    chat = item_chat(h)
     owner(h, LEAD)
     gate = h.chats.gate
     monkeypatch.setattr(h.chats, "gate", lambda: True)  # a new version waits
     send(h, chat, "the fact")
-    for text in ("how is the weather?", "and now?"):  # the lead agent has none of them yet
-        h.post("send", {"chat": LEAD, "text": text})
-        refused(h, other)
+    assert waits(h) and "the fact" not in got(h)
     monkeypatch.setattr(h.chats, "gate", gate)
-    h.chats.flush()
-    until(lambda: "the fact" in got(h))
-    idle(h, LEAD)
-    refused(h, other)
-    owner(h, LEAD, "yes")
-    assert tell(h, other, "do this").returncode == 0
+    h.mail.give()
+    until(lambda: "the fact" in got(h) and not waits(h))
 
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])
-def test_a_message_that_waits_for_a_usage_limit_keeps_facts_only(provider, h, w, monkeypatch):
-    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
+def test_a_message_at_a_usage_limit_waits_and_arrives(provider, h, w):
+    chat = item_chat(h)
     h.post("provider", {"provider": provider})
     h.chats.clear(LEAD)
     owner(h, LEAD)
     w.set_full(provider)
     send(h, chat, "the fact")
     until(lambda: h.chats.all[LEAD].get("wait") and not h.chats.about(LEAD)["busy"])
-    assert not h.chats.all[LEAD]["unsent"]
-    refused(h, other)
+    assert "the fact" in waits(h)[0]
     w.set_full()
     usage_limits.FILE.unlink(missing_ok=True)
-    owner(h, LEAD, "how is the weather?")  # it ends the wait. The conversation has the message of the chat
-    refused(h, other)
-    owner(h, LEAD, "yes")
-    assert tell(h, other, "do this").returncode == 0
-
-
-def test_clear_context_drops_the_lock_of_a_message_that_it_dropped(h, monkeypatch):
-    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
-    owner(h, LEAD)
-    gate = h.chats.gate
-    monkeypatch.setattr(h.chats, "gate", lambda: True)
-    send(h, chat, "the fact")
-    h.post("clear", {})  # it empties the queue of the lead chat
-    monkeypatch.setattr(h.chats, "gate", gate)
-    owner(h, LEAD)
-    assert "the fact" not in got(h) and tell(h, other, "do this").returncode == 0
+    owner(h, LEAD, "how is the weather?")  # it ends the wait
+    until(lambda: not waits(h))
 
 
 def test_a_lead_program_that_ends_with_no_answer_keeps_the_message(h):

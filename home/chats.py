@@ -179,8 +179,6 @@ class Chats:
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.delete_commands(chat)
-            if unseen := self.all[chat].get("unseen"):  # a message that only the queue or the old conversation had is gone
-                self.update(chat, unseen=[u for u in unseen if any(u["block"] in x["text"] for x in self.all[chat].get("unsent", []))])
             self.update(chat, session=CLIENTS[self.all[chat]["provider"]].new_session(), started=False, carry=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
@@ -331,12 +329,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 for (role, full, files), (entry, *_) in zip(c.later, sent):
                     self.outbox.add(chat, role, full, entry, [f.name for f in files])
             elif c.later:
-                mail = live.get("mail")
                 try:
                     live = self.open(chat)
                     client, live["sent"] = live["client"], sent
-                    if mail:
-                        live["mail"] = mail
                     for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
                         run = list(run)
                         client.send("\n\n".join(text for _, text, _ in run if text), [f for *_, files in run for f in files])
@@ -379,9 +374,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context="", images=(), entry=None, mail=(), **more):
+    def send(self, chat, text, role="owner", context="", images=(), entry=None, **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
-        entry: the id of a message that the chat shows already. Then the chat gets no new line. mail: the ids of the messages of separate chats in context.
+        entry: the id of a message that the chat shows already. Then the chat gets no new line.
         Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests". "queued": the message waits for the restart of the app."""
         with self.lock:
             if chat not in self.all:
@@ -401,8 +396,6 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 files = pictures.save(self.images(chat), images) if images else []
                 entry = entry or self.entry(chat, role, text, [f.name for f in files], **more)
                 message = self.take_in(chat, live, role, [(entry, "\n\n".join(x for x in (context, text) if x), files)])
-                if mail:  # before hand(): the program can answer before it returns
-                    live.setdefault("mail", set()).update(mail)
         if queued:
             self.tell_about(chat)
             self.flush()  # it is here only for the order: the queue can be off
@@ -580,15 +573,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
     def take(self, chat, live, kind, data):
         if self.live.get(chat) is not live:  # an old program of this chat, or a chat that is gone
             return
-        if chat == LEAD and self.all[chat].get("unseen"):  # before the turn ends: then live["sent"] is empty
+        if chat == LEAD:  # before the turn ends: then live["sent"] is empty
             self.heard(live, kind, data)
-        if ids := live.get("mail"):  # the messages of separate chats that this program got (lead_mail.py)
-            if kind in ("closed", "sign_in") or kind == "error" and not self.limit(chat, data):  # it did not take them: they stay
-                live.pop("mail")
-                self.mail_lost = True
-            elif kind in ("text", "tool", "ask", "error") or kind == "busy" and not data:  # it has them. At a limit, the wait has them
-                live.pop("mail")
-                self.update(chat, unsent=[u for u in self.all[chat].get("unsent", []) if u["id"] not in ids])
         if kind == "delta":
             self.changed({"type": "delta", "chat": chat, "text": data})
         elif kind in ("text", "tool"):
@@ -631,19 +617,20 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 self.live.pop(chat, None)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
 
+    def carried(self):
+        """The ids of the messages of separate chats that the turn of the lead agent has now (lead_mail.py)."""
+        with self.lock:
+            sent = self.live.get(LEAD, {}).get("sent", [])
+            return {u["id"] for u in self.all[LEAD].get("unsent", []) if "entry" in u and any(u["text"] in text for _, text, _ in sent)}
+
     def heard(self, live, kind, data):
-        """Remove each message of a separate chat that the lead agent read (lead_mail.py: unseen).
-        `taken`: its program has the message. The next answer or tool of a turn shows that the agent read it, also when a usage limit stopped the turn of the message."""
-        limit = kind in ("text", "tool", "error") and self.limit(LEAD, data)
-        answers = kind in ("text", "tool", "ask") and not limit
-        if not (answers or limit or kind == "busy" and not data):
-            return
-        before = self.all[LEAD]["unseen"]
-        now = [{**u, "taken": True} if any(u["block"] in text for _, text, _ in live["sent"]) else u for u in before]
-        if answers:
-            now = [u for u in now if not u.get("taken")]
-        if now != before:
-            self.update(LEAD, unseen=now)
+        """A message of a separate chat leaves the waiting list only when the turn of the lead agent with it ends well."""
+        if kind in ("closed", "sign_in") or kind == "error" and not self.limit(LEAD, data):  # it stays, and it goes again later
+            live["failed"] = True
+            if self.carried():
+                self.mail_lost = True
+        elif kind == "busy" and not data and not live.pop("failed", False) and (ids := self.carried()):
+            self.update(LEAD, unsent=[u for u in self.all[LEAD]["unsent"] if u["id"] not in ids])
 
     def limit(self, chat, text):
         """True when a text of the program is the error of a usage limit. The adapter of each provider knows the error of its program."""

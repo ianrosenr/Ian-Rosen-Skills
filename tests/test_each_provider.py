@@ -351,6 +351,33 @@ def test_a_chat_of_the_app_learns_how_to_send_to_the_lead_agent(tmp_path, monkey
     assert rules.count("## A message to the lead agent") == 1 and 'act.py tell-lead "<text>"' in rules
 
 
+def test_a_message_for_the_lead_agent_leaves_the_waiting_list_only_when_its_turn_ends(tmp_path, monkeypatch, name):
+    w = home_world.World(tmp_path)
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    chats = Chats(tmp_path / "chats", lambda event: None, Models(tmp_path, lambda: None))
+    chats.add("lead", "Lead", w.app, "home-lead", provider=name)
+    end = time.time() + 10
+
+    def wait(done):
+        while not done():
+            assert time.time() < end, chats.entries("lead")
+            time.sleep(0.02)
+
+    try:
+        chats.hold_back("lead", "WAIT the fact", entry="e1")
+        chats.send("lead", "a chat wrote", "event", "WAIT the fact", entry="e1")
+        wait(lambda: chats.carried() and chats.live["lead"]["busy"] and not chats.live["lead"].get("sending"))
+        time.sleep(0.2)  # the program reads the message, and gives no end
+        assert chats.all["lead"]["unsent"]
+        while chats.all["lead"]["unsent"]:  # a stop before the turn started does nothing
+            assert time.time() < end, chats.entries("lead")
+            chats.interrupt("lead")
+            time.sleep(0.1)
+    finally:
+        chats.stop()
+
+
 @pytest.mark.parametrize("mode", [m for m in TYPED if MODES[m]["role"] == "home"])
 def test_the_guard_stops_a_chat_of_the_app_that_opens_github_in_a_browser(name, mode):
     """The guard is one file for each provider. It gets the environment of the chat, and a browser call."""
