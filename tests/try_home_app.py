@@ -168,6 +168,8 @@ def main(folder):
     export = home.work("app", "Export the list", "Start the build.")
     for chat in (login, export):
         home.builds.start(chat, TASK)
+    # The key of one made-up chat, to send its message with `act.py tell-lead` from outside the sandbox: the sandbox stops that call here.
+    (folder / "chat-key").write_text(home.doors.key(login))
     mapped = home.work("app", "Add a map to the contact page", "WAIT until the tests end.")  # it works on PR 16, which has another branch
     run = work_pr.run_dir(Path(home.chats.all[mapped]["cwd"]))
     run.mkdir(parents=True, exist_ok=True)

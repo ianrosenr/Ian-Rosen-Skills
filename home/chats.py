@@ -20,9 +20,10 @@ from contracts import MODES, ROOT, claude_args, rules_text, session_env
 from limit_wait import MOVED, LimitWait
 from programs import NAMES
 from question import asks_owner
-from session_rules import session_rules, first_message
+from session_rules import session_rules, first_message, to_lead
 
 LEAD = "lead"
+ACT = Path(__file__).with_name("act.py")
 PROOF_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shipit" / "pr_proof.py"
 BROWSER_SKILL = Path(__file__).resolve().parents[1] / "skills" / "browser" / "SKILL.md"
 NO_TOOLS = ["--settings", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "echo 'No tool now' >&2; exit 2"}]}]}})]  # the list of tools stays the same, so the cache of the conversation stays too
@@ -62,6 +63,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.waits = LimitWait(self)
+        self.mail_lost = False  # a program got a message of a separate chat and failed (lead_mail.py)
         self.working_changed = lambda: None  # a turn started or ended. It is called with the lock, before the message goes to the agent
         self.gate, self.closing, self.flushing = lambda: False, False, threading.Lock()  # gate: True -> a new message waits in the queue (restart.py). closing: the app starts again now
         self.outbox = Outbox(self.folder / "queue.json")
@@ -92,10 +94,10 @@ class Chats:
             self.all[chat].update(facts)
             self.save()
 
-    def hold_back(self, chat, text):
+    def hold_back(self, chat, text, **more):
         """A message that did not reach its agent. It goes with the next message, also after a build (builds.py: context)."""
         with self.lock:
-            self.update(chat, unsent=[*self.all[chat].get("unsent", []), {"id": str(uuid.uuid4()), "text": text}])
+            self.update(chat, unsent=[*self.all[chat].get("unsent", []), {"id": str(uuid.uuid4()), "text": text, **more}])
 
     def save(self):
         part = self.file.with_suffix(".part")
@@ -269,6 +271,11 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         """True when the safe pause held for SETTLE seconds. A turn can end before the program took the last message, and a command can end before the turn about its result."""
         return self.pauses(chat) and time.monotonic() - self.calm.get(chat, -SETTLE) >= SETTLE
 
+    def loose(self, chat):
+        """True when the program can be about to start a turn of its own, so the end of that turn says nothing about a message that goes now."""
+        live = self.live.get(chat)
+        return bool(live and live.get("loose")) and time.monotonic() - self.calm.get(chat, -SETTLE) < SETTLE
+
     def look_queued(self):
         """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it."""
         with self.lock:
@@ -363,7 +370,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         return [json.loads(x) for x in lines if x.strip()]
 
     def entry(self, chat, role, text, images=(), **more):
-        """role: owner, lead (the lead agent wrote it for the owner), agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
+        """role: owner, lead (the lead agent wrote it for the owner), chat (a separate chat wrote it to the lead agent), agent, tool, event (from shipit), note (from the app), compact (from the app: a line, and the summary below it) or sign_in.
         images: the names of the files. more: answers, for the reply of the owner to a question ({question: answer}) or to a command ({}). typed: the owner typed the text in the window."""
         data = {"id": str(uuid.uuid4()), "role": role, "text": text, "at": time.time(), **({"images": list(images)} if images else {}), **more}
         with self.lock:
@@ -375,8 +382,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context="", images=(), **more):
+    def send(self, chat, text, role="owner", context="", images=(), entry=None, now=None, only_now=False, **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
+        entry: the id of a message that the chat shows already. Then the chat gets no new line.
+        now: gives more facts, with the lock, only for a message that does not go into the queue. only_now: with no such fact, send nothing and return "later".
         Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests". "queued": the message waits for the restart of the app."""
         with self.lock:
             if chat not in self.all:
@@ -384,16 +393,21 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             if role in ("owner", "lead"):  # not an event of shipit: the stopped work still waits
                 self.waits.cancel(chat)
             queued = self.gate() or self.outbox.has(chat)  # a new message never passes one that waits
+            fresh = now() if now and not queued else ""
+            if only_now and not fresh:
+                return "later"
+            context = "\n\n".join(x for x in (context, fresh) if x)
             if queued:
                 files = pictures.save(self.images(chat), images) if images else []
-                entry, names = str(uuid.uuid4()), [f.name for f in files]
-                self.outbox.add(chat, role, "\n\n".join(x for x in (context, text) if x), entry, names, context, {"text": text, **more})  # first: a crash keeps it
-                self.entry(chat, role, text, names, id=entry, **more)
+                new, names = entry or str(uuid.uuid4()), [f.name for f in files]
+                self.outbox.add(chat, role, "\n\n".join(x for x in (context, text) if x), new, names, context, None if entry else {"text": text, **more})  # first: a crash keeps it
+                if not entry:
+                    self.entry(chat, role, text, names, id=new, **more)
             else:
                 live = self.ready(chat)
                 before = "asks" if live["asks"] else "compacts" if isinstance(live["client"], Compaction) else "works" if live["busy"] else "question" if self.question(chat) else "rests"
                 files = pictures.save(self.images(chat), images) if images else []
-                entry = self.entry(chat, role, text, [f.name for f in files], **more)
+                entry = entry or self.entry(chat, role, text, [f.name for f in files], **more)
                 message = self.take_in(chat, live, role, [(entry, "\n\n".join(x for x in (context, text) if x), files)])
         if queued:
             self.tell_about(chat)
@@ -427,6 +441,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             full = "\n\n".join(x for x in (carry, *(text for _, text, _ in messages)) if x)
             files = [f for *_, some in messages for f in some]
             live["sent"].extend(messages)
+            live["loose"] = live["busy"] or self.loose(chat)  # a message in a running turn: the program can start a turn of its own for it
             if isinstance(live["client"], Compaction):  # the message waits for its end
                 live["client"].later.append((role, full, files))
                 return None
@@ -534,6 +549,10 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         rules = session_rules(MODES[c["mode"]]["role"], compacted, c["provider"]) if skill else f"{rules_text(c['mode'], c['added'])}\n# Input\n{c['given']}\n"
         if not skill:  # not in `given`, so a chat that was made before has it too
             rules += f"The browser skill: {BROWSER_SKILL}\n"
+        if chat != LEAD:  # not in `given`, for the same reason
+            if c["mode"] not in ("home-chat", "home-work"):  # these two modes have their own text
+                rules += f"\n{to_lead()}"
+            rules += f'The command for the lead agent: python3 {ACT} tell-lead "$(cat <<\'EOF\'\n<text>\nEOF\n)"\n'
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         env = {**session_env(c["mode"], c["provider"]), **self.env, "IRS_HOME_CHAT": "1",  # hooks/agent_guard.py: no chat of the app merges
@@ -568,6 +587,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
     def take(self, chat, live, kind, data):
         if self.live.get(chat) is not live:  # an old program of this chat, or a chat that is gone
             return
+        if chat == LEAD:  # before the turn ends: then live["sent"] is empty
+            self.heard(live, kind, data)
         if kind == "delta":
             self.changed({"type": "delta", "chat": chat, "text": data})
         elif kind in ("text", "tool"):
@@ -587,6 +608,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             self.busy(chat, data)
         elif kind == "background_end":
             self.calm[chat] = time.monotonic()
+            live["loose"] = True  # the program can start a turn about the result
         elif kind == "error" and self.limit(chat, data):
             sent, live["sent"] = live["sent"], []
             self.waits.add(chat, sent, live["did"], data)
@@ -609,6 +631,21 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             with self.lock:
                 self.live.pop(chat, None)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def carried(self):
+        """The ids of the messages of separate chats that the turn of the lead agent has now (lead_mail.py)."""
+        with self.lock:
+            sent = self.live.get(LEAD, {}).get("sent", [])
+            return {u["id"] for u in self.all[LEAD].get("unsent", []) if "entry" in u and any(u["text"] in text for _, text, _ in sent)}
+
+    def heard(self, live, kind, data):
+        """A message of a separate chat leaves the waiting list only when the turn of the lead agent with it ends well."""
+        if kind in ("closed", "sign_in") or kind == "error" and not self.limit(LEAD, data):  # it stays, and it goes again later
+            live["failed"] = True
+            if self.carried():
+                self.mail_lost = True
+        elif kind == "busy" and not data and not live.pop("failed", False) and (ids := self.carried()):
+            self.update(LEAD, unsent=[u for u in self.all[LEAD]["unsent"] if u["id"] not in ids])
 
     def limit(self, chat, text):
         """True when a text of the program is the error of a usage limit. The adapter of each provider knows the error of its program."""

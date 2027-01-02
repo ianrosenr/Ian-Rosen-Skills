@@ -2254,7 +2254,7 @@ def test_the_lead_agent_writes_in_a_chat_that_rests(h):
     r = tell(h, chat, " Use a blue button ")
     assert r.returncode == 0 and "starts now" in r.stdout
     got = until(lambda: said(h, chat))[0]
-    assert got.startswith("You said: [lead agent] The owner asked") and got.endswith("Use a blue button")
+    assert got.startswith("You said: [lead agent] The lead agent sends you this message for the owner") and got.endswith("Use a blue button")
     assert said(h, chat, "lead") == ["Use a blue button"] and not said(h, chat, "owner") and "lead: Use a blue button" in h.agent("chat", [chat])
 
 

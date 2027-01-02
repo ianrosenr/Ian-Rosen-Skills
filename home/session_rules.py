@@ -20,6 +20,11 @@ def first_message(provider, role, words):
     return f"{start} {words}"
 
 
+def to_lead():
+    """The rules of a message to the lead agent, for a chat whose own rules do not have them."""
+    return (ROOT / "rules" / "parts" / "home-tell-lead.md").read_text()
+
+
 def session_rules(role, compacted, provider):
     """"" when there is nothing to add. compacted: the conversation does not have the message that loaded the skill, so its text comes too.
     A program that does not load skills gets the text of the skill each time."""

@@ -45,7 +45,7 @@ def test_a_session_waits_for_the_click_and_a_second_click_starts_no_second_one(h
     call = w.calls("claude")[0]
     assert said(h, chat, "owner") == ["/irs:grill chunk 2"] and call["role"] == "grill" and call["cwd"] == str(w.app)
     assert call["app_chat"] == "1"  # hooks/agent_guard.py blocks a merge there
-    assert call["claude"][call["claude"].index("--model") + 1] == "opus" and "--append-system-prompt-file" not in call["claude"]
+    assert call["claude"][call["claude"].index("--model") + 1] == "opus" and "Tell me everything" not in rules_of(call)
     assert click(h, row) == chat and len(said(h, chat, "owner")) == 1 and required_plan(w, h, PLAN)["chat"] == chat
     h.post("remove", {"chat": chat})
     assert required_plan(w, h, PLAN)["chat"] == "" and click(h, row) != chat
@@ -221,8 +221,8 @@ def test_after_compact_a_session_chat_still_has_its_rules(h: Home, w, monkeypatc
 def test_only_an_architecture_session_gets_the_order_of_the_app(h: Home, w, text, role):
     rests(h, click(h, required_plan(w, h, text)))
     rules = rules_of(w.calls("claude")[0])
-    if role != "architecture":
-        assert not rules
+    if role != "architecture":  # only the text about a message to the lead agent
+        assert "A message to the lead agent" in rules and "Tell me everything" not in rules
         return
     assert rules.index("Tell me everything") < rules.index(f"ask.py --by {role}") < rules.index("one question") and "{skills}" not in rules
 

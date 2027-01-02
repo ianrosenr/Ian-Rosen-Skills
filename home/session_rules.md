@@ -1,6 +1,6 @@
 ---
 name: session-rules
-version: "1.0.0"
+version: "1.1.0"
 ---
 # A question session in shipit home
 The owner started this session with a check mark in shipit home. These rules win over the order of the steps in the skill. All other rules of the skill stay.

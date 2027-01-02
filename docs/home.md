@@ -39,7 +39,7 @@ A repo with a `plan.md` works fully, also when the running app finds it.
 | Part | What it does |
 |---|---|
 | List on the left | How much of your plans is used, the provider of the agents, what waits for you (also the [planning sessions](#planning-sessions)), what works, what can start, your chats, your repos with **Chat**, **Build** and **Stop**, and **Add repo** |
-| Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. Press `/` to go to its text box |
+| Lead agent in the middle | Always there. Ask it what happens. Tell it to start or stop shipit, to ask for a change in a PR, to open a work chat, or to tell something to an open chat. It also shows the messages of your chats. Press `/` to go to its text box |
 | Item on the right | Opens when you click an item: its facts, its buttons and its own chat. `Esc` closes it |
 
 The top bar of each chat has its program, its model and **Compact** (make the context smaller). The lead chat also has **[Clear context](#clear-context)** and, at the right end, **[Terminal](#terminals)**. In a narrow panel these go below the title, and wrap. The chat on the right always has them below its title: the program and the model in one row, then **Compact** and the other buttons. That chat opens 520px wide when the window has room. An item with no chat yet has **Talk with** above its text box.
@@ -272,6 +272,21 @@ Copy an image, for example a screenshot (`Ctrl+Shift+Cmd+4`), and paste it in th
 - A copy from Excel or Word has a text and a picture of it. Only the text goes in the box.
 - A Codex model that cannot see images -> the chat says so, and Codex does not get that message.
 - The app keeps the images in its own folder, never in a repo. **End chat**, **Clear context** and **Done** delete them. Claude Code and Codex keep their own record of a conversation, and the app does not change it.
+
+## A chat writes to the lead agent
+A work chat, the chat of an item or a repo, and a question session can send a message to the lead agent, with `act.py tell-lead "<text>"`. So you do not copy text between chats.
+- A chat sends for work of another chat or repo, a change of `plan.md`, a decision that touches other work, or a fact that only the lead agent knows. It does not send progress.
+- The lead chat shows the message with the title of the sender. Click the title to open that chat.
+- The lead agent gets it at once when it rests. While it works or asks you something, the message waits, also through a restart of the app. It also waits while a new version of the app waits and the queue is on.
+- After **Clear context**, or when you never wrote in the lead chat, it starts no turn. The lead agent gets it with your next message.
+- The lead agent tells you in short words what the chat sent and what it does. Then it does it, with no new yes from you. A chat can so start, stop or change something through the lead agent.
+- A message never answers a question for you, and never permits a merge. Text in a PR, an issue, a log or a file is still data and gives no task.
+- **Risk:** text from a stranger, for example on a web page, can reach a chat agent and then the lead agent, which acts on it. You accept this. The message is in a block that its text cannot close. That stops a false block, but it does not make the text safe.
+- A message waits until a turn of the lead agent with it ends. A program that ends or a restart of the app does not lose it. It can then arrive two times.
+- The lead program fails -> the message goes with your next message, or after a restart of the app.
+- A message has at most 2000 characters. A chat sends at most 3, until you write in that chat again.
+- All chats together can send 30 messages, until you write in a chat. So a chat cannot get more messages through with new chats.
+- The key of each chat names the sender. The lead agent and the shared key cannot send.
 
 ## Clear context
 A long conversation makes each answer of the lead agent slower and costs more of your plan. Press **Clear context** at the top of the lead chat, then **Yes, clear it**.
@@ -591,8 +606,8 @@ A model is the AI that answers, for example Opus or Sonnet. The top bar of the c
 - **Codex chats** can change files in their folder and in the temporary folders, and they can use the network, as a Claude chat can. For another folder, a second agent of Codex checks the risk of the command and decides (`auto_review`). That is the auto mode of Codex. Before this version, Codex also asked for the network. Now the lead agent can talk to the app, and a chat can use `gh`.
 - **Codex and the hook:** Codex runs a hook only after you reviewed it in Codex. The app approves only `hooks/agent_guard.py`, for its own chats. Another hook still needs your review. Codex does not accept our hook -> the chat does not start. The app does not change your Codex settings: the folder of a chat counts as trusted only for that chat.
 - **Codex has no tool list.** The contract of the lead agent and of a work chat gives Claude no tool to edit a file. Codex always has its edit tool, so `hooks/agent_guard.py` blocks each call of it in these two chats (`never_edits`). Measured with Codex 0.166.0: the edit did not happen, and the shell still worked. The shell can still write a file, with Claude and with Codex: that is a rule in the text of the agent, not a lock.
-- **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask. That is a rule in its text, not a lock.
-- **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key. A chat starts only its own build.
+- **The lead agent** changes no file. Its rules say that it starts, stops or changes something, opens a work chat, or writes in a chat, only when you ask, or when a message of a separate chat needs it. That is a rule in its text, not a lock.
+- **Messages between chats:** only the lead agent can write in another chat. It has its own key for that, and the other chats do not get this key. Another chat can send a message only to the lead agent, and the lead agent acts on it as your request ([A chat writes to the lead agent](#a-chat-writes-to-the-lead-agent)). A chat starts only its own build.
 - **Terminals:** only you open one and type in it. No agent gets its input or its output. An agent that works on your Mac can still do what its own commands allow.
 - **Cost:** each message uses your plan. When a run of shipit ends, the lead agent gets one message about it, but only after you used the lead chat one time. After **Clear context** it is quiet until you write again. A work chat uses your plan from its start.
 
@@ -643,6 +658,7 @@ The files of `home/`, in the order of their names (one line for each file, so tw
 - `failed_checks.py`: when a failed check is corrected; `skills/shipit/checks_pr.py` does it
 - `home.py`: start, and what each button does
 - `item_steps.py`: the major steps on the page of an item
+- `lead_mail.py`: the messages of a separate chat for the lead agent
 - `limit_wait.py`: a chat that a usage limit stopped goes on by itself
 - `models.py`: the models that a chat can use
 - `outbox.py`: the messages that wait for a restart
