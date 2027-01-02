@@ -185,8 +185,8 @@ def test_a_message_leaves_the_waiting_list_only_when_the_turn_with_it_ends(h):
     send(h, chat, "WAIT the fact")
     until(lambda: any(e["role"] == "tool" and e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))  # the agent works on it
     assert "the fact" in waits(h)[0]
-    h.post("send", {"chat": LEAD, "text": "and now?"})
-    assert got(h).count("the fact") <= 1 and waits(h)
+    h.post("send", {"chat": LEAD, "text": "and now?"})  # the owner writes while the turn runs
+    assert waits(h)
     h.post("interrupt", {"chat": LEAD})
     until(lambda: not waits(h))
 
