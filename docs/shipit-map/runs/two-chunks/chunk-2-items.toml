@@ -1,0 +1,97 @@
+title = "Chunk 2: three items, one of them held"
+intro = "Three items are in work at the same time now. Each one has its own worktree, its own `build.py` process and its own agents. The wave process only looks every 30 seconds and decides. This part shows what is different from T-1: an item of only text, a PR that is behind main, and two items that want the same file."
+
+[[step]]
+id = "t5-text-only-build"
+title = "T-5 changes only the README: a shorter review, and no security session"
+uses = ["skills/shipit/build.py::ItemBuild.run", "skills/shipit/rounds.py::Rounds.run", "rules/modes/implementer-build.md", "skills/shipit/security_review.py::SecurityReview.start", "skills/shipit/security_review.py::NOTHING", "skills/shipit/rounds.py::Rounds.proves", "skills/shipit/rounds.py::changes_code", "skills/shipit/automerge.py::TEXT", "rules/modes/reviewer-round1-docs.md", "rules/parts/reviewer-docs.md"]
+text = "`build.py` of T-5 runs the same steps: issue, implementer, review. Two scripts see that the change is only text. The script `build-packet.cjs` ends with the code `NOTHING`, so the security review is saved as clean with no session. `changes_code` is false, so the reviewer gets the mode `reviewer-round1-docs`: it checks that each sentence of the README is true, and it needs no test as proof. The review is clean, and the PR opens."
+item = "T-5"
+agent = "reviewer-round1-docs"
+makes = ["issue #9", "PR #11 `T-5: Start guide`", ".git/shipit/T-5/security-1.json"]
+example = '''
+10:10:05 impl-1: started
+10:12:40 impl-1: done
+10:12:41 security-1: not needed
+10:12:41 review-1: first the checks of the repo run
+10:13:05 review-1: the checks of the repo pass
+10:13:05 review-1: started
+10:15:50 review-1: clean
+
+security-1.json:
+{"verdict": "clean", "skipped": "the change has nothing for a security review"}
+'''
+
+[[step]]
+id = "t5-updated-with-main"
+title = "PR #11 is behind main: the wave updates its branch"
+uses = ["skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/automerge.py::git", "skills/shipit/worktrees.py::update_branch", "skills/shipit/worktrees.py::solve_plan", "skills/shipit/drafts.py::pushing", "skills/shipit/drafts.py::same_work", "skills/shipit/drafts.py::promote_all"]
+text = "The branch of T-5 started before the merge of PR #8, so it does not have the newest main. The repo has the rule that a branch must be up to date before a merge. `care` sees it, and `update_branch` merges `origin/main` into the branch in a temporary worktree, then pushes with no force. Both sides changed plan.md: `solve_plan` takes the plan.md of main and adds the check of T-5. Each other conflict is not solved here: the item then shows `PR, conflict`. `drafts.pushing` sets the PR back to draft for the push. The push only merged main, so the review stays valid. The checks run again. A later look marks the PR ready again."
+item = "T-5"
+makes = ["a merge commit on t-5-start-guide", "the temporary worktree `birdlog-worktrees/update-T-5` (removed)"]
+example = '''
+2027-01-04 10:18:31 +0100 T-5: PR: https://github.com/example-owner/birdlog/pull/11 | updated with main; its checks run again
+'''
+
+[[step]]
+id = "t5-merged-by-shipit"
+title = "shipit merges PR #11"
+uses = ["skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/automerge.py::reasons", "skills/shipit/automerge.py::review_reasons", "skills/shipit/automerge.py::same_code"]
+text = "The checks pass on the newest main. `reasons` is empty again: a PR of only text needs no test and no security review, the README is not in the critical list, and plan.md changes only the check of T-5. `same_code` accepts the head, because it is the reviewed commit merged with main and nothing else. shipit merges the PR and looks again at once."
+item = "T-5"
+makes = ["PR #11 merged"]
+example = '''
+2027-01-04 10:21:02 +0100 T-5: merged: https://github.com/example-owner/birdlog/pull/11 | merged by shipit
+'''
+
+[[step]]
+id = "t3-builds-t4-held"
+title = "T-3 builds. T-4 wants the same file, so it is held"
+uses = ["skills/shipit/wave.py::run_wave.end_job", "skills/shipit/wave.py::run_wave.look", "skills/shipit/implementme_md.py::touch_files", "skills/shipit/implementme_md.py::compared", "skills/shipit/wave.py::run_wave.look.owner_first", "skills/shipit/wave_report.py::WAITS"]
+text = "The plan of T-3 is ready first, and its build starts. The look keeps the `touch` files of each item that builds or has an open PR. One minute later the plan of T-4 is ready. Its `## Files` part also names `src/birdlog/pages.py`. Two builds that change the same file give a conflict later, so the look does not start T-4: its state is `held`. The plan of T-4 stays in its worktree. README files do not count for this check."
+item = "T-4"
+example = '''
+IMPLEMENTME.md of T-3:  - touch: `src/birdlog/pages.py` (edit): the route /sightings
+IMPLEMENTME.md of T-4:  - touch: `src/birdlog/pages.py` (edit): the route /species
+
+2027-01-04 10:13:20 +0100 T-3: started: build
+2027-01-04 10:14:25 +0100 T-4: held: edits the same files as T-3; it starts when the PR of T-3 is merged
+'''
+
+[[step]]
+id = "t3-merged-by-shipit"
+title = "T-3 is clean after the first review, and shipit merges its PR"
+uses = ["skills/shipit/build.py::ItemBuild.run", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/build.py::ItemBuild.publish", "skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/worktrees.py::update_branch", "skills/shipit/automerge.py::reasons"]
+text = "T-3 goes the way of T-2: implementer, security review and review at the same time, clean after round 1, a draft PR, the checks, ready. Its branch is behind main by the merge of T-5, so the wave updates it in the same way as PR #11. Then `reasons` is empty and shipit merges PR #12. While a PR is open, its item is `busy` with its files. The merge ends that."
+item = "T-3"
+makes = ["issue #10", "PR #12 `T-3: List page of the sightings` (merged)"]
+example = '''
+2027-01-04 10:31:12 +0100 T-3: PR: https://github.com/example-owner/birdlog/pull/12 | updated with main; its checks run again
+2027-01-04 10:34:47 +0100 T-3: merged: https://github.com/example-owner/birdlog/pull/12 | merged by shipit
+'''
+
+[[step]]
+id = "t4-planned-again"
+title = "T-4 is free now, but main changed its file: the wave plans it again"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/worktrees.py::plan_stale", "skills/shipit/worktrees.py::lost_build", "skills/shipit/wave.py::run_wave.look.prepare", "skills/shipit/worktrees.py::remove", "skills/shipit/worktrees.py::plan_changes", "skills/shipit/plan_input.py::plan_input", "rules/added/planner-again.md"]
+text = "No item holds `pages.py` any more. But the plan of T-4 was written against the old `pages.py`, and the merge of T-3 changed that file. `plan_stale` compares each file under `## Files` of the plan between the commit that the planner read and main now. A changed file means: plan again. `prepare` keeps the old plan as `IMPLEMENTME.before.md`, makes a new worktree on the new main, and starts a new planner. That planner gets the earlier plan, a list of what changed since, and the rule text `planner-again`. So it keeps what still fits."
+item = "T-4"
+agent = "planner-wave"
+makes = [".git/shipit/T-4/IMPLEMENTME.before.md", "a new ~/Projects/birdlog-worktrees/T-4/IMPLEMENTME.md"]
+example = '''
+2027-01-04 10:34:50 +0100 T-4: started: planning
+'''
+
+[[step]]
+id = "t4-pr-waits-for-owner"
+title = "T-4 is built. The reviewer asks for the owner"
+uses = ["skills/shipit/build.py::ItemBuild.run", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/automerge.py::reasons", "skills/shipit/automerge.py::review_reasons"]
+text = "T-4 is built and is clean after round 1. Its PR #14 opens and its checks pass. In its JSON, each reviewer also says if the owner must look (`owner_review`). This reviewer says yes: the new count reads each row of the table, and the owner must decide if that is fast enough. `review_reasons` makes a reason from it, so shipit does not merge. No session runs now, and no PR can move without the owner: the loop ends."
+item = "T-4"
+makes = ["issue #13", "PR #14 `T-4: Count for each species` (waits for the owner)"]
+example = '''
+review-1.json:
+"owner_review": {"needed": "yes", "reason": "the count reads each row of `sightings`. Decide if that is fast enough for many rows"}
+
+2027-01-04 10:52:15 +0100 T-4: PR: https://github.com/example-owner/birdlog/pull/14 | you review it: the reviewer asks for you: the count reads each row of `sightings`. Decide if that is fast enough for many rows
+'''

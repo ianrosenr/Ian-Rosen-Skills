@@ -1,0 +1,10 @@
+job = "It reads two lines of the list `## Checks` in AGENTS.md: the test command for agents, and the name of the CI test job on GitHub."
+when = "`plan_input.py` calls `named` when the planner session starts. `checks.py` and `drafts.py` call `ci_job` and `of_job` when build.py waits for the checks of a PR, and each time the wave loop or shipit home looks if a draft PR can become ready. In a work chat, `review_path.py` calls `named`."
+detail = [
+  "`named` finds the line `- <what>: `value`` inside the section `## Checks`. It returns an empty text when the line is missing or when the value is `none`. A repo without these lines works as before.",
+  "`Test command` is the command that an agent uses for its tests, and that shipit runs before a review.",
+  "`CI test job` is the GitHub job that runs all tests. A PR becomes ready only when this job ran and is green. Another green check is not enough.",
+  "`ci_job` reads AGENTS.md from `origin/main` with `git cat-file --batch --follow-symlinks`. Why: a branch cannot change its own rule. The flag follows a link from AGENTS.md to CLAUDE.md.",
+  "`of_job` keeps the check names that belong to the job: the exact name, or `name (...)` for the parts of a matrix.",
+]
+reads = ["AGENTS.md on origin/main (`ci_job`)", "the text of AGENTS.md that the caller gives (`named`)"]

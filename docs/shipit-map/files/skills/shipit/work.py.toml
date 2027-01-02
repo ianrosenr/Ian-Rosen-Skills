@@ -1,0 +1,15 @@
+job = "Builds and reviews one change of a work chat of shipit home, with the same agents and limits as an item."
+when = "A normal wave never starts it. shipit home (`home/builds.py`) starts `python3 work.py` as its own process in the worktree of a chat, and `python3 work.py --continue` after a stop. It goes on when the app stops."
+detail = [
+  "`main` takes the lock of the folder first (`run_lock.py::one_build`), because the start can move the branch.",
+  "`prepare` moves the files of an earlier build away (`archive`), checks `instructions.md` with `work_md.py::problem` and refuses the branch `main`.",
+  "`start_point` finds the commit that the reviews compare with: the newest commit that a reviewer read, or the start of the branch. The PR has a change that nobody read -> the review starts at main.",
+  "`choose` runs the implementer (`impl-1`), then asks `review_path.py::decide`. A safe change gets no reviewer at all, and the PR says so.",
+  "A path with no full review needs a proof from the builder (`ask_proof`). A bad proof, a security note or a changed commit gives the full review.",
+  "The full path is `rounds.py::Rounds.run` with `work=True`: each fix gets a review, and a security review that did not run stops the build.",
+  "`publish` pushes only the commit that had the clean review or that the script let through. `tell` opens a draft PR, or adds the change to the text of the open PR.",
+  "`LIMIT` is the cost limit of one run in USD. Above it no new agent starts, and the build ends `not clean`. It never merges and never pushes to main.",
+  "`finish` writes result.json for the chat, with security notes only there, and then the report (`work_report.py::save`).",
+]
+reads = ["<common git dir>/shipit/work/<worktree>/instructions.md", "<run dir>/work.json", "the open PR of the branch (gh)"]
+writes = ["<run dir>/task.md, state.json, steps.log, path.json, work.json, result.json", "the branch of the chat on GitHub", "a draft PR, or the text of the open PR", "branches `old/...` with half-done work"]

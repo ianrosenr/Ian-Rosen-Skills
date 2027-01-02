@@ -1,0 +1,7 @@
+job = "Tells the builder to use the feature once, to stay away from live systems, and which lines `notes` can hold."
+when = "The builder reads it after the tests pass and before it writes its result."
+detail = [
+  "Passing tests do not prove that a feature works. So the builder runs the command or calls the endpoint once, and lists it in `tried`.",
+  "It uses only its folder, localhost and temporary data, unless the task names a live test.",
+  "`notes` holds fixed kinds of line, for example a problem outside the task or a pick. The owner sees them in the terminal and in the report.",
+]

@@ -1,0 +1,12 @@
+job = "The rules of the agent that writes the `## Learn` section of one PR: the tech behind the change, for the owner."
+when = "`build.py` (`Build.learn`) starts it after the build and the review of one item, before the PR opens. It runs only when learn mode is on (the file `irs-learn`)."
+detail = [
+  "In a wave it runs only for an owner who reads each plan (`irs-approve-plans` or `irs-review`).",
+  "It gets the whole `IMPLEMENTME.md`, the commit `base` and the path `out`.",
+  "It runs `git diff <base>...HEAD` one time. It finds each library, tool or pattern that a junior engineer does not know.",
+  "It writes at most 5 notes: what it is, how this change uses it, why this choice, and what to watch in review.",
+  "It saves only the section in the `out` file, and replies `saved`.",
+  "It changes no file of the repo. `build.py` compares the repo before and after, and ends the run as not clean on a change.",
+]
+reads = ["IMPLEMENTME.md", "git diff <base>...HEAD"]
+writes = [".git/shipit/T-<n>/learn.md"]

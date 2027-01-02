@@ -1,0 +1,31 @@
+# Makes the page of the shipit map after each merge, and puts it on the branch `shipit-map-page` (one commit, one file).
+# homelab-status gets the page from there and shows it at /shipit. Nobody commits the page on main: two PRs would conflict in it.
+name: shipit-map
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: shipit-map
+  cancel-in-progress: true # only the newest main counts
+
+permissions:
+  contents: write # the push to the branch shipit-map-page
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the page shows the last changes
+      - run: python3 docs/shipit-map/shipit_map.py build "$RUNNER_TEMP/index.html"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w "$RUNNER_TEMP/index.html")
+          tree=$(printf '100644 blob %s\tindex.html\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "The shipit map of $GITHUB_SHA")
+          git push --force origin "$commit:refs/heads/shipit-map-page"

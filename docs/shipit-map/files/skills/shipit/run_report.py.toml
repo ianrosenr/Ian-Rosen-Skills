@@ -1,0 +1,11 @@
+job = "It makes the text of `report.md` of an item build, and the result lines that the owner sees in the terminal. It is pure text."
+when = "At the end of each build.py process, also when the build failed: `build.py` gives the facts of `Build.facts()` to `report` and to `terminal`. `work_report.py` calls `report` for a work chat. wave.py never calls it."
+detail = [
+  "`report` fills the fixed headings of `report-template.md`: Facts, Task, Outcome, Steps, Change size, Review findings, Deviations from the skill, Cost, Time, Skill changes suggested, Next. The headings are the same in each report, so an agent can compare reports.",
+  "`finding_rows` makes one row for each finding: the round where it came up, the commit that fixed it or the ruling of a dispute, and why an earlier round missed it.",
+  "`notes` splits the notes of the agents in two lists: normal notes and security notes. A security note goes to the terminal and the report, never to the PR.",
+  "The Cost table has one row for each session. It also says when a session ran on another provider and why, and when a price is missing in `rules/providers.json`.",
+  "`next_step` gives one fixed text for each end state: what the owner does now. For a PR it depends on the checks (failed, not started, none).",
+  "`terminal` makes the short form: the result, the summary of the implementer, each review with its findings, the PR link, the cost and the path of the report.",
+  "It reads no file and starts no command. A wrong fact comes from build.py, not from here.",
+]

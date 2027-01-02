@@ -1,0 +1,8 @@
+job = "The empty form of plan.md: the headers that the first grill session fills."
+when = "The first grill session copies it when the repo has no plan.md. `skills/grill/SKILL.md`, section `First time`, names it."
+detail = [
+  "It has the headers Vision, Users, Growth, Non-goals, UI preferences and Chunks.",
+  "Its comment gives the ids: `D-n` for a decision, `T-n` for an action item, `E-n` for a question.",
+  "It shows one example chunk with its two session items. The first architecture session writes the real chunks.",
+]
+writes = ["plan.md"]

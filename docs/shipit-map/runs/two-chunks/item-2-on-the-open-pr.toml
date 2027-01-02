@@ -1,0 +1,88 @@
+title = "T-2 is planned and built on the open PR of T-1"
+intro = "T-2 needs T-1, and T-1 is not on main yet. The wave does not let the owner's review time go to waste: it plans T-2 on the code of the open PR, and then builds and reviews it there. T-2 gets no PR of its own yet, so the owner cannot merge the two PRs in the wrong order. Two processes take part: the wave process, and a second `build.py`."
+
+[[step]]
+id = "t2-planned-ahead"
+title = "A look sees the new PR of T-1, and plans T-2 ahead"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/plan_md.py::find_ahead", "skills/shipit/automerge.py::git", "skills/shipit/wave.py::run_wave.look.prepare", "skills/shipit/plan_input.py::plan_input", "skills/shipit/plan_input.py::pr_summary", "rules/added/planner-open-pr.md", "skills/shipit/sessions.py::headless", "rules/modes/planner-wave.md"]
+text = "This look runs at 09:24, while `build.py` of T-1 still waits for the checks of its PR. The list of open PRs now has the branch `t-1-save-a-sighting`. `find_ahead` finds T-2: its only `after:` item that is not done is an item of this wave with an open PR. So `prepare` makes the worktree of T-2 on the head of that branch, not on main. The planner gets one more block, `needed PR`, with the text and the files of PR #5, and one more rule text, `planner-open-pr`. A plan made ahead takes none of the `LIMIT` places."
+item = "T-2"
+agent = "planner-wave"
+makes = ["~/Projects/birdlog-worktrees/T-2/ (on the head of PR #5)", ".git/shipit/T-2/planned-on", "~/Projects/birdlog-worktrees/T-2/IMPLEMENTME.md"]
+example = '''
+2027-01-04 09:24:02 +0100 T-2: started: planning
+
+in the message of the planner:
+<needed PR>
+#5 T-1: Save a sighting
+Adds the table `sightings`, `save` and `read_all`. An empty species is refused.
+files: plan.md, src/birdlog/db.py, tests/integration/test_db.py
+</needed PR>
+'''
+
+[[step]]
+id = "t1-wave-sees-the-pr"
+title = "`build.py` of T-1 ended: the wave reads its result and frees the folder"
+uses = ["skills/shipit/wave.py::run_wave.end_job", "skills/shipit/run_record.py::result", "skills/shipit/wave.py::CHECKS", "skills/shipit/shell.py::run"]
+text = "The thread that ran `build.py` returns. `end_job` reads `result.json`, not the output of the process. The state is `pr` and the checks line starts with `checks: pass`, so the line of T-1 is `PR` with its link. The wave removes the worktree of T-1: the work is on GitHub now. A stopped item keeps its worktree. A build that wrote no `result.json` gives the state `failed` with the last output line."
+item = "T-1"
+example = '''
+.git/shipit/T-1/result.json:
+{"state": "pr", "reason": "", "result": "clean after round 2", "item": "T-1", "mode": "build (wave)",
+ "pr": "5", "url": "https://github.com/example-owner/birdlog/pull/5", "checks": "checks: pass",
+ "minutes": 22.6, "usd": 4.1, "rounds": 2, "findings": 2, "lines": 96}
+'''
+
+[[step]]
+id = "t1-who-merges"
+title = "Who merges PR #5? `automerge.py` finds a reason for the owner"
+uses = ["skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/automerge.py::git", "skills/shipit/holds.py::find", "skills/shipit/automerge.py::ci_state", "skills/shipit/plan_md.py::plan_checks", "skills/shipit/automerge.py::reasons", "skills/shipit/automerge.py::changes", "skills/shipit/automerge.py::critical", "skills/shipit/automerge.py::last_review", "skills/shipit/automerge.py::review_reasons", "skills/shipit/automerge.py::same_code", "skills/shipit/automerge.py::proof_gaps"]
+text = "In each look, `care` handles each open item PR. The branch has the newest main, and shipit home has no hold on it. `reasons` then collects each reason why the owner must review. An empty list means: shipit merges. Here the list has one entry. The repo names `src/birdlog/db.py` in `.github/shipit-critical.txt`, and the PR changes that file. The review, the proof, the size and the checks are all fine, but one reason is enough. So the PR waits for the owner, and the line says why."
+item = "T-1"
+example = '''
+.github/shipit-critical.txt:
+src/birdlog/db.py  holds the data of the user
+
+wave.log:
+2027-01-04 09:26:20 +0100 T-1: PR: https://github.com/example-owner/birdlog/pull/5 | you review it: holds the data of the user (src/birdlog/db.py)
+'''
+
+[[step]]
+id = "t2-build-on-pr-starts"
+title = "The plan of T-2 is ready: the wave starts its build on the PR"
+uses = ["skills/shipit/wave.py::run_wave.look.owner_first", "skills/shipit/wave.py::run_wave.look.build_on_pr", "skills/shipit/implementme_md.py::touch_files", "skills/shipit/worktrees.py::plan_stale", "skills/shipit/worktrees.py::earlier_build", "skills/shipit/worktrees.py::move_to", "skills/shipit/wave.py::run_wave.build_item", "skills/shipit/build.py::main"]
+text = "`build_on_pr` allows the build only when all of this is true: the PR of T-1 is open and not a draft, no other item is built on it, a place is free, and no third item changes the same files. At most one item is built on each open PR, and nothing on that second item. The wave starts `build.py --wave --on <head of PR #5>` in the worktree of T-2. This build takes one of the `LIMIT` places."
+item = "T-2"
+example = '''
+2027-01-04 09:27:38 +0100 T-2: started: build
+'''
+
+[[step]]
+id = "t2-build-clean-first-round"
+title = "T-2 is clean after the first review"
+uses = ["skills/shipit/build.py::ItemBuild.prepare", "skills/shipit/on_pr.py::start", "skills/shipit/build.py::ItemBuild.make_issue", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/page_files.py::changes_page", "rules/added/implementer-ui.md", "rules/modes/implementer-build.md", "skills/shipit/security_review.py::SecurityReview.start", "rules/added/reviewer-ui.md", "rules/modes/reviewer-round1.md", "skills/shipit/browser.py::open_page", "skills/shipit/rounds.py::Rounds.proof_missing"]
+text = "The steps are the same as for T-1, with three differences. First, `on_pr.start` keeps in `state.json` the commit of the PR that the build stands on (`on`). Second, T-2 adds an HTML page, so `changes_page` is true: the implementer and the reviewer each get one more rule text for a page. The reviewer opens the form in a headless Chrome with `browser.py` and saves a picture as proof. Third, the review and the security review are both clean at once. So no fix runs, and the result is `clean after round 1`."
+item = "T-2"
+agent = "implementer-build"
+makes = ["issue #6 `T-2: Form to add a sighting`", ".git/shipit/T-2/impl-1.json", ".git/shipit/T-2/security-1.json", ".git/shipit/T-2/review-1.json", ".git/shipit/T-2/proof-1.png"]
+example = '''
+09:27:45 impl-1: started
+09:34:10 impl-1: done
+09:34:14 security-1: started
+09:34:15 review-1: first the checks of the repo run
+09:34:44 review-1: the checks of the repo pass
+09:34:44 review-1: started
+09:40:30 review-1: clean
+09:40:30 security-1: clean
+'''
+
+[[step]]
+id = "t2-ends-built"
+title = "The build stops before its PR: the state `built`"
+uses = ["skills/shipit/build.py::ItemBuild.run", "skills/shipit/run_record.py::BUILT", "skills/shipit/build.py::Build.finish", "skills/shipit/wave.py::run_wave.end_job", "skills/shipit/wave.py::built_on"]
+text = "The build has `--on`, so `run` ends here with the state `BUILT`. It pushes nothing and opens no PR. `finish` writes `result.json`, and no report yet: the build is not at its end. The branch and the worktree stay on this Mac. The wave shows the item as `planned`, with a text that says what is true. The next start of shipit after the merge of PR #5 puts the branch on main and opens the PR, with no new agent."
+item = "T-2"
+makes = [".git/shipit/T-2/result.json (state `built`)"]
+example = '''
+2027-01-04 09:40:35 +0100 T-2: planned: it is built and reviewed; its PR opens when the PR of T-1 is merged
+'''

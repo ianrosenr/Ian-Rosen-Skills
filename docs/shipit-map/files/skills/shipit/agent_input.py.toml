@@ -1,0 +1,11 @@
+job = "Makes the first message of an agent: blocks of whole texts, then one line for each path or value."
+when = "Each script that starts an agent calls it just before the session starts: `rounds.py` for the implementer and the reviewer, `build.py` for the Learn writer, `plan_input.py` and `plan_hand.py` for a planner, `owner_guides.py` at the end of a wave, and the correction scripts of shipit home."
+detail = [
+  "`block` puts a text between two tags, for example `<task file>` and `</task file>`. The agent gets the text whole, so its first model call reads no file again.",
+  "`project_rules` gives the `AGENTS.md` of the repo as a block. A repo with no `AGENTS.md` gives its `CLAUDE.md` and `README.md`.",
+  "`newest` takes the text of a rules file from `origin/main` (`MAIN`), because an old worktree has old rules. The branch changed the file itself -> the agent gets the text of the branch.",
+  "`message` joins the blocks, then adds one line for each named value, for example `out: <path>` and `base: <commit>`. An underscore in a name becomes a space.",
+  "`page_paths` adds the rules of the architecture page for an implementer. The task file names the page item in its first line -> the full rules. Else the short update rules.",
+  "A git command that fails gives an empty text. So a missing commit never stops the start of an agent.",
+]
+reads = ["AGENTS.md (or CLAUDE.md and README.md) of the worktree and of origin/main", "rules/complete/page-instructions.md or page-update.md (only the path)"]

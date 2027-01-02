@@ -1,0 +1,7 @@
+job = "Makes the planner check a fact that an early answer of the owner depends on."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the line of the item in `plan.md` has the text `(rests on `."
+detail = [
+  "The owner answered a question before the thing was built. The mark names the item or the decision, and the fact.",
+  "The planner checks the fact in the code, in `docs/decisions.md` or in the other repo. It puts the file under `read`.",
+  "A fact that is not true, or that the planner cannot check, becomes a gap for the owner.",
+]

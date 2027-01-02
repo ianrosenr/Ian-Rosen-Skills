@@ -1,0 +1,11 @@
+job = "The rules of learn mode: notes that teach the owner the tech behind a decision or a change."
+when = "The grill and architecture sessions read it when the flag file `.git/irs-learn` exists or the args have `learn on|off`. The planner of shipit does not open it: `rules/added/planner-learn.md` has its own copy of the note rules."
+detail = [
+  "The flag is the file `irs-learn` in the `.git` folder. It is never committed, and it applies to one clone only.",
+  "In a grill or architecture session, each question gets max 3 short notes before its options.",
+  "For a plan or a PR, one note says what the tool is, how it works here, why it was chosen and what to watch in review.",
+  "Max 5 notes. A note states only facts that the code or the docs show.",
+  "This file says that the `## Learn` section goes in IMPLEMENTME.md. The rules of shipit now put it in a separate file (`planner-learn.md`, `build.py`).",
+]
+reads = [".git/irs-learn"]
+writes = [".git/irs-learn"]

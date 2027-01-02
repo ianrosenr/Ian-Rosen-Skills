@@ -1,0 +1,13 @@
+job = "The rules of the agent that corrects the cause of a failed GitHub check of an open PR."
+when = "`checks_pr.py` starts it through `correction.ask_agent`, when a check of an open PR still fails and the branch is free. The app shipit home starts `checks_pr.py`."
+detail = [
+  "It works in its own worktree, on the commit of the PR.",
+  "It gets the project rules, the title and text of the PR, and the name, link and log end of each failed check.",
+  "It finds the cause in the log and in the diff, and makes the smallest change that corrects it.",
+  "It never removes or weakens a test or a check, and never changes `.github/workflows/`.",
+  "The script pushes nothing when the change touches CI, a deploy file, the rules of the agents or the settings of the tests.",
+  "No file can correct the failure -> it changes nothing and returns `failing`, with what the owner must do.",
+  "It never commits or pushes: the script does that. No reviewer reads this correction, so `plan_pr.py` leaves the merge to the owner.",
+]
+reads = ["the logs of the failed checks", "git diff <base> HEAD", "AGENTS.md"]
+writes = ["the corrected files in its worktree", "its result file `out`"]

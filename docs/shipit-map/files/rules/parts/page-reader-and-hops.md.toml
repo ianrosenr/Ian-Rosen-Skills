@@ -1,0 +1,7 @@
+job = "Says who reads the architecture page, and how the page describes each hop between two parts."
+when = "The writer of the page reads it before it writes a step of a walk-through."
+detail = [
+  "The reader is a junior software engineer. Each acronym and each infrastructure or security term gets an explanation at its first use.",
+  "Each hop gets six short lines: transport, auth, payload, sync or async, failure, and why this protocol.",
+  "The page uses one analogy family for the whole app.",
+]

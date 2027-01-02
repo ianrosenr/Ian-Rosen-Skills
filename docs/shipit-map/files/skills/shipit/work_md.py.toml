@@ -1,0 +1,12 @@
+job = "Reads the short task file of a work chat: its title, its sections and its three option lines."
+when = "A normal wave never uses it: only a build of a work chat of shipit home does. `work.py::prepare` checks the file with `problem` at the start. `review_path.py`, `builder_proof.py`, `work_body.py` and `work_report.py` read parts of it later."
+detail = [
+  "The chat agent writes the file as `instructions.md`. Its form is in `rules/modes/home-work.md`.",
+  "`problem` checks the form first: a title line `# <title>`, each section of `SECTIONS` with text, and one line or more under `## Done when`.",
+  "A wrong form stops the build before an agent starts, with the state `stopped` and the reason.",
+  "`results` counts the lines of `## Done when`. `rounds.py` gets that number, so the proof must have one entry for each result.",
+  "The lines between the title and the first section are options with a fixed form: `pr: #<n>`, `merge main: yes`, `replaces: yes`.",
+  "`pr` names an open PR that this work corrects. `merges_main` says that the build merges main. `replaces` says that this change replaces the earlier ones.",
+  "`replaces: yes` together with `pr:` is an error: it is only for the PR of the chat itself.",
+]
+reads = ["<common git dir>/shipit/work/<worktree>/instructions.md (the caller gives the text)"]

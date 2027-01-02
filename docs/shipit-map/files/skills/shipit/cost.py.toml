@@ -1,0 +1,12 @@
+job = "Makes the token tables of one build from the session files of its agents, for the section Cost of `report.md`."
+when = "`build.py` starts it as its own process at the end of a build (`Build.cost`, from `finish`), only for a build that ends with a report. It gets the task file, the run folder and one `<label>=<session file>` for each agent."
+detail = [
+  "The adapter of each provider gives the session file (`transcript`). Only Claude Code has a form that this script reads. No file -> `build.py` writes that the token tables are not there, and the report is still written.",
+  "`analyse` reads each model call of a session: input, cache write, output and cache read tokens, and the minutes from the first to the last time stamp.",
+  "Each tool result stays in the context of the agent, so each later call reads it again. `carried` = its tokens x those later reads.",
+  "The size of a step is exact: the growth of the prompt from one call to the next. Inside a step with several results the split is an estimate: characters / 4 for text, and the picture size for an image.",
+  "`classify` gives each tool call a tag. A read of a file that IMPLEMENTME.md lists is `needed`. The tags `reread`, `unlisted read`, `error` and `long output` (above `LONG` tokens) are fluff candidates (`FLUFF`).",
+  "It prints five tables: the totals for each agent, where the cache read went, the fluff candidates, the parts of the start prompt, and all context items in order.",
+  "`build.py` saves the full output in `cost.txt`. The report gets only the part before the table of all context items.",
+]
+reads = ["the session file of each agent (~/.claude/projects/.../<session id>.jsonl)", ".git/shipit/T-<n>/IMPLEMENTME.md", ".git/shipit/T-<n>/<label>.json (the files that the agent said it read)"]

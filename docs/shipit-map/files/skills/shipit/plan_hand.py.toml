@@ -1,0 +1,20 @@
+job = "It prepares a planning session that the owner starts by hand with `irs implementme [T-n]`: it chooses the item, makes the branch and gives the input."
+when = "Only `roles.py` calls `prepare`, when the owner types `irs implementme` in a terminal, and shipit home for the same session. A normal wave never calls it: there `wave.py` makes the worktree and the input itself."
+detail = [
+  "`parse` reads the words: an item `T-<n>`, `plan=<path>` for a plan in another repo, and settings. A PR number stops with an error.",
+  "The folder has an IMPLEMENTME.md with open Questions -> the mode is `planner-answer`. The session only asks those questions, and its input names the file and the check command.",
+  "Else, in the main folder with no IMPLEMENTME.md, `update_main` goes to `main` and pulls. Changes with no commit stop it.",
+  "`choose` takes the item that the owner named, or the first item of the first ready chunk that is not done, not an owner task and has no open PR.",
+  "It stops when the item or one of its `after:` items has an open PR (`Review and merge PR #<n> first`), or when an old branch `t-<n>-*` exists.",
+  "Then `make_branch` of worktrees.py makes the branch, and `plan_input` makes the input for the mode `planner-hand`. An earlier plan with an issue number counts as already built (`retro`).",
+]
+reads = [
+  "plan.md and IMPLEMENTME.md of the folder",
+  "GitHub: the open PRs (`gh pr list`)",
+  "the settings in the common git folder",
+]
+writes = [
+  "the settings that the words changed",
+  "git: the branch `t-<n>-...`, a checkout and pull of main",
+  ".git/shipit/T-<n>/ (the folder)",
+]

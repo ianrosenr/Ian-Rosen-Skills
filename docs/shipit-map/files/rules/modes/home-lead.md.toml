@@ -1,0 +1,13 @@
+job = "The rules of the lead agent of the app shipit home: the one agent that the owner can always talk to."
+when = "`home/home.py` adds it as the chat `Lead agent` when the app starts. It is not a part of a shipit run: it starts runs and explains them."
+detail = [
+  "It gets the path of the command `act.py`, the repos, and a `<state>` block when the state changed.",
+  "It answers questions from the facts: the state, the repo files, `git` and `gh` to read, and the `report.md` of an item.",
+  "It does not build. It starts and stops shipit with `act.py start` and `act.py stop`.",
+  "For work that is not an item of a plan, it opens a work chat with `act.py new` (agent `home-work`).",
+  "That chat does not see this conversation. So its first message has the goal, the reason, the decisions and the files to read.",
+  "The app corrects conflicts and failed checks of open PRs by itself. So it never asks the owner to do that.",
+  "A message that starts with `[shipit]` comes from the app after a run ended. It then says what is done and what waits for the owner.",
+]
+reads = ["the `<state>` block of the app", ".git/shipit/<item>/report.md", "plan.md on origin/main"]
+writes = ["nothing by itself: it acts through `act.py`"]

@@ -1,0 +1,13 @@
+job = "It decides if the change of a work chat build needs the review agents. A script decides, never an agent."
+when = "Only in a work chat of shipit home: `work.py` calls `decide` one time, after the builder ended and before a review can start. A normal wave never calls `decide`: each item of a wave gets the full review. `builder_proof.py` uses only the constant `FRONTEND`."
+detail = [
+  "`decide` gives one of four paths and a reason in plain words: `documentation`, `frontend`, `small` or `full`. Only `full` starts the reviewer and the security reviewer.",
+  "First come the conditions that need no look at the code. An earlier build of this chat started an agent, the repo has no GitHub, the task corrects a PR, the build did not start at main, or the branch is already on GitHub -> `full`.",
+  "Then it reads the change with `automerge.changes`. A binary file, a file name that it cannot read, a hit in the critical rules of `automerge.critical`, or a word for a secret (`SECRETS`, `SECRET`) -> `full`.",
+  "Only documentation changed -> `documentation`. All product files are files that only a browser runs (`frontend`) -> `frontend`. Else the change must have fewer than `LIMIT_LINES` (50) changed lines, and main must have the critical list -> `small`.",
+  "Then it looks at each changed line with the patterns for its kind of file (`PAGE_RISK`, `SERVER_RISK`, `TEST_RISK` and others). One hit -> `full`. Code changed and no test changed -> `full`.",
+  "Last, `check` runs the checks of the repo through `repo_checks.results`. A check that failed or did not run -> `full`.",
+  "It compares `repo_state` before and after. Changes that are not committed, or a commit that changed during the checks -> `full`.",
+  "Each doubt, unknown value, failed command or exception gives `full`. So an error can only add a review, never remove one.",
+]
+reads = ["the diff from the base commit to HEAD", ".github/shipit-critical.txt and index.html on origin/main", "AGENTS.md in the worktree", "work.json and run-*/state.json of the chat"]

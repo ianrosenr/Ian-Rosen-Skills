@@ -1,0 +1,12 @@
+job = "It counts how useful each kind of test is: the test failures that the implementers explained, and the bugs that only a review found."
+when = "At the end of each build.py process: `run_report.py` calls `item_text` for the part `### Value of the tests` of report.md. After the last item of a chunk merged: `chunk_report.py` calls `of_run`, `suite` and `table`. The owner can also run the file by hand for the whole repo. No agent waits for it."
+detail = [
+  "`kind` reads the path of a test: `e2e` in it -> end-to-end, `integration` in it -> integration, else unit.",
+  "`failures` reads `test_failures` in the answers of the implementers (`impl-*.json`). Each failure has one value of `VALUES`: `real bug`, `old test`, `test fault` or `flaky`. Another value counts as `no value given`.",
+  "`missed` reads the findings of type `bug` with `would_catch` in the reviews. A bug that stays open for two rounds counts one time, by its id.",
+  "`of_run` reads one run folder and its folders `comments-*`. `suite` counts the tests of the repo on `origin/main` with `git grep -c`.",
+  "`table` makes the comparison for a chunk report. `reading` compares unit and integration only when each kind has `ENOUGH` (10) failures. Else it says that there are too few.",
+  "`main` (by hand) reads each `.git/shipit/T-*` folder and prints the table for the whole repo.",
+  "An agent gives these values, so the numbers are only as good as its answers.",
+]
+reads = [".git/shipit/T-<n>/impl-*.json and review-*.json, also in comments-*/", "test files on origin/main (git grep)"]

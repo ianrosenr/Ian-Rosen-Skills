@@ -1,0 +1,7 @@
+job = "Gives the builder the UI rules when the item changes a page that a person sees."
+when = "`Rounds.implementer()` of `skills/shipit/rounds.py` adds it to the rules of the builder when `changes_page()` of `skills/shipit/page_files.py` is true. That function looks at the `touch` files of the task and at the changed files."
+detail = [
+  "File names decide it, and no agent decides it: `.html`, `.css`, `.tsx` and a folder `web` are page files.",
+  "The builder cannot see the page, so it checks each rule in the code. The reviewer opens the page in a browser.",
+  "A change of what the page does needs one test that runs that behavior. A test that reads only the markup proves nothing.",
+]

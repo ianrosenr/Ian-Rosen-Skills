@@ -1,0 +1,13 @@
+job = "The rules of the review of an item that changes only text for people."
+when = "`rounds.py` (`Rounds.reviewer`) starts it as round 1 in place of `reviewer-round1`, when each changed file is documentation (`self.proves(files)` is false)."
+detail = [
+  "Documentation is a `.md` file, or a `.md`, `.html`, `.svg` or `.d2` file under `docs/`.",
+  "It gets the same input as `reviewer-round1`: the task, the project rules and the review input.",
+  "For each changed statement of fact it opens the source in the repo and compares.",
+  "It gives no `proof`, because nothing runs. The PR then says that only documentation changed.",
+  "A changed file that the app shows or loads is code. Then it sets `owner_review.needed` to `yes`.",
+  "After a text fix there is no round 2. So it reports each docs finding now.",
+  "It saves its answer as JSON in the `out` file of the run folder. `rounds.py` reads the verdict: `clean`, `findings` or `andon`.",
+]
+reads = ["IMPLEMENTME.md", "AGENTS.md", "git diff <base>...HEAD", "the source of each changed fact"]
+writes = [".git/shipit/T-<n>/review-1.json"]

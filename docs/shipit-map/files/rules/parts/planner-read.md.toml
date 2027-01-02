@@ -1,0 +1,7 @@
+job = "Tells the planner what to read, in how many calls, and how to check the item against the whole plan."
+when = "The planner reads it at the start of its session, before it chooses an approach."
+detail = [
+  "The prompt already holds `AGENTS.md`, `plan.md` and the decision files. The planner does not open them again.",
+  "First reply: the README files and the code. Second reply: all searches for callers and tests. Few calls cost less.",
+  "Then the planner checks the whole picture: a part of the goal with no item, or a data field that the plan loses, is a gap.",
+]

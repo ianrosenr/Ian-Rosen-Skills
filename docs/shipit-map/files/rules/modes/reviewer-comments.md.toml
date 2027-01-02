@@ -1,0 +1,13 @@
+job = "The rules of the review of round 1 of a comment run: it checks the answers and the changes."
+when = "`rounds.py` (`Rounds.reviewer`) starts it as round 1 of a comment run, after `implementer-comments`. A comments file exists and no fix came before."
+detail = [
+  "It gets `issue.md`, the project rules, the review input with the replies of the implementer, and the comments of the owner.",
+  "It reads the diff of this comment run only, not the whole item.",
+  "It checks that each comment has a change or a convincing answer. A comment of the owner wins over the spec.",
+  "A reply with a false statement about the code is a finding. A comment that nobody addressed goes to `comments_unaddressed`.",
+  "Its proof replaces the proof of the PR. So it proves each item again, not only the changed ones.",
+  "It does not change the code, commit or push. A reviewer that can change code can hide a defect.",
+  "It saves its answer as JSON in the `out` file of the run folder. `rounds.py` reads the verdict: `clean`, `findings` or `andon`.",
+]
+reads = ["issue.md", "the comments file", "git diff <base>...HEAD"]
+writes = ["review-1.json in the folder of the comment run"]

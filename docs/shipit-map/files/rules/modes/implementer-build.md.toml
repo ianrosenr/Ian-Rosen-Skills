@@ -1,0 +1,13 @@
+job = "The rules of the agent that builds one item from `IMPLEMENTME.md`, test first, and commits it."
+when = "`rounds.py` (`Rounds.implementer`) starts it as the first agent of a build, with the label `impl-1`. No findings and no comments exist at that time."
+detail = [
+  "It gets the project rules (`AGENTS.md`), the whole `IMPLEMENTME.md`, and the paths `out` and `page text`.",
+  "It first reads each file under `touch`, `read` and `reuse` in one tool call.",
+  "For each Done-when item: it writes the test, sees it fail, and then writes the minimum code.",
+  "Before it returns, it tries each changed feature and lists the test of each Done-when item in `checked`.",
+  "It commits as `T-<n>: <what>`. It does not push and does not open the PR: `build.py` does that.",
+  "It saves its result as JSON in the `out` file and replies with one line. `rounds.py` reads the file, not the reply.",
+  "`done` with open `gaps` comes back to it one time (label `impl-1b`). The status `andon` stops the item with a question for the owner. The status `failing` stops it with the last error.",
+]
+reads = ["IMPLEMENTME.md", "AGENTS.md", "the files under `touch`, `read` and `reuse`"]
+writes = ["commits on the branch of the item", ".git/shipit/T-<n>/impl-1.json"]

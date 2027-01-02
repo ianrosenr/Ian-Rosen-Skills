@@ -1,0 +1,12 @@
+job = "It keeps the record of each check run in one SQLite file for all repos of this Mac."
+when = "`testing/record.py::save` calls `add` after each check, only when the record of the checks is on. `testing/report.py` calls `runs` when a person asks for the table. A normal wave with the record off never calls it."
+detail = [
+  "`file` gives the path: `~/.config/shipit/tests/runs.db`. The variable `IRS_TEST_HOME` gives another folder, for tests.",
+  "`open_db` makes the folder and the table `runs` when they do not exist. `FIELDS` has each column.",
+  "The file holds its format number (`PRAGMA user_version`). A number above `FORMAT` raises `Newer`: a newer shipit made the file, and this one does not write in it.",
+  "`add` writes one row. `runs` returns all rows, in time order.",
+  "It keeps numbers and names only: never the output of a check, and never a variable.",
+  "SQLite waits at most 5 seconds for another process that writes. An error goes to `record.py`, which prints it and continues.",
+]
+reads = ["~/.config/shipit/tests/runs.db"]
+writes = ["~/.config/shipit/tests/runs.db"]

@@ -1,0 +1,14 @@
+job = "It starts one headless session (an agent of the chosen provider, or the build.py of an item), waits for it, and stops it."
+when = "Each time that a process of shipit starts an agent. wave.py calls `headless` for the planner and `session` to start build.py of each item. Inside build.py, `agents.py` and `security_review.py` call `headless`. `owner_guides.py` calls it at the end of a wave. Ctrl+C calls `stop_all`."
+detail = [
+  "`headless` asks `providers.resolve` for the provider and the model of the mode. It writes `<out>-start.json` with both, so shipit home can show who runs the step.",
+  "`one` writes the rules of the mode to `<out>-rules.md` (`contracts.rules_text`). It makes a temporary folder for this session only, and sets `TMPDIR` to it. A mode with `never_edits` gets git with no git hook.",
+  "The adapter of the provider makes the command and calls `session`. The time limit is `minutes` of the mode in `rules/contracts.json`.",
+  "`session` starts the program with `subprocess.Popen` in its own process group. So Ctrl+C in the terminal does not reach it. It gets the open lock file, and its process id goes in the lock record.",
+  "`keep_awake` starts `caffeinate` while the session runs, and for 900 seconds after it. Why: an idle sleep of the Mac pauses each session.",
+  "A session that is too slow is stopped by `kill`: first SIGTERM to the group, then SIGKILL. The error text says how many minutes it had.",
+  "The provider reached its usage limit (`full` in the stats) -> `usage_limits.mark_full` records it, and a fresh session runs again from its start on the next provider. No provider is left -> it returns not ok, with the text of `usage_stop.text`.",
+  "`stop_all` sets `CLOSED`, so no new session starts, and stops each session in `RUNNING`. After each session, `remove_copies` removes git worktrees that the session left in its temporary folder.",
+]
+reads = ["rules/contracts.json (through contracts.py)", "the usage of each provider (through providers.py)"]
+writes = ["<out>-start.json and <out>-rules.md next to the output file of the session", "the output JSON of the session (the adapter writes it)", "`sessions` in the lock record"]

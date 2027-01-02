@@ -1,0 +1,12 @@
+job = "The contract of each agent mode: its role, level, tools, cost limit, time limit, and which rule texts it gets."
+when = "`contracts.py` loads it one time when a script of shipit starts (`MODES`). Then each start of a session reads its mode from it: `roles.py` for a typed skill, and `sessions.py` with the adapter of the provider for each headless agent of a wave or a build."
+detail = [
+  "`modes` has one entry for each mode, for example `planner-wave`, `implementer-build`, `reviewer-round1`, `security-reviewer`, `learn-writer`.",
+  "`level` is `strong` or `standard`. The file names no model: `rules/providers.json` gives the model of each level for each provider.",
+  "`tools` lists what the session can use, with the names of Claude Code. The adapter of another provider gives the nearest limit of its program.",
+  "`budget_usd` and `minutes` are the limits of one session. The adapter gives the cost limit to the program, and `sessions.py` stops a session over its time.",
+  "`start` is `headless` (a script starts it, nobody answers) or `typed` (the owner starts it with `irs <skill>`). `rules` says how the text of `rules/complete/<mode>.md` is used: `replace`, `append` or `skill`.",
+  "`added` names the texts of `rules/added/` that a script adds when a fact is true, for example when a changed file is a page file.",
+  "`never_edits` marks a session that must not change a file, for example each reviewer. `never_pushes` marks a typed session that cannot push. `hooks/agent_guard.py` holds both through the environment.",
+  "A change of a rule text or of a contract raises `version` of that mode. The report of a run lists the versions. `prompt` and `returns` are only for the reader: no test checks them.",
+]

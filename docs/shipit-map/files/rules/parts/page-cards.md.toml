@@ -1,0 +1,7 @@
+job = "Gives the rules for the question cards of the architecture page."
+when = "The writer of the page reads it when it writes or changes the section `cards`."
+detail = [
+  "One card teaches one general idea of the architecture. Its question has no app, file or class name.",
+  "A first page has 6 cards. A later change adds a card only for a new idea.",
+  "The cards use no script: the page can run where scripts are blocked.",
+]

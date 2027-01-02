@@ -1,0 +1,12 @@
+job = "It writes the text of a PR: the summary, the short real run, what to know before the merge, and the issue. It is pure text: no git and no network."
+when = "`build.py` calls `proof`, `body` and `screenshots` in its step that opens the PR, after the last clean review. In comment mode `build.py` calls `replace_proof` to change only the proof of the open PR. `stored_check.py` calls `full` for the local file. `pr_proof.py`, `work_body.py`, `builder_proof.py` and `review_path.py` use its parts and constants."
+detail = [
+  "The input is the JSON of the last review: `proof` (one entry for each Done-when item), `real_run` and `before_you_merge`.",
+  "`real_run` makes the heading `## Proof: a real run` (`REAL`) only when the reviewer gave steps, or a command with its output, and the command is not only a test (`TESTS`). Else the heading is `## Proof: no real run` with the reason.",
+  "`before_lines` makes `## Before you merge` from the notes of the reviewer. The script adds one line `Not proven: ...` for each result with no run and no test.",
+  "A PR of only documentation gets the fixed text `ONLY_DOCS` and the note `DOCS_NOTE`.",
+  "`clean` replaces each token with a known form (`SECRET`) by `<removed>`. `flat` makes the text of an agent one line, so it can make no heading and no code block. The home folder becomes `~`.",
+  "`body` joins the summary, the proof, `Closes #<issue>`, a marker for a plan in another repo, and the Learn text.",
+  "`full` makes the long check of each result. It does not go in the PR: stored_check.py keeps it in the run folder.",
+  "`replace_proof` puts a new proof in a text that is on GitHub. It keeps each earlier line of `## Before you merge`, and it changes no other section.",
+]

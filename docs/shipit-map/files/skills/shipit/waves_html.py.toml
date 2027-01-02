@@ -1,0 +1,13 @@
+job = "Draws the planned waves of plan.md as one HTML page, so the owner can check the order of the items by eye."
+when = "No run of shipit calls it. The skill architecture tells its session to run it after it set the `after:` marks. A person can run it in the main folder of the app repo."
+detail = [
+  "It reads plan.md with `plan_md.py::parse_plan`, the same parser that the wave uses. So the page and the wave agree on the marks.",
+  "`plan_waves` puts in wave 1 each open item whose `after:` items are all done. It then counts that wave as merged and makes the next one.",
+  "Items that are left never start: a mark names an item that does not exist, or the marks make a circle. They get the column `Never starts`.",
+  "`warnings` names an item with no mark that waits for the chunk above, and two items of one wave that name the same folder.",
+  "The page has one column for each wave and one row for each chunk. Items of a chunk that is not ready show too, with less color.",
+  "It cannot show a held item. `wave.py` finds the files of an item only after its IMPLEMENTME.md exists.",
+  "`--notes <file>` adds notes in plain words for the owner.",
+]
+reads = ["plan.md of the folder", "the notes file of `--notes`"]
+writes = ["docs/waves.html"]

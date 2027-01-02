@@ -1,0 +1,6 @@
+job = "Says which defect of a documentation text is a finding, in round 1 and in the later rounds."
+when = "A reviewer or a checker reads it when the diff changes text for people, such as a README or `docs/`."
+detail = [
+  "Round 1: a finding only when false or missing text can make a reader do the wrong thing.",
+  "Round 2 and 3: a finding only when the reader can lose data, open a security hole or break a live system. Style is never a finding.",
+]

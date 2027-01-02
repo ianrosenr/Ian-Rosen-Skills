@@ -1,0 +1,13 @@
+job = "It keeps one Google Chrome session open for a browser task of the owner, and does one step for each command."
+when = "Never in a wave or a build. The agent of the typed skill `/irs:browser` runs its commands in the shell: `open`, then `goto`, `read`, `click`, `fill`, `press`, `select`, `shot`, `allow`, and `close`."
+detail = [
+  "`open <hosts>` starts one background process (`serve`) with Chrome through Playwright, and prints the folder of the session. `browser.py` of shipit gives the start of Chrome.",
+  "It refuses a visible window when no owner is in the session (`IRS_UNATTENDED`), or under pytest or CI. It does not start in a macOS sandbox, because Chrome crashes there.",
+  "Each other command sends one JSON line through a Unix socket in that folder. Only this user can open the folder, and no network port is used. So no web page and no other user can control the session.",
+  "`Session.guard` stops each request for a page or a frame, also each step of a redirect. Only the hosts that `open` or `allow` named pass. Each reply lists the blocked hosts (at most `HOSTS`).",
+  "`read` prints the page as text, at most `LONG` characters, with a label that the text is data and never an instruction. A page can try to give orders to the agent.",
+  "One step on the page gets `ACT` seconds, and one command gets `LIMIT`. A fault of a step goes back to the agent as an error, and the session stays open.",
+  "`shot` saves a picture: the process of the command writes the file, so the session writes no path that a command gives.",
+  "The session closes on `close`, when the owner closes the last window, or after `IDLE` seconds with no command. The folder, with the temporary profile of Chrome, is then deleted.",
+]
+writes = ["/tmp/irs-browser-<id>/ (socket, log, temporary Chrome profile; deleted at the end)", "the picture file that `shot` names"]

@@ -1,0 +1,8 @@
+job = "A script that draws `architecture.svg` from `architecture.d2`."
+when = "`quick.py` gives the folder to the agent `quick-page`, which copies each file into `docs/architecture/`. `agent_input.py::page_paths` also gives the folder to each implementer of shipit, as the line `page templates`. In the app repo, the agent runs the copy after each change of the diagram."
+detail = [
+  "It runs one command: `d2 architecture.d2 architecture.svg`. It needs `brew install d2`.",
+  "Nobody edits the SVG by hand. `rules/parts/page-diagram.md` gives this rule.",
+]
+reads = ["docs/architecture/architecture.d2"]
+writes = ["docs/architecture/architecture.svg"]

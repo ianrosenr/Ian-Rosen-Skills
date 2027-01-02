@@ -1,0 +1,7 @@
+job = "Keeps the architecture page true: it describes the code, not the plan."
+when = "The builder reads it while it writes or updates `docs/architecture/`."
+detail = [
+  "A hop detail that the builder cannot confirm in the code gets the words \"not checked\".",
+  "A part that is planned and not built is grey in the diagram, with the label \"coming in chunk N\".",
+  "The builder updates the page and does not rewrite it. Text of earlier chunks that is still true stays.",
+]

@@ -1,0 +1,14 @@
+job = "Holds the git steps for the worktree and the branch of an item: compare, move, update with main, save half-done work and remove."
+when = "`wave.py::look` uses it at each look: `plan_stale`, `earlier_build`, `lost_build` and `move_to` before a build starts, `make_branch` after a planning session, `remove` after a failure. `item_prs.py` and `conflict_pr.py` call `update_branch` after a merge. `agents.py`, `build.py` and `work.py` call `save_partial` before an agent starts again."
+detail = [
+  "`make_branch` names the branch `t-<n>-<slug>` from the item line, after the planning session ended. A branch of an earlier build stays, and the new one gets `-2`.",
+  "`plan_stale` compares what the planning session read with main now. A changed file under `## Files`, or a changed rule under `## Decisions that apply`, means: plan the item again.",
+  "`move_to` puts the branch of a planned item on the new start commit. IMPLEMENTME.md is not in git, so it stays. Git refuses -> the item shows `needs you`.",
+  "`lost_build` is true when the folder has commits or changes of a build. Then the wave never deletes the folder: it reports `not clean`.",
+  "`update_branch` merges `origin/main` into the branch of an open PR in a temporary worktree, and pushes with no force. `drafts.pushing` records the push, so the PR keeps its review.",
+  "A conflict only in plan.md is solved by `solve_plan`: the plan.md of main, plus the check marks of the PR. Each other conflict is returned as text for an agent or the owner.",
+  "`save_partial` puts the work of a stopped agent on a branch `old/<branch>-<name>-<sha>-<time>` and resets the branch. So the agent starts clean, and nothing is lost.",
+  "`drop_merged` deletes a local branch only when main or a merged PR has all its commits. It can be the only copy.",
+]
+reads = ["git of the worktree and of the main folder", "merged PRs of a branch (gh)"]
+writes = ["branches `t-<n>-<slug>` and `old/...`", "a temporary worktree `<repo>-worktrees/update-T-<n>`", "a push of main merged into the branch of a PR"]

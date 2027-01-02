@@ -1,0 +1,9 @@
+job = "Opens a headless Chrome page for the proof of a change that a person sees. It opens pages of this computer only."
+when = "No script of a run imports it. `rounds.py` gives its path to each reviewer, and the reviewer runs it with Playwright when the item changes a page. `builder_proof.py` gives its path to the builder of a work chat. The skill `/irs:browser` (`skills/browser/session.py`) imports `launch_chrome`."
+detail = [
+  "`open_page` starts the installed Google Chrome with a new, empty profile. So the page has no cookie and no login of the owner.",
+  "`LOCAL_ONLY` is a Chrome option that finds no host except `localhost` and `127.0.0.1`. A page of the internet does not load.",
+  "`launch_chrome` first asks macOS if a sandbox holds this process (`sandboxed`). In a sandbox it raises `Sandboxed` and starts no browser, because Chrome crashes there and macOS shows an alert for each try.",
+  "A visible window is only for the owner. `no_window` refuses it when `IRS_UNATTENDED` is set (`contracts.session_env` sets it for each headless agent), and under pytest or CI.",
+  "The agent saves a screenshot in the run folder. `pr_body.py` later puts the picture in the PR.",
+]

@@ -1,0 +1,44 @@
+title = "Before the run: the plan"
+intro = "shipit builds only what plan.md says. So the owner first runs four planning skills. Each one is a session with the owner in a terminal, not a script. This part is short: it shows only where the files of shipit take part."
+
+[[step]]
+id = "plan-grill-starts"
+title = "The owner types `irs grill`, and the launcher starts a session"
+uses = ["skills/shipit/roles.py::main", "skills/shipit/roles.py::update_plugin", "skills/shipit/provider_claude.py::update_skills", "skills/shipit/roles.py::start_typed", "rules/contracts.json", "skills/shipit/providers.py::resolve", "rules/providers.json", "skills/shipit/provider_claude.py::typed", "skills/shipit/contracts.py::session_env", "skills/grill/SKILL.md"]
+text = "`irs` is a small file that runs `roles.py`. It first installs the newest skills. Then it reads the contract of the mode `grill` (tools, level of the model) and chooses the provider. Last it replaces itself by the program of the provider, so the terminal now shows the grill session. grill asks the owner what the app must do, and writes the vision and the chunks in plan.md."
+makes = ["plan.md (not committed yet)"]
+example = '''
+$ cd ~/Projects/birdlog && irs grill
+Updating the irs skills...
+'''
+
+[[step]]
+id = "plan-research-question"
+title = "grill asks a research agent one question"
+uses = ["skills/research/ask.py::main", "skills/shipit/sessions.py::headless", "rules/modes/research-agent.md", "skills/research/SKILL.md"]
+text = "The grill session wants to know the usual way to store such data in a small app. It runs `ask.py` as a shell command. `ask.py` starts one headless session with the mode `research-agent`. That session searches, writes its answer in a file under `docs/research/`, and ends. The grill session reads the file. This keeps the search results out of the context of grill."
+agent = "research-agent"
+makes = ["docs/research/2027-01-03-store-sightings.md"]
+
+[[step]]
+id = "plan-architecture"
+title = "`irs architecture` chooses the design and sets the `after:` marks"
+uses = ["skills/shipit/roles.py::start_typed", "skills/architecture/SKILL.md", "skills/architecture/adr-template.md", "skills/shipit/waves_html.py"]
+text = "A new session reads plan.md and asks the owner the design questions. It writes one ADR for each decision and the action items of the chunk. It gives each item an `after:` mark: the items that must merge first. Then it runs `waves_html.py`, which draws `docs/waves.html`: one column for each wave. No wave calls `waves_html.py`."
+makes = ["docs/adr/0001-sqlite.md", "docs/decisions.md", "docs/waves.html"]
+example = '''
+### Chunk 1: Log a sighting | status: draft
+- [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+- [ ] T-2: Form to add a sighting: a page with species and date so a person can add one | done: the form saves a sighting (after: T-1)
+'''
+
+[[step]]
+id = "plan-ready"
+title = "`irs ready` checks the chunk and merges its plan PR"
+uses = ["skills/ready/SKILL.md", "skills/shipit/ahead.py::report", "skills/shipit/plan_pr.py::merge_chunk", "skills/shipit/plan_pr.py::merge", "skills/shipit/checks.py::wait_checks", "skills/shipit/holds.py::find"]
+text = "The ready session looks for gaps in chunk 1. It runs `ahead.py --chunk 1` to check each early answer. The owner says yes. The session then sets `status: ready`, commits the plan on the branch `plan-chunk-1`, opens a PR and runs `plan_pr.py 1`. That script waits for the checks and merges the PR, because each changed file is plan text. The yes of the owner was the review."
+makes = ["branch plan-chunk-1", "PR #3 `Plan: chunk 1 ready` (merged)", "plan.md on main: chunk 1 has `status: ready`"]
+example = '''
+$ python3 ~/.claude/plugins/marketplaces/irskills/skills/shipit/plan_pr.py 1
+plan PR: merged #3
+'''

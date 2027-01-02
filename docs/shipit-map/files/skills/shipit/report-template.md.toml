@@ -1,0 +1,11 @@
+job = "The fixed format of the report of one item (`report.md`): the headings, their order, and what each one holds."
+when = "No script opens it. `run_report.py` writes each `report.md` at the end of a build with the same headings in its own code. `work_report.py` and `failure_report.py` use the same headings. People and agents read this file when they change or check a report."
+detail = [
+  "Each report has the same headings in the same order, from `## Facts` to `## Next`. A section with nothing to say gets `none`.",
+  "Why: a daily job reads many reports and compares them by heading, to find what to change in a skill.",
+  "`## Facts` is a table: repo, item, mode, result, PR, CI checks, the version of each mode that ran, learn mode.",
+  "`## Review findings` has one row for each finding, with its round, type, fix commit and the reason for the miss.",
+  "`## Cost` has one row for each session with its cost, calls and minutes.",
+  "A work chat uses the title `# Work report:` and one more heading, `## Notes of the chat`, before `## Cost`.",
+  "A change of a heading here needs the same change in `run_report.py`, `work_report.py` and `failure_report.py`. A script in the private reports repo checks each saved report against this format.",
+]

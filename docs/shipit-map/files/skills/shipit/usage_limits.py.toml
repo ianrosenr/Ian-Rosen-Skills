@@ -1,0 +1,13 @@
+job = "Knows how full the plan of each provider is, and marks a provider as full until its limit starts again."
+when = "Before each session: `providers.py` asks it to choose the provider. After a session that stopped at a usage limit: `sessions.py::headless` calls `mark_full`. `agents.py` asks `full_until` before it gives an ended session one more prompt. shipit home uses the same file for its own sessions."
+detail = [
+  "`about` returns the last answer of a provider from one file for this Mac. The answer counts for `KEEP` seconds (300). An answer with no numbers counts for `KEEP_FAILED` seconds.",
+  "`kept` takes a file lock (`fcntl.flock`) for each read. So four builds that start at the same time do not each start the program of the provider.",
+  "When the answer is too old, `ask` calls `usage()` of the adapter of the provider. That call uses no model, so it costs no tokens.",
+  "The program is signed out, has no network or gives another shape -> the limits are `None`. No number is better than a wrong one.",
+  "`used` gives the highest percent of the limits that count for the model. `counts` leaves out a limit of another model.",
+  "`mark_full` writes `full_until` after a session stopped at a limit. The program gave no time -> the provider counts as full for `NOT_KNOWN` seconds.",
+  "`wrong` removes a mark when new numbers are below `FREE` percent. The mark still counts for `KEEP` seconds, so a session does not start and stop again at once.",
+]
+reads = ["~/.config/shipit/usage.json", "the program of each provider (no model call)"]
+writes = ["~/.config/shipit/usage.json", "~/.config/shipit/usage.lock"]

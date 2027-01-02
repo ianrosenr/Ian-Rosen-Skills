@@ -1,0 +1,20 @@
+job = "It gets the steps of each task that only the owner can do: one agent writes them one time, and the file keeps them."
+when = "`ship.py` calls `add` at the end of a wave run, after `wave.py` returned the summary, for each line with the state `owner task`. `ship.py` and `ahead.py` call `saved` to find a guide of an earlier run. A run with no owner task starts no agent here."
+detail = [
+  "`prompt` makes the input from `origin/main`: the line of the item, the rows of `docs/decisions.md` that the line names (`D-<n>`), and the lines of the items that it needs.",
+  "A key (a hash of the version of the mode `owner-guide` and of the input) decides. The same key as in `owner-<item>.json` -> the saved guide is used, and no agent starts. So each task costs money one time.",
+  "Else it makes a worktree `<repo>-worktrees/owner-guide` on `origin/main`, with no branch. It starts one headless session for each task, at most 4 at the same time.",
+  "`guide_of` reads the JSON in the reply: `why`, `time`, `cost`, and `steps` with `do`, `link`, `commands` and `see`. Another form counts as no guide.",
+  "A guide that cannot be written never stops the end of the run: the terminal gets a note, and the end text comes without the steps. The file `wave-stop` also stops a new guide.",
+  "Ctrl+C during the wait stops the sessions (`stop_all`), and the end text still comes. The worktree is removed at the end.",
+]
+reads = [
+  "plan.md and docs/decisions.md on origin/main",
+  ".git/shipit/owner-T-<n>.json",
+  ".git/shipit/wave-stop",
+]
+writes = [
+  ".git/shipit/owner-T-<n>.json",
+  ".git/shipit/owner-T-<n>-session.json",
+  "the worktree `<repo>-worktrees/owner-guide` (removed at the end)",
+]

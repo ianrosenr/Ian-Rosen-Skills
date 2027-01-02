@@ -1,0 +1,13 @@
+job = "It runs the security review of a change: one agent that only reads, at the same time as the first review."
+when = "Inside build.py of an item: `rounds.py::Rounds.first_review` calls `start` just before the reviewer of round 1, and `end` after that reviewer. It runs one time for each build, never in rounds 2 and 3. Comment mode and work.py use it in the same way."
+detail = [
+  "`start` does nothing when the review is done already, or when a fix exists (`impl-2`). So a build that continues does not pay for it again.",
+  "It runs `build-packet.cjs` of `vendor/security-audit` with `node`. This script makes the prompt from the diff. Exit code `NOTHING` (10) means: only documents, tests or lock files changed. Then the answer is `clean` with `skipped`, and no session starts.",
+  "Else it starts `work` in a thread of a `ThreadPoolExecutor`. The thread calls `sessions.headless` with the mode `security-reviewer`. The main thread runs the reviewer of round 1 at the same time.",
+  "`gate.cjs` checks the answer of the session. No valid answer -> one more try. Exit code `PARTLY` (4) means: the change was too large for the prompt.",
+  "`end` waits for the thread, adds its cost to `state.json` and saves the answer in `security-1.json`. Only the main thread writes `state.json`.",
+  "`add_to` puts the findings in `review-1.json` with the ids `S-1`, `S-2`, and sets the verdict to `findings`. So the implementer fixes them in the same round, and the next review checks the fix.",
+  "It could not run (for example no Node.js) -> the answer is `failed` with a reason. The build continues with a note, and `automerge.py` does not merge the PR alone. In a work chat, the build ends as `failed`.",
+]
+reads = ["the diff from the base commit to HEAD (through build-packet.cjs)", "vendor/security-audit/diff-review/"]
+writes = [".git/shipit/T-<n>/security-1.json", ".git/shipit/T-<n>/session-security-1-packet.md, -meta.json, -checked.json and .json", ".git/shipit/T-<n>/review-1.json (the findings S-<n>)", "state.json (the step `security-1` and its cost)"]

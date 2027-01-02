@@ -1,0 +1,13 @@
+job = "The rules of the review of round 2 or 3: it checks the fix, not the whole item again."
+when = "`rounds.py` (`Rounds.reviewer`) starts it after each fix of the implementer, in a build and in a comment run (`prior` is set). Round 3 is the last round."
+detail = [
+  "It gets the task, the project rules, the review input, the prior findings, and `fixed`, `disputed` and `notes` of the fix.",
+  "It reads only the diff from `fix_base` to `HEAD`, and the callers of what the fix changed.",
+  "For each prior finding it says fixed or still open. A fixed one goes to `resolved` with a `miss_reason`.",
+  "It rules on each dispute: `upheld` or `withdrawn`, with the reason.",
+  "Then it does the checklist on the fix diff only. A new finding gets the next free id.",
+  "With the verdict `clean` it gives the proof of each item, because no earlier review gave one that counts.",
+  "Findings in round 3 end the run as not clean. The branch stays, and no PR opens.",
+]
+reads = ["git diff <fix_base>...HEAD", "the findings file of the last review", "the result of the fix"]
+writes = [".git/shipit/T-<n>/review-<k>.json"]

@@ -1,0 +1,10 @@
+job = "The UI rules: how to find and fix faults of a web page on a phone and on a desktop."
+when = "The owner types `/irs:ui`, or `irs ui` in a terminal. In a shipit run, `rules/join.py` pastes its section `## Rules` into `rules/added/implementer-ui.md`, which `rounds.py` adds when an item changes a page file."
+detail = [
+  "A typed session takes screenshots at 360x640, 390x844 and 1440x900, and uses each control in scope.",
+  "It fixes each fault at its cause, then takes the same screenshots again. A fix at one width can break another.",
+  "It does not change the look, the navigation or the features. It lists such ideas for the owner.",
+  "The section `Rules` has short rules for screens, spacing, touch, state, accessibility, forms, motion and text.",
+  "The implementer of shipit gets only the section `Rules`, not the steps: it cannot see the page.",
+  "After a change of the section `Rules`, run `python3 rules/join.py`. Else `tests/test_rules.py` fails.",
+]

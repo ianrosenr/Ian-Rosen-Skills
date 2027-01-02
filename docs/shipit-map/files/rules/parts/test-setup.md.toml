@@ -1,0 +1,7 @@
+job = "Tells a builder how to write test setup that is fast and safe in parallel."
+when = "A builder reads it when a new test needs a fixture, a server, a database or another setup."
+detail = [
+  "The builder uses a fixture of the repo when one exists. Slow setup runs one time, in a fixture with a wider scope.",
+  "Tests can run at the same time in more than one process. So two tests never use the same port, file or database.",
+  "A test waits for a condition with a time limit, never for a fixed time.",
+]

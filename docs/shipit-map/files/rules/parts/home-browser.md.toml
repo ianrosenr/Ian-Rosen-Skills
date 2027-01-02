@@ -1,0 +1,7 @@
+job = "Tells a chat of shipit home where to do a browser task: in the owner's Chrome or headless."
+when = "A chat agent of shipit home reads it when the owner asks for a task on a web page."
+detail = [
+  "A task that needs a login of the owner goes in a new tab of the owner's Chrome. Tests and public pages stay headless.",
+  "At a login, a code or a captcha the agent stops, and the owner does that step. The agent never asks for a password.",
+  "The agent asks before a step that buys, sends, publishes or deletes.",
+]

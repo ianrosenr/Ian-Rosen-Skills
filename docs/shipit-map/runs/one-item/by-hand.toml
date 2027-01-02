@@ -1,0 +1,61 @@
+title = "Plan it with the owner, then build it"
+intro = "Two commands: `irs implementme` opens a session that writes IMPLEMENTME.md and can ask the owner questions. `shipit` then sees that file in the folder and builds only this item."
+
+[[step]]
+id = "hand-implementme"
+title = "`irs implementme T-1` prepares the branch and starts a planning session"
+uses = ["skills/shipit/roles.py::main", "skills/shipit/roles.py::start_typed", "skills/shipit/plan_hand.py::prepare", "skills/shipit/plan_hand.py::update_main", "skills/shipit/plan_hand.py::choose", "skills/shipit/worktrees.py::make_branch", "skills/shipit/plan_input.py::plan_input", "rules/modes/planner-hand.md", "skills/shipit/contracts.py::rules_text", "skills/implementme/SKILL.md"]
+text = "`plan_hand.prepare` brings main up to date, takes T-1, and stops when T-1 or an item that it needs has an open PR. It makes the branch `t-1-save-a-sighting` in this folder. `plan_input` makes the same input as in a wave, but for the mode `planner-hand`: a session with a chat window and the strong model. The session writes IMPLEMENTME.md and asks the owner each question that the plan does not answer. The owner reads the file and asks for changes in the same session."
+item = "T-1"
+agent = "planner-hand"
+makes = ["branch t-1-save-a-sighting (in the main folder)", "~/Projects/birdlog/IMPLEMENTME.md"]
+example = '''
+$ cd ~/Projects/birdlog && irs implementme T-1
+Updating the irs skills...
+'''
+
+[[step]]
+id = "hand-typed-in-a-chat"
+title = "Typed in Claude Code, `/irs:shipit` only shows the command"
+uses = ["hooks/hooks.json", "hooks/role_session.py::main", "skills/shipit/roles.py::start_command", "skills/shipit/SKILL.md"]
+text = "The owner types `/irs:shipit` in the planning session. Claude Code runs the hook `role_session.py` before each typed prompt. shipit is a script and not a session, so the hook blocks the prompt and prints the command for a terminal, with the folder. The file `SKILL.md` of shipit says the same to a program that has no such hook: do not do the steps, reply only with the command. The same hook blocks each other `/irs:` skill in a session that was not started for it."
+example = '''
+cd /Users/sam/Projects/birdlog && shipit
+'''
+
+[[step]]
+id = "hand-ship-chooses-build"
+title = "`ship.py` finds IMPLEMENTME.md and becomes `build.py`"
+uses = ["skills/shipit/ship.py::main", "skills/shipit/ship.py::one_item", "skills/shipit/build.py::main", "skills/shipit/build.py::ItemBuild", "skills/shipit/build.py::ItemBuild.prepare", "skills/shipit/run_lock.py::one_build"]
+text = "`one_item` is true when the folder has an IMPLEMENTME.md, or when the branch is `t-<n>-...` and a build of that item stopped before its end. Then `ship.py` replaces itself by `build.py` with no option. There is no `--wave`, no stop file and no `--on`. `build.py` prints each step with its time in this terminal. Ctrl+C one time lets the agent that runs finish, then the build pauses."
+item = "T-1"
+example = '''
+$ shipit
+Updating the irs skills...
+settings: approve-plans off, auto-merge on, learn on, edge-cases key, flow key, provider auto
+09:03:50 impl-1: started
+'''
+
+[[step]]
+id = "hand-same-rounds"
+title = "The same rounds as in a wave"
+uses = ["skills/shipit/build.py::ItemBuild.build", "skills/shipit/build.py::ItemBuild.make_issue", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/security_review.py::SecurityReview", "skills/shipit/agents.py::Agents.run"]
+text = "Issue, implementer, security review and review at the same time, at most two fixes with a review each. Nothing differs from the part `T-1 is built` of the main example. The agents are headless sessions here too."
+item = "T-1"
+
+[[step]]
+id = "hand-learn-writer"
+title = "The Learn writer runs, because `learn` is on and this is no wave"
+uses = ["skills/shipit/build.py::ItemBuild.publish", "skills/shipit/build.py::ItemBuild.learn", "skills/shipit/agents.py::Agents.start", "rules/modes/learn-writer.md", "skills/shipit/repo_state.py::differences", "skills/shipit/pr_body.py::body"]
+text = "After the clean review, `learn` starts one more agent with the mode `learn-writer`. It reads the task and the diff, and writes `learn.md`: notes that teach the tech and the terms behind this change. The script puts the part `## Learn` at the end of the PR text. Nobody reviews this agent, so the script compares the repo before and after: a changed file ends the build as `not clean`. In a wave, this agent runs only when `approve-plans` is on too, because only then the owner reads each plan."
+item = "T-1"
+agent = "learn-writer"
+makes = [".git/shipit/T-1/learn.md"]
+
+[[step]]
+id = "hand-pr-and-end"
+title = "The PR opens, and the owner merges it"
+uses = ["skills/shipit/build.py::Build.open_pr", "skills/shipit/build.py::Build.wait_for_checks", "skills/shipit/build.py::Build.finish", "skills/shipit/run_report.py::terminal"]
+text = "The publish steps are the same: the check in plan.md, the push, the draft PR, the checks, ready, the report. Then the process ends. Build mode never merges: the automatic merge is a step of the wave (`item_prs.py`). The owner merges, goes back to `main`, and types `irs implementme` for the next item, or `shipit` for a wave."
+item = "T-1"
+makes = ["PR `T-1: Save a sighting`"]

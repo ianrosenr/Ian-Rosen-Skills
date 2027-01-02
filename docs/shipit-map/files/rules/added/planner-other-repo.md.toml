@@ -1,0 +1,7 @@
+job = "Tells the planner what to do when the plan is in one repo and the item is built in another repo."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the caller gives `plan_repo`: the name of the repo that holds `plan.md`."
+detail = [
+  "The prompt holds the plan files of the plan repo, and the `AGENTS.md` of both repos.",
+  "The builder and the reviewer get only the `AGENTS.md` of their own folder. So the planner copies each rule of the plan repo that the change can break into `## Rules of the plan repo`.",
+  "The planner never reads a plan file in its own folder: that repo can have its own `PLAN.md`.",
+]

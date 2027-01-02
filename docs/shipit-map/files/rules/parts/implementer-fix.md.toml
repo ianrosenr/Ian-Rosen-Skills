@@ -1,0 +1,7 @@
+job = "Tells the builder how to fix the findings of a review, of the security agent and of shipit itself."
+when = "The builder reads it when a script starts it again with a list `findings`, after a review round or a PR comment round."
+detail = [
+  "For each finding: reproduce it with a failing test, fix it, and run the tests of the changed code. A finding that the builder thinks is wrong goes in `disputed` with evidence.",
+  "A security finding (`S-<n>`) gets the smallest fix that closes the path, with no question to the owner.",
+  "A gap (`G-<n>`) is a part that the builder left open, or a change that it did not commit. The builder closes each one.",
+]

@@ -1,0 +1,12 @@
+job = "The rules of the agent that answers one research question for a planning talk."
+when = "`skills/research/ask.py` starts it. The talk of the grill skill or of the architecture skill runs that script with one question."
+detail = [
+  "The talk needs no web tools and no research rules: this agent does the search in its own session.",
+  "It gets the question, the context (users, growth, hosting), the decisions that limit the answer, and the path of the findings file.",
+  "It gives 2 to 4 options with a source link for each. It judges each one against the size and the growth of this app.",
+  "It recommends the simplest option that fits now and can reach the maximum size in time.",
+  "It writes the findings in `docs/research/<date>-<slug>.md`, and changes no other file.",
+  "It returns a block of at most 25 lines. The talk shows it to the owner, and the owner decides.",
+]
+reads = ["official docs and other sources on the web"]
+writes = ["docs/research/<date>-<slug>.md"]

@@ -1,0 +1,12 @@
+job = "It makes the text `input` of a reviewer: the facts that a script can find before the review starts."
+when = "In build.py (and work.py) of an item, inside `rounds.py::Rounds.reviewer`: one time for each review, at the moment when the prompt of the reviewer is made. This is after the implementer ended and before the reviewer session starts."
+detail = [
+  "`text` reads the `test_cmd` from the line `chunk:` of the task file.",
+  "It starts `truth.py --base <base>` as its own process in the worktree. It keeps only the lines that start with `warn:` or `block:`.",
+  "It starts `automerge.py <base>` as its own process. The output is the part `## Critical`: which critical rules the change hits.",
+  "It calls `repo_checks.results`, which runs the checks of the repo. This is the slow step. The exit codes go in the list `codes` of the caller.",
+  "It joins the parts with headings: `## Changed files`, `## Critical`, `## Checks`, `## truth.py`. Round 1 also gets `## Implementer notes`. A comment run also gets `## Replies`.",
+  "A script that fails and prints nothing gives the text `not run`. The review still starts.",
+  "Why: the reviewer does not pay tokens to run checks and to list files. It gets the same facts in each round.",
+]
+reads = ["the task file text (IMPLEMENTME.md)", "the output of truth.py, automerge.py and the checks of the repo"]

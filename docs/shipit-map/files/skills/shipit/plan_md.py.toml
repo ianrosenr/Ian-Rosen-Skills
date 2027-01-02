@@ -1,0 +1,15 @@
+job = "It reads plan.md: its chunks and items, which items can start now, and the check mark of an item."
+when = "Almost each part of a run uses it. `wave.py` calls `parse_plan`, `find_wave` and `find_ahead` at each look of its loop, on plan.md of `origin/main`. `build.py` calls `check_items` when it checks the item off before the PR. `item_prs.py` and `worktrees.py` call `plan_checks`. `plan_pr.py` calls `plan_landed`. `ahead.py`, `chunk_report.py`, `truth.py` and shipit home call `parse_plan`."
+detail = [
+  "`parse_plan` reads line by line. A line `### Chunk <n>: ... | status: <word>` (`CHUNK`) starts a chunk, and another heading ends it. A line `- [ ] T-<n>: ...` (`ITEM`) in a chunk is an item.",
+  "The mark `(after: T-1, T-2)` gives the items that must be done first, and `(after: none)` gives none. An item with no mark needs the item above it.",
+  "`owner task` in the short name marks a task for the owner. `(repo: <name>)` names another repo that builds the item.",
+  "`find_wave` returns the items that can start: the chunk is `ready`, the item is not checked, and each `after:` item is checked on main or merged in another repo.",
+  "`find_wave` also returns notes: `blocked` for a mark that names an unknown item or for items that wait for each other in a circle, and `owner task`. It returns the finished chunks that still need a chunk report.",
+  "`find_ahead` returns each item that needs exactly one more item, when that item is in this wave and has an open PR. shipit can plan and build it on that PR.",
+  "`check_items` sets `[x]` for the given items. A ready chunk with each item checked gets `status: done` in the same change.",
+  "`plan_checks` gives the items that a PR checks, or None when the PR changes other text of plan.md. So an automatic merge never accepts a changed plan.",
+]
+reads = [
+  "the text of plan.md that the caller gives (most callers read it from origin/main)",
+]

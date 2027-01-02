@@ -1,0 +1,60 @@
+title = "The PR is open, but GitHub says no"
+intro = "The build ended with a PR, and then a check fails or the PR gets a conflict with main. The wave only shows such a PR: it starts no agent for it. The app shipit home corrects it, with scripts of this engine that no wave calls. This part also shows two problems of the run itself."
+
+[[step]]
+id = "github-ci-failed"
+title = "A check of the PR fails: `PR, CI failed`"
+uses = ["skills/shipit/checks.py::wait_checks", "skills/shipit/checks.py::summarize", "skills/shipit/checks.py::line", "skills/shipit/wave.py::CHECKS", "skills/shipit/drafts.py::promote", "skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/wave_report.py::NEXT"]
+text = "`build.py` of T-1 opened the draft PR, and the job `tests` on GitHub fails. `wait_checks` returns `failed` with the name and the link of the check. The build still ends with the state `pr`: the review was clean. The PR stays a draft, because `promote` needs passed checks. The wave maps the checks line to the item state `PR, CI failed`. It starts no agent and never merges such a PR."
+item = "T-1"
+example = '''
+result.json: "state": "pr", "checks": "checks: failed: tests https://github.com/example-owner/birdlog/actions/runs/401/job/9"
+
+2027-01-04 09:27:02 +0100 T-1: PR, CI failed: https://github.com/example-owner/birdlog/pull/5: checks: failed: tests https://github.com/example-owner/birdlog/actions/runs/401/job/9
+'''
+
+[[step]]
+id = "github-home-corrects-check"
+title = "shipit home starts `checks_pr.py`, which corrects the failed check"
+uses = ["skills/shipit/checks_pr.py::main", "skills/shipit/correction.py::main", "skills/shipit/run_lock.py::take", "skills/shipit/checks_pr.py::correct", "skills/shipit/drafts.py::failures", "skills/shipit/correction.py::in_use", "skills/shipit/correction.py::ask_agent", "skills/shipit/checks_pr.py::logs", "rules/modes/check-fix.md", "skills/shipit/checks_pr.py::refused", "skills/shipit/correction.py::push", "skills/shipit/correction.py::comment", "skills/shipit/correction.py::follow"]
+text = "shipit home is the app of the owner (`irs home`). It looks at the open PRs also when no run goes. For a failed check it starts `checks_pr.py 5` as its own process. That script takes a lock for this PR, reads the end of the log of each failed job, and starts one agent (`check-fix`) in a worktree with no branch. The agent corrects the cause and does not commit. `refused` then looks at the change: shipit does not push a correction that deletes a test, adds a skip or changes a workflow. Else the script commits, pushes, and writes a comment that no reviewer read this correction. So shipit never merges that PR by itself. The app does not run -> nothing happens, and the owner corrects the check."
+item = "T-1"
+agent = "check-fix"
+makes = ["the worktree `birdlog-worktrees/checks-5`", "1 commit on the branch of PR #5", "a comment on PR #5"]
+
+[[step]]
+id = "github-conflict"
+title = "A PR conflicts with main: `PR, conflict`"
+uses = ["skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/worktrees.py::update_branch", "skills/shipit/worktrees.py::solve_plan", "skills/shipit/wave_report.py::NEXT"]
+text = "Two items with no link between them changed the same lines of one file, and the other PR merged first. At the next look, `care` tries the normal update: merge main into the branch. A conflict only in plan.md is solved by a script. This conflict is in code, so `update_branch` changes nothing and returns the files. The wave shows `PR, conflict` and keeps that answer for this pair of commits, so it does not try again at each look. No wave starts an agent for a conflict."
+item = "T-1"
+example = '''
+2027-01-04 11:02:44 +0100 T-1: PR, conflict: https://github.com/example-owner/birdlog/pull/5 | conflict with main in src/birdlog/app.py
+'''
+
+[[step]]
+id = "github-home-corrects-conflict"
+title = "shipit home starts `conflict_pr.py`, which corrects the conflict"
+uses = ["skills/shipit/conflict_pr.py::main", "skills/shipit/correction.py::main", "skills/shipit/run_lock.py::take", "skills/shipit/conflict_pr.py::correct", "skills/shipit/correction.py::in_use", "skills/shipit/conflict_pr.py::automatic", "skills/shipit/worktrees.py::update_branch", "skills/shipit/worktrees.py::solve_plan", "skills/shipit/simple_conflicts.py::solve", "skills/shipit/conflict_pr.py::ask_agent", "rules/modes/conflict.md", "skills/shipit/conflict_pr.py::commit", "skills/shipit/correction.py::push", "skills/shipit/correction.py::comment", "skills/shipit/correction.py::follow"]
+text = "The app starts `conflict_pr.py 5` as its own process. It stops when somebody works on the branch now. Else it starts the merge of main in a worktree. `simple_conflicts.solve` corrects each conflict that has only one right answer, with no agent. For the other files, the agent `conflict` gets both sides and corrects them. It needs a decision of the owner -> the run ends with a question that the app shows, and the branch does not change. `commit` checks that the work is only this merge and that no conflict mark is left. Then the script pushes and writes a comment that names the files. The review read the code before the conflict, so shipit never merges this PR by itself."
+item = "T-1"
+agent = "conflict"
+makes = ["the worktree `birdlog-worktrees/conflict-5`", "a merge commit on the branch of PR #5", "a comment on PR #5"]
+
+[[step]]
+id = "github-not-reachable"
+title = "The wave cannot read GitHub: `wave: paused`"
+uses = ["skills/shipit/wave.py::run_wave", "skills/shipit/shell.py::run", "skills/shipit/shell.py::Stop", "skills/shipit/wave.py::POLL", "skills/shipit/wave.py::WAIT_LIMIT"]
+text = "The network is gone, or a Keychain window waits for a password, so `gh` or `git fetch` fails. `shell.run` raises `Stop` with the error. The loop does not end: it writes one line `wave: paused` with the cause, and looks again after `POLL` seconds. The builds that run are not touched. With no session and no answer for `WAIT_LIMIT` seconds, the run ends with its summary. An error of the script itself, ten looks in sequence, ends the run with `wave: failed`."
+example = '''
+2027-01-04 09:31:10 +0100 wave: paused: git fetch -q --prune origin failed: no answer after 120 s. Look for a window that asks for a password
+'''
+
+[[step]]
+id = "second-wave-refused"
+title = "A second `shipit` for the same repo is refused"
+uses = ["skills/shipit/run_lock.py::one_wave", "skills/shipit/run_lock.py::take", "skills/shipit/run_lock.py::refusal", "skills/shipit/ship.py::main", "skills/shipit/terminal.py::fit"]
+text = "The owner types `shipit` in a second terminal, or in a second clone of the repo, while a wave runs. `take` cannot get the file lock. It reads the record of the other run and raises `Stop` with a message. `ship.py` prints it and ends with code 1. Nothing was changed. The lock also stays while one session of a crashed wave is still alive, because each session holds the open lock file."
+example = '''
+A wave already runs for example-owner/birdlog (process 48120). It started 2027-01-04 09:00 +0100 in /Users/sam/Projects/birdlog. Progress: tail -f /Users/sam/Projects/birdlog/.git/shipit/wave.log. To stop it: touch /Users/sam/Projects/birdlog/.git/shipit/wave-stop. It then starts no new session, and the sessions that run come to their end. Wait until it ends, then run /irs:shipit again.
+'''

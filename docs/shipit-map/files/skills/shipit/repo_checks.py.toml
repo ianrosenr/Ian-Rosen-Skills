@@ -1,0 +1,13 @@
+job = "It runs the checks of the app repo before each review, and gives the result to the reviewer as text."
+when = "In build.py of an item: `rounds.py` calls `review_input.text`, and that calls `results` one time before each review. In a work chat, `review_path.py` also calls it to decide the review path. `plan_input.py` uses only `commands` when the planner session starts."
+detail = [
+  "`commands` makes the list of checks: first the `test_cmd` of the task, then each command in backticks of the list `## Checks` in AGENTS.md. A line `- in `web/`: ...` gives the folder of the command.",
+  "`results` runs each command through `testing/record.py`, in the worktree of the item, with the environment of the mode `reviewer-round1`. One command gets at most `TIMEOUT` seconds (900).",
+  "A check that passes gives one line with its last output line. A check that fails gives its exit code and its last `LAST` lines. So the reviewer reads the cause and runs no check itself.",
+  "A command that cannot start, or that is too slow, gives the line `not run`. Its exit code in `codes` is None. Nothing stops.",
+  "A check can change tracked files, for example a formatter. `results` compares `git diff HEAD --name-only` before and after, and puts the old content back with `git checkout`. Why: the review must read the commit, not new changes.",
+  "AGENTS.md has no list `## Checks` -> the text says that lint, format and typecheck did not run.",
+  "`passed` reads the exit codes: False when one failed, True when all ran and passed, None when it is not known. `rounds.py` saves this in `state.json` for the app shipit home.",
+]
+reads = ["AGENTS.md in the worktree of the item", "git diff HEAD in the worktree"]
+writes = ["tracked files that a check changed: it puts the old content back"]

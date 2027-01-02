@@ -1,0 +1,12 @@
+job = "The rules of the second and last quick check: it reads only what the fix changed."
+when = "`quick.py` starts it with the label `check-2`, after `quick-fix`. It runs only when `quick-check` gave findings."
+detail = [
+  "It gets the spec, the prior findings, the result of the fix (`fixed`, `disputed`, `notes`) and the commit `fix_base`.",
+  "It reads `git diff <fix_base>...HEAD`. It does not read the full diff again.",
+  "For each prior finding it says fixed or still open. A fixed one gets a `miss_reason`.",
+  "It rules on each dispute: upheld or withdrawn.",
+  "Then it does the checklist and the stop list on the fix diff only.",
+  "There is no round 3 in the quick flow. Its verdict decides if the PR can merge by itself.",
+]
+reads = ["docs/quick/<slug>.md", "git diff <fix_base>...HEAD", "the findings of check 1"]
+writes = [".git/quick/<slug>/run-<n>/ result file"]

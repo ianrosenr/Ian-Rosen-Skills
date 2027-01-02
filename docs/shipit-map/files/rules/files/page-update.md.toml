@@ -1,0 +1,13 @@
+job = "Holds the rules for a builder whose change makes a part of the architecture page false."
+when = "`page_paths()` of `skills/shipit/agent_input.py` gives its path to the builder as `page text` for each item that is not the page item. The builder opens it only when its commit changes a component, a hop or a trust boundary."
+detail = [
+  "The builder decides if a commit changes the architecture. Most commits do not, and then nobody opens this file.",
+  "The builder changes only the parts of `index.html` and `architecture.d2` that the diff makes false. It adds one \"What changed\" line.",
+  "It runs `docs/architecture/build.sh` and commits the page, the `.d2` and the `.svg` in the same PR as the code.",
+  "A missing page and no page item in the chunk: the builder does the full pass of `page-instructions.md`.",
+]
+writes = [
+  "docs/architecture/index.html",
+  "docs/architecture/architecture.d2",
+  "docs/architecture/architecture.svg",
+]

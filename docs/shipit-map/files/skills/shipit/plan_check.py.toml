@@ -1,0 +1,16 @@
+job = "It checks the IMPLEMENTME.md of a folder for the planning session that wrote it, and pastes the rule of each decision that the file names."
+when = "No script of shipit calls it. The planner agent runs it as a command (`python3 plan_check.py`) in its worktree, after it wrote IMPLEMENTME.md. `plan_input.py` and `plan_hand.py` give the agent the exact command in the line `check`. This is true for a wave (mode `planner-wave`) and for `irs implementme` (modes `planner-hand` and `planner-answer`)."
+detail = [
+  "It stops with one problem when the folder has no IMPLEMENTME.md.",
+  "`decisions_md.paste_file` first writes the rule of each named decision in the file. A decision that is not in force becomes a problem: the agent must find the row that replaced it.",
+  "Then it adds the `warnings` and the `bad_touch` of implementme_md.py. These are the same checks that `wave.py` and `build.py` make later, so the agent can correct the file before the script reads it.",
+  "It prints each problem as a list line, or `ok`. Then it prints the number of lines, with the pasted rows not counted. The exit code is 1 when there is a problem.",
+  "`--plan <path>` is for an item whose plan.md is in another repo.",
+]
+reads = [
+  "IMPLEMENTME.md of the current folder",
+  "plan.md (or `--plan`) and docs/decisions.md next to it, through decisions_md.py",
+]
+writes = [
+  "IMPLEMENTME.md: the pasted rows of the decisions",
+]

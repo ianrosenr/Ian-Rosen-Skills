@@ -1,0 +1,7 @@
+job = "A pointer: it says that the rules of the architecture page moved to `rules/complete/`."
+when = "No script and no rule of this repo opens it. An agent opens it only when the `AGENTS.md` of an older repo names its path."
+detail = [
+  "It sends a small change of the page to `rules/complete/page-update.md`.",
+  "It sends the full pass of the whole page to `rules/complete/page-instructions.md`.",
+  "An implementer of shipit does not need it: `agent_input.py::page_paths` gives the path of the page rules in the prompt.",
+]

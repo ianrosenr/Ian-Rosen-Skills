@@ -1,0 +1,13 @@
+job = "The rules of the architecture session: the owner decides how to build a chunk."
+when = "The owner types `/irs:architecture`, or `irs architecture` in a terminal. Then `roles.py::start_typed` starts the session, before `/irs:ready` and before shipit builds."
+detail = [
+  "The first session has a plan.md with no chunks. It settles the versions and writes a header and a description for each chunk.",
+  "A later session takes one chunk after its grill session. It first asks for a brain dump, then asks only what blocks the action items.",
+  "It has no web tools. For a fact from the web, it runs `skills/research/ask.py`, which starts the research agent.",
+  "Each decision gets a row in `docs/decisions.md` and one ADR file in `docs/adr/`. The agent writes only what the owner picked.",
+  "It gives each action item an `after:` mark. shipit reads these marks to build items at the same time, in waves.",
+  "It runs `waves_html.py` to draw `docs/waves.html`, and `truth.py refs D-x` after a decision changes.",
+  "It sets the line `Architecture page: rework` or `skip`. With `rework`, the last item of the chunk is the page item that shipit builds.",
+]
+reads = ["plan.md", "docs/decisions.md", "docs/brain-dump.md", "docs/research/", "skills/grill/plan-rules.md", "skills/implementme/asking.md", "skills/implementme/tiers.md", "skills/implementme/learn.md"]
+writes = ["plan.md", "docs/decisions.md", "docs/adr/<NNNN>-<slug>.md", "docs/brain-dump.md", "docs/hosting.md", "docs/outside-systems.md", "docs/waves.html", "AGENTS.md"]

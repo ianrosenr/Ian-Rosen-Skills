@@ -1,0 +1,13 @@
+job = "The rules of the one full review of the code of an item, with proof that the change works."
+when = "`rounds.py` (`Rounds.reviewer`) starts it as round 1 after the implementer, when a changed file is code. The security review runs at the same time (`Rounds.first_review`)."
+detail = [
+  "It gets the project rules, the whole `IMPLEMENTME.md`, and the review input that `review_input.py` made: changed files, critical line, check results, warnings of `truth.py`.",
+  "It reads the diff from `base` to `HEAD`. It also reads the callers of each changed symbol.",
+  "It goes through the whole checklist, security first. Round 2 reads only the fix, so it reports each defect now.",
+  "With no finding it uses the change as the owner does, and gives one `proof` for each Done-when item that changes code.",
+  "It says in `owner_review` if the owner must read the PR before the merge.",
+  "It does not change the code, commit or push. A reviewer that can change code can hide a defect.",
+  "It saves its answer as JSON in the `out` file of the run folder. `rounds.py` reads the verdict: `clean`, `findings` or `andon`.",
+]
+reads = ["IMPLEMENTME.md", "AGENTS.md", "git diff <base>...HEAD", "the review input of `review_input.py`"]
+writes = [".git/shipit/T-<n>/review-1.json", "proof pictures in the run folder"]

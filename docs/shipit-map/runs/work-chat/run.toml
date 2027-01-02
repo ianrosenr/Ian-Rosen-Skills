@@ -1,0 +1,10 @@
+title = "A change from a work chat of shipit home: `work.py`"
+order = 5
+intro = "shipit home is the app of the owner. In one of its chats, the owner asks for a small change that is not an item of plan.md. The chat writes short instructions, and the app starts `work.py`. That script uses the same agents, rounds and limits as `build.py`. One thing is new: a script decides if the change needs the review agents at all. All data here is made up."
+parts = ["work-build"]
+facts = [
+  "The app is `birdlog` of the main example. The owner asks in a chat: show the date of each sighting as `4 Jan 2027`, not as `2027-01-04`.",
+  "The chat has its own worktree `~/Projects/birdlog-worktrees/chat-date-format` with the branch `chat-date-format`.",
+  "The run folder is `.git/shipit/work/chat-date-format/`. There is no issue and no line in plan.md.",
+  "The process: the app (`home/builds.py`) starts `work.py` in the worktree. No wave runs, and `ship.py` takes no part.",
+]

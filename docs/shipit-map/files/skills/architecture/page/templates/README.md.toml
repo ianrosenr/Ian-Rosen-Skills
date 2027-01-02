@@ -1,0 +1,7 @@
+job = "The start text of the README of `docs/architecture/` in an app repo."
+when = "`quick.py` gives the folder to the agent `quick-page`, which copies each file into `docs/architecture/`. `agent_input.py::page_paths` also gives the folder to each implementer of shipit, as the line `page templates`."
+detail = [
+  "It names the three other files of the folder, and says that `build.sh` needs the tool `d2`.",
+  "It says which PR must update the folder: a PR that changes a component, a hop or a trust boundary.",
+]
+writes = ["docs/architecture/README.md"]

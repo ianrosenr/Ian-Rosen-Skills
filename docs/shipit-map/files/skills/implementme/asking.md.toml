@@ -1,0 +1,9 @@
+job = "How a planning session asks the owner a question, and what the agent picks with no question."
+when = "The grill and architecture sessions read it at their start. Their `SKILL.md` files name it. No script and no mode of shipit opens it."
+detail = [
+  "A question has four parts: the subject with one example, 2-4 options, a recommendation, and the question in one line.",
+  "The agent asks one question in one message, and explains each new term in one plain sentence.",
+  "UI details are picks of the agent. It writes a pick into the action item with `(UI pick)`.",
+  "Answer ahead: the owner can answer a question about an item that is not built yet. The agent writes the mark `(rests on T-x: <fact>)`.",
+  "`ahead.py` reads this mark, and the planner of shipit checks the fact later. So the mark has one exact form.",
+]

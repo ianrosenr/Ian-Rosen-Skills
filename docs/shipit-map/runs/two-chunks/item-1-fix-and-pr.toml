@@ -1,0 +1,130 @@
+title = "T-1: the fix, the second review, and the PR"
+intro = "Still the process `build.py` of T-1. The first review was not clean, so the loop of `rounds.py` runs one fix and one more review. Then the script publishes: it checks the item in plan.md, pushes, opens a draft PR and waits for the checks of GitHub. No agent pushes or opens a PR."
+
+[[step]]
+id = "t1-fix-decision"
+title = "`rounds.py` decides: a fix round"
+uses = ["skills/shipit/rounds.py::Rounds.review", "skills/shipit/automerge.py::only_docs_findings", "skills/shipit/rounds.py::Rounds.findings", "skills/shipit/rounds.py::LAST", "skills/shipit/rounds.py::Rounds.implement", "skills/shipit/rounds.py::open_findings", "skills/shipit/rounds.py::Rounds.summary"]
+text = "The decisions are fixed in code, so no agent can talk its way out. The verdict is `findings`, and this is not review number `LAST` (3), so a fix comes. After the third review with findings, the build ends as `not clean` with no PR. The next implementer gets the mode `implementer-fix`. Its message has only the findings of `review-1.json`, the task file and the summary of the first implementer."
+item = "T-1"
+
+[[step]]
+id = "t1-fix-session-other-provider"
+title = "The fix runs on the second provider, because the first one is almost full"
+uses = ["skills/shipit/agents.py::Agents.run", "skills/shipit/sessions.py::headless", "skills/shipit/providers.py::pick", "skills/shipit/usage_limits.py::about", "skills/shipit/usage_limits.py::percent", "skills/shipit/providers.py::THRESHOLD", "skills/shipit/provider_codex.py::headless", "skills/shipit/provider_codex_hook.py::trusted", "rules/modes/implementer-fix.md", "hooks/agent_guard.py::main"]
+text = "Each session chooses its provider again. The plan of the first provider is now at 91 percent of its limit, which is above `THRESHOLD`. So `pick` takes the next provider of `rules/providers.json`, and the adapter `provider_codex.py` starts the session. The rules, the contract and the hook are the same: no caller names a provider. The agent corrects F-1 and S-1, adds a test, commits, and saves `impl-2.json`. It can also dispute a finding that is wrong: the next review then decides."
+item = "T-1"
+agent = "implementer-fix"
+makes = ["1 commit on t-1-save-a-sighting", ".git/shipit/T-1/impl-2.json"]
+example = '''
+09:16:12 impl-2: started
+09:19:00 impl-2: it ran on Codex, because Claude is at 91 % of its usage limit
+09:19:00 impl-2: done
+
+impl-2.json:
+{"status": "done",
+ "fixed": ["F-1", "S-1"],
+ "summary": "Adds the table `sightings`, `save` and `read_all`. An empty species is refused.",
+ "gaps": []}
+'''
+
+[[step]]
+id = "t1-text-fix-check"
+title = "Does the fix need a review? Here: yes"
+uses = ["skills/shipit/rounds.py::Rounds.gaps", "skills/shipit/rounds.py::changed_files", "skills/shipit/automerge.py::text_fix"]
+text = "The script checks the gaps of the fix in the same way as after the first implementer. Then `text_fix` asks one thing: did review 1 find only text defects, and did the fix change only plain text files? Then the build ends with the result `clean after round 1 (text fix)` and no second review. This fix changed code, so review 2 runs."
+item = "T-1"
+
+[[step]]
+id = "t1-second-review"
+title = "Review 2 checks only the fix, and gives the proof"
+uses = ["skills/shipit/rounds.py::Rounds.reviewer", "skills/shipit/review_input.py::text", "skills/shipit/repo_checks.py::results", "skills/shipit/agents.py::Agents.run", "rules/modes/reviewer-later.md", "skills/shipit/rounds.py::Rounds.proof_missing", "skills/shipit/agents.py::Agents.ask"]
+text = "The mode is `reviewer-later`. The checks of the repo run again first. The message has the earlier findings, what the implementer says it fixed, and the files that changed since the commit before the fix. No security review runs a second time: the reviewer checks the fix of S-1. The verdict is `clean`. A clean review must have one `proof` entry for each Done-when item, a `real_run` and the lines `before_you_merge`. `proof_missing` counts them. One is missing -> `Agents.ask` gives the same session one more prompt."
+item = "T-1"
+agent = "reviewer-later"
+makes = [".git/shipit/T-1/review-2.json"]
+example = '''
+{"verdict": "clean", "head": "e5b20aa...",
+ "owner_review": {"needed": "no", "reason": "small, each result has a test"},
+ "proof": [
+  {"item": "Done when 1: a second read returns the sighting", "kind": "test", "command": "uv run pytest tests/integration/test_db.py::test_save_and_read",
+   "output": "1 passed", "fails_without": "uv run pytest tests/integration/test_db.py -> ModuleNotFoundError: birdlog.db"},
+  {"item": "Done when 2: an error and no row", "kind": "test", "command": "uv run pytest tests/integration/test_db.py::test_empty_species",
+   "output": "1 passed", "fails_without": "uv run pytest tests/integration/test_db.py::test_empty_species -> 1 failed"}],
+ "real_run": {"did": "saved one sighting in a new database file and read it back", "command": "uv run python -m birdlog.db demo", "output": "saved 1, read 1"},
+ "before_you_merge": ["The database file is ./birdlog.db unless BIRDLOG_DB is set."]}
+'''
+
+[[step]]
+id = "t1-result-clean"
+title = "The rounds end: `clean after round 2`"
+uses = ["skills/shipit/rounds.py::Rounds.run", "skills/shipit/build.py::ItemBuild.build", "skills/shipit/run_record.py::State.save"]
+text = "`Rounds.run` returns the result text and the number of the review whose proof counts. `build.py` saves both in `state.json`, with the commit that the reviewer read (`built`). From now on a new start of this build runs no agent again: it goes straight to the publish steps."
+item = "T-1"
+example = '''
+"result": "clean after round 2", "proof_of": 2, "built": "e5b20aa..."
+'''
+
+[[step]]
+id = "t1-learn-and-plan-check"
+title = "No Learn section here. The script checks T-1 in plan.md"
+uses = ["skills/shipit/build.py::ItemBuild.publish", "skills/shipit/build.py::ItemBuild.learn", "rules/modes/learn-writer.md", "skills/shipit/plan_md.py::check_items"]
+text = "`learn` would start one more agent, the `learn-writer`, which writes a section `## Learn` for the PR. It runs only when `learn` is on, and in a wave only when `approve-plans` is on too. Both are off here, so no agent starts. Then the script removes IMPLEMENTME.md from the worktree, and `check_items` changes `- [ ] T-1` to `- [x] T-1` in plan.md. It commits both as `T-1: done`. So the merge of the PR also checks the item on main."
+item = "T-1"
+makes = ["commit `T-1: done`"]
+example = '''
+-- [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
++- [x] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+'''
+
+[[step]]
+id = "t1-proof-and-pr-text"
+title = "The full check goes to a file, the short proof goes to the PR text"
+uses = ["skills/shipit/stored_check.py::write", "skills/shipit/pr_body.py::full", "skills/shipit/pr_body.py::clean", "skills/shipit/pr_body.py::screenshots", "skills/shipit/build.py::Build.summary", "skills/shipit/pr_body.py::proof", "skills/shipit/pr_body.py::body"]
+text = "`stored_check.write` saves the full check of each Done-when item as `proof-check.md` in the run folder. It is long, so it is never in the PR. `pr_body.body` makes the PR text: the newest summary of the implementer, one short real run, the part `## Before you merge` and the line `Closes #4`. A finding of the security review is never in the PR."
+item = "T-1"
+makes = [".git/shipit/T-1/proof-check.md", ".git/shipit/T-1/pr-body.md"]
+
+[[step]]
+id = "t1-push-and-draft-pr"
+title = "The script pushes the branch and opens a draft PR"
+uses = ["skills/shipit/build.py::Build.push", "skills/shipit/build.py::Build.push_to", "skills/shipit/drafts.py::pushing", "skills/shipit/drafts.py::pushed", "skills/shipit/build.py::Build.open_pr", "skills/shipit/build.py::Build.find_pr", "skills/shipit/drafts.py::create", "skills/shipit/build.py::Build.manage", "skills/shipit/drafts.py::register"]
+text = "`push` refuses each branch that is not `t-<n>-...`, so shipit never pushes to main. `open_pr` first looks for an open PR of the branch, because a run that stopped can have opened it. `drafts.create` runs `gh pr create --draft`. A draft says to the owner: not finished, do not look yet. `register` writes a record for this PR with the approved commit. shipit changes the draft state only of a PR that has such a record."
+item = "T-1"
+makes = ["branch t-1-save-a-sighting on GitHub", "PR #5 `T-1: Save a sighting` (draft)", ".git/shipit/drafts/5.json"]
+example = '''
+$ git push -q -u origin HEAD:refs/heads/t-1-save-a-sighting
+$ gh pr create --draft --base main --head t-1-save-a-sighting --title "T-1: Save a sighting" --body-file .git/shipit/T-1/pr-body.md
+https://github.com/example-owner/birdlog/pull/5
+'''
+
+[[step]]
+id = "t1-checks-and-ready"
+title = "The script waits for the checks of GitHub, then marks the PR ready"
+uses = ["skills/shipit/build.py::Build.wait_for_checks", "skills/shipit/checks.py::wait_checks", "skills/shipit/checks.py::has_ci", "skills/shipit/repo_tests.py::ci_job", "skills/shipit/checks.py::summarize", "skills/shipit/checks.py::line", "skills/shipit/build.py::CI_TIMEOUT", "skills/shipit/drafts.py::promote", "skills/shipit/drafts.py::passed"]
+text = "`wait_checks` asks `gh pr checks` again and again, at most `CI_TIMEOUT` seconds. This uses no tokens. AGENTS.md names the CI test job `tests`, so only that job counts as the pass of the tests. `line` makes the text that the result keeps. Then `promote` runs `gh pr ready`: the reviews are clean and the checks passed for the current commit. Checks that fail or are not done -> the PR stays a draft, and a later look of the wave or of shipit home tries again."
+item = "T-1"
+makes = ["PR #5 is ready for review"]
+example = '''
+09:23:41 PR 5: waiting for its checks
+state.json: "checks": "checks: pass"
+'''
+
+[[step]]
+id = "t1-result-and-report"
+title = "`build.py` writes the result and the report, and ends"
+uses = ["skills/shipit/build.py::Build.finish", "skills/shipit/build.py::Build.facts", "skills/shipit/run_record.py::write_json", "skills/shipit/build.py::Build.cost", "skills/shipit/provider_claude.py::transcript", "skills/shipit/cost.py::main", "skills/shipit/build.py::Build.sizes", "skills/shipit/run_report.py::report", "skills/shipit/test_value.py::item_text", "skills/shipit/report-template.md", "skills/shipit/failure_report.py::save_report", "skills/shipit/run_report.py::terminal"]
+text = "Each end of a build goes through `finish`: the PR, a stop or an error. It writes `result.json` first, so a report that fails never hides the result. Then it starts `cost.py` as its own process, which reads the session files and makes the token tables. `run_report.report` writes `report.md` with the same headings as `report-template.md`, so an agent can compare many reports later. `save_report` gives the report to the script `add-report.sh` of the owner, which puts it in a private repo. A Mac with no such script keeps only the local file, as here. Last it prints the result: the wave keeps that text in `build.log`."
+item = "T-1"
+makes = [".git/shipit/T-1/result.json", ".git/shipit/T-1/cost.txt", ".git/shipit/T-1/report.md", ".git/shipit/T-1/build.log"]
+example = '''
+T-1: clean after round 2
+- built: Adds the table `sightings`, `save` and `read_all`. An empty species is refused.
+- review 1: findings
+    F-1 src/birdlog/db.py:31: `save` accepts an empty species and writes a row.
+    S-1 src/birdlog/db.py:27: SQL built with an f-string. A species name can change the query.
+- review 2: clean
+- PR: https://github.com/example-owner/birdlog/pull/5 (checks: pass)
+- cost: $4.10. Report: .git/shipit/T-1/report.md
+Next: Review PR #5 on GitHub. You have comments -> `/irs:shipit 5`. You merged it -> `/irs:shipit` for the next items.
+'''

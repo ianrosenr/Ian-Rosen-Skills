@@ -1,0 +1,23 @@
+job = "It keeps the open PR of each item up to date with main, and merges it when automerge.py finds no reason for the owner."
+when = "`wave.py` makes one `ItemPrs` object at the start of a run. At each look of its loop it calls `care` for each item of the wave that has an open PR. Nothing else calls it."
+detail = [
+  "`care` first asks git if the branch has the newest `origin/main`. It is behind -> `update_branch` of worktrees.py merges main in the folder `update-<item>` and pushes. The checks then run again.",
+  "A folder on this Mac uses the branch -> shipit does not update it, and the line says so. A real conflict gives the state `PR, conflict`. A failed update is tried 3 times, then it is a problem for the owner.",
+  "A repo with no workflow, or a hold on the PR (holds.py), ends here: the owner reviews it.",
+  "Then it reads the PR with `gh pr view`. Checks that still run, or an unknown merge state, give no verdict: the next look asks again. A draft that can become ready waits for the next look too.",
+  "`automerge.reasons` gives each reason why the owner must review. A reason with failed checks gives the state `PR, CI failed`. Most verdicts are kept for the pair of commits (head, main), so the next look costs no GitHub call. A verdict that GitHub or the owner can change with no new commit (a draft, a label) is asked again.",
+  "No reason -> it writes one comment on the PR with `automerge.MARK`. With auto-merge off (`.git/irs-owner-merges` exists) it stops there: `shipit would merge it`.",
+  "With auto-merge on it looks again for the off file and for a hold, then runs `gh pr merge --squash --match-head-commit <head>`. So a commit that came after the review cannot merge. It adds the label `merged-alone`.",
+  "One merge for each look: a second PR waits, because it needs the newest main first. A refused merge is tried 3 times.",
+]
+reads = [
+  "git: origin/main and origin/<branch>, plan.md of both",
+  "GitHub: `gh pr view <n>` (checks, labels, reviews, comments)",
+  ".git/shipit/T-<n>/result.json, report.md and the review files (through automerge.py)",
+  ".git/shipit/holds.json",
+  ".git/irs-owner-merges",
+]
+writes = [
+  "GitHub: a comment on the PR, the squash merge, the label `merged-alone`",
+  "the branch of the PR on GitHub (a merge of main, through worktrees.py)",
+]

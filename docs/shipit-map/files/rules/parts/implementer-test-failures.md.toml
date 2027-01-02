@@ -1,0 +1,7 @@
+job = "Makes the builder record each test that failed, with its cause."
+when = "The builder reads it when a test fails during a build or a fix. The entries go in `test_failures` of its result."
+detail = [
+  "The owner compares how useful unit tests and integration tests are. So each entry gets a `value`: `real bug`, `old test`, `test fault` or `flaky`.",
+  "The first fail of a new test, before its code exists, is not in the list.",
+  "The builder never changes an assert only to get a pass.",
+]

@@ -1,0 +1,7 @@
+job = "Tells the builder what to do with each comment of the owner on a PR."
+when = "The builder reads it in a comment run: a script gives it the open comments of a PR."
+detail = [
+  "A change request changes the code. A question gets only an answer in `reply`. shipit posts each reply, and the builder never posts on GitHub.",
+  "A comment that changes a decision: the builder changes the row in `docs/decisions.md` first, then runs `truth.py refs D-n` and corrects each false line.",
+  "A preference for later items: the builder asks in the reply before it adds a rule to `AGENTS.md`.",
+]

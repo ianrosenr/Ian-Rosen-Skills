@@ -1,0 +1,13 @@
+job = "The rules of a work chat of shipit home: it talks with the owner and writes the instructions of one piece of work."
+when = "`home/home.py` adds this chat when the lead agent runs `act.py new`. The chat then starts `skills/shipit/work.py` with `act.py build`."
+detail = [
+  "It gets its folder and branch (a new git worktree from main), the main folder, the path of `act.py` and the request.",
+  "It does not write the code, and it changes no file. It reads the repo and estimates the size of the change.",
+  "A build has one small result, about 200 changed lines with tests. For a larger request it builds only the first part.",
+  "It writes the instructions: title, purpose, Goal, Why, Done when, Decisions that apply, Out of scope and Files.",
+  "It starts the build with `act.py build`. `work.py` then runs the implementer and, when the change is not safe, the reviewers, and opens the PR.",
+  "The other agents see only the instructions and the repo. So each fact that they need is in the instructions.",
+  "After the start it ends its turn. The app sends it a message when the build ends.",
+]
+reads = ["CLAUDE.md, AGENTS.md and README.md of the repo", "the code that the work touches"]
+writes = ["the instructions, as the input of `act.py build`"]

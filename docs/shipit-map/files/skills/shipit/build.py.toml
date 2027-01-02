@@ -1,0 +1,14 @@
+job = "Builds one item from its IMPLEMENTME.md to an open PR, or answers the review comments of one PR."
+when = "`wave.py` starts it as its own process for each item, in the worktree of the item: `build.py --wave --stop-file <path>`, with `--tick` and `--on` when they apply. `ship.py` starts it in build mode (IMPLEMENTME.md in the folder) and in comment mode (`shipit <PR#>`). `work.py` uses its class `Build` for a work chat."
+detail = [
+  "`main` reads the options, catches Ctrl+C (`ctrl_c.catch`) and checks that `gh` is logged in. `how_it_ends` changes each error or stop to one `End` with a state of `run_record.py`.",
+  "`ItemBuild.prepare` takes the item id from the branch `t-<n>-...`. It stops when IMPLEMENTME.md is missing, has an open question, or does not say which files change. It opens `.git/shipit/T-<n>/` and takes the lock of the build (`run_lock.one_build`).",
+  "The same plan as the build that stopped -> the build continues with its `state.json`. A new plan -> the old files go to `run-<k>/`, and old commits go to a branch `old/...`.",
+  "`make_issue` opens the GitHub issue with the text of IMPLEMENTME.md, writes `issue: #<n>` in the file, and copies the file to the run folder. It first looks for an issue with the same title, so a second start makes no second issue.",
+  "`build` hands the work to `Rounds.run` (`rounds.py`): implementer, checks, reviews, fixes. It saves the result text, the number of the review with the proof, and the commit in `state.json`.",
+  "`publish` removes IMPLEMENTME.md from the branch and checks the item in `plan.md` (`plan_md.check_items`, also the items of `--tick`), with the commit `T-<n>: done`. It then pushes, opens the PR as a draft with the text of `pr_body.py`, and waits for the checks at most `CI_TIMEOUT` seconds. `drafts.promote` marks the PR ready when they pass.",
+  "With `--on`, the item is built on the head of an open PR and ends with `built`, before its own PR. The next start with no `--on` calls `land`: `on_pr.move_to_main` puts the branch on main. That PR changed in between -> the reviews run again.",
+  "`finish` writes `result.json` first, then `report.md` (`run_report.py`, with the tables of `cost.py`), and saves the report (`failure_report.save_report`). A report that fails never hides the result. A build that ends `paused` or `built` gets no report. It never merges and pushes only to a branch `t-<n>-...` (`ITEM_BRANCH`).",
+]
+reads = ["IMPLEMENTME.md of the worktree", ".git/shipit/T-<n>/state.json", "plan.md of the branch", ".git/irs-learn, .git/irs-approve-plans", "GitHub: issues, the PR, its review threads"]
+writes = [".git/shipit/T-<n>/state.json, result.json, report.md, cost.txt, pr-body.md, IMPLEMENTME.md (copy), learn.md", ".git/shipit/T-<n>/comments-<k>/ (comment mode)", "GitHub: the issue, the branch t-<n>-..., the draft PR, a reply on each thread", "plan.md on the branch: the check of the item"]

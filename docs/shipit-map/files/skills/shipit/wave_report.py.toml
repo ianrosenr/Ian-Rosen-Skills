@@ -1,0 +1,12 @@
+job = "Writes the text at the end of a wave: what is done, what starts after a merge, and what the owner does next. It is pure text."
+when = "`ship.py` calls `render` two times after `run_wave` returns: one time for `wave-result.txt` and one time for the terminal. Before that it calls `guide_text` and `test_script`. `board.py` and `wave.py` use its constants during the run. shipit home uses `next_step`, `to_check` and `PULL` for its cards."
+detail = [
+  "`NEXT` maps each state of an item to the sentence that tells the owner what to do. Its order is the order in the terminal.",
+  "`render` puts each item in one of three groups: `DONE` (states of `DONE`), `STARTS AFTER YOU MERGE` (states of `WAITS`) and `YOUR TURN` (all others).",
+  "The first line gives the counts of the three groups and the cost in USD, from the sessions of each item.",
+  "`YOUR TURN` is last, so it is next to the prompt. A PR gets its link, a line `Check:` and the command `gh pr merge <n> --squash`.",
+  "`to_check` makes the `Check:` line from the reasons of `automerge.py`. It drops what the reviewer repeats from the critical list.",
+  "A PR on hold (`HELD`) gets its link and the hold, and never a merge command.",
+  "`test_script` writes a zsh script for results that only the owner can test. It runs the commands of the reviewer in a copy of the PR, then deletes the copy.",
+  "`guide_text` writes the file with the steps of one owner task. Its last step checks the task in plan.md.",
+]

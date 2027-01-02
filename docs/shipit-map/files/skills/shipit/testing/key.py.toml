@@ -1,0 +1,13 @@
+job = "It makes the content key of one check run: two runs with one key had the same files, command, tools and variables."
+when = "Only when the record of the checks is on (`.git/irs-test-mode` holds `measure`). `testing/record.py::run` calls `of` before each check that `repo_checks.py` runs before a review, and one more time after the check. A normal wave with the record off never calls it."
+detail = [
+  "`tree` makes one git hash of all tracked files and all new files that git does not ignore.",
+  "`tree` uses a copy of the index and its own object folder in a temporary folder. So the repo and its index do not change.",
+  "`env_files` adds the hash of each `.env*` file that git ignores. The text of such a file is not kept.",
+  "`tools` notes the real path, the size and the change time of each program in `TOOLS`, and the change time of Chrome. A new version changes one of these, and no program has to start.",
+  "`of` joins these parts with the repo, the folder, the command and the variables, and makes one SHA-256 hash.",
+  "The variables in `SESSION` differ for each terminal or session, so the key leaves them out. Each other variable that differs gives another key. That costs a needless run, never a wrong pass.",
+  "Raise `VERSION` when the parts of the key change. Then no old key is equal to a new one.",
+  "A git command that fails raises an error. `record.py` catches it, and the check runs with no key.",
+]
+reads = ["each tracked and new file of the worktree (through git)", "ignored `.env*` files of the worktree", "the programs of `TOOLS` on the PATH of the run"]

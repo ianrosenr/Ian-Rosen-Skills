@@ -1,0 +1,84 @@
+title = "The end: the chunk reports and the last merge"
+intro = "A chunk report is a summary of one finished chunk, made by a script from the records of its items. shipit writes it at the end of the first run that sees each item of the chunk checked on main. Chunk 1 is at that point now. Chunk 2 needs one more merge by the owner, and one more short start."
+
+[[step]]
+id = "second-run-summary"
+title = "The wave returns: chunk 1 needs its report"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/plan_md.py::find_wave", "skills/shipit/wave.py::run_wave"]
+text = "In each look, `find_wave` also lists the finished chunks: each item is checked on main, and the chunk still has its full item lines. Chunk 1 is one of them since the merge of PR #8. The look keeps a chunk in `chunk_reports_needed` while the file `chunk-1.md` does not exist. The wave itself writes no report: it only names the chunk in its summary."
+example = '''
+"chunk_reports_needed": [1]
+'''
+
+[[step]]
+id = "chunk-1-report"
+title = "`chunk_report.py` writes the report of chunk 1"
+uses = ["skills/shipit/ship.py::wave", "skills/shipit/chunk_report.py::write", "skills/shipit/chunk_report.py::item_facts", "skills/shipit/failure_report.py::fact", "skills/shipit/test_value.py::of_run", "skills/shipit/test_value.py::table", "skills/shipit/chunk_report.py::text", "skills/shipit/chunk-report-template.md", "skills/shipit/failure_report.py::save_report"]
+text = "`ship.py` calls `write` for each chunk of that list. It reads `report.md` and `result.json` of T-1 and T-2: the PR, the lines of code and tests, the review rounds, the findings, the minutes and the cost. It asks GitHub for the plan PR of the chunk and for the merge date of each item PR. `test_value.py` adds the table of how useful each kind of test was. A value that no record has shows `not recorded`: the script never guesses. The headings are those of `chunk-report-template.md`. An error here never hides the result of the run: the end text then says `not written`."
+makes = [".git/shipit/chunk-1.md"]
+example = '''
+# Chunk report: birdlog chunk 1 Log a sighting
+
+## Items
+| item | PR | src+tests lines | review rounds | findings | cache read | agent minutes | headless sessions $ (implementme + shipit) |
+|---|---|---|---|---|---|---|---|
+| T-1 | #5 | 96 | 2 | 2 | 1.8M | 19.4 | 4.65 |
+| T-2 | #8 | 111 | 1 | 0 | 1.1M | 12.8 | 3.3 |
+
+## Size check
+- Items per chunk: 2. In 2-10: yes.
+'''
+
+[[step]]
+id = "second-end-text"
+title = "The end text of the second run"
+uses = ["skills/shipit/owner_guides.py::add", "skills/shipit/wave_report.py::render", "skills/shipit/wave_report.py::DONE", "skills/shipit/wave_report.py::to_check"]
+text = "`render` now has three items under `DONE`, with the chunk report, and one under `YOUR TURN`. The cost is the planner session and the whole build of each item in this list. So the agents of T-2 from the first run are in this sum again. The same text is in `.git/shipit/wave-result.txt`."
+example = '''
+──────────────────────────────────────────────────────────────
+The run ended: 3 done, 1 for you, 0 waiting. Cost: $12.45
+──────────────────────────────────────────────────────────────
+
+DONE
+  ✓ Form to add a sighting
+  ✓ Start guide
+  ✓ List page of the sightings
+  ✓ chunk report: /Users/sam/Projects/birdlog/.git/shipit/chunk-1.md
+
+YOUR TURN
+  1. Count for each species
+     https://github.com/example-owner/birdlog/pull/14
+     Check: the count reads each row of `sightings`
+     Good? Merge it:
+     gh pr merge 14 --squash
+'''
+
+[[step]]
+id = "owner-merges-pr-14"
+title = "The owner merges the last PR"
+uses = ["skills/shipit/plan_md.py::check_items"]
+text = "The owner reads the diff, decides that the count is fast enough for this app, and merges. The PR has the check of T-4 in plan.md. T-4 was the last open item of chunk 2, so `check_items` in `build.py` also set the chunk to `status: done` in that PR. Main now shows both chunks as done."
+item = "T-4"
+example = '''
+$ gh pr merge 14 --squash
+'''
+
+[[step]]
+id = "third-start-chunk-2-report"
+title = "One more start writes the report of chunk 2"
+uses = ["skills/shipit/ship.py::main", "skills/shipit/wave.py::run_wave", "skills/shipit/plan_md.py::find_wave", "skills/shipit/chunk_report.py::write", "skills/shipit/wave_report.py::render", "skills/ready/SKILL.md"]
+text = "The owner types `shipit` again. The wave takes the lock and looks one time. No item can start and no PR is open, so the loop ends at once and no agent runs. `find_wave` names chunk 2 as finished, and `chunk_report.py` writes `chunk-2.md`. The next `irs ready` shortens each done chunk in plan.md to one line for each item, but only when its chunk report exists."
+makes = [".git/shipit/chunk-2.md"]
+example = '''
+──────────────────────────────────────────────────────────────
+The run ended: 0 done, 0 for you, 0 waiting. Cost: $0.00
+──────────────────────────────────────────────────────────────
+
+DONE
+  ✓ chunk report: /Users/sam/Projects/birdlog/.git/shipit/chunk-2.md
+
+No item can start, and no PR waits for you. The start of this run says what you can do now.
+
+RUN SHIPIT AGAIN
+  shipit
+'''

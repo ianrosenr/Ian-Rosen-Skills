@@ -1,0 +1,12 @@
+job = "It asks the research agent one question in its own headless session, and prints the short answer."
+when = "Never in a wave. A planning session (`/irs:grill` or `/irs:architecture`, also a planning chat of shipit home) runs it as a shell command when it needs a fact from the web, before the run."
+detail = [
+  "The caller gives `--by` (grill or architecture), `--file` (where the findings go), and the question on stdin.",
+  "`--file` must be `docs/research/<date>-<slug>.md`, and must not exist. Else the script stops with a message and starts no session.",
+  "It starts one session with the mode `research-agent` (`sessions.py::headless`). The message is the question, the caller and the path of the file.",
+  "Why its own session: the talk then needs no web tools and no research rules, so each call of the talk stays small.",
+  "The agent writes the findings file. The script prints the short result from the session log `.git/shipit/research/<slug>.json`.",
+  "The session failed, or wrote no findings file -> the script ends with an error and names the log.",
+]
+reads = ["stdin: the question"]
+writes = ["docs/research/<date>-<slug>.md (the agent writes it)", ".git/shipit/research/<slug>.json"]

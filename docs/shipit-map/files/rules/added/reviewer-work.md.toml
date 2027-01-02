@@ -1,0 +1,7 @@
+job = "Tells the reviewer how to review a task that comes from a work chat of shipit home."
+when = "`Rounds.reviewer()` of `skills/shipit/rounds.py` adds it to the rules of the reviewer when the run is a work chat. `skills/shipit/work.py` makes `Rounds` with `work=True`."
+detail = [
+  "The spec has no plan line and no `touch` list. In scope is each file that a Done-when item needs. Another changed file is a finding.",
+  "The owner merges each PR of a work chat. So the reviewer skips the question \"Does the owner need to review?\".",
+  "The PR text is public. The reviewer uses made-up data there and never describes a security hole.",
+]

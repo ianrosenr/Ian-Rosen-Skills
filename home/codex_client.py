@@ -25,6 +25,10 @@ WORKS = {"sandbox_workspace_write.network_access": True}  # the settings of a co
 ASKS = {"item/commandExecution/requestApproval": "Codex wants to run a command", "item/fileChange/requestApproval": "Codex wants to change files"}
 
 
+class SessionEnded(ValueError):
+    pass
+
+
 class CodexClient:
     @staticmethod
     def new_session():
@@ -68,7 +72,7 @@ class CodexClient:
                 self.p.stdin.write(json.dumps(data) + "\n")
                 self.p.stdin.flush()
             except (OSError, ValueError) as e:
-                raise ValueError("The Codex session ended. Send the message again.") from e
+                raise SessionEnded("The Codex session ended. Send the message again.") from e
 
     def request(self, method, params, done, refused=None, failed=None):
         """refused: runs when Codex answers with an error. None: the owner sees the error. failed: runs after the owner saw it."""
@@ -171,7 +175,10 @@ class CodexClient:
             except ValueError:
                 continue
             if isinstance(data, dict):
-                self.take(data)
+                try:
+                    self.take(data)
+                except SessionEnded:
+                    break
         self.p.wait()
         if not self.closing:
             self.on_event("error", "The Codex session ended.")

@@ -1,0 +1,13 @@
+job = "The rules of the optional talk that finds why one run was not clean, and corrects the skills."
+when = "`roles.py` (`start_typed`) starts it when the owner types the `retro` command with an item id. No script of a run starts it."
+detail = [
+  "It is optional: a daily job already reads each report. The owner uses it to look at one miss now.",
+  "It reads `report.md` and the short keys of the result files in the run folder. It reads no transcript.",
+  "With the owner it finds, for each gap, the step that let it through. It blames the process, never the run.",
+  "It first asks if a tool can catch this class of miss: a lint rule, a test, a hook. An agent can miss text.",
+  "A change of a rule goes in `rules/modes/` or `rules/parts/`. Then it runs `rules/join.py` and bumps the version in `rules/contracts.json`.",
+  "It works in a new worktree of the Skills repo, opens a PR there, and never merges.",
+  "The Skills repo is public. So it puts no text, name or URL of the app repo in the PR.",
+]
+reads = [".git/shipit/T-<n>/report.md", "the result files of the run folder", "the skill file that owns the step"]
+writes = ["a branch `retro-t<n>-<slug>` and a PR in the Skills repo", "a test case under `tests/cases/`"]

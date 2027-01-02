@@ -1,0 +1,13 @@
+job = "The rules of the agent that asks the owner the open questions of one stopped plan, and writes the answers."
+when = "`plan_hand.py` (`prepare`) chooses it when `IMPLEMENTME.md` of the folder has open Questions. `roles.py` starts it from the `implementme` command, and shipit home starts it from the card of the item."
+detail = [
+  "A wave planned the item and stopped it, because the plan has Questions. The owner now answers in the folder of that item.",
+  "It gets the item line, the path of `IMPLEMENTME.md`, the tiers, the check command, the notes file and the next command.",
+  "It asks each question with its question tool, in the words of the file.",
+  "It writes each answer under Approach as an `answers` line. It changes only the parts that an answer changes.",
+  "It sets Questions to `- none`, and runs `plan_check.py` until it prints `ok`.",
+  "An answer that is a new decision or a change of the plan is not written. The owner must run the architecture skill.",
+  "It never commits, pushes or edits `plan.md`. Its last reply gives the `next` command.",
+]
+reads = ["IMPLEMENTME.md in the worktree of the item"]
+writes = ["IMPLEMENTME.md", ".git/shipit/T-<n>/plan-notes.json"]

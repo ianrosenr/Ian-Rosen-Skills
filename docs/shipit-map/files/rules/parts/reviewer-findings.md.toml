@@ -1,0 +1,7 @@
+job = "Says what a finding is, which evidence it needs, and when the reviewer returns an andon."
+when = "The reviewer reads it when it judges a possible defect in the diff."
+detail = [
+  "A finding is a defect against the spec, the tests or a named rule. It has evidence: a command that the reviewer ran, or `file:line` and the rule.",
+  "A spec that is silent on needed behavior is a missing decision: the reviewer returns an andon and never decides it.",
+  "Before an andon for an edge case or a flow step, the reviewer reads `reviewer-tiers.md`.",
+]

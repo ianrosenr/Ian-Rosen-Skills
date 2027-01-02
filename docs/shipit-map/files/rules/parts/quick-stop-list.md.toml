@@ -1,0 +1,6 @@
+job = "Lists what a builder of `irs quick` never adds without the approval of the spec."
+when = "A builder of `irs quick` reads it when the code needs a secret, an open port, a deletion of data or a paid service."
+detail = [
+  "The section `## Security and cost` of the spec approves each such item. An item with no approval is an andon.",
+  "The builder never edits that section or the header line of the spec. `quick.py` blocks the merge when they change.",
+]

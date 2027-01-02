@@ -1,0 +1,14 @@
+job = "Corrects the failed checks of one open PR with an agent, and pushes the result."
+when = "Only shipit home starts it (`home/failed_checks.py`), as its own process in the main folder of the repo: `checks_pr.py <PR number>`. A wave never calls it: the wave only shows `PR, CI failed`."
+detail = [
+  "`correction.main` takes the lock of this PR and writes the state `works`. Then `correct` runs.",
+  "It stops with `waits` when GitHub does not show the newest commit yet, when no check fails any more (`drafts.failures`), or when somebody uses the branch (`correction.in_use`).",
+  "It makes the worktree `<repo>-worktrees/checks-<PR>` at the head of the PR, with no branch. `logs` gets the end of the log of each failed job (`JOBS` jobs, `LOG_END` characters each), only for jobs of this repo.",
+  "The agent `check-fix` gets the project rules, the PR text and the logs as data. It corrects the cause. It never commits and never pushes.",
+  "`refused` looks at the staged change. shipit does not push a correction that deletes or empties a test file, adds a skip (`SKIP`), or changes a workflow, a CI or deploy file, the rules of the agents, or the settings of the tests (`TEST_RUNNERS`).",
+  "Else the script commits, checks the branch one more time, writes `unreviewed` in the state, and pushes with `correction.push`. git refuses the push when the branch changed.",
+  "It writes a comment on the PR that names the files and says that no reviewer read the result. `plan_pr.py` and `automerge.py` then leave the merge to the owner.",
+  "`count` adds one to `tries` for each correction that came to an end. A wait and a usage limit are no try.",
+]
+reads = ["GitHub: the PR, its checks, the logs of its failed jobs", "AGENTS.md of the branch"]
+writes = [".git/shipit/checks/<PR>.json", ".git/shipit/checks/<PR>-<time>/ (the run folder of the agent)", "one commit on the branch of the PR", "a comment on the PR"]

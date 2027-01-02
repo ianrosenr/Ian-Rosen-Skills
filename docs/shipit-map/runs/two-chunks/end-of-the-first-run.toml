@@ -1,0 +1,71 @@
+title = "The end of the first run, and what the owner does"
+intro = "No session runs any more, and nothing can move without the owner. So the wave returns its summary, and `ship.py` writes the end text. Then the owner has the turn: one PR to review, and the plan of chunk 2 in the second terminal."
+
+[[step]]
+id = "first-run-loop-ends"
+title = "The loop of the wave ends"
+uses = ["skills/shipit/wave.py::run_wave", "skills/shipit/wave.py::WAIT_LIMIT", "skills/shipit/wave.py::POLL"]
+text = "After each look, the loop asks three things. Does a session run? Then it waits at most `POLL` seconds and looks again. Can shipit still move a PR without the owner (checks that run, an update with main, its own merge)? Then it waits too, at most `WAIT_LIMIT` seconds in total, and ends with `wave: paused` after that. Here both are no: PR #5 waits for the owner, and T-2 waits for that merge. So `run_wave` returns the summary: one line for each item, with its state, its detail and its cost."
+
+[[step]]
+id = "first-run-owner-guides"
+title = "`ship.py` looks for chunk reports and owner tasks: none now"
+uses = ["skills/shipit/ship.py::wave", "skills/shipit/board.py::Board.stop", "skills/shipit/chunk_report.py::write", "skills/shipit/owner_guides.py::add", "rules/modes/owner-guide.md"]
+text = "The live table stops. The summary names no finished chunk, so no chunk report is written yet. `owner_guides.add` looks for lines with the state `owner task`: an item that only the owner can do, for example create an account. For each one it would start one agent (`owner-guide`) that writes the steps one time. This plan has no owner task, so no agent starts."
+
+[[step]]
+id = "first-run-end-text"
+title = "`wave_report.py` writes the end text"
+uses = ["skills/shipit/run_record.py::write_json", "skills/shipit/roles.py::start_command", "skills/shipit/wave_report.py::render", "skills/shipit/wave_report.py::to_check", "skills/shipit/wave_report.py::NEXT", "skills/shipit/terminal.py::Page"]
+text = "`ship.py` saves the summary as `wave-result.json` for the app shipit home. Then `render` makes the text two times: for the file `wave-result.txt` and for the terminal. It has three groups. `DONE` is what merged. `STARTS AFTER YOU MERGE` is what waits for a PR. `YOUR TURN` is last, so it is next to the prompt: each PR with its link, what to check, and the merge command. `to_check` makes the line `Check:` from the reasons of `automerge.py`."
+makes = [".git/shipit/wave-result.json", ".git/shipit/wave-result.txt"]
+example = '''
+──────────────────────────────────────────────────────────────
+The run ended: 0 done, 1 for you, 1 waiting. Cost: $7.95
+──────────────────────────────────────────────────────────────
+
+STARTS AFTER YOU MERGE
+  · Form to add a sighting
+
+YOUR TURN
+  1. Save a sighting
+     https://github.com/example-owner/birdlog/pull/5
+     Check: holds the data of the user
+     Good? Merge it:
+     gh pr merge 5 --squash
+
+IS A PR NOT GOOD?
+  Write a comment on the line in GitHub ("Files changed", then +). Then the agents correct it:
+  shipit <PR number>
+
+TALK ABOUT IT
+  This opens a window. Each item above has its own chat there:
+  irs home
+
+AFTER THAT
+  shipit
+'''
+
+[[step]]
+id = "first-run-process-ends"
+title = "The process ends, and the system frees the lock"
+uses = ["skills/shipit/ship.py::main", "skills/shipit/run_lock.py::take", "skills/shipit/sessions.py::keep_awake"]
+text = "`ship.py` returns 0 and the process ends. The lock is a file lock of the system, so it is free the moment the wave and each of its sessions are gone, also after a crash. Nothing of shipit runs now. The Mac stays awake for 15 more minutes, then it can sleep. The worktree of T-2 and the run folders stay: the next start reads them."
+
+[[step]]
+id = "owner-merges-pr-5"
+title = "The owner reviews PR #5 and merges it"
+uses = ["skills/shipit/wave_report.py::render"]
+text = "This step is the owner, not a script. The owner reads the diff of `db.py` on GitHub, because that file holds the data of the user. The PR text shows the real run and the lines under `## Before you merge`. The owner runs the merge command of the end text. The squash merge puts the code of T-1 and the check `- [x] T-1` on main. To ask for a change, the owner would write a review comment and run `shipit 5`: see the run `A PR gets review comments`."
+item = "T-1"
+makes = ["main has the code of T-1, and `- [x] T-1` in plan.md"]
+example = '''
+$ gh pr merge 5 --squash
+'''
+
+[[step]]
+id = "owner-plans-chunk-2"
+title = "In the second terminal, the owner finishes the plan of chunk 2"
+uses = ["skills/shipit/ahead.py::sessions", "skills/shipit/roles.py::start_typed", "skills/grill/SKILL.md", "skills/architecture/SKILL.md", "skills/ready/SKILL.md", "skills/shipit/plan_pr.py::merge_chunk"]
+text = "Since the first start, the window of `ahead.py --session` runs the planning sessions of chunk 2, one after the other: grill, architecture, ready. The owner types `/exit` at the end of each one, and the next one starts in the same window. The ready session ends at 10:05, after the first run. It marks chunk 2 ready, opens the plan PR #7 and merges it with `plan_pr.py`. Had it ended during the run, the wave that still ran would have taken the new items at its next look."
+makes = ["PR #7 `Plan: chunk 2 ready` (merged)", "plan.md on main: chunk 2 has `status: ready`"]

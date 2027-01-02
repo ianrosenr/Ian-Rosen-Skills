@@ -1,0 +1,7 @@
+job = "Tells the planner which gaps go to the owner, how to choose the approach, and how to write `IMPLEMENTME.md`."
+when = "The planner reads it after it read the code: when it finds gaps, chooses an approach and writes the task file."
+detail = [
+  "The setting `question tiers` gives two tiers, `edge-cases` and `flow`. A lower tier removes the question, never the work.",
+  "A gap below the tier: the planner decides it and writes it as a pick. A gap above the tier becomes a question for the owner.",
+  "The section \"Special items\" has the rules for items that are not a normal code change.",
+]

@@ -1,0 +1,13 @@
+job = "The rules of the agent that corrects the conflict of an open PR with main, or asks the owner one question."
+when = "`conflict_pr.py` starts it through `correction.ask_agent`, after the merge of main stopped and `simple_conflicts.py` could not correct each file. The app shipit home starts `conflict_pr.py`."
+detail = [
+  "It works in its own worktree, on the commit of the PR, with the merge of main open.",
+  "It gets the project rules, and the title and text of the PR. It also gets the commits of the two sides, the answers of the owner and the files with a conflict.",
+  "First it decides: can both sides stay, or is the right result clear? Then it corrects the files.",
+  "The two sides cannot both be true, and no text says which one counts -> it corrects nothing, and returns `question` with 2 to 4 options.",
+  "It never drops a line of main because that is easier. Main already has the yes of the owner.",
+  "It never commits, pushes or ends the merge. The script checks the result, commits and pushes.",
+  "It gives `status`, `files`, `checks`, and `question` or `problem`. Nothing here merges the PR.",
+]
+reads = ["the files with a conflict", "git diff of each side from the `start` commit", "AGENTS.md"]
+writes = ["the corrected files in its worktree", "its result file `out`"]

@@ -1,0 +1,19 @@
+job = "It is the adapter for OpenAI Codex: only this file knows the program `codex`, its options, its sandbox and its session files."
+when = "`providers.adapter` loads it when the provider of a session is Codex: the owner chose it, or `auto` chose it because the first provider is near its usage limit. Then `sessions.py` calls `headless`, `roles.py` calls `typed`, and `usage_limits.py` calls `signed_in` and `usage`. shipit home uses `guard`, `trust` and `actions` for its chats."
+detail = [
+  "`guard` makes the start options with the hook `hooks/agent_guard.py` on each shell call and each edit (`HOOKED`), and provider_codex_hook.py approves it. Codex does not accept it -> no session starts.",
+  "`limits` makes the sandbox from the tools of the contract. A mode that can change files gets write access to the worktree, the git folders and some caches, and the network. A mode that only reads gets a read-only sandbox with no network.",
+  "`headless` starts `codex exec --json` with no user config, no plugin, no app and no instruction file (`ALONE`). The events go line by line into `<name>-events.jsonl` next to the session JSON.",
+  "Codex has no option for a cost limit. So the thread `Watch` reads the token counts of the session file each `POLL` seconds, and stops the session when the cost reaches the `budget_usd` of the contract.",
+  "The cost comes from the price table of `rules/providers.json` (`providers.usd`). A model with no price there gets `no_price` in the stats, and no watch.",
+  "After the end it reads the events: the session id, the last text of the agent, and the error. It writes one JSON in the same form as the other adapter, so the callers read one form.",
+  "An error that fits `USAGE_LIMIT` puts `full` in the stats: the time when the limit starts again (`limit_end`). Codex did not start at all -> the error text is saved, and the session counts as failed.",
+  "`usage` asks `account/rateLimits/read` of `codex app-server`, with no model call. `transcript` returns None: cost.py reads only the session files of the other program.",
+]
+reads = [
+  "rules/contracts.json and rules/providers.json",
+  "~/.codex/sessions (or `CODEX_HOME`): the session files with the token counts",
+]
+writes = [
+  "the session JSON file that the caller names, and `<name>-events.jsonl` next to it",
+]

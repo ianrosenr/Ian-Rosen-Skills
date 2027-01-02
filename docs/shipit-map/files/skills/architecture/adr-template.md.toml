@@ -1,0 +1,8 @@
+job = "The form of one ADR: the dated record of one decision."
+when = "The architecture session copies it when the owner makes a decision. `skills/architecture/SKILL.md`, section `Write`, names it."
+detail = [
+  "An ADR says the context, each option with pros and cons, the decision, the reasons and the consequences.",
+  "The ADR is history. The rule of today is the row of the decision in `docs/decisions.md`.",
+  "The line `exposed by:` names the endpoint or the item that returns the stored data. `/irs:ready` checks this line.",
+]
+writes = ["docs/adr/<NNNN>-<slug>.md"]

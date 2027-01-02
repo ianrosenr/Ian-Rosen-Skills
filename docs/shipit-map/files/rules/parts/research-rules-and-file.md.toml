@@ -1,0 +1,10 @@
+job = "Gives the rules of a research session, its limits, and the form of the findings file."
+when = "The research agent reads it at the start, and again when it writes the file in `docs/research/`."
+detail = [
+  "Each claim has a link and a mark: `documented`, `observed` or `not confirmed`.",
+  "The agent proposes, and the owner decides. A decision in the input is settled.",
+  "A test runs only in the scratchpad folder, with no account, no secret and no cost.",
+]
+writes = [
+  "docs/research/<YYYY-MM-DD>-<slug>.md",
+]

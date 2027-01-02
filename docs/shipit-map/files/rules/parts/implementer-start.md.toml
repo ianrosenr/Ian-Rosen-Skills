@@ -1,0 +1,6 @@
+job = "Opens the rules of the builder: who it is, who started it, and that nobody answers during the session."
+when = "The builder reads it first, in each of its modes."
+detail = [
+  "It is 4 lines. It says that a script reads only the commits and the result file of the builder.",
+  "The task file decides, and the builder implements.",
+]

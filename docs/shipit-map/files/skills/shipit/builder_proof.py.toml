@@ -1,0 +1,11 @@
+job = "Gets the proof for a change that no reviewer reads: it asks the builder, and checks the answer."
+when = "Only `work.py` calls it, in a work chat of shipit home, when `review_path.py` says that the change needs no review. A normal wave never calls it: there the reviewer gives the proof."
+detail = [
+  "`question` makes one more prompt for the session of the builder, after its work is committed. It tells the builder to run each proof at HEAD and to change no file of the repo.",
+  "The prompt has the rules `builder-proof.md` and the form of the proof JSON, taken from the docstring of `pr_proof.py`. A change of a page that a person sees also needs a screenshot from a real browser (`browser.py`).",
+  "`problem` checks the answer. It needs status `done`, one proof entry for each result of the task, at least one entry that is not `docs`, notes for `before_you_merge`, and a real run.",
+  "Each named picture must be a file with an ending of `PICTURES`. A frontend change with no picture fails.",
+  "Last it makes the PR text (`work_body.new`) and runs the check of the PR text on it (`pr_proof.look`). A missing part fails the proof.",
+  "`problem` gives the reason as a text. `work.py` then sends the change to a normal review. `security_note` is true when the builder marks a security risk, or when `notes` has a wrong form.",
+]
+reads = ["rules/complete/builder-proof.md", "the JSON of the builder"]

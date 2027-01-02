@@ -1,0 +1,11 @@
+job = "Tells the planner how to plan the item that writes the architecture page `docs/architecture/`."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when `is_page_item()` is true for the line of the item. `page_facts()` of the same file adds the blocks `chunk PRs` and `chunk ADRs`."
+detail = [
+  "The plan lists each walk-through as numbered steps. Each step names the code file that shows it.",
+  "The planner copies the \"Done when\" list of `rules/complete/page-instructions.md` into the plan.",
+  "The test command of this item is `docs/architecture/build.sh`.",
+]
+reads = [
+  "merged PRs of the chunk (`gh pr list`)",
+  "docs/adr/ of the plan repo",
+]

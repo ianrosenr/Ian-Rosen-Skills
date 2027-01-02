@@ -1,0 +1,7 @@
+job = "Tells the builder how to read a task that comes from a work chat of shipit home, not from a plan."
+when = "`Rounds.implementer()` of `skills/shipit/rounds.py` adds it to the rules of the builder when the run is a work chat. `skills/shipit/work.py` makes `Rounds` with `work=True`."
+detail = [
+  "The task has no `T-<n>`, no `touch` list and no question tiers. The builder changes each file that a Done-when item needs.",
+  "The branch can hold commits of an earlier run of the task. The builder keeps what is right and finishes the task.",
+  "A section `## Merge of main` in the task makes the builder merge main in the branch. It never uses rebase.",
+]

@@ -1,0 +1,7 @@
+job = "Holds the checklist of the reviewer for behavior, tests and security."
+when = "The reviewer reads it while it reads the diff of a change that has code."
+detail = [
+  "Tests: each Done-when item has a test that would fail without the code. A change of what a user can do needs an integration test.",
+  "Security: the reviewer looks at the trust boundaries, and at the login rule of the owner.",
+  "A failed check in the block `Checks` is a finding. The reviewer does not run a check again that passed.",
+]

@@ -1,0 +1,6 @@
+job = "Lists the four kinds of gap that only the owner decides."
+when = "A planner, a builder or a reviewer reads it when it finds a gap in the task and must choose: decide it, or ask the owner."
+detail = [
+  "The four kinds are security, money, data loss, and a choice that is expensive to reverse.",
+  "A gap on this list goes to the owner at each question tier. One list for all agents keeps them in agreement.",
+]

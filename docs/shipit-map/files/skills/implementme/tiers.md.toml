@@ -1,0 +1,11 @@
+job = "The question tiers: two settings that say how many questions the owner answers."
+when = "The grill, architecture and ready sessions read it at their start and run its command. The planner of shipit does not open it: `plan_input.py` gives the tiers in the input, and `rules/parts/planner-tiers-approach-write.md` has the rules."
+detail = [
+  "The settings are `edge-cases` and `flow`. Each one is `all`, `key` or `core`. The default is `key`.",
+  "Each setting is one word in a file in `.git`: `irs-edge-cases` and `irs-flow`. `settings.py` reads the same files.",
+  "Four topics always go to the owner: security, money, data loss, and a choice that is expensive to reverse.",
+  "A gap below the tier is a pick: the agent chooses the simplest safe option and marks it `(edge pick)` or `(flow pick)`.",
+  "A lower tier removes the question, never the work. Each gap still gets code and a test.",
+]
+reads = [".git/irs-edge-cases", ".git/irs-flow"]
+writes = [".git/irs-edge-cases", ".git/irs-flow"]

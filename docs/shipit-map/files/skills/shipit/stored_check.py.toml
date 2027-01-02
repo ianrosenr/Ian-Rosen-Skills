@@ -1,0 +1,11 @@
+job = "It saves the full check of each Done-when item as the file `proof-check.md` in the run folder. This text is never in a PR."
+when = "Inside build.py of an item, after the last clean review and before the PR text is made: `build.py` calls `write`. Comment mode and `work.py` call it too. Later runs on the same PR call `paths` to give an agent the earlier checks."
+detail = [
+  "`write` takes the last review and makes the long proof text with `pr_body.full`. `pr_body.clean` removes what must not be shown, and the home folder becomes `~`.",
+  "The file is `proof-check.md` (`NAME`) in `.git/shipit/T-<n>/`. Its pictures are in the same folder.",
+  "Why a file and not the PR: the PR has only one short real run. The full check is long, and it is for the owner and for later agents.",
+  "The name starts with `proof-`, so `run_record.archive` moves it to `run-<k>/` together with its build.",
+  "`paths` looks for each `proof-check.md` below `.git/shipit/` whose `state.json` has this PR number. Comment mode, a conflict correction and shipit home use the list.",
+]
+reads = [".git/shipit/**/state.json (`paths`)"]
+writes = [".git/shipit/T-<n>/proof-check.md"]

@@ -1,0 +1,13 @@
+job = "The rules of the agent that writes the architecture page of the finished tool."
+when = "`quick.py` starts it last, with the label `page`, after the last check. So the page describes the final code."
+detail = [
+  "It gets the project rules, the spec and the path of the page templates (`skills/architecture/page/templates`).",
+  "With no `docs/architecture/` folder, it copies each template file there and fills it in. Else it updates the page.",
+  "The page has: what the app does, the diagram, one user action step by step, the parts, a glossary and the decisions.",
+  "It describes only code that exists now. It reads the code, and does not trust the spec alone.",
+  "It runs `build.sh` to make the diagram from `architecture.d2`, and checks the picture.",
+  "It writes only in `docs/architecture/`, `docs/README.md` and the Layout part of `AGENTS.md`. `quick.py` blocks the merge on another change.",
+  "A failed page blocks the merge, but not the PR.",
+]
+reads = ["docs/quick/<slug>.md", "the code and tests of the tool", "docs/architecture/index.html"]
+writes = ["docs/architecture/index.html", "docs/architecture/architecture.d2", "docs/architecture/architecture.svg"]

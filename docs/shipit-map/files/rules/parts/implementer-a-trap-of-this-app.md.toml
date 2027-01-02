@@ -1,0 +1,6 @@
+job = "Makes the builder write down a trap of the app that a finding or a comment shows."
+when = "The builder reads it while it fixes a finding of a review or answers a PR comment."
+detail = [
+  "A trap is a fact of this app that a later change can hit again. It gets one line under `## Gotchas` in the `README.md` of its folder.",
+  "Most findings are not a trap. A test or a lint rule that already catches it needs no line.",
+]

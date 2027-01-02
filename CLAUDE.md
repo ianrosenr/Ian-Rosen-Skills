@@ -3,6 +3,7 @@
 - Skills in `skills/`. Flow + usage: README.md.
 - `.claude-plugin/plugin.json` has no `version`, so installs track the latest commit on main (repos set `"autoUpdate": true` on the `irskills` marketplace). Never add a plugin `version`: installs would stop updating until it changes.
 - Changing a skill file -> bump that file's own version.
+- Changing a file of shipit, its rules, its hooks or a skill -> run `python3 docs/shipit-map/shipit_map.py todo` before you commit. It names the few lines of the shipit map to look at. Read only those. The required check `proof` fails without it. Rules: docs/shipit-map/README.md.
 - shipit home (`home/`) is only a layer on top of shipit. A shared step has one version, in `skills/shipit/`. `home/` only starts it and shows it.
 - Give each Python file one job. Split a file when it has more than one.
 - Never write something that only works with Claude, or with one other provider, unless the owner asks for it in plain words. shipit runs on each provider of `rules/providers.json` (docs/providers.md).
@@ -30,6 +31,7 @@ shipit runs these before each review. Keep them short: the full suite runs on Gi
 - `uv run -q --with-requirements tests/requirements.txt mypy`
 - `uv run -q --with-requirements tests/requirements.txt mypy --config-file mypy-core.ini`
 - `PYTHONPATH=home:skills/shipit MYPYPATH=home/typings:home:skills/shipit uv run --with-requirements tests/requirements.txt python -m mypy.stubtest --ignore-missing-stub --allowlist home/typings/stubtest-allowlist.txt --mypy-config-file mypy-core.ini ahead chats contracts holds plan_md repos run_record session_rules`
+- `python3 docs/shipit-map/shipit_map.py check`
 - Test command: `uv run -q --with-requirements tests/requirements.txt pytest -q -n 4 tests/test_rules.py tests/test_contracts.py tests/test_providers.py tests/test_session_stubs.py`
 - CI test job: `tests`
 

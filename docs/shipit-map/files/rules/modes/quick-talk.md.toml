@@ -1,0 +1,13 @@
+job = "The rules of the talk that settles architecture, logistics, security and cost of a small tool, and writes its spec."
+when = "`roles.py` (`start_typed`) starts it when the owner types the `quick` command. It is the first step of the quick flow, before `quick.py`."
+detail = [
+  "The quick flow is the slim flow: no `plan.md`, no `IMPLEMENTME.md`, one PR for each tool.",
+  "It stops in a repo that has a `plan.md`: that repo uses the full flow.",
+  "It asks for a brain dump, then 3 to 6 questions about architecture and logistics. It does not ask about code structure.",
+  "Each item of the stop list (secrets, auth, exposed ports, personal data, delete, paid things) always goes to the owner.",
+  "It writes the spec `docs/quick/<slug>.md` from `spec-template.md`, and asks: build it?",
+  "After a yes it runs `skills/quick/quick.py` with the spec. It never builds the tool itself.",
+  "It reads the JSON output of `quick.py` and tells the owner how the build ended.",
+]
+reads = ["docs/hosting.md", "docs/outside-systems.md", "the `## Decisions` lines of each older spec"]
+writes = ["docs/quick/<slug>.md"]

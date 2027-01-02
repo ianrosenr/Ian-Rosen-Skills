@@ -1,0 +1,17 @@
+job = "It writes a report for a session that wrote none, gives reports to the private reports repo, and says what the owner does with an item that stopped."
+when = "`wave.py` calls `failure_report` and `save_failure_report` only when something went wrong: the planner wrote no IMPLEMENTME.md, or `build.py` gave no result. `build.py` calls `save_report` at the end of each build, for `report.md`. `wave.py` calls `stopped_next` at a later start for an item that has a report and no PR. `chunk_report.py`, `item_prs.py` and `work_report.py` use `fact` and `save_report`."
+detail = [
+  "`failure_report` makes a report with the same headings as `report-template.md`. Most facts say `not known`. It has the problem, the last part of the output of the session, and the cost when the session gave it.",
+  "`save_failure_report` writes it to `wave-failure.md` in the run folder. The name is not `report.md`, because that is the report of a build.",
+  "`save_report` runs the script `ADD_REPORT` (`~/Projects/shipit-reports/add-report.sh`) with the file and a name such as `<date>-<repo>-T-<n>`. That script commits and pushes the report for the daily review.",
+  "A Mac without that script keeps only the local file. The script fails or takes more than 120 seconds -> the text that returns names the local file and the reason. A failed save never stops the wave.",
+  "`fact` reads one row of the table `## Facts` of a report, for example `result` or `PR`.",
+  "`stopped_next` chooses the next step for the owner from the result: open the PR by hand (clean), answer the question (andon), or finish or build again (not clean).",
+]
+reads = [
+  "a `report.md` of a run folder (`fact`)",
+]
+writes = [
+  ".git/shipit/T-<n>/wave-failure.md",
+  "the private reports repo, through `add-report.sh`",
+]

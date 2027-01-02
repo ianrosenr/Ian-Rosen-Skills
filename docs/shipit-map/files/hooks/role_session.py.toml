@@ -1,0 +1,11 @@
+job = "It stops a typed `/irs:` skill in a session that was not started for it, and shows the command for a terminal."
+when = "Claude Code starts it before each prompt that a person types in a session with the plugin. A wave never needs it: a headless agent gets its prompt from the script. The owner sees it when they type `/irs:shipit` or `/irs:grill` in a normal chat."
+detail = [
+  "It reads the prompt as JSON from stdin. A prompt that does not start with a skill of `SKILLS` passes (exit code 0).",
+  "`roles.py` sets `IRS_ROLE` when it starts the session of a skill. The typed skill is the same as `IRS_ROLE` -> the prompt passes.",
+  "`/irs:shipit` never passes: shipit is a script, and no session runs it.",
+  "In each other case it prints the command to run in a terminal (`roles.py::start_command`, with the folder and the args), and ends with exit code 2. That blocks the prompt.",
+  "Why: a running session cannot drop the tools and files that it loaded. A skill in its own session loads only what its contract gives, so it costs less.",
+  "`SKILLS` does not name `browser` and `ui`. These two typed skills are not blocked.",
+]
+reads = ["stdin: the prompt and the folder as JSON", "environment: IRS_ROLE"]

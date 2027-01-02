@@ -1,0 +1,13 @@
+job = "Holds what each correction of an open PR shares: the state file, the guard of the branch, the agent, the push and the comment."
+when = "Only `conflict_pr.py` and `checks_pr.py` call it, and shipit home starts those two. shipit home also reads its state names and `state_file`. `plan_pr.py` reads `state_file`. A normal wave never runs it."
+detail = [
+  "`main` runs one correction of one PR. It takes a lock next to the state file (`run_lock.take`), so two agents never correct the same PR. It writes the state `works` with the process id.",
+  "The correction ends with an `End`. `main` saves one of `corrected`, `question`, `waits` or `failed` with the reason. Each other error also becomes `failed`, because a state `works` would hide the PR.",
+  "`in_use` says why somebody can work on the branch now: local commits that are not on GitHub, a rebase that stopped (`rebasing`), or a folder with changes that are not committed (`folders`).",
+  "`ask_agent` starts one agent through `Agents.run` with its own run folder, and prints its cost. The provider reached its usage limit -> `usage_stop.again` puts the time of the next try in the `End`.",
+  "`push` is a normal push inside `drafts.pushing`, which sets the PR back to draft first. git refuses the push when the branch changed.",
+  "`comment` says on the PR what changed and that no reviewer read the result. It has no mark of shipit, so `automerge.py` counts it as a reason for the owner.",
+  "`follow` moves the clean folder of a work chat to the new commit, so that its next push works. `data_block` escapes `<` and `>` in a text of others, so that text cannot end its block.",
+]
+reads = ["git: the worktree list and the branch", ".git/shipit/<kind>/<PR>.json"]
+writes = [".git/shipit/conflicts/<PR>.json or .git/shipit/checks/<PR>.json, and its .lock file", "GitHub: a push to the branch of the PR, a comment on the PR"]

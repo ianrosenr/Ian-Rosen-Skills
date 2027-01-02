@@ -1,0 +1,13 @@
+job = "It tells from the file names whether a change is on a page that a person sees in a browser. No agent decides it."
+when = "`rounds.py` calls `changes_page` before each implementer and each reviewer session of a build, to add the rules `implementer-ui` or `reviewer-ui`. `pr_proof.py` calls it when it checks the text of a PR, and `builder_proof.py` in a work chat."
+detail = [
+  "Files under `docs/` never count.",
+  "A file in a folder with the name `web`, or with an ending of `UI` (for example `.tsx`, `.html`, `.css`), is a page file.",
+  "Then the list `## UI files` of AGENTS.md counts (CLAUDE.md when the repo has no AGENTS.md). `listed` reads its patterns in backticks, and a changed file that fits one is a page file.",
+  "A repo with no such list: a script file (`SCRIPT`: `.js`, `.mjs`, `.ts`) counts when the repo has an HTML page outside `docs/` (`has_page`).",
+  "Why this wide rule: one rule too many costs less than a page that nobody looks at.",
+]
+reads = [
+  "AGENTS.md or CLAUDE.md of the worktree: the list `## UI files`",
+  "git: the tracked `*.html` files",
+]

@@ -1,0 +1,7 @@
+job = "Names the kinds of proof for a Done-when item, from the strongest to the weakest."
+when = "The reviewer reads it when it writes one `proof` entry for each Done-when item."
+detail = [
+  "The kinds are `run` (use the real feature), `test` (run the test by name) and `none` (with the reason). The reviewer uses the first one that is possible.",
+  "The reviewer runs each proof itself at HEAD and copies the output word for word, 15 lines max.",
+  "An output that shows a broken item is a finding, not a proof.",
+]

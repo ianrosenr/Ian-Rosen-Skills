@@ -1,6 +1,8 @@
 # The check `proof`: a PR shows in its section `## Proof: ...` that the change works (skills/shipit/pr_proof.py).
 # It runs again when the text of the PR changes (`edited`). It is the same for each PR, from a person or from any tool.
 # The script reads the text of the PR from the event file, so no text of a PR is in a shell command here.
+# It also checks the shipit map: a PR that changes a file of shipit changes its entry too (docs/shipit-map/README.md).
+# The map check is in this job because `proof` is a required check, so it stops the merge.
 name: proof
 
 on:
@@ -21,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # the merge of the PR into its base, and its two parents
+          fetch-depth: 0 # the merge of the PR into its base, and the message of each commit (`Map-ok:`)
           persist-credentials: false
       - run: python3 skills/shipit/pr_proof.py ci
+      - if: "!cancelled()" # also when the proof fails, so that one run shows both problems
+        run: python3 docs/shipit-map/shipit_map.py check --ci

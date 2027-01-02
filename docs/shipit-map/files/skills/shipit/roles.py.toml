@@ -1,0 +1,14 @@
+job = "It starts what the owner types in a terminal: the script shipit, the app home, or one skill in its own session of the chosen provider."
+when = "It is the first file of each run. The owner types `shipit` or `irs <skill>`, and these small files start `roles.py`. For `shipit`, it replaces itself by `ship.py`, so no part of it runs later in the wave. Other files only import `start_command` to print the command that the owner types next."
+detail = [
+  "`main` checks the first word. It must be `shipit` or a role that `rules/contracts.json` marks as `typed` (for example grill, architecture, ready).",
+  "It prints `Updating the irs skills...` and calls `update_plugin`. The adapter of the provider updates its own copy of the skills, or `git pull --ff-only` updates the clone. No network -> it keeps the installed version.",
+  "For `shipit` and `home` it uses `os.execv`: this process becomes `ship.py` or `home/home.py` of the newest version. No provider session starts here.",
+  "For a skill, it first starts itself again from the newest version with `IRS_NEWEST=1`. So the rules and the contract come from the newest version too, and the update does not run a second time.",
+  "`start_typed` finds the mode of the role. `providers.resolve` gives the provider and the model. A provider that is not installed stops with the command to choose another one.",
+  "It writes the rules to a file in a new temporary folder `irs-...`: the text from `contracts.rules_text`, or the SKILL.md for a program that loads no plugin. For `implementme`, `plan_hand.prepare` makes the input first.",
+  "Then `os.execvpe` replaces this process by the session of the provider, with the environment of `contracts.session_env`.",
+  "`start_command` gives the text `cd <folder> && shipit ...`. It uses the short commands only when the file on the PATH really points to `skills/shipit/roles.py`.",
+]
+reads = ["rules/contracts.json (through contracts.py)", "the installed clone of the skills", "the files `shipit` and `irs` on the PATH"]
+writes = ["a temporary folder `irs-...` with the rules file of a typed session", "the installed clone of the skills (git pull)"]

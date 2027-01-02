@@ -1,0 +1,15 @@
+job = "It holds the git steps for an item that is built on the open PR of the item that it needs."
+when = "Only `build.py` calls it, and only for such an item. `wave.py` starts that build with `--on <head of the open PR>`. `start` runs in the step `plan` of that build. `move_to_main` and `changed_since` run in `land`, at the next start of the build after the owner merged the first PR. An item that starts from main never uses it."
+detail = [
+  "`start` gives what `state.json` keeps: `on` (the head of the open PR) and `on_start` (where that PR left main).",
+  "The build then ends after its clean review, before its own PR. So the owner cannot merge the two PRs in the wrong order.",
+  "`move_to_main` makes one merge commit of the branch and the newest `origin/main` with `git merge-tree`. It gives `on` as the start of both sides, because a squash merge put the first PR on main as one new commit.",
+  "`move_to_main` changes no file and no branch. It returns None when the two sides conflict. `build.py` then keeps the work in a branch `old/...` and ends the item as outdated, so it is planned and built again.",
+  "`changed_since` lists the files of the first PR that changed before its merge. A file in that list -> `build.py` forgets the reviews, and they run again.",
+]
+reads = [
+  "git: origin/main, the head of the needed PR, the branch of the item",
+]
+writes = [
+  "git: one merge commit object (`git commit-tree`). No branch moves here",
+]

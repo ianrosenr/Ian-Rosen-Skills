@@ -1,0 +1,7 @@
+job = "The empty start of `docs/decisions.md`: a table with one row for each decision in force."
+when = "The architecture session copies it when it records the first decision and `docs/decisions.md` is missing."
+detail = [
+  "The table has four columns: area, decision, the full rule, and the links to older decisions.",
+  "Each planner of shipit gets `docs/decisions.md` whole in its prompt. So a row must give the full rule without the ADR.",
+]
+writes = ["docs/decisions.md"]

@@ -1,0 +1,20 @@
+job = "It decides which provider runs a new session, and which model a level is at that provider. The table is rules/providers.json."
+when = "`sessions.py` calls `resolve` at the start of each headless session, and again when that session stopped at a usage limit. `roles.py` calls it for a typed skill. `settings.py` calls `choose` for `shipit provider <name>`. `contracts.py`, `agents.py`, `build.py`, `usage_limits.py`, `run_lock.py` (`marks`) and shipit home use `adapter`, `name` and `of_session`."
+detail = [
+  "`choice` reads what the owner chose: the variable `IRS_PROVIDER` for one run, then the file `CHOICE` (`~/.config/shipit/provider`). No choice means `auto`. An unknown name is an error.",
+  "A fixed choice always gives that provider. `tried` names each provider that reached its usage limit in this step. The chosen one is in it -> `pick` gives None, and `sessions.py` ends the session with the error.",
+  "With `auto`, `pick` goes through the providers in the order of the table. It takes the first one that is installed, signed in, and below `THRESHOLD` percent of the usage limits that count for its model (usage_limits.py).",
+  "Each provider is above it -> the one with the lowest use. A use that is not known counts as below. No provider is ready -> the first one, and its start says what is wrong.",
+  "`pick` also returns the reason why it is not the first provider, for example that the first one is at 93 % of its usage limit. The terminal shows it.",
+  "`resolve` is the one place that decides: `pick` gives the provider, and the `level` of the contract (`strong`, `standard`) gives the model. So no caller names a provider or a model.",
+  "`adapter` imports the file `provider_<name>.py`. `of_session` gives the provider that started a recorded session, so one more prompt goes to the same program.",
+  "`usd` gives the cost of tokens from the price table, or None when the table has no price for the model.",
+]
+reads = [
+  "rules/providers.json",
+  "~/.config/shipit/provider",
+  "the variable `IRS_PROVIDER`",
+]
+writes = [
+  "~/.config/shipit/provider (`choose`)",
+]

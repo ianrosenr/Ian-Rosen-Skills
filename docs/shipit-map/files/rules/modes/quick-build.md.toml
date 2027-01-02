@@ -1,0 +1,13 @@
+job = "The rules of the agent that builds one whole small tool from its spec."
+when = "`quick.py` starts it as its first agent, with the label `build-1`, on the branch `quick-<slug>`."
+detail = [
+  "It gets the project rules, the whole spec and the path `out`.",
+  "The spec decides. For a choice that the spec does not make, it picks the simplest option and writes it under Decisions.",
+  "It builds test first, adds one integration test, and writes the README.",
+  "Before it returns, it runs `test_cmd` and the end-to-end check of the spec, on localhost with temporary data.",
+  "It never edits `docs/architecture/`: the agent `quick-page` writes the page after the last check.",
+  "It commits, and never pushes or opens a PR: `quick.py` does both.",
+  "`quick.py` stops the run when it leaves changes that are not committed, or when it changes the security part of the spec.",
+]
+reads = ["docs/quick/<slug>.md", "AGENTS.md", "README.md"]
+writes = ["commits on the branch `quick-<slug>`", ".git/quick/<slug>/run-<n>/ result file"]

@@ -1,0 +1,10 @@
+title = "One item by hand: build mode"
+order = 4
+intro = "The owner can also build one item with a stop to read its plan first. There is no wave: no lock of the repo, no table, no automatic merge. The steps of the build are those of the main example, so this run shows only what is different. All data here is made up."
+parts = ["by-hand"]
+facts = [
+  "The app is `birdlog` of the main example. Chunk 1 is ready, and nothing is built yet.",
+  "The owner wants to read the plan of T-1 `Save a sighting` before an agent writes code.",
+  "All work happens in the main folder `~/Projects/birdlog`, on the branch of the item. There is no worktree.",
+  "The setting `learn` is on in this run, to show the agent that writes the Learn section.",
+]

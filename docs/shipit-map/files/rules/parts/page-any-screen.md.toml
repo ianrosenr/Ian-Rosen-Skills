@@ -1,0 +1,5 @@
+job = "Tells the writer of the architecture page to keep it readable on a phone and on a large screen."
+when = "The writer reads it before it finishes the page: it checks the page at desktop width and at phone width."
+detail = [
+  "The CSS of the template already adapts to the screen. The writer keeps that CSS.",
+]

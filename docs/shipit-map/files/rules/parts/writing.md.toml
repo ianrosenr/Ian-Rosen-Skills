@@ -1,0 +1,6 @@
+job = "Tells an agent to write each output in ASD-STE100 Simplified Technical English."
+when = "An agent reads it at the start. It applies to each text that the agent writes: chat, reports and files."
+detail = [
+  "The limits are 20 words for an instruction and 25 for a description, in the active voice.",
+  "Code, commands, paths and quoted words of the owner never change.",
+]

@@ -1,0 +1,8 @@
+job = "An example architecture page: one HTML file with its styles, for a junior engineer."
+when = "`quick.py` gives the folder to the agent `quick-page`, which copies each file into `docs/architecture/`. `agent_input.py::page_paths` also gives the folder to each implementer of shipit, as the line `page templates`."
+detail = [
+  "Each section holds example text about a made-up notes app. The agent replaces the text and keeps the section order and the styles.",
+  "The page has a light and a dark color set. It shows the diagram `architecture.svg` as an image.",
+  "It needs no build step and no network: the owner opens the file in a browser.",
+]
+writes = ["docs/architecture/index.html"]
