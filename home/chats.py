@@ -268,6 +268,11 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         """True when the safe pause held for SETTLE seconds. A turn can end before the program took the last message, and a command can end before the turn about its result."""
         return self.pauses(chat) and time.monotonic() - self.calm.get(chat, -SETTLE) >= SETTLE
 
+    def loose(self, chat):
+        """True when the program can be about to start a turn of its own, so the end of that turn says nothing about a message that goes now."""
+        live = self.live.get(chat)
+        return bool(live and live.get("loose")) and time.monotonic() - self.calm.get(chat, -SETTLE) < SETTLE
+
     def look_queued(self):
         """Start each queued compaction whose chat paused for SETTLE seconds. The loop of the app calls it."""
         with self.lock:
@@ -428,6 +433,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             full = "\n\n".join(x for x in (carry, *(text for _, text, _ in messages)) if x)
             files = [f for *_, some in messages for f in some]
             live["sent"].extend(messages)
+            live["loose"] = live["busy"] or self.loose(chat)  # a message in a running turn: the program can start a turn of its own for it
             if isinstance(live["client"], Compaction):  # the message waits for its end
                 live["client"].later.append((role, full, files))
                 return None
@@ -536,9 +542,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
         if not skill:  # not in `given`, so a chat that was made before has it too
             rules += f"The browser skill: {BROWSER_SKILL}\n"
         if chat != LEAD:  # not in `given`, for the same reason
-            if c["mode"] not in ("home-chat", "home-work") and to_lead() not in rules:  # these two modes have their own text
+            if c["mode"] not in ("home-chat", "home-work"):  # these two modes have their own text
                 rules += f"\n{to_lead()}"
-            rules += f'The command for the lead agent: python3 {ACT} tell-lead "<text>"\n'
+            rules += f'The command for the lead agent: python3 {ACT} tell-lead "$(cat <<\'EOF\'\n<text>\nEOF\n)"\n'
         if c["mode"] == "home-work":  # not in `given`: a chat that was made before the rules named the script needs it too
             rules += f"The proof script: {PROOF_SCRIPT}\n"
         env = {**session_env(c["mode"], c["provider"]), **self.env, "IRS_HOME_CHAT": "1",  # hooks/agent_guard.py: no chat of the app merges
@@ -594,6 +600,7 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             self.busy(chat, data)
         elif kind == "background_end":
             self.calm[chat] = time.monotonic()
+            live["loose"] = True  # the program can start a turn about the result
         elif kind == "error" and self.limit(chat, data):
             sent, live["sent"] = live["sent"], []
             self.waits.add(chat, sent, live["did"], data)

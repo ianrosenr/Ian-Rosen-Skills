@@ -285,6 +285,7 @@ A work chat, the chat of an item or a repo, and a question session can send a me
 - A message waits until a turn of the lead agent with it ends. A program that ends or a restart of the app does not lose it. It can then arrive two times.
 - The lead program fails -> the message goes with your next message, or after a restart of the app.
 - A message has at most 2000 characters. A chat sends at most 3, until you write in that chat again.
+- All chats together can send 30 messages, until you write in a chat. So a chat cannot get more messages through with new chats.
 - The key of each chat names the sender. The lead agent and the shared key cannot send.
 
 ## Clear context

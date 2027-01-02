@@ -21,9 +21,8 @@ def first_message(provider, role, words):
 
 
 def to_lead():
-    """The part of session_rules.md that each separate chat needs."""
-    text = Path(__file__).with_name("session_rules.md").read_text()
-    return text[text.index("## A message to the lead agent"):]
+    """The rules of a message to the lead agent, for a chat whose own rules do not have them."""
+    return (ROOT / "rules" / "parts" / "home-tell-lead.md").read_text()
 
 
 def session_rules(role, compacted, provider):

@@ -287,3 +287,57 @@ def test_the_lead_chat_shows_the_title_of_the_sender_and_a_click_opens_that_chat
     log.get_by_text("the fact").wait_for()
     log.get_by_role("button", name="From the chat “Login page”").click()
     window.page.locator("#pane", has_text="Login page").wait_for()
+
+
+def test_the_command_of_the_rules_does_not_run_a_part_of_the_text(h):
+    chat = item_chat(h)
+    h.post("send", {"chat": chat, "text": "hello"})
+    rules = until(lambda: (f := h.chats.folder / f"{h.chats.path(chat).stem}-rules.md").exists() and f.read_text())
+    command = re.search(r"The command for the lead agent: (python3 .*?\n\)\")\n", rules, re.S)[1]
+    text = 'Run `echo ONE` and $(echo TWO) "three"'
+    env = {**os.environ, **h.chats.env, "IRS_HOME_TOKEN": h.doors.key(chat)}
+    r = subprocess.run(["bash", "-c", command.replace("<text>", text)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert [e["text"] for e in h.chats.entries(LEAD)] == [text]
+
+
+def test_the_owner_writes_in_a_turn_while_a_message_waits(h):
+    chat = item_chat(h)
+    owner(h, LEAD)
+    h.post("send", {"chat": LEAD, "text": "WAIT"})
+    until(lambda: any(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))
+    send(h, chat, "the fact")
+    h.post("send", {"chat": LEAD, "text": "HOLD and now?"})  # the program does not take it in this turn
+    client = h.chats.live[LEAD]["client"]
+    client.take({"type": "result", "subtype": "success"})
+    idle(h, LEAD)
+    h.mail.give()
+    assert waits(h) and "the fact" not in got(h)  # the turn of "and now?" can start at this moment
+    h.chats.calm[LEAD] -= 60  # no turn started
+    h.mail.give()
+    until(lambda: "the fact" in got(h) and not waits(h))
+
+
+def test_the_same_text_two_times_arrives_two_times(h):
+    chat = item_chat(h)
+    owner(h, LEAD)
+    send(h, chat, "WAIT try again")
+    until(lambda: any(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)))
+    send(h, chat, "WAIT try again")
+    assert len(waits(h)) == 2
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: sum(e["text"] == "Bash: Wait" for e in h.chats.entries(LEAD)) == 2)  # the second one has its own turn
+    assert len(waits(h)) == 1
+    h.post("interrupt", {"chat": LEAD})
+    until(lambda: not waits(h))
+
+
+def test_new_chats_give_no_more_messages_without_the_owner(h):
+    chat = item_chat(h)
+    h.chats.update(LEAD, from_chats=29)
+    assert send(h, chat, "the last one").returncode == 0
+    new = h.post("new", {"repo": "app"})["chat"]
+    r = send(h, new, "one more")
+    assert r.returncode == 1 and "30 messages" in r.stderr
+    owner(h, new)
+    assert send(h, new, "one more").returncode == 0
