@@ -93,13 +93,13 @@ def test_a_failed_build_saves_a_report_with_its_reason(chat):
 def test_no_security_text_is_in_the_report(chat):
     finding = SECURITY["answer"]["findings"][0]
     secret = {"text": "src/x.py:3: SECRETNOTE", "security": True}
-    fixed = {"answer": {**CLEAN["answer"], "resolved": [{"id": "S-1", "miss_reason": "SECRETMISS"}], "notes": [secret]}}
+    fixed = {"answer": {**CLEAN["answer"], "resolved": [{"id": "S-1", "miss_reason": "SECRETMISS", "spec": "named"}, {"id": "F-1", "miss_reason": "no test", "spec": "SECRETSPEC"}], "notes": [secret]}}
     c = chat({"impl-1": CODE, "review-1": found(BUG), "security-1": SECURITY, "impl-2": FIX, "review-2": fixed})
     assert c.work()["state"] == "pr", c.out
     text = c.report()
-    for word in ("SECRETNOTE", "SECRETMISS", finding["title"], finding["impact"]):
+    for word in ("SECRETNOTE", "SECRETMISS", "SECRETSPEC", finding["title"], finding["impact"]):
         assert word not in text
-    assert "| S-1 | 1 | security | security finding (text not in the report) |" in text and "| not shown |" in text
+    assert "| S-1 | 1 | security | security finding (text not in the report) |" in text and "| the task named the case: not shown |" in text and "| no test |" in text
     assert "security: security note 1 (text not in the report)" in text and "x is \\| wrong" in text
 
 

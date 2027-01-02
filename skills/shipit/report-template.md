@@ -45,7 +45,7 @@
 ## Review findings
 | id | round | type | finding (one line) | fix (commit) | miss_reason |
 |---|---|---|---|---|---|
-<type: bug | missing test | security | naming | docs | out of scope. No finding -> write only "none", with no table.>
+<miss_reason starts with `the task named the case:` or `the task did not name the case:` when the reviewer of the fix said it. type: bug | missing test | security | naming | docs | out of scope. No finding -> write only "none", with no table.>
 
 ## Deviations from the skill
 <Each place where the run did not follow shipit or the rules of an agent: what, and why. Or none.>

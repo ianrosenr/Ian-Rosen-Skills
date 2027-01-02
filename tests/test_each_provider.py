@@ -112,6 +112,15 @@ def test_the_agent_of_a_fix_gets_the_summary_that_opens_the_pr(tmp_path, name):
     assert "Fixed." in w.pr()["body"] and "The app now has x." not in w.pr()["body"]
 
 
+def test_the_report_says_if_the_task_named_the_case_of_a_finding(tmp_path, name):
+    """The daily review then knows which one to correct: the writer of the task, or the builder."""
+    later = {**CLEAN, "answer": {**CLEAN["answer"], "resolved": [{"id": "F-1", "miss_reason": "no test", "spec": "named"}]}}
+    w = world(tmp_path, name, {"impl-1": CODE, "review-1": found(BUG), "impl-2": FIX, "review-2": later})
+    assert w.build()["state"] == "pr", w.out
+    assert "| the task named the case: no test |" in (w.R / "report.md").read_text()
+    assert '"spec":"named|silent"' in rules_text("reviewer-later")
+
+
 def test_an_answer_that_is_not_json_gets_one_more_request_in_the_same_session(tmp_path, name):
     w = world(tmp_path, name, {"impl-1": {**CODE, "answer": None, "resumed": CODE["answer"]}, "review-1": CLEAN})
     r = w.build()
