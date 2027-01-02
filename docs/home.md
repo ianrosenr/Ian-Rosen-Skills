@@ -280,7 +280,9 @@ A work chat, the chat of an item or a repo, and a question session can send a me
 - The lead agent gets it at once when it rests. While it works or asks you something, the message waits, also through a restart of the app.
 - After **Clear context**, or when you never wrote in the lead chat, it starts no turn. The lead agent gets it with your next message.
 - The lead agent tells you in short words, proposes the work, and waits for your yes. A message of a chat is never your request.
-- It can answer the chat at once, with facts only. Until you write in the lead chat again, `act.py tell` marks each message as facts only, and reaches only a chat that sent.
+- It can answer the chat at once, with facts only. This lasts until you write, or answer a question, in the lead chat after the lead agent got the message. An **Allow** or **Not allowed** for one command does not end it.
+- In that time, `act.py tell` marks each message as facts only, and reaches only a chat that sent. The app also refuses `stop-chat`, `hold` and `release`.
+- A message waits until the lead program answers. The program fails -> the message goes with your next message, or after a restart of the app.
 - A message has at most 2000 characters. A chat sends at most 3, until you write in that chat again.
 - The key of each chat names the sender. The lead agent and the shared key cannot send.
 

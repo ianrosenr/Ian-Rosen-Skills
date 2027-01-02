@@ -332,6 +332,25 @@ def test_a_chat_of_the_app_learns_when_to_work_in_a_tab_of_the_owner(tmp_path, m
     assert "new tab of the owner's Chrome" in rules and "this chat cannot open a tab" in rules
 
 
+@pytest.mark.parametrize("mode", ["home-work", "grill"])
+def test_a_chat_of_the_app_learns_how_to_send_to_the_lead_agent(tmp_path, monkeypatch, name, mode):
+    w = home_world.World(tmp_path)
+    for key, value in w.env.items():
+        monkeypatch.setenv(key, value)
+    chats = Chats(tmp_path / "chats", lambda event: None, Models(tmp_path, lambda: None))
+    chats.add("app:x", "x", w.app, mode, provider=name)
+    try:
+        chats.send("app:x", "hi")
+        end = time.time() + 10
+        while not any(e["role"] == "agent" for e in chats.entries("app:x")):
+            assert time.time() < end, chats.entries("app:x")
+            time.sleep(0.02)
+    finally:
+        chats.stop()
+    rules = chat_rules(name, chats, w)
+    assert rules.count("## A message to the lead agent") == 1 and 'act.py tell-lead "<text>"' in rules
+
+
 @pytest.mark.parametrize("mode", [m for m in TYPED if MODES[m]["role"] == "home"])
 def test_the_guard_stops_a_chat_of_the_app_that_opens_github_in_a_browser(name, mode):
     """The guard is one file for each provider. It gets the environment of the chat, and a browser call."""

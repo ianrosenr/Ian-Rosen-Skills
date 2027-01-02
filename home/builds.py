@@ -195,6 +195,7 @@ class Builds:
         c = self.chats.all.get(chat, {})
         build, unsent = c.get("build"), c.get("unsent", [])
         facts = f"<build>\nA build runs now. {inside(build['step'])}\n</build>" if build else c.get("facts", "")
+        unsent = [u for u in unsent if "entry" not in u]  # a message of a separate chat: lead_mail.py gives it
         return "\n\n".join(x for x in (facts, *(u["text"] for u in unsent)) if x), (facts, [u["id"] for u in unsent])
 
     def given(self, chat, mark):

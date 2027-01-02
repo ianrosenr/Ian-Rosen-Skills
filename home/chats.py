@@ -62,6 +62,7 @@ class Chats:
         except (OSError, ValueError):
             self.all = {}
         self.waits = LimitWait(self)
+        self.mail_lost = False  # a program got a message of a separate chat and failed (lead_mail.py)
         self.working_changed = lambda: None  # a turn started or ended. It is called with the lock, before the message goes to the agent
         self.gate, self.closing, self.flushing = lambda: False, False, threading.Lock()  # gate: True -> a new message waits in the queue (restart.py). closing: the app starts again now
         self.outbox = Outbox(self.folder / "queue.json")
@@ -328,9 +329,12 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 for (role, full, files), (entry, *_) in zip(c.later, sent):
                     self.outbox.add(chat, role, full, entry, [f.name for f in files])
             elif c.later:
+                mail = live.get("mail")
                 try:
                     live = self.open(chat)
                     client, live["sent"] = live["client"], sent
+                    if mail:
+                        live["mail"] = mail
                     for _, run in itertools.groupby(c.later, lambda m: m[0]):  # an event never goes into a message of the owner
                         run = list(run)
                         client.send("\n\n".join(text for _, text, _ in run if text), [f for *_, files in run for f in files])
@@ -373,9 +377,9 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
 
     # ------------------------------------------------------------ the conversation
 
-    def send(self, chat, text, role="owner", context="", images=(), entry=None, **more):
+    def send(self, chat, text, role="owner", context="", images=(), entry=None, mail=(), **more):
         """context: facts for the agent that the owner does not see in the chat. images: what pictures.read() gives. more: goes to entry().
-        entry: the id of a message that the chat shows already. Then the chat gets no new line.
+        entry: the id of a message that the chat shows already. Then the chat gets no new line. mail: the ids of the messages of separate chats in context.
         Return what the chat did before: "asks", "compacts", "works", "question" (it asked in its text) or "rests". "queued": the message waits for the restart of the app."""
         with self.lock:
             if chat not in self.all:
@@ -395,6 +399,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
                 files = pictures.save(self.images(chat), images) if images else []
                 entry = entry or self.entry(chat, role, text, [f.name for f in files], **more)
                 message = self.take_in(chat, live, role, [(entry, "\n\n".join(x for x in (context, text) if x), files)])
+                if mail:  # before hand(): the program can answer before it returns
+                    live.setdefault("mail", set()).update(mail)
         if queued:
             self.tell_about(chat)
             self.flush()  # it is here only for the order: the queue can be off
@@ -572,6 +578,13 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
     def take(self, chat, live, kind, data):
         if self.live.get(chat) is not live:  # an old program of this chat, or a chat that is gone
             return
+        if ids := live.get("mail"):  # the messages of separate chats that this program got (lead_mail.py)
+            if kind in ("closed", "sign_in") or kind == "error" and not self.limit(chat, data):  # it did not take them: they stay
+                live.pop("mail")
+                self.mail_lost = True
+            elif kind in ("text", "tool", "ask", "error") or kind == "busy" and not data:  # it has them. At a limit, the wait has them
+                live.pop("mail")
+                self.update(chat, unsent=[u for u in self.all[chat].get("unsent", []) if u["id"] not in ids])
         if kind == "delta":
             self.changed({"type": "delta", "chat": chat, "text": data})
         elif kind in ("text", "tool"):
