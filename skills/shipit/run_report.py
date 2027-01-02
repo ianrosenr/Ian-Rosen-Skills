@@ -8,6 +8,8 @@ from contracts import MODES
 from run_record import ANDON, BUILT, FAILED, FAILING, NOT_CLEAN, OUTDATED, PAUSED, PR, STOPPED
 
 RESULTS = {NOT_CLEAN: "not clean", ANDON: "andon", FAILING: "not clean", FAILED: "not clean"}
+# Did the task name the case of a finding? Only these fixed words go in the report: a free text can hold a security finding.
+SPEC = {"named": "the task named the case: ", "silent": "the task did not name the case: "}
 
 
 def cell(text):
@@ -33,7 +35,7 @@ def finding_rows(reviews, implementations, steps):
     for k, review in enumerate(reviews, 1):
         for f in review.get("findings") or []:
             rows.setdefault(f.get("id"), (k, f))
-        missed |= {r.get("id"): r.get("miss_reason") for r in review.get("resolved") or [] if isinstance(r, dict)}
+        missed |= {r.get("id"): SPEC.get(str(r.get("spec")), "") + str(r.get("miss_reason") or "none") for r in review.get("resolved") or [] if isinstance(r, dict)}
         rulings |= {d.get("id"): d.get("ruling") for d in review.get("disputes") or [] if isinstance(d, dict)}
     for label, data in implementations:
         fixed |= {i: steps.get(label, {}).get("after", "")[:7] for i in data.get("fixed") or [] if isinstance(i, str)}

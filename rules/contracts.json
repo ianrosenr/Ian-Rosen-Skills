@@ -94,7 +94,7 @@
    "returns": ["verdict", "findings", "andon", "head", "owner_review", "notes", "read", "before_you_merge"]
   },
   "reviewer-later": {
-   "version": "1.10.4",
+   "version": "1.10.5",
    "role": "reviewer",
    "start": "headless",
    "job": "Check the fix of round 2 or 3, also in a comment run",

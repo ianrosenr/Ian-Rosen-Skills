@@ -73,7 +73,7 @@ A row is one line of `docs/decisions.md`. The owner's words are in the spec, in 
 Form of such a note: `false text: <file>: "<the exact words>" | <what is true, and where you saw it>`.
 
 ## The round, in order
-1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `resolved` with a `miss_reason` (at most 12 words: the gap that let it through, e.g. "the spec had no test for empty input"). A finding that is still open -> give it again under `findings`, with the same id.
+1. Per prior finding: fixed (by evidence) or still open. Each fixed one -> `resolved` with a `miss_reason` (at most 12 words: the gap that let it through, e.g. "the spec had no test for empty input"). Add `spec`: `named` when a line of the spec names the case of the finding, else `silent`. A finding that is still open -> give it again under `findings`, with the same id.
 2. Rule on each entry of `disputed`: `upheld` (the finding stays) or `withdrawn`, with the reason.
    - An id `S-<n>` is from a security agent that only read the code. Withdraw it when the code, a test, a decision, the spec or a `shortcut:` comment shows that it is wrong or accepted. Also withdraw it when the change did not make it worse, the fix needs a file outside `touch`, and the `notes` of the implementer name it.
 3. Then the checklist on the fix diff only, with the same caller grep and file-wide rules. A new finding gets the next free id.
@@ -176,7 +176,7 @@ Save the JSON below in the `out` file and check it, in one Bash call: a quoted h
 ```json
 {"verdict":"clean|findings|andon",
  "findings":[{"id":"F-1","type":"bug|missing test|security|naming|docs|out of scope","where":"src/x.py:42","problem":"...","rule":"Done when 2","evidence":"...","would_catch":"unit|integration|none"}],
- "resolved":[{"id":"F-1","miss_reason":"..."}],
+ "resolved":[{"id":"F-1","miss_reason":"...","spec":"named|silent"}],
  "disputes":[{"id":"F-2","ruling":"upheld|withdrawn","reason":"..."}],
  "comments_unaddressed":[{"id":"<thread id>","why":"..."}],
  "andon":{"question":"...","why_blocking":"..."},

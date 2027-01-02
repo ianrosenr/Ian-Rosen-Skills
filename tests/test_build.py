@@ -390,13 +390,13 @@ def test_a_plan_that_is_not_in_the_fixed_form_is_told_and_still_builds(world):
 
 
 def test_the_report_has_the_headings_of_the_template(world):
-    w = world({"impl-1": CODE, "review-1": found(BUG), "impl-2": fix(2), "review-2": {"answer": {**CLEAN["answer"], "resolved": [{"id": "F-1", "miss_reason": "no test"}]}}})
+    w = world({"impl-1": CODE, "review-1": found(BUG), "impl-2": fix(2), "review-2": {"answer": {**CLEAN["answer"], "resolved": [{"id": "F-1", "miss_reason": "no test", "spec": "silent"}]}}})
     w.build()
     heads = lambda t: [x for x in t.splitlines() if x.startswith("## ")]  # noqa: E731
     text = (w.R / "report.md").read_text()
     assert heads(text) == heads((SHIPIT / "report-template.md").read_text())
     fixed = json.loads((w.R / "state.json").read_text())["agents"]["impl-2"]["after"][:7]
-    assert f"| F-1 | 1 | bug | x is \\| wrong | {fixed} | no test |" in text and "| src | 1 | 1 | 0 |" in text and "- [ ] T-1: Add x | done: it works" in text
+    assert f"| F-1 | 1 | bug | x is \\| wrong | {fixed} | the task did not name the case: no test |" in text and "| src | 1 | 1 | 0 |" in text and "- [ ] T-1: Add x | done: it works" in text
 
 
 def test_the_report_goes_to_the_script_of_the_owner(world):
