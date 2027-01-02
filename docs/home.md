@@ -184,7 +184,7 @@ A chat starts only its own build. Each chat has its own key, and `act.py build`,
 - A build uses the files of the version that started it until it ends, also when it starts again after a [new version](#a-new-version-of-the-app).
 - After **Stop**, write "go on" to continue. An agent that was ready does not run again.
 - Models: Sonnet writes the instructions, builds and corrects. Opus does the reviews. `rules/contracts.json` says so.
-- Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
+- Each build that comes to its end saves a work report in the private repo `shipit-reports`, for the daily review. It has no text of a security finding: it shows only the class, as a CWE number (for example `CWE-770`), when the reviewer gave one. A paused build saves none, and the build that continues it saves the report. The agent of the chat adds short lines with `act.py note`.
 - Cost: a small change in a very small repo used 0.10 to 0.30 USD of your plan for the build. A larger repo needs more. No new agent starts after 15 USD in one build (`LIMIT` in `work.py`).
 
 ### Which changes get no review
