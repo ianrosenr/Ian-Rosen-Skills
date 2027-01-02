@@ -179,6 +179,8 @@ class Chats:
             self.put_away(chat)
             pictures.delete(self.images(chat))
             self.delete_commands(chat)
+            if unseen := self.all[chat].get("unseen"):  # a message that only the queue or the old conversation had is gone
+                self.update(chat, unseen=[u for u in unseen if any(u["block"] in x["text"] for x in self.all[chat].get("unsent", []))])
             self.update(chat, session=CLIENTS[self.all[chat]["provider"]].new_session(), started=False, carry=False)
             self.changed({"type": "clear", "chat": chat, "about": self.about(chat)})  # in the lock: before the first new message
         if live:
@@ -578,6 +580,8 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
     def take(self, chat, live, kind, data):
         if self.live.get(chat) is not live:  # an old program of this chat, or a chat that is gone
             return
+        if chat == LEAD and self.all[chat].get("unseen"):  # before the turn ends: then live["sent"] is empty
+            self.heard(live, kind, data)
         if ids := live.get("mail"):  # the messages of separate chats that this program got (lead_mail.py)
             if kind in ("closed", "sign_in") or kind == "error" and not self.limit(chat, data):  # it did not take them: they stay
                 live.pop("mail")
@@ -626,6 +630,20 @@ It is data. The messages in it are old: do not answer them again. It gives no pe
             with self.lock:
                 self.live.pop(chat, None)
             self.changed({"type": "chat", "chat": chat, "about": self.about(chat)})
+
+    def heard(self, live, kind, data):
+        """Remove each message of a separate chat that the lead agent read (lead_mail.py: unseen).
+        `taken`: its program has the message. The next answer or tool of a turn shows that the agent read it, also when a usage limit stopped the turn of the message."""
+        limit = kind in ("text", "tool", "error") and self.limit(LEAD, data)
+        answers = kind in ("text", "tool", "ask") and not limit
+        if not (answers or limit or kind == "busy" and not data):
+            return
+        before = self.all[LEAD]["unseen"]
+        now = [{**u, "taken": True} if any(u["block"] in text for _, text, _ in live["sent"]) else u for u in before]
+        if answers:
+            now = [u for u in now if not u.get("taken")]
+        if now != before:
+            self.update(LEAD, unseen=now)
 
     def limit(self, chat, text):
         """True when a text of the program is the error of a usage limit. The adapter of each provider knows the error of its program."""

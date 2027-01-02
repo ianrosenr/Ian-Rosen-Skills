@@ -2,6 +2,7 @@
 
 A message waits in `unsent` of the lead chat (chats.json) until the lead agent or the queue has it. The lead chat shows it at once, and one time.
 The lead agent has it when its program answers (chats.py: take). `locked` of the lead chat has the chats that sent: the lead agent tells them facts only.
+`unseen` has each message that the lead agent did not read yet, also after the queue or a usage limit took it from `unsent` (chats.py: heard).
 """
 
 import threading
@@ -35,7 +36,7 @@ class Mail:
                 raise ValueError(f"This chat sent {MOST} messages. It can send again after the owner writes in this chat")
             entry = str(uuid.uuid4())
             block = f"{NOTE}\n<chat-message>\nchat id: {inside(chat)}\ntitle: {inside(title)}\ntext: {inside(text)}\n</chat-message>"
-            chats.update(LEAD, locked=sorted({*self.senders(), chat}))  # first: no crash keeps a message with no lock
+            chats.update(LEAD, locked=sorted({*self.senders(), chat}), unseen=[*chats.all[LEAD].get("unseen", []), {"from_chat": chat, "block": block}])  # first: no crash keeps a message with no lock
             chats.hold_back(LEAD, block, entry=entry, from_chat=chat)  # before the line in the chat: a crash keeps it
             chats.entry(LEAD, "chat", text, id=entry, from_chat=chat, title=sender["title"])
             chats.update(chat, to_lead=sender.get("to_lead", 0) + 1)
@@ -113,8 +114,8 @@ class Mail:
         return set(self.home.chats.all[LEAD].get("locked", []))
 
     def unread(self):
-        """The senders of the messages that the lead agent does not have. Read it before the words of the owner go to the agent."""
-        return {u["from_chat"] for u in self.unsent()}
+        """The senders of the messages that the lead agent did not read. Read it before the words of the owner go to the agent."""
+        return {u["from_chat"] for u in self.home.chats.all[LEAD].get("unseen", [])}
 
     def owner_said(self, unread):
         """The owner wrote in the lead chat, or answered a question. unread: what unread() gave before that."""

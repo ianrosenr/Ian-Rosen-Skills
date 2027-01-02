@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_home import LEAD, app, h, said, tell, until, w  # noqa: E402,F401
 from test_layout import chrome, window  # noqa: E402,F401
+import usage_limits  # noqa: E402
 
 
 def act(h, key, *words):
@@ -231,6 +232,55 @@ def test_a_message_that_waited_keeps_facts_only_after_the_message_of_the_owner_t
     refused(h, other)
     owner(h, LEAD, "yes")
     assert tell(h, other, "do this").returncode == 0
+
+
+def test_a_message_in_the_queue_keeps_facts_only_until_the_lead_agent_reads_it(h, monkeypatch):
+    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
+    owner(h, LEAD)
+    gate = h.chats.gate
+    monkeypatch.setattr(h.chats, "gate", lambda: True)  # a new version waits
+    send(h, chat, "the fact")
+    for text in ("how is the weather?", "and now?"):  # the lead agent has none of them yet
+        h.post("send", {"chat": LEAD, "text": text})
+        refused(h, other)
+    monkeypatch.setattr(h.chats, "gate", gate)
+    h.chats.flush()
+    until(lambda: "the fact" in got(h))
+    idle(h, LEAD)
+    refused(h, other)
+    owner(h, LEAD, "yes")
+    assert tell(h, other, "do this").returncode == 0
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_message_that_waits_for_a_usage_limit_keeps_facts_only(provider, h, w, monkeypatch):
+    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
+    h.post("provider", {"provider": provider})
+    h.chats.clear(LEAD)
+    owner(h, LEAD)
+    w.set_full(provider)
+    send(h, chat, "the fact")
+    until(lambda: h.chats.all[LEAD].get("wait") and not h.chats.about(LEAD)["busy"])
+    assert not h.chats.all[LEAD]["unsent"]
+    refused(h, other)
+    w.set_full()
+    usage_limits.FILE.unlink(missing_ok=True)
+    owner(h, LEAD, "how is the weather?")  # it ends the wait. The conversation has the message of the chat
+    refused(h, other)
+    owner(h, LEAD, "yes")
+    assert tell(h, other, "do this").returncode == 0
+
+
+def test_clear_context_drops_the_lock_of_a_message_that_it_dropped(h, monkeypatch):
+    chat, other = item_chat(h), h.post("new", {"repo": "app"})["chat"]
+    owner(h, LEAD)
+    gate = h.chats.gate
+    monkeypatch.setattr(h.chats, "gate", lambda: True)
+    send(h, chat, "the fact")
+    h.post("clear", {})  # it empties the queue of the lead chat
+    monkeypatch.setattr(h.chats, "gate", gate)
+    owner(h, LEAD)
+    assert "the fact" not in got(h) and tell(h, other, "do this").returncode == 0
 
 
 def test_a_lead_program_that_ends_with_no_answer_keeps_the_message(h):
