@@ -1,0 +1,12 @@
+job = "The rules of the agent that corrects the findings of the quick check."
+when = "`quick.py` starts it with the label `fix-1`, when `quick-check` gave the verdict `findings`. It runs at most one time."
+detail = [
+  "It gets the project rules, the spec and the findings.",
+  "It corrects only the entries under `findings`. For each one it reproduces the defect, corrects it and runs `test_cmd` again.",
+  "It puts a finding that it does not agree with in `disputed`, with evidence.",
+  "It runs the end-to-end check of the spec again.",
+  "It commits, and never pushes or opens a PR. It never edits `docs/architecture/`.",
+  "It gives `fixed` and `disputed`. `quick-check-2` reads them.",
+]
+reads = ["docs/quick/<slug>.md", "the findings of check 1", "the files that a finding names"]
+writes = ["commits on the branch `quick-<slug>`", ".git/quick/<slug>/run-<n>/ result file"]

@@ -1,0 +1,12 @@
+job = "The rules of the agent that answers each review comment of the owner on the PR of an item."
+when = "`rounds.py` (`Rounds.implementer`) starts it first in a comment run, when a comments file exists and no findings exist. `build.py` makes that run when the owner commented on the PR."
+detail = [
+  "It gets the project rules, `issue.md` (the task as it was built), the comments, and the paths `out`, `page text` and `truth.py`.",
+  "The comments have the threads of the PR, and the summary text of the last review with the id `review`.",
+  "For each comment it changes the code, answers, makes a proposal, or disputes it with a reason.",
+  "After a change of behavior it uses the feature again and checks the Done-when items again.",
+  "It gives one entry in `comments` for each thread: the `action` and the `reply`. shipit posts the replies, not the agent.",
+  "It saves its result as JSON in the `out` file and replies with one line. `rounds.py` reads the file, not the reply.",
+]
+reads = ["issue.md", ".git/shipit/T-<n>/comments-<k>/comments.json", "the files that a comment names"]
+writes = ["commits on the branch of the item", "its result file in the folder of the comment run"]

@@ -1,0 +1,7 @@
+job = "Tells the planner how to use an earlier plan of the same item when main changed after it."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the item has an earlier `IMPLEMENTME.md` and that plan was not built yet. `prepare()` of `skills/shipit/wave.py` and of `skills/shipit/plan_hand.py` give the earlier text."
+detail = [
+  "The prompt gets two more blocks: `earlier plan` and `changed since`, with the diff of the changed files.",
+  "The planner checks each part of the earlier plan against the code of today. A part that the change does not touch stays word for word.",
+  "The answers of the owner stay. Only what the change opened again becomes a question.",
+]

@@ -1,0 +1,13 @@
+job = "It reads and writes the settings of shipit. Each setting of one clone is a small file in the git folder. The provider is one choice for this Mac."
+when = "At the start of each run: `ship.py::main` calls `parse` on the typed words, then `write`, `read` and `line`. `plan_hand.py` uses it for a typed `implementme`, and `plan_input.py` calls `read` when the planner session starts. A wave that runs does not call it again."
+detail = [
+  "`parse` reads the typed words. A number (also `#42`) is a PR number. `approve-plans`, `auto-merge` and `learn` take `on` or `off`. `edge-cases` and `flow` take a tier of `TIER_WORDS`. `provider` takes a name or nothing.",
+  "A word that it does not know stops shipit with the line `USAGE`. A provider that is unknown or not installed stops it too.",
+  "`write` makes or deletes one empty file in the git folder for each switch (`SWITCHES`). For `auto-merge` the file `irs-owner-merges` means off, so the default with no file is on.",
+  "A tier is a file with one word (`TIERS`). `read` gives `key` when the file is missing or has another word.",
+  "`provider` saves the choice with `providers.choose` and returns one line: which provider runs the agents now, and why. `IRS_PROVIDER` in the environment wins over the choice.",
+  "`line` gives `settings: approve-plans off, auto-merge on, ...`. ship.py prints it only when something is not the default (`DEFAULT`).",
+  "Why files in the git folder: they apply only to this clone, each worktree sees them, and git never commits them.",
+]
+reads = [".git/irs-approve-plans (old name: .git/irs-review)", ".git/irs-owner-merges", ".git/irs-learn", ".git/irs-edge-cases", ".git/irs-flow", "~/.config/shipit/provider (through providers.py)"]
+writes = ["the same files in the git folder", "~/.config/shipit/provider (through providers.py)"]

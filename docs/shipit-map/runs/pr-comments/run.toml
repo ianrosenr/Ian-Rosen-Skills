@@ -1,0 +1,10 @@
+title = "A PR gets review comments: `shipit <PR number>`"
+order = 2
+intro = "Comment mode. The owner does not agree with a PR, writes review comments on GitHub, and starts shipit with the number of the PR. The agents correct or answer each comment, a reviewer checks the result, and the script pushes and replies in each thread. There is no wave here: one process does it all. All data here is made up."
+parts = ["comment-run"]
+facts = [
+  "The app is `birdlog` of the main example. PR #14 `T-4: Count for each species` is open and waits for the owner.",
+  "The owner wrote two comments on lines of `src/birdlog/pages.py`. Comment 1 asks for a change: count in SQL, not in Python. Comment 2 asks a question: why is the list sorted by name?",
+  "The owner types `shipit 14` in the main folder `~/Projects/birdlog`, which is on `main` and has no changes.",
+  "The processes: `roles.py` becomes `ship.py`, and `ship.py` becomes `build.py 14`. It is one process. Each agent is its own process.",
+]

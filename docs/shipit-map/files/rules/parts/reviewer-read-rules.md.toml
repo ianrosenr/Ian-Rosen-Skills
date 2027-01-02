@@ -1,0 +1,6 @@
+job = "Tells the reviewer which files not to open, and to read with few calls."
+when = "The reviewer reads it at the start of a review, before it opens a file."
+detail = [
+  "The reviewer does not open `plan.md` or the page rules. The spec has the purpose and the decision rows.",
+  "It reads many files in one call: each model call reads the whole conversation again.",
+]

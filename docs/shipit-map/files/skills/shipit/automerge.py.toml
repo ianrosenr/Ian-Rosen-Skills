@@ -1,0 +1,13 @@
+job = "Decides if shipit can merge the PR of an item without the owner, and holds the list of critical changes."
+when = "`item_prs.py` calls `reasons` in each look of the wave at an open item PR with a finished build. `review_input.py` runs the command `automerge.py <base>` before each review, to give the reviewer the line `Critical`. `review_path.py`, `rounds.py`, `build.py`, `drafts.py` and `checks_pr.py` use its lists and its git helpers."
+detail = [
+  "`changes` reads the changed files and the patch between two commits. `critical` compares each path with `PATHS` and each changed code line with `LINES`. A removed limit matches `REMOVED`. A test file, a text file and a comment line do not count for the line rules.",
+  "The repo adds its own rules in `.github/shipit-critical.txt` (`LIST`) on `origin/main`: one path pattern, then the reason. A repo with no such file gives the hit `no critical list`, so it never merges alone.",
+  "`reasons` collects each reason for the owner. An empty list means that shipit can merge. Each doubt, missing field or unknown value is a reason.",
+  "It first checks the change: a critical hit, more than `SIZE` changed code lines, no changed test for a code change, or a `plan.md` change that is more than the check of this item.",
+  "Then `review_reasons` checks the last review: verdict `clean`, a result `clean after round 1` or `clean after round 2`, `owner_review.needed` = `no` with a reason, and for each proof a real output and `fails_without`. A code change also needs `security-1.json` with a verdict.",
+  "`same_code` checks that the head of the PR is the reviewed commit merged with main and nothing else. Only `plan.md` and `IMPLEMENTME.md` (`NOT_REVIEWED`) can differ, because `build.py` changes them after the last review.",
+  "Last it checks GitHub: not a draft, base `main`, no label `owner-review`, no comment without `MARK`, no review, all checks passed, merge state `CLEAN`, and the branch has the newest main.",
+  "`text_fix` and `only_docs_findings` say if a fix of round 1 changed only plain text (`PLAIN`). Then `rounds.py` runs no second review, and the result is `TEXT_FIX`.",
+]
+reads = [".github/shipit-critical.txt on origin/main", ".git/shipit/T-<n>/review-<k>.json, security-1.json, state.json, impl-2.json", "git: the diff between origin/main and the head of the PR", "the JSON of `gh pr view` that the caller gives"]

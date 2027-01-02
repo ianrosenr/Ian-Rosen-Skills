@@ -1,0 +1,21 @@
+job = "It opens a PR and takes it to its end (checks, optional merge, update of main) with no model call between the steps."
+when = "A run of shipit never calls it. An agent or a person in a normal chat runs it in the folder of the branch: `pr.py open <title> <text.md> [--merge]` or `pr.py merged`. An agent that shipit started cannot use it: it stops when the variable `IRS_ROLE` is set."
+detail = [
+  "`open_pr` stops when the folder is on main, when the text file is missing, or when tracked changes have no commit.",
+  "It pushes the branch, then opens the PR with `gh pr create`, or uses the PR that is already open (its title and text stay). This PR is not a draft, and drafts.py does not manage it.",
+  "`settled` waits until GitHub shows the pushed commit and knows if there is a conflict. A conflict stops it, because GitHub starts no check then.",
+  "`pass_checks` waits for the checks with checks.py, at most `TIMEOUT` seconds. A failed check, no check or a timeout stops it.",
+  "With `--merge` it waits one more interval and checks again, because a workflow can start late. It stops when `.git/irs-owner-merges` exists or when the PR has a hold.",
+  "It merges with `gh pr merge --squash --match-head-commit <sha>`. It never uses a force push or `--admin`.",
+  "`update_main` brings the local main to `origin/main` and deletes the local branch when its work is merged. `pr.py merged` does only this, after the owner merged on GitHub.",
+  "It prints one line for each step. The last line starts with `done:` or `stopped:`, and the exit code is 1 for stopped.",
+]
+reads = [
+  "GitHub: the PR and its checks",
+  ".git/irs-owner-merges",
+  ".git/shipit/holds.json",
+]
+writes = [
+  "GitHub: the pushed branch, the PR, the squash merge",
+  "git: the local main, and the delete of the merged local branch",
+]

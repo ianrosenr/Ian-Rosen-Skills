@@ -1,0 +1,14 @@
+job = "Checks that the project files of an app agree with each other: the decision table, the ADRs, plan.md, AGENTS.md and the README files."
+when = "`rounds.py` starts it as its own process after each implementer (`file_errors`), and `review_input.py` starts it before each review. The skills ready and architecture tell their session to run it. CI of an app can run it too. A comment agent gets its path in the prompt."
+detail = [
+  "It needs only Python and git. So it runs in a worktree, in a planning session and on GitHub with no install.",
+  "An app with no `docs/decisions.md` has the old layout. Then it checks nothing, and says so.",
+  "`Files` reads the folder two times: as it is now, and at the commit where the branch left `--base` (default `origin/main`). It unpacks `git archive` of that commit into a temporary folder.",
+  "`blocks` finds files that are wrong: a row of the table that cannot be read, a decision with two rows or with no ADR, a live text that names a decision that is not in force, a part `Decisions` in plan.md.",
+  "`warnings` finds lines to read: a short rule, a route or a setting that no README names, a top folder with no README.md.",
+  "Only a problem that the base does not have counts. So an old defect of the repo never stops a new item. `--all` shows each problem.",
+  "A `block:` line gives the exit code 1. `rounds.py` puts each `block:` line in the gaps of the implementer, so the fix round must correct it.",
+  "`truth.py refs D-n` prints each line that can be false when decision D-n changes. A name counts only when fewer than `RARE` lines have it.",
+  "A defect of this script prints one `warn:` line and ends with 0. It must not stop a PR.",
+]
+reads = ["docs/decisions.md, docs/adr/, plan.md, AGENTS.md, docs/hosting.md, README files and src/ of the worktree", "the same files at the merge base (`git archive`)"]

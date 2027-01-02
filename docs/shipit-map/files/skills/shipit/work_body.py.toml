@@ -1,0 +1,12 @@
+job = "Writes the text of the PR of a work chat: the summary, why, which reviews ran or that none ran, the real run and what to know before the merge."
+when = "A normal wave never builds a PR text with it: only a work chat of shipit home does. `work.py::tell` calls `new` or `add` after the clean review, and `builder_proof.py` calls `new` to test the proof of a builder. One part runs in a wave: `plan_pr.py` calls `unread_left` on each open PR before it merges a PR of only plan text."
+detail = [
+  "`new` makes the sections `## Summary`, `## Why`, `## Reviews` and the proof. `## Why` is the first 3 sentences of the task file.",
+  "`reviews` writes one line for each review and one for the security review. It says when that review read only what the build changed after a merge of main.",
+  "No review ran -> `unread` writes the line `UNREAD` with the reason of `review_path.py`. So the owner sees in the PR that no agent read the change.",
+  "`add` is for a PR that is already open. It keeps the old text and adds `Also in this PR: <title>` to the summary, the reviews and the proof.",
+  "The task file says `replaces: yes` -> the new summary and proof replace the old ones. `## Reviews` still keeps each line.",
+  "`unread_left` is true while the last `UNREAD` line is after the last `READ_ALL` line. Then `work.py` starts the next review at main, and `plan_pr.py` does not merge the PR.",
+  "`paragraph` makes the text of an agent one line that starts no heading. So an agent cannot hide the lines of `## Reviews`.",
+  "`clean` removes tokens and the home path of this Mac. A security finding never goes in this text.",
+]

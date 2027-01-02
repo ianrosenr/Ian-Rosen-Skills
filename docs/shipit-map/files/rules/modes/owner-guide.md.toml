@@ -1,0 +1,13 @@
+job = "The rules of the agent that writes the steps of one task that only the owner can do."
+when = "`owner_guides.py` (`add`) starts it at the end of a run, one time for each item with the state `owner task`. `ship.py` calls `owner_guides.add`."
+detail = [
+  "An owner task is, for example, an account, a payment, a login or a server.",
+  "It gets the line of the item, the decision rows that the line names, and the lines of the items that it needs.",
+  "It works in its own folder, a copy of `main` that the script deletes. It only reads.",
+  "It checks each page name, button, command and price in the official docs. A fact that it cannot confirm goes in `not_checked`.",
+  "It gives `why`, `time`, `cost` and at most 25 `steps`. Each step has the exact action, the commands, and what the owner sees after it.",
+  "The script keeps the guide in `.git/shipit/owner-<item>.json`. It asks the agent again only when the line, a decision or these rules change.",
+  "A guide that cannot be written never stops the end of the run.",
+]
+reads = ["plan.md on origin/main", "docs/decisions.md on origin/main", "docs/hosting.md", "official docs on the web"]
+writes = [".git/shipit/owner-<item>.json"]

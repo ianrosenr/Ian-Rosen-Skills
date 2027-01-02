@@ -1,0 +1,14 @@
+job = "It is the loop of one item build: implement, review, and at most two fixes, each with a review. The decisions between the agents are fixed here."
+when = "Inside the process build.py of one item: `build.py` makes `Rounds` and calls `run` after the issue exists. Comment mode (`shipit <PR#>`) and `work.py` of a work chat use the same class. wave.py never imports the class: it only starts build.py."
+detail = [
+  "`run` starts the implementer with the label `impl-1`. `implementer` chooses the mode (`implementer-build`, `-fix`, `-comments`, `-fix-comments`) and makes the message: the project rules, the task file, and the findings of the last review for a fix.",
+  "`gaps` looks after the implementer: the gaps that it named, changes that are not committed (`git status`), and new `block:` lines of `truth.py`. Gaps -> shipit sends the implementer back one time, with the label `impl-1b`. Gaps again -> the build ends as `failing`.",
+  "No commit after `impl-1` -> `failing`. An agent that returns `andon` ends the build as `andon`, with its question.",
+  "`first_review` starts the security review in a thread (`SecurityReview.start`) and runs the reviewer of round 1 at the same time. Then it waits for the security review and puts its findings in `review-1.json`.",
+  "`reviewer` chooses the mode: `reviewer-round1`, `reviewer-round1-docs` when no code changed, `reviewer-later` for rounds 2 and 3, `reviewer-comments` in comment mode. Its prompt has the text of `review_input.text`, so the checks of the repo run first.",
+  "A review that can end the build but has no full proof gets one more question in the same session (`agents.ask`). shipit asks this only one time for each review.",
+  "Verdict `clean` -> `run` returns `clean after round <k>`. Else the implementer gets the findings as `impl-<k+1>`, and the next review reads only the fix.",
+  "Round 1 found only text defects and the fix changed only text files -> it returns `TEXT_FIX` with no second review. Findings after review `LAST` (3) -> the build ends as `not clean`, with no PR.",
+]
+reads = ["IMPLEMENTME.md (without `## Learn`)", "impl-*.json and review-*.json in the run folder", "state.json (through agents.py)", "git status and git diff in the worktree"]
+writes = [".git/shipit/T-<n>/findings-<label>.json", ".git/shipit/T-<n>/review-<k>.json (when it adds findings)", "`repo_checks`, `asked` and `gaps` in state.json"]

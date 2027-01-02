@@ -1,0 +1,13 @@
+job = "Writes the report of a finished chunk from the records of its items."
+when = "`ship.py` calls `write` at the end of a wave, one time for each chunk in `chunk_reports_needed` of the wave result. The wave names a chunk there when each item of the chunk is checked on `origin/main`, the chunk still has its full item lines (`plan_md.find_wave`), and the file `chunk-<N>.md` does not exist."
+detail = [
+  "`write` reads `plan.md` from `origin/main` and takes the items of the chunk. An owner task gets no row: it is only counted.",
+  "`item_facts` reads `report.md` and `result.json` in the run folder of each item: the PR, the src and tests lines, the review rounds, the findings, the cache read, the agent minutes and the cost. An item of another repo is read in the clone of that repo.",
+  "A value that the record does not have shows `not recorded` (`UNKNOWN`). The script never guesses a number.",
+  "It asks GitHub for the merged plan PR of the branch `plan-chunk-<N>` (size, hours open) and for the merge date of each item PR. It counts the ADRs of the chunk with `git grep` on `origin/main`.",
+  "`test_value.py` gives the table `### Value of the tests` from the failed tests and the review bugs of each item.",
+  "The size check says if the chunk has 2-10 items and if the largest item is under `MAX_LINES`. Two judgments stay open for the daily report review (`NOT_JUDGED`).",
+  "It writes `.git/shipit/chunk-<N>.md` and saves it with `failure_report.save_report`. An error here does not stop the run: `ship.py` prints `chunk <N>: not written` and continues.",
+]
+reads = ["plan.md on origin/main", ".git/shipit/T-<n>/report.md, result.json, wave-implementme.json", "docs/adr/ on origin/main", "GitHub: the merged plan PR and each item PR"]
+writes = [".git/shipit/chunk-<N>.md", "the report repo of the owner (through save_report)"]

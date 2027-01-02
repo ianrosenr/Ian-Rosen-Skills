@@ -1,0 +1,21 @@
+job = "It puts the proof of a change in the text of a PR, and checks the text of a PR for proof."
+when = "It is a command for three callers: the GitHub job `proof` (`pr_proof.py ci`) on each PR, an agent or a person in a normal chat or a work chat of shipit home (`write`, `check`), and `builder_proof.py` in a work chat (work.py). A build of a wave does not run it: there `build.py` writes the proof with pr_body.py. `rounds.py` and `work.py` only use `needs_proof`."
+detail = [
+  "`main` first finds the changed files: the diff from the base branch (`base_branch`), or from `HEAD^1` in CI.",
+  "`write` reads `proof.json`, makes the two sections with pr_body.py, and writes them in `text.md`. No JSON means that only documentation changed.",
+  "`needs_proof` gives the changed files that are more than documentation. Text that an agent follows (`AGENT_TEXT`: `skills/`, `rules/`, CLAUDE.md, AGENTS.md) needs proof, a README does not.",
+  "`look` checks the text. It needs `## Summary`, `## Before you merge`, and one of the two proof headings. A real run needs a table of steps, or a command line that starts with `$ ` with its real output. A test command is not a real run.",
+  "`leaks` refuses a token (`SECRET`) and a private path of a Mac (`OWN_PATH`). A change on a page needs a picture or a line `No picture: <why>`.",
+  "It prints `MISSING:` and `NOT PROVEN:` lines, and the exit code is 1 when something is missing. In CI each such line starts with a GitHub command, so GitHub runs no command from the text of the PR.",
+  "The text of a PR is only data here. The script cannot see a false proof, or a proof that is older than the newest commit.",
+  "The old form (`## Proof` with one `### <result>` part for each result) still passes (`look_old`).",
+]
+reads = [
+  "text.md and proof.json (`write`)",
+  "GitHub: the text of the PR (`check`), or `GITHUB_EVENT_PATH` (`ci`)",
+  "git: the changed files from the base branch",
+  "AGENTS.md: the list `## UI files` (through page_files.py)",
+]
+writes = [
+  "text.md: the sections `## Proof: ...` and `## Before you merge`",
+]

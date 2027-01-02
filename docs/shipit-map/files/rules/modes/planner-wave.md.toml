@@ -1,0 +1,13 @@
+job = "The rules of the agent that writes `IMPLEMENTME.md`, the complete task of one item, with no person present."
+when = "`wave.py` starts it one time for each new item of a wave, before the build of that item. The item has its own git worktree then."
+detail = [
+  "`plan_input.py` makes its input block: the item line, the head of the file, the tiers, the start commit, the open PRs and the recent commits.",
+  "It reads the plan, the decisions and the code. It looks for the smallest change that fully does the item.",
+  "A gap is a thing that only the owner can decide. It writes each gap under Questions, with options and a recommendation.",
+  "An item with Questions does not build. The folder stays, and the owner answers there (`planner-answer`).",
+  "It changes only `IMPLEMENTME.md` and files in its `scratch` folder. The script stops an item whose folder has another change.",
+  "It makes no branch and no commit. The script makes the branch after it.",
+  "Its last reply is one JSON object with `notes`. `wave.py` saves it as `wave-implementme.json`.",
+]
+reads = ["plan.md", "docs/decisions.md", "docs/hosting.md", "docs/outside-systems.md", "AGENTS.md", "the code of the repo"]
+writes = ["IMPLEMENTME.md in the worktree of the item", ".git/shipit/T-<n>/wave-implementme.json"]

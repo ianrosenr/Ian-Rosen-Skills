@@ -1,0 +1,10 @@
+job = "Asks an installed program a question with no model call: it sends JSON lines and returns the first line of the answer that fits."
+when = "The adapters use it in `usage()`, when `usage_limits.py::ask` needs new numbers before a session. `provider_codex_hook.py` uses it too. shipit home (`home/usage.py`) uses it for its own usage lines."
+detail = [
+  "`answer` starts the program as its own process group (`start_new_session`), with the error output thrown away.",
+  "It writes each message as one JSON line and keeps the input open. Some programs end when their input ends.",
+  "It reads the output line by line. The first JSON line that the function `wanted` accepts is the answer.",
+  "No such line -> `ValueError`. The caller (`usage_limits.py::ask`) then records no numbers.",
+  "A timer kills the program after `TIMEOUT` seconds (60). So a program that hangs cannot hold the lock on the usage file for long.",
+  "At the end it closes the input, waits 5 seconds, then kills the program in each case.",
+]

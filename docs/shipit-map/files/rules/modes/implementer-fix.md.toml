@@ -1,0 +1,13 @@
+job = "The rules of the agent that corrects the findings of a review, or its own open gaps."
+when = "`rounds.py` (`Rounds.implementer`) starts it after a review with findings, with the label `impl-2` or `impl-3`. It also starts it when the build said `done` with open gaps."
+detail = [
+  "It gets the project rules, the task file, the open `findings`, and the `summary` that opens the PR now.",
+  "It reads only the files that a finding names. It does not read the other files of the task again.",
+  "For each finding it corrects the cause, or it puts the finding in `disputed` with evidence.",
+  "It gives `fixed` and `disputed`. The next reviewer (`reviewer-later`) gets these two lists.",
+  "It gives a new `summary` only when the fix makes the old one false.",
+  "It saves its result as JSON in the `out` file and replies with one line. `rounds.py` reads the file, not the reply.",
+  "The status `andon` stops the item with a question for the owner. The status `failing` stops it with the last error.",
+]
+reads = ["IMPLEMENTME.md", "the findings file of the last review", "the files that a finding names"]
+writes = ["commits on the branch of the item", ".git/shipit/T-<n>/impl-<k>.json"]

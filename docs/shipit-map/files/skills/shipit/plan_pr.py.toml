@@ -1,0 +1,24 @@
+job = "It merges a PR of only plan text without the owner, when each of its conditions is true."
+when = "`wave.py` calls `merge_open` at each look of its loop, before it chooses the wave: an open plan PR of a chunk can merge there. `ahead.py` calls `merge_chunk` in the planning window after the session of ready. shipit home calls `merge`. A person can run `python3 plan_pr.py <chunk number>`."
+detail = [
+  "The reason: the yes of the owner in `/irs:ready` is the review of the plan. So the plan PR needs no second review.",
+  "`merge` refuses a PR from a fork, and it refuses when `.git/irs-owner-merges` exists (auto-merge is off).",
+  "`plan_file` must be true for each changed file: plan.md, a file under `docs/`, a `README.md`, the root AGENTS.md or the root CLAUDE.md. One other file, or no file list -> the owner merges.",
+  "It refuses when an agent corrected a failed check of the PR with no review (the record of correction.py).",
+  "`wait_checks` of checks.py waits for the checks. `wave.py` gives `timeout=0`: it does not wait, and the note says `plan PR, checks run` until the next look.",
+  "After the wait it marks a draft ready (`drafts.promote`) and looks for a hold (holds.py), because a hold can come during the wait.",
+  "It merges with `gh pr merge --squash --delete-branch --match-head-commit <head>`. It never uses `--admin`, so a rule of the repo still stops it.",
+  "`merge_open` also tells the owner about a local branch `plan-chunk-<N>` with no PR (`no plan PR`) or with old commits (`old plan branch`). It merges each other open PR of only plan text, but not a draft and not a PR of a work chat that no reviewer read.",
+]
+reads = [
+  "GitHub: the open PRs with their files, the checks of the PR",
+  "plan.md on origin/main (given by the caller)",
+  ".git/irs-owner-merges",
+  ".git/shipit/holds.json",
+  ".git/shipit/work/*/work.json and the record of a check correction",
+  "git: the local branches `plan-chunk-*`",
+]
+writes = [
+  "GitHub: the squash merge of the PR, and the delete of its branch",
+  "git: a merged local plan branch is deleted (through worktrees.py `drop_merged`)",
+]

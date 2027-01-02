@@ -1,0 +1,10 @@
+job = "Writes the message of a session that stopped because each provider is at its usage limit, and reads from such a message when work can start again."
+when = "`sessions.py::headless` calls `text` when the last provider is full too. `work_report.py`, `correction.py` and shipit home call `again` on the reason of a failed build, to know if only a usage limit stopped it."
+detail = [
+  "`text` gets the end time of each full provider. The first end counts, because then one provider can work again.",
+  "The message has a fixed form, for example `Claude reached its usage limit. The limit starts again at 2027-01-02 14:30.`",
+  "The message is the reason of the failed session. It goes into `result.json` of the build and into the line of the wave.",
+  "`again` finds that form with the pattern `SAID` and returns the time plus 120 seconds. The text has no seconds, so a little later is sure.",
+  "`again` returns 0 for each other reason. So a caller can tell a usage limit from a real error with no extra field.",
+  "`clock` formats the time for the owner. An end more than 20 hours away also gets the name of the day.",
+]

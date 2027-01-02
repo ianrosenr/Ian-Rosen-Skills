@@ -1,0 +1,12 @@
+job = "The rules of the agent that checks the whole tool one time, security first."
+when = "`quick.py` starts it with the label `check-1`, after `quick-build` made a commit."
+detail = [
+  "It is a fresh session: it did not write the code. It gets the project rules, the spec and the commit `base`.",
+  "It reads `git diff <base>...HEAD`, and the callers of each changed symbol.",
+  "It runs `test_cmd`, each lint and typecheck command, and the end-to-end check of the spec itself.",
+  "It is exhaustive, because round 2 reads only what the fix changed.",
+  "Its verdict is `clean`, `findings` or `risk`. `risk` lists each stop list item in the code that the spec does not approve.",
+  "`findings` makes `quick.py` start `quick-fix`. The owner sees `findings`, `risk`, `notes` and `e2e` in the PR.",
+]
+reads = ["docs/quick/<slug>.md", "git diff <base>...HEAD"]
+writes = [".git/quick/<slug>/run-<n>/ result file"]

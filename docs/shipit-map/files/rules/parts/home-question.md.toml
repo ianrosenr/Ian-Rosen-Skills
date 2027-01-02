@@ -1,0 +1,6 @@
+job = "Tells a chat of shipit home where to put a question, so that the app can show \"Waiting on you\"."
+when = "A chat agent of shipit home reads it at the end of each message."
+detail = [
+  "The app looks only at the last paragraph of the message. A `?` there puts the chat under \"Waiting on you\".",
+  "So a question goes in the last paragraph, and a message with no question has no `?` there.",
+]

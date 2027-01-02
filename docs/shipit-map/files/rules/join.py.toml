@@ -1,0 +1,12 @@
+job = "It makes the complete rule text of each agent in `rules/complete/` from the sources in `modes/`, `added/`, `files/` and `parts/`."
+when = "Only a person or an agent that changes a rule runs it: `python3 rules/join.py`. No run of shipit calls it. A run reads the finished files of `rules/complete/`, which are in git."
+detail = [
+  "It reads each `.md` file of the folders in `SOURCES`.",
+  "A line `{{name}}` becomes the text of `rules/parts/name.md`. A part can hold other parts, so the loop continues until no such line is left.",
+  "A line `{{skill:name}}` becomes the section `## Rules` of `skills/name/SKILL.md`, up to the end of that file.",
+  "`main` writes each result in `rules/complete/` with the same file name, and deletes a file there that has no source any more.",
+  "Why: two or more agents share a rule, and the rule has one source. But each agent gets one complete file, so it opens no other file.",
+  "`tests/test_rules.py` compares `rules/complete/` with the sources. A changed source with no new run of this script fails that test.",
+]
+reads = ["rules/modes/*.md", "rules/added/*.md", "rules/files/*.md", "rules/parts/*.md", "skills/<name>/SKILL.md"]
+writes = ["rules/complete/*.md"]

@@ -1,0 +1,10 @@
+job = "It takes a picture of a worktree (commit, branch, changed files), so that shipit can see if an agent changed something."
+when = "In build.py and work.py, around each agent: `agents.py` calls `repo_state` and `new_files` before a session and compares after it. build.py also calls it around the session that writes `## Learn`. In a work chat, `review_path.decide` and work.py call it around the checks."
+detail = [
+  "`repo_state` gives a dict: `HEAD`, `the branch`, and one SHA-256 hash for each tracked file that differs from HEAD. The hash is of the text of `git diff HEAD` for that file.",
+  "Other branches and the stash do not count. Why: the items that build at the same time share them in one git folder.",
+  "`new_files` gives one hash for each file that git does not know and does not ignore. The folders and files of `CACHES` do not count, because a test run writes them.",
+  "`differences` gives the sorted keys that are not equal in two pictures. An empty list means: nothing changed.",
+  "The caller decides what a difference means. For a session that must never edit (each reviewer), a difference ends the build as `not clean`: no push and no PR.",
+]
+reads = ["git rev-parse, git diff HEAD and git ls-files in the worktree"]

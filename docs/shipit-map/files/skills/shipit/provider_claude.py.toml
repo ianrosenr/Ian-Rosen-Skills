@@ -1,0 +1,20 @@
+job = "It is the adapter for Claude Code: only this file knows the program `claude`, its options, its plugin folder and its session files."
+when = "`providers.adapter` loads it when the provider of a session is Claude. `sessions.py` calls `headless` for each headless session of a run (planner, implementer, reviewers, and so on). `contracts.py` calls `env`. `roles.py` calls `update_skills` at each start of `shipit` or `irs`, and `typed` for a typed skill. `usage_limits.py` calls `signed_in` and `usage`. `build.py` calls `transcript` for the cost."
+detail = [
+  "`args` makes the options of a mode from its contract: the tools, no MCP server, the model of the level, the rules file, and for a headless session the cost limit `--max-budget-usd` (`MARK`).",
+  "A mode with `rules: replace` gets its rules as the whole system prompt. A mode with `append` gets them after the default one (`SYSTEM_PROMPT`).",
+  "A headless session does not load the instruction files of the owner or of the repo (`EXCLUDED_FILES`) and no memory (`HEADLESS_ENV`). Its prompt holds the rules that it needs, so it costs less.",
+  "`headless` starts `claude -p --permission-mode auto --output-format json` through `sessions.session`, and saves the JSON reply in the file that the caller names.",
+  "It returns ok, the last reply, the stats (`usd`, `calls`, `minutes`, `cache`) and true when the session reached its cost limit (`error_max_budget_usd`).",
+  "An error text that fits `USAGE_LIMIT` means that the plan has no usage left. `limit_end` reads the time when it starts again, and the stats get it as `full`.",
+  "Output that is not JSON -> the raw output is saved, and the session counts as failed with no stats.",
+  "`usage` sends the prompt `/usage` with no model call and reads the field `usage_report`. `update_skills` runs `claude plugin` updates, and returns None with no network: the installed version stays.",
+]
+reads = [
+  "rules/contracts.json (through contracts.py)",
+  "~/.claude/plugins: the installed skills",
+  "~/.claude/projects: the session files (`transcript`)",
+]
+writes = [
+  "the session JSON file that the caller names, for example .git/shipit/T-<n>/session-<label>.json",
+]

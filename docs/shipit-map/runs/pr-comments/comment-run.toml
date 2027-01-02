@@ -1,0 +1,108 @@
+title = "From the comments to the replies"
+intro = "The loop of `rounds.py` is the same as in a build: implement, review, at most two fixes. What differs is the start (the PR and its comments, not IMPLEMENTME.md) and the end (a push to the same PR and one reply in each thread). The run folder is `.git/shipit/T-4/comments-1/`."
+
+[[step]]
+id = "comments-owner-writes"
+title = "The owner writes comments on the PR"
+uses = ["skills/shipit/wave_report.py::render"]
+text = "This step is the owner. On GitHub, under `Files changed`, the owner writes a comment on a line and sends the review. The end text of each run says how, under `IS A PR NOT GOOD?`. The owner does not merge, and does not resolve the threads yet."
+item = "T-4"
+example = '''
+src/birdlog/pages.py line 48:  "Count in SQL with GROUP BY. Do not load each row."
+src/birdlog/pages.py line 52:  "Why is the list sorted by name and not by count?"
+'''
+
+[[step]]
+id = "comments-typed-command"
+title = "`shipit 14` becomes `build.py 14`"
+uses = ["skills/shipit/roles.py::main", "skills/shipit/ship.py::main", "skills/shipit/settings.py::parse", "skills/shipit/build.py::main", "skills/shipit/ctrl_c.py::catch", "skills/shipit/build.py::CommentBuild"]
+text = "`settings.parse` finds a PR number in the words. So `ship.py` starts no wave: it replaces itself by `build.py 14`. No lock of the repo is taken and no table is drawn. `build.py` prints one line for each step."
+example = '''
+$ cd ~/Projects/birdlog && shipit 14
+Updating the irs skills...
+'''
+
+[[step]]
+id = "comments-prepare"
+title = "`build.py` reads the PR and its open threads, and checks out the branch"
+uses = ["skills/shipit/build.py::CommentBuild.prepare", "skills/shipit/shell.py::run", "skills/shipit/build.py::ITEM_BRANCH", "skills/shipit/pr_threads.py::read", "skills/shipit/build.py::Build.open", "skills/shipit/run_lock.py::one_build", "skills/shipit/stored_check.py::paths", "skills/shipit/run_record.py::write_json"]
+text = "`prepare` stops before any paid work when the PR is not an open PR of an item, when its branch is not `t-<n>-...`, when no thread is open, or when the folder has changes that are not committed. `pr_threads.read` asks GitHub for each thread that is not resolved, and for the text of the last review. Then `gh pr checkout 14` puts this folder on the branch of the PR. The task file of the agents is the text of the issue of T-4, saved as `issue.md`."
+item = "T-4"
+makes = [".git/shipit/T-4/comments-1/state.json", ".git/shipit/T-4/comments-1/issue.md", ".git/shipit/T-4/comments-1/comments.json"]
+example = '''
+comments.json:
+{"threads": [
+  {"id": "PRRT_aaa1", "path": "src/birdlog/pages.py", "line": 48,
+   "comments": [{"author": "example-owner", "body": "Count in SQL with GROUP BY. Do not load each row."}]},
+  {"id": "PRRT_aaa2", "path": "src/birdlog/pages.py", "line": 52,
+   "comments": [{"author": "example-owner", "body": "Why is the list sorted by name and not by count?"}]}]}
+'''
+
+[[step]]
+id = "comments-implementer"
+title = "The implementer handles each comment"
+uses = ["skills/shipit/rounds.py::Rounds.run", "skills/shipit/rounds.py::Rounds.implementer", "skills/shipit/agent_input.py::message", "skills/shipit/agents.py::Agents.run", "skills/shipit/sessions.py::headless", "rules/modes/implementer-comments.md", "rules/parts/implementer-for-each-comment.md", "hooks/agent_guard.py::main"]
+text = "The mode is `implementer-comments`. The message has the task file and a block `comments` with the threads. For each comment the agent gives one action: `changed` (it changed the code), `answered` (a question), `proposed` (the owner asked for a proposal) or `disputed` (it does not agree, with its reason). It writes the reply text for each one, but it does not post it. It commits its changes."
+item = "T-4"
+agent = "implementer-comments"
+makes = ["1 commit on t-4-count-for-each-species", ".git/shipit/T-4/comments-1/impl-1.json"]
+example = '''
+{"status": "done",
+ "comments": [
+  {"id": "PRRT_aaa1", "action": "changed", "reply": "The count is now one query with GROUP BY species."},
+  {"id": "PRRT_aaa2", "action": "answered", "reply": "The plan says `a list in the order of the alphabet` (Done when 2). Say so, and I sort by count."}]}
+'''
+
+[[step]]
+id = "comments-reviews"
+title = "The security review and the reviewer run at the same time"
+uses = ["skills/shipit/rounds.py::Rounds.first_review", "skills/shipit/security_review.py::SecurityReview.start", "skills/shipit/rounds.py::Rounds.reviewer", "skills/shipit/pr_threads.py::newest", "skills/shipit/review_input.py::text", "skills/shipit/repo_checks.py::results", "rules/modes/reviewer-comments.md", "skills/shipit/rounds.py::Rounds.findings"]
+text = "The new changes get a security review too. The reviewer has the mode `reviewer-comments`. Its input has the comments, the replies of the implementer and the results of the repo checks. It checks that each comment is really handled and that each reply is true. A comment that nobody handled comes back in `comments_unaddressed`. `findings` makes a finding `C-<n>` from it, and a fix round starts, as in a build. Here the review is clean at once."
+item = "T-4"
+agent = "reviewer-comments"
+makes = [".git/shipit/T-4/comments-1/review-1.json", ".git/shipit/T-4/comments-1/security-1.json"]
+
+[[step]]
+id = "comments-push"
+title = "The script pushes to the branch of the PR"
+uses = ["skills/shipit/build.py::CommentBuild.run", "skills/shipit/build.py::Build.push", "skills/shipit/drafts.py::pushing", "skills/shipit/drafts.py::pushed"]
+text = "`push` sends the new commit to the same branch, so the PR updates. Before the push, `drafts.pushing` sets the PR back to draft: the new commit has no passed checks yet. After the push, the record of the PR gets the new approved commit, because the review was clean."
+item = "T-4"
+makes = ["PR #14 has the new commit, and is a draft again"]
+
+[[step]]
+id = "comments-replies"
+title = "The script posts one reply in each thread"
+uses = ["skills/shipit/build.py::Build.implementations", "skills/shipit/pr_threads.py::newest", "skills/shipit/pr_threads.py::answer", "skills/shipit/run_record.py::State.save"]
+text = "`newest` takes the newest reply for each thread from the answers of the implementers. `answer` posts it in the thread, with the short commit id when the action was `changed`. After each reply, the thread id goes to `state.json`. So a run that stops here never answers a thread two times. shipit never resolves a thread: the owner does that."
+item = "T-4"
+example = '''
+The count is now one query with GROUP BY species.
+
+Changed in 7be41d0.
+'''
+
+[[step]]
+id = "comments-pr-text-and-checks"
+title = "The proof in the PR text is replaced, and the checks run"
+uses = ["skills/shipit/rounds.py::changed_files", "skills/shipit/rounds.py::changes_code", "skills/shipit/stored_check.py::write", "skills/shipit/pr_body.py::replace_proof", "skills/shipit/build.py::Build.edit_pr", "skills/shipit/build.py::Build.wait_for_checks", "skills/shipit/checks.py::wait_checks", "skills/shipit/drafts.py::promote"]
+text = "Code changed, so the old proof in the PR text is not true any more. `replace_proof` puts the real run of the new review in its place, and `proof-check.md` of this run is saved. Then the script waits for the checks of GitHub and marks the PR ready again. A run that changed no file waits for no check."
+item = "T-4"
+makes = [".git/shipit/T-4/comments-1/proof-check.md", "PR #14 is ready again"]
+
+[[step]]
+id = "comments-end"
+title = "The result, the report, and the turn of the owner"
+uses = ["skills/shipit/build.py::Build.finish", "skills/shipit/run_report.py::report", "skills/shipit/run_report.py::terminal", "skills/shipit/run_report.py::next_step"]
+text = "`finish` writes `result.json` and `report.md` in `comments-1/`, and prints the result. The folder stays on the branch of the PR: go back with `git checkout main`. The owner reads the replies, resolves the threads and merges. More comments -> `shipit 14` again: it makes `comments-2/`. shipit merges no PR that has a comment or a review of a person."
+item = "T-4"
+makes = [".git/shipit/T-4/comments-1/result.json", ".git/shipit/T-4/comments-1/report.md"]
+example = '''
+T-4: clean after round 1
+- review 1: clean
+- comment PRRT_aaa1: changed
+- comment PRRT_aaa2: answered
+- PR: https://github.com/example-owner/birdlog/pull/14 (checks: pass)
+- cost: $2.35. Report: .git/shipit/T-4/comments-1/report.md
+Next: Review PR #14 on GitHub. You have comments -> `/irs:shipit 14`. You merged it -> `/irs:shipit` for the next items.
+'''

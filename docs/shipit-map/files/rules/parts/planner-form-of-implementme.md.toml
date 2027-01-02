@@ -1,0 +1,6 @@
+job = "Gives the exact headings and line formats of the file `IMPLEMENTME.md`."
+when = "The planner reads it when it writes the task file of an item."
+detail = [
+  "Scripts read these lines, so the order and the formats are fixed.",
+  "The sections are: Change, Approach, Done when, Decisions that apply, Files, Tests, Out of scope and Questions.",
+]

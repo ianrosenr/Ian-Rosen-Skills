@@ -1,0 +1,6 @@
+job = "Tells the reviewer what to do when a part of its input is missing or says `not run`."
+when = "The reviewer reads it at the start, when it reads the block `input` that `skills/shipit/review_input.py` made."
+detail = [
+  "The reviewer does the missing step itself and says so in `notes`.",
+  "For checks that did not run, it runs the lint, format and typecheck commands one time, and the tests of the changed code.",
+]

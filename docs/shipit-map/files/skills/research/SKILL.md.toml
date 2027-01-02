@@ -1,0 +1,13 @@
+job = "The rules of a research session that the owner starts: find what exists, or the standard way to do a thing."
+when = "The owner types `/irs:research`, or `irs research` in a terminal. The grill and architecture sessions do not use this file: they run `ask.py`, which starts the mode `research-agent`."
+detail = [
+  "The agent gets one question, an idea, or `chunk N`. It reads Users, Growth and the decisions for the size of the app.",
+  "An idea check lists competitors and services to use, then gives a verdict: `pursue`, `pursue with changes` or `reconsider`.",
+  "For a question of method, it gives 2-4 sourced options, and says for each if it fits now and how it grows.",
+  "Each claim has a link. An option with no source stays out.",
+  "It proposes and does not decide: the owner decides in the session that asked.",
+  "It saves one findings block of about 25 lines in `docs/research/<date>-<slug>.md`.",
+  "Only this skill and the mode `research-agent` have web tools. The planning sessions have none.",
+]
+reads = ["plan.md", "docs/research/"]
+writes = ["docs/research/<date>-<slug>.md"]

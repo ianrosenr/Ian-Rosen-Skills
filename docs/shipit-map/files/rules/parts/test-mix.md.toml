@@ -1,0 +1,7 @@
+job = "Says which kind of test a change gets: mostly integration tests, and few unit tests."
+when = "A planner reads it when it writes the section `## Tests` of the task. A builder reads it when it writes the tests."
+detail = [
+  "An integration test starts the app and uses its real entrance. A change of what a user or a caller can do gets at least one.",
+  "A unit test is only for logic with many cases, as one test with a table of cases.",
+  "shipit counts the kinds by the word `integration` or `e2e` in the path of the test.",
+]

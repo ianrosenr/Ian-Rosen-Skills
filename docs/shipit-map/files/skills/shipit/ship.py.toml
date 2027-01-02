@@ -1,0 +1,14 @@
+job = "It is the script `shipit` in the terminal of the owner. It reads the typed words, chooses the kind of run, and prints the result of a wave."
+when = "It is the second file of each run: `roles.py` replaces itself by it after the update of the skills. For a wave it stays the main process until the end. For a PR number or one item, it replaces itself by `build.py`."
+detail = [
+  "`main` calls `settings.parse`. Only `provider` typed -> it prints one line and ends, with no repo necessary. Other settings typed and no PR number -> it writes them, prints `Only the setting changed` and ends.",
+  "A PR number, or `one_item` is True -> `os.execv` makes this process `build.py`. `one_item` is True when the folder has IMPLEMENTME.md, or when the branch `t-<n>-...` has a build that can continue.",
+  "Else `wave` runs. It makes the `Board` (the table in the terminal) and calls `wave.py::run_wave` in the same process.",
+  "`run_wave` calls `started` back after it has the lock. `started` sets up Ctrl+C with `ctrl_c.catch`: the first press makes the file `wave-stop`. Then it prints the title and runs `ahead.py --open` as its own process, and prints its list. A run of shipit home (`IRS_HOME_RUN`) opens no window.",
+  "After `run_wave` returns, it writes a chunk report for each number in `chunk_reports_needed` (`chunk_report.write`). An error there becomes one line, and does not hide the result.",
+  "`owner_guides.add` gets the steps for each owner task, and `wave` saves them in a file. `wave` also writes a test script `test-<PR>.sh` when a PR names commands that the owner must try.",
+  "Last it writes `wave-result.json` for shipit home and `wave-result.txt`, and prints the text of `wave_report.render`: DONE, STARTS AFTER YOU MERGE, YOUR TURN.",
+  "`Stop` -> it prints the message and ends with 1. Ctrl+C outside a wave -> `shipit stopped.`",
+]
+reads = ["the typed words", "IMPLEMENTME.md and the branch name of the folder", ".git/shipit/T-<n>/state.json and result.json (`one_item`)"]
+writes = [".git/shipit/wave-result.json", ".git/shipit/wave-result.txt", ".git/shipit/owner-T-<n>.txt", ".git/shipit/test-<PR>.sh", ".git/shipit/wave-stop (first Ctrl+C)"]

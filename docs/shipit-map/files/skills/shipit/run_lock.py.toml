@@ -1,0 +1,13 @@
+job = "It makes sure that only one wave runs for one GitHub repo, and only one build for one item. The lock file also says what runs."
+when = "At the start of a wave: `wave.py::run_wave` calls `one_wave` before it changes anything. At the start of each build: `build.py` and `work.py` call `one_build`. During the run, `sessions.py` adds the process id of each session to the record. `ahead.py` and shipit home only look if the lock is free."
+detail = [
+  "`lock_path` gives one file for each GitHub repo: `~/.claude/shipit/waves/<owner>--<repo>.lock`. So a second clone of the same repo sees the same lock.",
+  "`take` opens the file and asks the system for an exclusive lock with `fcntl.flock`, without a wait. Then it writes the record as JSON: the process id, the start time, the folder, and for a wave the log file and the stop file.",
+  "The lock is taken -> `take` reads the record of the other run and stops with a message. `refusal` says what runs, where, since when, and how to stop it.",
+  "`sessions.py` gives the open lock file to each session that it starts (`pass_fds`). So a session that is still alive after a crash of the wave keeps the lock. The system frees it when the last process ends.",
+  "Why: a second wave removes the worktrees of the first one and starts each session a second time.",
+  "`one_build` uses the same `take` on `build.lock` in the run folder of the item. `correction.py` uses it for one correction of a PR.",
+  "`stop_run` is for shipit home only. It sends SIGTERM to the process of the record, waits `patience` seconds, then stops the sessions that are left. It first checks the command of each process id with `ps`, so it never stops another program.",
+]
+reads = ["the lock file of another run"]
+writes = ["~/.claude/shipit/waves/<owner>--<repo>.lock", ".git/shipit/T-<n>/build.lock"]

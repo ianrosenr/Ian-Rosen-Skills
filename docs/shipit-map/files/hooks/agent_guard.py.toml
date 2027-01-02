@@ -1,0 +1,13 @@
+job = "It blocks a tool call of an agent that breaks a limit: push, open or merge a PR, skip a git hook, sleep too long, or edit when the agent must not."
+when = "The program of the agent starts it before each shell command (and each browser tool call) of each session that has the plugin. So it runs many times in each agent of a wave: planner, implementer, reviewer, learn writer. It is a new process each time. No script of shipit calls it."
+detail = [
+  "It reads the tool call as JSON from stdin, and `IRS_ROLE` from the environment. `contracts.py::session_env` sets that variable when shipit starts the session.",
+  "A session with no role of `AGENTS`, and that is no chat of shipit home, passes at once. So a normal session of the owner can push and merge.",
+  "A headless agent never merges and never pushes to main (`merges`). A merge command in a quoted text counts too, so `bash -c \"gh pr merge\"` is blocked.",
+  "No agent skips a git hook (`skips_hooks`: `--no-verify`, `git commit -n`). The pre-commit hook of the owner looks for secrets.",
+  "A headless agent does not sleep longer than `LONGEST` (240 seconds) in one command. After 5 minutes the cache of its context is gone, and the next call pays for all of it again.",
+  "A headless agent never runs `git push`, `gh pr create` or `gh pr merge` (`publishes`). shipit does that itself after the review. The text of a heredoc does not count: it is file content.",
+  "`IRS_NO_EDIT` is set (a reviewer) -> each tool that is not the shell and not a browser tool is blocked. The agent that corrects a failed check (`check-agent`) uses `gh` only to read.",
+  "A chat of shipit home (`IRS_HOME_CHAT`) can push, but never merges, and does not open GitHub in a browser. A block is exit code 2 with the reason on stderr: the agent reads it and continues. The hook reads only the text of a command, so a script that pushes is not found.",
+]
+reads = ["stdin: the tool call as JSON", "environment: IRS_ROLE, IRS_HOME_CHAT, IRS_NO_PUSH, IRS_NO_EDIT"]

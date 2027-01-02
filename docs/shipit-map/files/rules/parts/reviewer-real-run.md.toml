@@ -1,0 +1,7 @@
+job = "Gives the form of the two texts that the PR shows: `real_run` and `before_you_merge`."
+when = "The reviewer reads it when the verdict is clean and it writes the proof. A builder reads the same text when no reviewer reads its change."
+detail = [
+  "`real_run` is one short real use of the change, from start to end. A test is not a real run.",
+  "`before_you_merge` lists what the owner must know: migrations, deletions, known limits.",
+  "Other people can read the PR. So these texts never name a security finding and never describe a hole.",
+]

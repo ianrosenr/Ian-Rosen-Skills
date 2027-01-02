@@ -1,0 +1,16 @@
+job = "It owns the file of the holds: the PRs and items that must not merge until shipit home ends their hold."
+when = "shipit home writes the file for its lead agent (`home/held.py`). shipit only reads it, at the moment of each merge: `item_prs.py` before an automatic merge, `plan_pr.py` before the merge of a plan PR, `pr.py` before `--merge`, and `wave.py` at each look. A repo with no shipit home has no such file, and then each call finds no hold."
+detail = [
+  "The file is `{\"holds\": [...]}`. A hold has a `reason`, and what it is on: `pr` (a number), or `item` or `branch` for a PR that is not open yet.",
+  "`load` reads all holds. No file means no hold. A damaged file is an error: it must never read as no hold.",
+  "`match` decides if a hold is on a PR or an item. A hold that knows its PR number matches only that number. Else it matches the branch, or the item that the branch name `t-<n>-...` gives (`ITEM`).",
+  "A PR from a fork matches no item and no branch, because anyone can give a fork branch the same name.",
+  "A hold with `closed` matches only the number of its PR. So the hold still stops the merge when that PR opens again.",
+  "`said` gives the text `on hold: <reason>` that the terminal and the summary show.",
+]
+reads = [
+  ".git/shipit/holds.json",
+]
+writes = [
+  ".git/shipit/holds.json (`save`: only shipit home calls it)",
+]

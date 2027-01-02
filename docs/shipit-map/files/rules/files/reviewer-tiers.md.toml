@@ -1,0 +1,8 @@
+job = "Explains the question tiers to a reviewer that thinks a decision is missing."
+when = "`Rounds.reviewer()` of `skills/shipit/rounds.py` gives the folder of this file to the reviewer as `tools`. The reviewer opens it before it returns an andon for an edge case or a flow step."
+detail = [
+  "An andon stops the run and asks the owner. This file prevents an andon for a gap that the owner does not want to decide.",
+  "The line `question tiers` of the task gives two tiers, `edge-cases` and `flow`. A gap below the tier is a pick of the planner or the builder.",
+  "A gap on the owner list is a missing decision at each tier: security, money, data loss, and a choice that is expensive to reverse.",
+  "The file also says how to judge a pick. An unsafe pick is a finding. A pick that the reviewer would only make differently is not.",
+]

@@ -1,0 +1,8 @@
+job = "An example diagram in D2, a text language that a tool turns into a drawing."
+when = "`quick.py` gives the folder to the agent `quick-page`, which copies each file into `docs/architecture/`. `agent_input.py::page_paths` also gives the folder to each implementer of shipit, as the line `page templates`."
+detail = [
+  "It shows a made-up notes program: a person, a computer, a program and a folder, with numbered arrows.",
+  "The agent replaces each part with the parts of the real app. The rules of the diagram are in `rules/parts/page-diagram.md`.",
+  "A part that is planned and not built has a low opacity.",
+]
+writes = ["docs/architecture/architecture.d2"]

@@ -1,0 +1,12 @@
+job = "The rules of the agent that writes `IMPLEMENTME.md` for one item while the owner is present."
+when = "`roles.py` (`start_typed`) starts it when the owner types the `implementme` command. `plan_hand.py` (`prepare`) chooses this mode when the item has no plan with open questions."
+detail = [
+  "Before it starts, `plan_hand.py` brings main up to date, chooses the item and makes the branch `t-<n>-<slug>`.",
+  "It gets the same input block as `planner-wave`, and the path of a notes file.",
+  "It asks the owner each gap before it writes, with its question tool: the problem, 2 to 4 options and a recommendation.",
+  "An answer that changes the plan or a decision is not written. It tells the owner to run the architecture skill, and stops.",
+  "It changes only `IMPLEMENTME.md`, the notes file and files in the `scratch` folder. It never pushes and never opens a PR.",
+  "Its last reply tells the owner what it chose, what it did not check, and how to approve: type the shipit command.",
+]
+reads = ["plan.md", "docs/decisions.md", "docs/hosting.md", "docs/outside-systems.md", "AGENTS.md", "the code of the repo"]
+writes = ["IMPLEMENTME.md", ".git/shipit/T-<n>/plan-notes.json"]

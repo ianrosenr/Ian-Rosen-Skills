@@ -1,0 +1,7 @@
+job = "Lists what a reviewer never does: change the repo, use a live system, use a login of the owner."
+when = "The reviewer reads it before it runs a command for a check or a proof."
+detail = [
+  "shipit compares the repo before and after the review. A difference ends the build.",
+  "To test something, the reviewer uses a copy outside the repo, from `git worktree add --detach`.",
+  "It never uses a login of the owner to run the app. It uses a false login and a local stand-in server.",
+]

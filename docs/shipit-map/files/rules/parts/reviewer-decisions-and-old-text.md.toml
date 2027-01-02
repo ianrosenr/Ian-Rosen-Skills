@@ -1,0 +1,6 @@
+job = "Tells the reviewer what to do with a changed decision row and with a warning of `truth.py`."
+when = "The reviewer reads it when the diff changes a row of `docs/decisions.md`, or when the input shows a warning of `truth.py`."
+detail = [
+  "A row that lost a limit or an exception of the owner's words is a finding.",
+  "A false text that the diff did not make is no finding. It goes in `notes`.",
+]

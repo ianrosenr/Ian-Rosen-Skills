@@ -1,0 +1,12 @@
+job = "The rules of the agent that corrects the findings of a review in a comment run."
+when = "`rounds.py` (`Rounds.implementer`) starts it in a comment run after a review with findings. Both a comments file and findings exist at that time."
+detail = [
+  "It gets the project rules, `issue.md`, the comments of the owner and the findings of the reviewer.",
+  "A finding with the id `C-<n>` is a comment that nobody addressed. It addresses that comment now.",
+  "It reads only the files that a finding names.",
+  "A fix can make an earlier reply false. Then it gives that thread again with the new reply.",
+  "It gives `fixed`, `disputed` and `comments`. It saves its result as JSON in the `out` file and replies with one line. `rounds.py` reads the file, not the reply.",
+  "The status `andon` stops the item with a question for the owner. The status `failing` stops it with the last error.",
+]
+reads = ["issue.md", "the comments file", "the findings file of the last review"]
+writes = ["commits on the branch of the item", "its result file in the folder of the comment run"]

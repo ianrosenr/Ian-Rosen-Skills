@@ -1,0 +1,9 @@
+job = "It decides how text looks in the terminal of the owner: the width, the colors and the line breaks. No other file breaks a line or knows a color code."
+when = "Each time that shipit prints for the owner. `ship.py` uses `Page` for the title of a wave. `board.py`, `ahead.py` and `wave_report.py` build their text with it. `build.py` calls `fit` for each progress line and for the result."
+detail = [
+  "`width` gives the columns of the terminal, but never below 40 and never above 90. So a wide window still gives lines that are easy to read.",
+  "`color` is True in a real terminal, or when `IRS_COLOR` is set. ship.py sets `IRS_COLOR` for `ahead.py`, because it reads the output of that process and prints it itself. `NO_COLOR` turns colors off.",
+  "`wrap` breaks a line only between words. A command that matches `COMMAND` stays in one piece. Why: a line break in a command breaks its copy.",
+  "`fit` wraps a text of some lines and keeps the indent of each line. When the output is not a terminal, it changes nothing, so a log file keeps its long lines.",
+  "`Page` collects the lines of one text: `add` (a paragraph), `heading`, `rule`, `gap`, and `exact` for a link or a command that is never cut.",
+]

@@ -1,0 +1,103 @@
+title = "T-1 gets its plan: the planner session"
+intro = "The wave process gives T-1 its own folder and starts the first agent. The agent is a headless session: a session of the provider program with no chat window, which starts empty. It writes IMPLEMENTME.md, the exact instructions for this one item. The wave waits in a thread and stays free for other items."
+
+[[step]]
+id = "t1-worktree"
+title = "The wave makes a worktree for T-1"
+uses = ["skills/shipit/wave.py::run_wave.look.prepare", "skills/shipit/shell.py::run", "skills/shipit/run_record.py::archive"]
+text = "A worktree is a second working folder of the same git repo. `prepare` makes it next to the repo, at the commit of `origin/main`, with no branch yet. It also makes the run folder of the item inside `.git`, which is never committed. Two small files keep what the planner saw: the commit (`planned-on`) and the plan.md line of the item (`planned-line`). A later look compares them with main, to know if the plan is still right."
+item = "T-1"
+makes = ["~/Projects/birdlog-worktrees/T-1/", ".git/shipit/T-1/planned-on", ".git/shipit/T-1/planned-line"]
+example = '''
+$ git worktree add -q --detach ../birdlog-worktrees/T-1 origin/main
+'''
+
+[[step]]
+id = "t1-planner-input"
+title = "`plan_input.py` makes the first message of the planner"
+uses = ["skills/shipit/plan_input.py::plan_input", "skills/shipit/plan_input.py::find", "skills/shipit/settings.py::read", "skills/shipit/agent_input.py::block", "skills/shipit/plan_input.py::head", "skills/shipit/repo_tests.py::named", "skills/shipit/repo_checks.py::commands", "skills/shipit/plan_input.py::pr_rows", "skills/shipit/agent_input.py::message"]
+text = "A script collects what the agent would else pay tokens to find. The message has AGENTS.md and the project files whole, the line of the item, the open PRs with their files, the last commits and the question tiers. `head` writes the first lines of IMPLEMENTME.md, with the test command from the list `## Checks` of AGENTS.md. Each part is a block with a name, so the rules of the agent can name it. The message also gives the command of `plan_check.py`."
+item = "T-1"
+example = '''
+<item>
+- [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+</item>
+<head>
+# T-1: Save a sighting
+chunk: 1 | test_cmd: `uv run pytest -q -x` | implementme: 3.4.0
+issue: none
+
+> - [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+</head>
+<open PRs>
+- none
+</open PRs>
+'''
+
+[[step]]
+id = "t1-planner-provider"
+title = "`sessions.py` chooses the provider and the model"
+uses = ["skills/shipit/wave.py::run_wave.look.start", "skills/shipit/sessions.py::headless", "skills/shipit/providers.py::resolve", "skills/shipit/providers.py::pick", "skills/shipit/providers.py::choice", "skills/shipit/usage_limits.py::about", "skills/shipit/provider_claude.py::usage", "skills/shipit/usage_read.py::answer", "skills/shipit/usage_limits.py::percent", "skills/shipit/providers.py::model", "rules/providers.json", "rules/contracts.json", "skills/shipit/providers.py::missing"]
+text = "`start` gives the session to a thread of the wave process, and writes `started: planning` in `wave.log`. `headless` asks `providers.resolve` who runs it. The setting is `auto`, so `pick` takes the first provider of `rules/providers.json` that is signed in and below `THRESHOLD` percent of its usage limits. `usage_limits.about` keeps the answer of the provider program for some minutes, so four sessions do not each ask. The contract of the mode `planner-wave` gives the level `standard`, and the table gives the model of that level."
+item = "T-1"
+makes = [".git/shipit/T-1/wave-implementme-start.json"]
+example = '''
+{"provider": "claude", "model": "sonnet"}
+'''
+
+[[step]]
+id = "t1-planner-session"
+title = "The headless session starts with its rules, its tools and its limits"
+uses = ["skills/shipit/sessions.py::one", "skills/shipit/contracts.py::rules_text", "rules/modes/planner-wave.md", "rules/join.py", "skills/shipit/contracts.py::session_env", "skills/shipit/provider_claude.py::env", "skills/shipit/provider_claude.py::headless", "skills/shipit/provider_claude.py::args", "skills/shipit/sessions.py::session", "skills/shipit/run_lock.py::write_record", "skills/shipit/sessions.py::keep_awake"]
+text = "`one` writes the rules of the mode to a file. The text comes from `rules/complete/planner-wave.md`, which `rules/join.py` made from `rules/modes/planner-wave.md` and its parts. The adapter `provider_claude.py` makes the command line from the contract: the tools, the model, the cost limit. `session` starts the program in its own process group, so Ctrl+C in the terminal does not kill it. It adds the process id to the lock file, and it stops the idle sleep of the Mac while the session runs. The time limit is `minutes` of the contract."
+item = "T-1"
+agent = "planner-wave"
+makes = [".git/shipit/T-1/wave-implementme-rules.md"]
+example = '''
+09:00:21 T-1: started: planning
+'''
+
+[[step]]
+id = "t1-planner-works"
+title = "The planner reads the code and writes IMPLEMENTME.md. A hook guards each command"
+uses = ["rules/modes/planner-wave.md", "rules/parts/planner-form-of-implementme.md", "hooks/hooks.json", "hooks/agent_guard.py::main", "skills/shipit/plan_check.py"]
+text = "The agent reads plan.md, the decisions and the code that the item touches. It writes `IMPLEMENTME.md` in the worktree, in a fixed form that scripts read later. It runs `plan_check.py` to check that form itself. Before each shell command of the agent, the provider program runs the hook `agent_guard.py` as a new process. The hook reads the command and the role (`IRS_ROLE=planner`). It blocks a push, a PR, a merge, `--no-verify` and a long `sleep`. The wave process only waits."
+item = "T-1"
+agent = "planner-wave"
+makes = ["~/Projects/birdlog-worktrees/T-1/IMPLEMENTME.md"]
+example = '''
+# T-1: Save a sighting
+chunk: 1 | test_cmd: `uv run pytest -q -x` | implementme: 3.4.0
+issue: none
+
+> - [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+
+## Done when
+- Given an empty database, when the app saves a sighting, then a second read returns it.
+- Given a sighting with no species, when the app saves it, then it gets an error and no row.
+
+## Files
+- touch: `src/birdlog/db.py` (new): the table `sightings`, `save` and `read_all`
+- touch: `tests/integration/test_db.py` (new): the two cases above
+
+## Questions
+- none
+'''
+
+[[step]]
+id = "t1-plan-accepted"
+title = "The session ends, and the wave checks what it left"
+uses = ["skills/shipit/provider_claude.py::stats", "skills/shipit/sessions.py::remove_copies", "skills/shipit/wave.py::run_wave.end_job", "skills/shipit/worktrees.py::make_branch", "skills/shipit/wave.py::plan_notes", "skills/shipit/decisions_md.py::paste_file", "skills/shipit/implementme_md.py::warnings"]
+text = "The adapter saves the reply of the session as JSON and returns its cost and tokens. The main thread of the wave sees that the thread ended, and `end_job` checks the result. The file must exist, and `git status` must show no other changed file. Then `make_branch` names the branch from the item line. `paste_file` puts the full text of each decision that the plan names into the file. `warnings` compares the file with the fixed form: a difference is only a warning in `wave.log`."
+item = "T-1"
+makes = ["branch t-1-save-a-sighting", ".git/shipit/T-1/wave-implementme.json", ".git/shipit/T-1/plan-notes.json"]
+
+[[step]]
+id = "t1-build-process-starts"
+title = "The next look starts `build.py` for T-1 as its own process"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/run_record.py::can_continue", "skills/shipit/implementme_md.py::touch_files", "skills/shipit/implementme_md.py::questions_none", "skills/shipit/implementme_md.py::bad_touch", "skills/shipit/worktrees.py::plan_stale", "skills/shipit/worktrees.py::earlier_build", "skills/shipit/worktrees.py::move_to", "skills/shipit/wave.py::run_wave.build_item", "skills/shipit/sessions.py::session", "skills/shipit/build.py::main"]
+text = "The loop looks again at once. T-1 now has a plan, so the look asks four things. Does the plan have an open question (then `needs you`)? Do its `touch` files overlap an item that builds or has an open PR (then `held`)? Are `LIMIT` items already busy (then `waiting`)? Did main change a file that the plan names (then plan again)? All four are no. So a thread runs `build.py --wave --stop-file ...` in the worktree, as a new process with no time limit. From here, `build.py` does each step of T-1, and the wave only reads its files."
+item = "T-1"
+example = '''
+09:03:41 T-1: started: build
+'''

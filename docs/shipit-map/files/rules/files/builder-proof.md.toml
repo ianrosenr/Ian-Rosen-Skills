@@ -1,0 +1,7 @@
+job = "Gives the builder the rules for the short proof text of a PR that no reviewer reads."
+when = "`question()` of `skills/shipit/builder_proof.py` reads it and puts its text in one more prompt for the session of the builder. `skills/shipit/work.py` asks that question after the commit, when the review path needs no reviewer."
+detail = [
+  "The file has no text of its own. It is the part `reviewer-real-run`, so the builder and the reviewer follow the same rules for `real_run` and `before_you_merge`.",
+  "The builder runs each proof at HEAD and changes no file of the repo.",
+  "`problem()` of the same script then checks the answer. A proof that is not complete sends the change to a reviewer.",
+]

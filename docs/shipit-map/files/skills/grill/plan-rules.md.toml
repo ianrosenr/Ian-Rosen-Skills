@@ -1,0 +1,10 @@
+job = "The exact form of a chunk, an action item and its marks in plan.md, and the rule of the versions."
+when = "The grill, architecture and ready sessions read it at their start. Their `SKILL.md` files name it. No script of shipit opens it."
+detail = [
+  "A chunk is one capability with 2-10 action items. An action item is one PR that delivers one feature end to end.",
+  "The mark `(after: T-a)` names the items that an item needs. shipit builds at the same time each item whose `after:` items are merged.",
+  "A plan is a list of versions. Version 1 is the real infrastructure with the smallest app on it.",
+  "Late work, such as backup and monitoring, comes after the core versions. Access security is never late.",
+  "Nobody renumbers a chunk or an item. Only its place can change.",
+]
+reads = ["plan.md"]

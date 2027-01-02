@@ -1,0 +1,10 @@
+job = "The fixed format of the report of a finished chunk (`.git/shipit/chunk-<N>.md`)."
+when = "No script opens it. `chunk_report.py` writes the chunk report with the same headings in its own code, at the start of the first run after the last item of a chunk is checked on main. People and agents read this file when they change or compare chunk reports."
+detail = [
+  "The headings are fixed and in this order: `## Facts`, `## Items`, `### Value of the tests`, `## Size check`, `## Lessons for chunk size`.",
+  "`## Facts` gives the repo, the chunk, the count of items and owner tasks, the plan PR, the count of decisions, and the dates.",
+  "`## Items` has one row for each item, from the run record of that item: PR, changed lines, review rounds, findings, agent minutes and cost. After a second build, only the last build counts.",
+  "A value that the record does not have is written as `not recorded`.",
+  "`## Size check` compares the chunk with the rules: 2-10 items in a chunk, and the largest item under 400 lines.",
+  "Why: agents compare chunk reports to tune the size of a chunk. `/irs:ready` shortens a done chunk in plan.md only when its report exists.",
+]

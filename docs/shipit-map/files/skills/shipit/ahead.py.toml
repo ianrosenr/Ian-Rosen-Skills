@@ -1,0 +1,14 @@
+job = "Shows what the owner can answer while shipit builds, and runs the planning sessions of the next chunk in a second terminal."
+when = "`ship.py` starts it as its own process (`ahead.py --open`) at the start of each wave, after the lock and before the first item. The window that it opens runs `ahead.py --session`. `/irs:ready` runs `ahead.py --chunk N`. shipit home imports parts of it. No build of an item calls it."
+detail = [
+  "With no option it reads the `plan.md` of the folder, also the answers that are not committed. It uses no network and changes nothing.",
+  "`draft_chunks` finds each chunk with `status: draft` and its next session: grill, then architecture, then ready. `page` prints the first two under `WHILE IT BUILDS, YOU CAN`, then each owner task that waits for nothing.",
+  "`problems` checks each mark `(rests on T-x: <fact>)` or `(rests on D-x: <fact>)`. It prints a line when the mark cannot be read, when T-x is not in the plan or not before the item, and when D-x is not in force any more.",
+  "`--open` opens a terminal with `--session`: beside the terminal of shipit in VS Code when the extension answers within 3 seconds, else in the Terminal app. The lock `next-session.lock` permits one such window for each repo.",
+  "`sessions` (the window) starts `roles.py <session> chunk <N>` for the first draft chunk, and the next session when that one ends. A chunk with a local branch `plan-chunk-<N>` -> `merge_plan` updates main and merges the plan PR with `plan_pr.merge_chunk`.",
+  "After each session, `Builds.start` looks if an item can build. It fetches `origin/main`, finds the wave with `plan_md.find_wave`, and leaves out each item that waits for the owner or has an open PR.",
+  "It then opens a terminal with `roles.py shipit`. It does not do this when a wave has the lock, when `LIMIT` item PRs are open, when `approve-plans` is on, or when the file `wave-stop` is there and no chunk became ready.",
+  "It starts no second build for `START_TIME` seconds after a start, because a new shipit updates the skills before its wave takes the lock.",
+]
+reads = ["plan.md and docs/decisions.md of the folder", "plan.md on origin/main", ".git/shipit/owner-T-<n>.txt", "~/.claude/shipit/waves/<owner>--<repo>.lock", "GitHub: the open PRs"]
+writes = [".git/shipit/next-session.lock", ".git/shipit/next-session.command", ".git/shipit/build.command", "~/.claude/shipit-split/<pid>.json (the request to the VS Code extension)"]

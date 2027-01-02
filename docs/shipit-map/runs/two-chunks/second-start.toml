@@ -1,0 +1,79 @@
+title = "The second start: T-2 gets its PR, and shipit merges it"
+intro = "A new process starts from zero, but the files on disk and on GitHub say where each item is. T-2 was built and reviewed in the first run, so it needs no agent now. This part also shows the first merge that shipit does by itself, and how that merge starts the next items in the same run."
+
+[[step]]
+id = "second-start-by-the-window"
+title = "The planning window starts shipit in a new terminal"
+uses = ["skills/shipit/ahead.py::Builds.start", "skills/shipit/plan_md.py::find_wave", "skills/shipit/ahead.py::wave_runs", "skills/shipit/ahead.py::open_terminal", "skills/shipit/roles.py::main", "skills/shipit/ship.py::main"]
+text = "After each session, the window asks `Builds.start` if an item can build. It reads plan.md on `origin/main`: T-2 and T-5 can start, no wave has the lock, and fewer than `LIMIT` item PRs are open. So it opens a terminal that runs `roles.py shipit`. The owner can also type `shipit`: the result is the same. The window starts no build when `approve-plans` is on, or when the owner stopped the last run and no chunk became ready after that."
+makes = [".git/shipit/build.command", "a new terminal with `shipit`"]
+
+[[step]]
+id = "second-first-look"
+title = "The first look of the new run"
+uses = ["skills/shipit/wave.py::run_wave", "skills/shipit/run_lock.py::one_wave", "skills/shipit/ahead.py::page", "skills/shipit/wave.py::run_wave.look", "skills/shipit/worktrees.py::drop_merged", "skills/shipit/drafts.py::promote_all", "skills/shipit/plan_pr.py::merge_open", "skills/shipit/plan_md.py::find_wave"]
+text = "The start is the same as in the first run: update, settings, lock, the list of `ahead.py`. No draft chunk is left, so that list says that there is nothing to answer. The first look moves the local main to `origin/main`. The repo deletes the branch of a merged PR on GitHub, so `drop_merged` deletes the local branch `t-1-save-a-sighting`: main has all its commits. `find_wave` now gives T-2 and T-5. T-3 and T-4 wait for T-2."
+example = '''
+No draft chunk: nothing to answer now.
+
+wave.log:
+2027-01-04 10:06:12 +0100 T-2: started: build
+2027-01-04 10:06:13 +0100 T-5: started: planning
+'''
+
+[[step]]
+id = "t2-build-continues"
+title = "`build.py` of T-2 continues: it puts the branch on main"
+uses = ["skills/shipit/run_record.py::can_continue", "skills/shipit/wave.py::run_wave.build_item", "skills/shipit/build.py::ItemBuild.prepare", "skills/shipit/build.py::ItemBuild.run", "skills/shipit/build.py::ItemBuild.build", "skills/shipit/build.py::ItemBuild.land", "skills/shipit/on_pr.py::move_to_main", "skills/shipit/on_pr.py::changed_since"]
+text = "The worktree of T-2 exists, and its `result.json` says `built`, so the look starts `build.py` again, now with no `--on`. `prepare` sees the same plan hash and continues the run. `build` sees a saved result and starts no agent. `land` does the new work: `move_to_main` makes one merge commit of the branch and the newest main. `changed_since` asks if PR #5 changed after T-2 was built on it. It did not, so the reviews of T-2 stay valid. Had the owner changed PR #5 in the same files, the reviews would run again."
+item = "T-2"
+
+[[step]]
+id = "t2-pr-opens"
+title = "T-2 gets its PR: the same publish steps as T-1"
+uses = ["skills/shipit/build.py::ItemBuild.publish", "skills/shipit/plan_md.py::check_items", "skills/shipit/stored_check.py::write", "skills/shipit/build.py::Build.push", "skills/shipit/pr_body.py::screenshots", "skills/shipit/build.py::Build.open_pr", "skills/shipit/drafts.py::create", "skills/shipit/build.py::Build.wait_for_checks", "skills/shipit/drafts.py::promote", "skills/shipit/build.py::Build.finish", "skills/shipit/run_report.py::report"]
+text = "`check_items` checks T-2 in plan.md. T-2 is the last open item of chunk 1, so the same function also changes the chunk to `status: done`. The PR opens as a draft with the picture of the form that the reviewer made. The checks pass, and the PR becomes ready. Now the build is at its end, so `finish` writes `report.md` for T-2. All of this took three minutes and no tokens."
+item = "T-2"
+makes = ["commit `T-2: done`", "PR #8 `T-2: Form to add a sighting`", ".git/shipit/T-2/report.md"]
+example = '''
+-### Chunk 1: Log a sighting | status: ready
++### Chunk 1: Log a sighting | status: done
+ - [x] T-1: Save a sighting: ...
+-- [ ] T-2: Form to add a sighting: ...
++- [x] T-2: Form to add a sighting: ...
+'''
+
+[[step]]
+id = "t5-planned-in-parallel"
+title = "At the same time: the planner of T-5 runs in a thread of the wave"
+uses = ["skills/shipit/wave.py::run_wave.look.prepare", "skills/shipit/plan_input.py::plan_input", "skills/shipit/sessions.py::headless", "rules/modes/planner-wave.md"]
+text = "T-5 is new, so the same first look made its worktree and started its planner, as for T-1. The planner session and the `build.py` of T-2 are two child processes of the wave, each with its own thread there. They share nothing: two folders, two branches, two run folders."
+item = "T-5"
+agent = "planner-wave"
+makes = ["~/Projects/birdlog-worktrees/T-5/IMPLEMENTME.md", "branch t-5-start-guide"]
+
+[[step]]
+id = "t2-merged-by-shipit"
+title = "shipit merges PR #8 by itself"
+uses = ["skills/shipit/wave.py::run_wave.end_job", "skills/shipit/item_prs.py::ItemPrs.care", "skills/shipit/holds.py::find", "skills/shipit/plan_md.py::plan_checks", "skills/shipit/automerge.py::reasons", "skills/shipit/automerge.py::critical", "skills/shipit/automerge.py::review_reasons", "skills/shipit/automerge.py::same_code", "skills/shipit/automerge.py::MARK", "skills/shipit/shell.py::run"]
+text = "`care` asks `reasons` as it did for PR #5. This time the list is empty. No file of the critical list changed. The change has a test and is small. The last review is clean after round 1, with a proof for each result that fails without the change. The security review ran. The head of the PR is exactly the reviewed code, merged with main. All checks passed, and nobody wrote a comment. So `care` writes one comment with the reason, then runs the merge for exactly this commit, and adds the label `merged-alone`. No agent can do this: only this script merges."
+item = "T-2"
+makes = ["PR #8 merged", "main: chunk 1 is `status: done`"]
+example = '''
+$ gh pr comment 8 --body "<!-- shipit auto-merge -->
+shipit merges this PR without your review. All checks of `automerge.py` pass for 91c3e7d.... The reviewer: small, each result has a test"
+$ gh pr merge 8 --squash --match-head-commit 91c3e7d...
+
+wave.log:
+2027-01-04 10:09:40 +0100 T-2: merged: https://github.com/example-owner/birdlog/pull/8 | merged by shipit
+'''
+
+[[step]]
+id = "merge-starts-next-items"
+title = "The merge starts the next items in the same run"
+uses = ["skills/shipit/wave.py::run_wave", "skills/shipit/wave.py::run_wave.look", "skills/shipit/plan_md.py::find_wave", "skills/shipit/wave.py::run_wave.look.prepare", "skills/shipit/wave.py::LIMIT"]
+text = "After a merge by shipit, the loop does not wait: it looks again at once. The fetch brings the new main, where T-2 is checked. So `find_wave` now also gives T-3 and T-4. Both are new, so two planner sessions start in two threads. Three sessions run now: the planners of T-3 and T-4, and T-5. This is below `LIMIT`, which counts each item that runs and each item PR that waits for a merge."
+example = '''
+2027-01-04 10:09:43 +0100 T-3: started: planning
+2027-01-04 10:09:44 +0100 T-4: started: planning
+'''

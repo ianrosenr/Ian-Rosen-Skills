@@ -1,0 +1,16 @@
+job = "It reads the open review comments of a PR, and answers them. It never resolves a thread: the owner does."
+when = "Only comment mode uses the network part: `shipit <PR#>`. `build.py` calls `read` at the start of that run (no open comment ends the run there), and `answer` after the push of the fixes. `rounds.py` and `build.py` call `newest` to find the reply of the implementer for each thread. A normal wave reads and answers no comment."
+detail = [
+  "`read` asks GitHub with one GraphQL query (`THREADS`) for the review threads, and keeps each thread that is not resolved: its id, path, line and comments.",
+  "It also takes the text of the last review that has one. That summary has no thread, so it gets the fixed id `review` (`REVIEW`).",
+  "The implementer gets these comments as input, and returns for each id a `reply` and an `action`.",
+  "`newest` goes through the implementer results, the oldest first. So the reply of a later fix round replaces the earlier one for the same thread.",
+  "`answer` posts one reply in the thread (`REPLY`). When the action is `changed`, it adds `Changed in <commit>.`. The reply to the review summary goes as a normal comment on the PR.",
+  "`build.py` keeps the id of each answered thread in `state.json` (`replied`). So a run that stopped between two replies posts no reply two times at the next start.",
+]
+reads = [
+  "GitHub: the review threads and the reviews of the PR",
+]
+writes = [
+  "GitHub: one reply for each thread, or one comment on the PR",
+]

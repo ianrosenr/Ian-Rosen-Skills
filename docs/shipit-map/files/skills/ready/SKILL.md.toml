@@ -1,0 +1,13 @@
+job = "The rules of the ready session: check one chunk for gaps, then merge its plan PR so that shipit can build."
+when = "The owner types `/irs:ready`, or `irs ready` in a terminal, after the grill and architecture sessions of a chunk. Then `roles.py::start_typed` starts the session. It is the last step before shipit."
+detail = [
+  "It first brings local main up to date. It stops when the plan branch of another draft chunk is open.",
+  "It runs 14 checks for obvious gaps: open questions, security, data loss, chunk size, `after:` marks and the order of the versions.",
+  "It runs `truth.py` for the project files and `ahead.py --chunk N` for the early answers. Each problem line is a blocker.",
+  "A blocker becomes a question for the owner with 2-3 options. The agent never answers it and never edits a decision.",
+  "With no blocker, it draws the waves page again and asks: \"Mark chunk N ready and merge its plan PR?\"",
+  "On yes, it sets `status: ready`, commits to the branch `plan-chunk-N`, opens the plan PR and runs `plan_pr.py N` to merge it.",
+  "After this merge, a shipit run starts each item of the chunk that can start. The yes of the owner is the review of the plan.",
+]
+reads = ["plan.md", "docs/decisions.md", "skills/grill/plan-rules.md", "skills/implementme/tiers.md", ".git/shipit/T-<n>/report.md", ".git/shipit/chunk-<N>.md"]
+writes = ["plan.md", "docs/waves.html", "branch plan-chunk-<N>", "the plan PR on GitHub"]

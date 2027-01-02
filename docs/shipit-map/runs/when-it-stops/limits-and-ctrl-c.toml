@@ -1,0 +1,70 @@
+title = "A limit or the owner stops a session"
+intro = "Here the work itself is fine, but a session ends before its end: it is too expensive, too slow, the plan of the provider is full, or the owner presses Ctrl+C. These ends are `failed` or `paused`. They are not settled: the next start continues at the step that stopped, and no agent that is done runs again."
+
+[[step]]
+id = "limit-cost-or-time"
+title = "An agent goes over its cost limit or its time limit"
+uses = ["rules/contracts.json", "skills/shipit/provider_claude.py::args", "skills/shipit/provider_claude.py::MARK", "skills/shipit/provider_codex.py::Watch", "skills/shipit/sessions.py::one", "skills/shipit/sessions.py::session", "skills/shipit/sessions.py::kill", "skills/shipit/sessions.py::headless", "skills/shipit/agents.py::Agents.run", "skills/shipit/run_record.py::FAILED"]
+text = "The contract of each mode has `budget_usd` and `minutes`. The Claude adapter gives the cost limit to the program as an option. The Codex program has no such option, so a thread `Watch` reads the tokens of the session and stops it. `session` holds the time limit: it kills the process group after `minutes`. In both cases the agent saved no JSON, and shipit cannot ask a stopped session for it. `Agents.run` ends the build as `failed` with the reason. Without these limits, one agent that goes in a circle could use the whole usage of the day."
+item = "T-1"
+example = '''
+T-1: failed: impl-1 gave no result: it reached its limit of 6 USD
+Next: Repair the cause that the reason names. Then `/irs:shipit` again: it continues at the step that failed.
+'''
+
+[[step]]
+id = "limit-usage-other-provider"
+title = "The plan of the provider is full in the middle of a session"
+uses = ["skills/shipit/provider_claude.py::stats", "skills/shipit/sessions.py::headless", "skills/shipit/usage_limits.py::mark_full", "skills/shipit/agents.py::Agents.keep_partial", "skills/shipit/worktrees.py::save_partial", "skills/shipit/providers.py::resolve", "skills/shipit/provider_codex.py::headless"]
+text = "The usage limit of the plan is not the cost limit of one agent. The adapter reads from the error of the program that the limit was reached, and when it starts again. `mark_full` writes that time in one file for this Mac, so no other session starts on that provider before it. `keep_partial` puts the half-done work on a branch `old/...` and sets the branch back. Then `headless` runs the same step from its start on the next provider. The owner sees it only as a note in the report."
+item = "T-1"
+makes = ["~/.config/shipit/usage.json (the provider is full until a time)", "branch old/t-1-save-a-sighting-impl-1-..."]
+example = '''
+- note: impl-1: Claude reached its usage limit, so the step ran again from its start on another provider. The half-done work is in the branch old/t-1-save-a-sighting-impl-1-3c9d2e1-101502
+'''
+
+[[step]]
+id = "limit-usage-all-full"
+title = "Each provider is full: the item fails, and says when to start again"
+uses = ["skills/shipit/sessions.py::headless", "skills/shipit/usage_stop.py::text", "skills/shipit/agents.py::Agents.run", "skills/shipit/wave.py::run_wave.end_job", "skills/shipit/wave.py::build_line"]
+text = "No provider is left for this step. `usage_stop.text` makes one fixed sentence with the first time at which a limit starts again. The build ends as `failed` with that sentence, and the wave shows it. The other builds meet the same limit at their next session. The owner starts shipit again after that time: each build continues at its step. shipit home reads the same sentence and starts its own work again by itself."
+item = "T-1"
+example = '''
+2027-01-04 10:15:09 +0100 T-1: failed: impl-1 gave no result: Claude and Codex reached their usage limits. The first limit starts again at 2027-01-04 14:00. No other provider can run now: wait until then, or sign in to another one (docs/providers.md).. Repair the cause that the reason names. Then `/irs:shipit` again: it continues at the step that failed.
+'''
+
+[[step]]
+id = "ctrl-c-one-time"
+title = "Ctrl+C one time: no new session starts"
+uses = ["skills/shipit/ctrl_c.py::catch", "skills/shipit/ship.py::wave", "skills/shipit/board.py::Board.note", "skills/shipit/wave.py::run_wave.look", "skills/shipit/build.py::main", "skills/shipit/agents.py::Agents.run", "skills/shipit/run_record.py::PAUSED"]
+text = "Each session has its own process group, so the key does not reach the agents. `ctrl_c.catch` gets it in `ship.py`, which makes the file `.git/shipit/wave-stop`. From another terminal, `touch .git/shipit/wave-stop` does the same. The wave starts no new plan and no new build. Each `build.py` got the path of that file at its start: it lets the agent that runs finish, then ends as `paused` before the next agent. When no session runs any more, the wave ends and prints the end text."
+item = "T-1"
+makes = [".git/shipit/wave-stop"]
+example = '''
+shipit starts no new session. It ends when the sessions that run are done. Press Ctrl+C again to stop them now.
+
+T-1: paused: you stopped the run before review-1
+'''
+
+[[step]]
+id = "ctrl-c-two-times"
+title = "Ctrl+C a second time: the sessions stop now"
+uses = ["skills/shipit/ctrl_c.py::catch", "skills/shipit/wave.py::run_wave.stop_jobs", "skills/shipit/sessions.py::stop_all", "skills/shipit/sessions.py::kill", "skills/shipit/build.py::how_it_ends", "skills/shipit/worktrees.py::remove"]
+text = "The second key raises `KeyboardInterrupt` in the wave. `stop_jobs` sends a request to end to each child: each planner session and each `build.py`. A `build.py` first stops its own agent, then writes `result.json` with the state `paused`. The wave waits up to one minute for each one. A half-made plan is removed, so nothing builds it. The end text still comes. A closed terminal window counts the same as this second key."
+example = '''
+T-1: paused: you stopped the run. The agent that ran starts again at the next start
+'''
+
+[[step]]
+id = "next-start-continues"
+title = "The next start continues each build at its step"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/run_record.py::can_continue", "skills/shipit/build.py::ItemBuild.prepare", "skills/shipit/run_record.py::plan_hash", "skills/shipit/agents.py::Agents.run", "skills/shipit/agents.py::answer", "skills/shipit/worktrees.py::save_partial"]
+text = "The look finds the worktree and a run that `can_continue`: it started, and its end is not a PR and not settled. It starts `build.py` there. The plan hash is the same, so `prepare` keeps `state.json`. `Agents.run` then goes through the same steps. For a label that is done and has a valid JSON, it returns that JSON and starts nothing. For a label that started but is not done, it first puts the half-done commits and files on a branch `old/...`, then starts that agent again from a clean branch. The same is true after a crash or a restart of the Mac."
+item = "T-1"
+example = '''
+state.json before the next start:
+"agents": {"impl-1": {"before": "a41e9c0...", "mode": "implementer-build", "added": [], "done": true, "after": "c07d1f3...", "gaps": []},
+           "security-1": {"before": "c07d1f3...", "mode": "security-reviewer", "added": []},
+           "review-1": {"before": "c07d1f3...", "mode": "reviewer-round1", "added": []}}
+-> impl-1 does not run again. security-1 and review-1 start again.
+'''

@@ -1,0 +1,7 @@
+job = "Holds the rules that each mode of the builder shares: what to read, the scope, the code, the tests and the owner rules."
+when = "The builder reads it at the start of each session, before the section of its own mode."
+detail = [
+  "Scope: the builder changes only the files under `touch`, with a short list of exceptions. A choice that the task does not make is an andon: the builder stops and asks.",
+  "Below the question tier, the builder picks the simplest safe option for an edge case or a flow step, and names the pick in `notes`.",
+  "It also holds the login rule and the architecture page rule of the owner. The second one sends the builder to the file `page text`.",
+]

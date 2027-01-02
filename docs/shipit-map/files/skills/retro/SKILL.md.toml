@@ -1,0 +1,7 @@
+job = "A short text that gives the owner the terminal command for a retro: a talk about a run that went wrong."
+when = "The owner types `/irs:retro` in a coding program, after a run. The rules are not here: `roles.py::start_typed` starts the mode `retro` with `rules/complete/retro.md`."
+detail = [
+  "The agent replies only with the command `python3 .../shipit/roles.py retro <args>`. It does no step itself.",
+  "A retro is optional. `failure_report.py` names `/irs:retro T-n` in the text of a failed item.",
+  "The retro session finds the cause with the owner and corrects the skills in a PR in the skills repo.",
+]

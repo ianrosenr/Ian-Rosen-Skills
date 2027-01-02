@@ -1,0 +1,7 @@
+job = "Tells the planner to write the plan again after a retro found that the plan was the gap."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the caller gives `retro`. Only `prepare()` of `skills/shipit/plan_hand.py` does it, when the earlier `IMPLEMENTME.md` has a line `issue: #<n>`: a build used that plan before."
+detail = [
+  "The prompt gets the block `earlier plan`. The planner writes that file again in place and keeps its `issue:` and `plan:` lines.",
+  "The planner corrects the gap of the retro. It checks each other part against the code of today.",
+  "When this part is on, `planner-again` is off.",
+]

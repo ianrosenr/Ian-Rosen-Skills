@@ -1,0 +1,6 @@
+job = "Tells the reviewer to be lax with documentation text."
+when = "The reviewer reads it when the diff changes text for people: a README, `docs/`, an ADR or a code comment."
+detail = [
+  "The owner wants code problems to stop a PR, not text. The table of the part `docs-table` says what is a finding.",
+  "Text that the app shows or loads, such as a prompt or a template, is code and not docs.",
+]

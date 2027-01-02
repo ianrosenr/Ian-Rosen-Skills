@@ -1,0 +1,15 @@
+job = "It reads IMPLEMENTME.md: the files that the item changes, its open questions, and each difference from the template."
+when = "`wave.py` calls it after the planner session of each item: `warnings`, `questions_none`, `bad_touch`, then `touch_files` for the overlap check. `build.py` calls the same checks in its step `plan`. `plan_check.py` gives them to the planner session. `rounds.py`, `worktrees.py`, `run_record.py`, `ahead.py` and `plan_hand.py` use single functions."
+detail = [
+  "`questions` cuts the section `## Questions`. `questions_none` is true only when that section is `none`. Another text means that the item waits for the owner (`needs you`).",
+  "`bad_touch` looks at each line `- touch: `<path>``. No such line, or a path with no backticks, stops the item. Why: a plan with no readable file list could change the same file as another item.",
+  "`touch_files` gives the files that two items must not change at the same time. `compared` removes `plan.md`, `IMPLEMENTME.md` (`NOT_COMPARED`) and each `README.md`: a conflict there is only text.",
+  "A file in a folder with the exact name `migrations` also counts as the folder. So two items that each add a migration wait for each other.",
+  "`warnings` compares the file with the form of `rules/parts/planner-form-of-implementme.md`: line 1, the head lines, the sections of `HEADINGS` and their order, the keys of Approach, and the integration line of Tests.",
+  "`warnings` also checks each `touch` and `read` path against the folder: a file marked `(new)` that exists, or a file that is not in the repo.",
+  "A warning stops nothing. The terminal prints it, and the plan can still be good.",
+]
+reads = [
+  "the text of IMPLEMENTME.md that the caller gives",
+  "the files of the worktree (`warnings`: only if they exist)",
+]

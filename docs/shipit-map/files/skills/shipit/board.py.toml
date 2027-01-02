@@ -1,0 +1,10 @@
+job = "Draws the live table of a wave in the terminal: one row for each item, with its stage in simple words."
+when = "`ship.py` makes one `Board` for a wave. The wave calls `show` for each change of an item. shipit home imports `stage` to show the same words. A build by hand and comment mode do not use it."
+detail = [
+  "`stage` changes a state of the wave to a sign and a word. Example: `runs` with `impl-1` gives `building`, `impl-2` gives `fixing`, `review-2` gives `review 2`.",
+  "An item has one of five signs: it runs, it is merged, it is your turn, it waits, or it stopped. `table` sorts the rows in this order: runs, your turn, stopped, waits, merged.",
+  "In a terminal, `draw` moves the cursor up and writes the table again in the same place. A thread (`tick`) draws it each 5 seconds, so the minutes of a running item change with no event.",
+  "A line for the item `wave` or `shipit`, and each line that starts with `SECURITY`, prints above the table and stays there (`note`).",
+  "A warning and an owner task get no row: the report and the start text have them.",
+  "Not in a terminal (a file, a test, shipit home) -> it prints one line for each change, in the form of `wave.log`: time, item, state, detail.",
+]

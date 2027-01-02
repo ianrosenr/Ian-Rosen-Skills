@@ -1,0 +1,8 @@
+job = "A short text that gives the owner the terminal command for a planning session of one item."
+when = "The owner types `/irs:implementme` in a coding program. The rules are not here: `roles.py::start_typed` calls `plan_hand.py::prepare` and starts the mode `planner-hand` or `planner-answer`."
+detail = [
+  "The agent replies only with the command `python3 .../shipit/roles.py implementme <args>`. It does no step itself.",
+  "The reason: a planning session needs its own tools and its own rules, which the launcher sets from `rules/contracts.json`.",
+  "A table names where the rules are: the modes `planner-hand`, `planner-answer` and `planner-wave`, and the scripts `plan_hand.py`, `plan_input.py`, `plan_check.py`.",
+  "In a shipit run, nobody opens this file. shipit starts the mode `planner-wave` itself.",
+]

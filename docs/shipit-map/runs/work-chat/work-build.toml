@@ -1,0 +1,47 @@
+title = "One build of a work chat"
+intro = "These files of the engine run only here, never in a wave: `work.py`, `work_md.py`, `review_path.py`, `builder_proof.py`, `work_body.py` and `work_report.py`. Each other step is shared with `build.py`: `WorkBuild` is a child class of `Build`."
+
+[[step]]
+id = "work-start"
+title = "The app starts `work.py`, which checks the instructions"
+uses = ["skills/shipit/work.py::main", "skills/shipit/ctrl_c.py::catch", "skills/shipit/work.py::WorkBuild", "skills/shipit/work.py::place", "skills/shipit/run_lock.py::one_build", "skills/shipit/work.py::WorkBuild.prepare", "skills/shipit/run_record.py::archive", "skills/shipit/work_md.py::problem", "skills/shipit/work.py::WorkBuild.start_point", "skills/shipit/build.py::Build.open", "skills/shipit/work_report.py::opened"]
+text = "The chat wrote `instructions.md` in the run folder. `work_md.problem` checks its form: a title, the fixed sections, and one line or more under `## Done when`. The build stops at once when the form is wrong, when the branch is `main`, or when the folder has changes that are not committed. `one_build` takes the lock of this chat. The state file, the agents and the limits are those of `build.py`. One more limit counts here: the whole build stops when its sessions cost more than `LIMIT` USD."
+makes = [".git/shipit/work/chat-date-format/task.md", ".git/shipit/work/chat-date-format/state.json", ".git/shipit/work/chat-date-format/steps.log"]
+
+[[step]]
+id = "work-builder"
+title = "The implementer builds the change"
+uses = ["skills/shipit/work.py::WorkBuild.run", "skills/shipit/rounds.py::Rounds", "skills/shipit/work_md.py::results", "skills/shipit/work.py::WorkBuild.choose", "skills/shipit/rounds.py::Rounds.implement", "rules/modes/implementer-build.md", "rules/added/implementer-work.md"]
+text = "`Rounds` is made with `work=True`. The implementer has the mode `implementer-build` with one more rule text, `implementer-work`. It changes one template and one test, and commits. The script checks its answer and its gaps in the same way as in a build of an item."
+agent = "implementer-build"
+makes = ["1 commit on chat-date-format", ".git/shipit/work/chat-date-format/impl-1.json"]
+
+[[step]]
+id = "work-review-path"
+title = "`review_path.py` decides if a reviewer must read the change"
+uses = ["skills/shipit/review_path.py::decide", "skills/shipit/automerge.py::changes", "skills/shipit/automerge.py::critical", "skills/shipit/review_path.py::risk", "skills/shipit/review_path.py::check", "skills/shipit/repo_checks.py::results", "skills/shipit/repo_state.py::repo_state"]
+text = "A script decides, never an agent. `decide` gives one of four paths: `documentation`, `frontend`, `small` or `full`. Only `full` starts the reviewer and the security reviewer. The change goes to `full` when it hits a critical rule, names a secret, has a risky line, has code with no test, or when a check of the repo fails. Each doubt and each error also gives `full`: a mistake here can only add a review. This change is one template that only a browser runs, so the path is `frontend`."
+example = '''
+steps.log:
+review path: frontend: <the reason of the script>
+'''
+
+[[step]]
+id = "work-builder-proof"
+title = "No reviewer: the builder must prove the change itself"
+uses = ["skills/shipit/work.py::WorkBuild.ask_proof", "skills/shipit/builder_proof.py::question", "skills/shipit/agents.py::Agents.ask", "rules/files/builder-proof.md", "skills/shipit/builder_proof.py::security_note", "skills/shipit/builder_proof.py::problem", "skills/shipit/pr_proof.py::needs_proof", "skills/shipit/work_body.py::new"]
+text = "For the paths `frontend` and `small`, `ask_proof` gives the ended session of the implementer one more prompt: prove each Done-when result with a real run. `builder_proof.problem` checks the answer. It builds the PR text and tests it with the rules of `pr_proof.py`, the same script that the CI job `proof` runs. A proof that does not count, a security note, or a folder that changed during the question -> the path becomes `full`, and the normal reviews run (`Rounds.run`, as in the main example). Here the proof counts."
+
+[[step]]
+id = "work-publish"
+title = "The script pushes and opens the PR, which says that no reviewer read it"
+uses = ["skills/shipit/work.py::WorkBuild.publish", "skills/shipit/stored_check.py::write", "skills/shipit/build.py::Build.push_to", "skills/shipit/drafts.py::pushing", "skills/shipit/work.py::WorkBuild.tell", "skills/shipit/work.py::WorkBuild.review_lines", "skills/shipit/work_body.py::unread", "skills/shipit/pr_body.py::proof", "skills/shipit/work_md.py::title", "skills/shipit/build.py::Build.open_pr", "skills/shipit/drafts.py::create"]
+text = "Only the commit that the script checked goes to GitHub. `work_body.new` writes the PR text: the summary, why, the real run, and one line that says that no reviewer read this change and why. The PR opens as a draft. `work.py` does not wait for the checks: the app reads them and tells the chat. The branch has an open PR already -> `work_body.add` puts this change in the text of that PR. `work.py` never merges: the owner does."
+makes = ["PR `Show the date of a sighting in words` (draft)", ".git/shipit/work/chat-date-format/work.json", ".git/shipit/work/chat-date-format/proof-check.md"]
+
+[[step]]
+id = "work-end"
+title = "The result goes to the chat, and the report to the daily review"
+uses = ["skills/shipit/build.py::how_it_ends", "skills/shipit/work.py::WorkBuild.finish", "skills/shipit/run_record.py::write_json", "skills/shipit/work_report.py::save", "skills/shipit/work_report.py::write", "skills/shipit/failure_report.py::save_report"]
+text = "`finish` writes `result.json` for the chat: the state, the link of the PR, the summary and the notes. A security finding is only there, never on GitHub. `work_report.save` writes the work report with the same headings as each other report, and with no text of a security finding. It writes none for an end that a later run continues, for example a pause. The app shows the result in the chat. `work.py --continue` goes on with a build that stopped, at its step."
+makes = [".git/shipit/work/chat-date-format/result.json", ".git/shipit/work/chat-date-format/report.md"]

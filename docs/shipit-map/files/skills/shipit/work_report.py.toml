@@ -1,0 +1,14 @@
+job = "Writes the report of a build of a work chat, with the notes of the chat and with no text of a security finding."
+when = "A normal wave never uses it. `work.py::run` calls `opened` at the start of a build, and `work.py::finish` calls `save` after it wrote result.json. shipit home (`home/home.py`) calls `note` when the chat adds a line, and `again` to save the report one more time."
+detail = [
+  "`save` writes no report when no agent started. It also writes none for an end that a later run continues: paused, built, stopped, or failed by a usage limit (`usage_stop.py::again`).",
+  "`facts` takes the facts of an item report from `build.facts` and sets the values of a work chat: the item name `work-<n>`, the goal of the task file, the mode `work chat`.",
+  "The report goes to a repo that other agents read. So `safe_review`, `safe_reason` and `safe_failures` replace each security text with `text not in the report` (`HIDDEN`).",
+  "A build with a security finding also gets `cut_steps`: the token tables keep only the name of each tool, because a command can hold the text of a finding.",
+  "`write` makes `report.md` with `run_report.py::report`, adds `## Notes of the chat`, and saves it with `failure_report.py::save_report`.",
+  "`work-report.json` (`RECORD`) keeps the facts of the last report and how many notes it showed. So a late note can save the same report again with `again`.",
+  "`opened` marks the record as open while a build runs. Then a new note belongs to the report of that build, and `again` does nothing.",
+  "A failure here never changes the end of the build: `work.py::finish` catches it and prints `report: not written`.",
+]
+reads = ["<run dir>/chat-notes.txt", "<run dir>/work-report.json", "the JSON of each agent in the run folder"]
+writes = ["<run dir>/report.md", "<run dir>/work-report.json", "<run dir>/chat-notes.txt", "the reports repo of the owner (through `save_report`)"]

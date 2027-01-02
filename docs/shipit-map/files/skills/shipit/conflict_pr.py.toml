@@ -1,0 +1,14 @@
+job = "Corrects the conflict of one open PR with main, and pushes the result."
+when = "Only shipit home starts it (`home/conflicts.py`), as its own process in the main folder of the repo: `conflict_pr.py <PR number>`. A wave never calls it: the wave only shows `PR, conflict`."
+detail = [
+  "`correction.main` takes the lock of this PR and writes the state `works`. `correct` stops with `waits` when somebody uses the branch (`correction.in_use`).",
+  "`automatic` asks git for the conflicts of a merge that nobody corrected. The state file keeps them, so shipit home does not try the same pair of commits again.",
+  "First try: `worktrees.update_branch` merges main with no agent. It works -> the state is `corrected` and no session ran.",
+  "Else it makes the worktree `<repo>-worktrees/conflict-<PR>` and starts the merge there. `worktrees.solve_plan` solves `plan.md`. `simple_conflicts.solve` solves the clear conflicts with a script.",
+  "For the other files, the agent `conflict` gets the project rules, the PR text, the commits of each side and the earlier answers of the owner. It never commits and never pushes.",
+  "The agent needs a decision -> the run ends with `question` and the options, and the branch does not change. shipit home shows the question and writes the answer in the state file.",
+  "`commit` checks that the work is only the merge of main, and that no conflict mark (`MARKS`) is left. Then it commits and pushes with `correction.push`. git refuses the push when the branch changed.",
+  "It writes a comment on the PR that names the files and says that no reviewer read the result. So `automerge.py` leaves this PR to the owner.",
+]
+reads = ["GitHub: the PR", "git: origin/main and the branch of the PR", ".git/shipit/conflicts/<PR>.json (the answers of the owner)", ".git/shipit/T-<n>/ (the paths of the stored full check)"]
+writes = [".git/shipit/conflicts/<PR>.json", ".git/shipit/conflicts/<PR>-<time>/ (the run folder of the agent)", "one merge commit on the branch of the PR", "a comment on the PR"]

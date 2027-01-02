@@ -1,0 +1,12 @@
+job = "It corrects the merge conflicts that have only one right answer, so that no agent is necessary for them."
+when = "A normal wave never calls it. Only `conflict_pr.py` calls `solve`, in a folder where the merge of main stopped with conflicts. shipit home starts that correction when a PR has a conflict."
+detail = [
+  "`solve` gets the list of files with a conflict. For each file it asks git which sides exist (`git ls-files -u`: 1 = the common start, 2 = the branch, 3 = main).",
+  "Main deleted `CHANGELOG.md` and the branch changed it -> `git rm`: it stays deleted.",
+  "A file with a name in `OWN` (`SKILL.md`, `contracts.json`): each conflict must differ only in the number of a line `version: 1.2.3`. Then the result is the next minor version after the higher of the two.",
+  "Why only these files: their version is a number that the repo gives itself. In another file the number can be the version of an outside tool, and the next one possibly does not exist.",
+  "A file with one other conflict stays as it is. The agent of `conflict_pr.py` corrects all of it.",
+  "It returns `{file: what was done}` for each file that it corrected and added to the merge. It reads bytes, so each line end stays.",
+]
+reads = ["the files with conflict marks in the folder of the merge"]
+writes = ["the corrected files, added to the merge with git add or git rm"]

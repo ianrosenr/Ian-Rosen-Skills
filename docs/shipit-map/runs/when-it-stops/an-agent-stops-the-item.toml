@@ -1,0 +1,74 @@
+title = "An agent stops the item: a question, no way to finish, or not clean"
+intro = "Three states mean that only the owner can continue: `andon`, `failing` and `not clean`. The code calls them `SETTLED`. A new start with the same plan would end in the same way, so shipit does not try again by itself. The item gets no PR. Its branch, its worktree and its report stay."
+
+[[step]]
+id = "stop-andon-question"
+title = "Andon: an agent asks a question that nobody answered"
+uses = ["skills/shipit/rounds.py::Rounds.implementer", "skills/shipit/rounds.py::question", "skills/shipit/run_record.py::End", "skills/shipit/run_record.py::ANDON", "skills/shipit/build.py::how_it_ends"]
+text = "The implementer of T-1 finds that the plan does not say what to do with two sightings of the same bird at the same time. It must not guess. It saves the status `andon` with its question, why it blocks, and the options. `rounds.py` raises `End` with the state `ANDON`. A reviewer can do the same with the verdict `andon`. `End` is an exception: code deep in the build raises it, and `build.py` catches it at one place."
+item = "T-1"
+agent = "implementer-build"
+example = '''
+impl-1.json:
+{"status": "andon",
+ "andon": {"question": "Two sightings with the same species and the same time: keep both, or refuse the second one?",
+           "why_blocking": "The table needs a unique key or not. A later change needs a migration.",
+           "options": ["keep both", "refuse the second one"]}}
+'''
+
+[[step]]
+id = "stop-andon-result"
+title = "The build ends with a result and a report, and the wave shows `andon`"
+uses = ["skills/shipit/build.py::Build.finish", "skills/shipit/run_record.py::plan_hash", "skills/shipit/run_record.py::SETTLED", "skills/shipit/run_report.py::next_step", "skills/shipit/run_report.py::report", "skills/shipit/wave.py::build_line", "skills/shipit/wave_report.py::NEXT"]
+text = "`finish` keeps the hash of the plan as `settled` in `state.json`, and writes `result.json` and `report.md`. The wave makes the line of the item from the reason and the next step of the result. The other items of the wave continue. The end text puts the item under `YOUR TURN` with the step to do."
+item = "T-1"
+makes = [".git/shipit/T-1/result.json (state `andon`)", ".git/shipit/T-1/report.md"]
+example = '''
+2027-01-04 09:08:12 +0100 T-1: andon: Two sightings with the same species and the same time: keep both, or refuse the second one? Why: The table needs a unique key or not. A later change needs a migration. Options: keep both; refuse the second one. Answer the question: `/irs:implementme T-1` in /Users/sam/Projects/birdlog-worktrees/T-1. Then `/irs:shipit` there.
+'''
+
+[[step]]
+id = "stop-andon-answer"
+title = "The owner answers, and the next start builds from zero"
+uses = ["skills/shipit/roles.py::start_typed", "skills/shipit/plan_hand.py::prepare", "skills/implementme/SKILL.md", "skills/shipit/run_record.py::corrected", "skills/shipit/wave.py::run_wave.look", "skills/shipit/build.py::ItemBuild.prepare", "skills/shipit/worktrees.py::save_partial", "skills/shipit/run_record.py::archive"]
+text = "The owner runs `irs implementme T-1` in the worktree. That session asks the question and writes the answer in IMPLEMENTME.md. The plan is now another text, so its hash is not the settled one: `corrected` sees a new plan. The next wave starts `build.py` for it. `prepare` there puts the commits of the earlier build on a branch `old/...`, moves the files of the earlier build to `run-1/`, and starts from zero. shipit does not build on the old code: in the past that gave new defects."
+item = "T-1"
+makes = ["branch old/t-1-save-a-sighting-earlier-build-...", ".git/shipit/T-1/run-1/"]
+
+[[step]]
+id = "stop-failing"
+title = "Failing: the implementer cannot finish"
+uses = ["skills/shipit/rounds.py::Rounds.implementer", "skills/shipit/rounds.py::Rounds.implement", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/run_record.py::FAILING"]
+text = "The state `failing` has three causes in `rounds.py`. The implementer says `failing` itself, for example because a test cannot pass with this plan. It says `done` two times with open gaps. It says `done` but made no commit. In each case no review runs and no PR opens. The plan is wrong -> the owner corrects it with `irs implementme T-1`, and the next start builds again."
+item = "T-1"
+example = '''
+T-1: failing: the implementer said `done`, but it made no commit
+'''
+
+[[step]]
+id = "stop-not-clean-round-3"
+title = "Not clean: findings after the third review"
+uses = ["skills/shipit/rounds.py::LAST", "skills/shipit/rounds.py::Rounds.run", "skills/shipit/run_record.py::NOT_CLEAN", "skills/shipit/run_report.py::next_step", "skills/shipit/failure_report.py::stopped_next"]
+text = "Review 1 has findings, the fix comes, review 2 still has findings, a second fix comes, and review 3 still has one. `LAST` is 3: there is never a fourth review. The build ends as `not clean`. The script pushes nothing and opens no PR. The owner has two ways: ask a coding agent in the worktree to fix the open findings and open the PR, or remove the worktree so the next run builds from zero."
+item = "T-1"
+example = '''
+T-1: not clean: round 3 findings: F-1: src/birdlog/db.py:40: `read_all` returns the rows in no fixed order
+Next: The branch and the folder stay. Ask your coding agent in /Users/sam/Projects/birdlog-worktrees/T-1 to fix the open findings and to open the PR. Then read the diff yourself: no reviewer checked that fix. Optional: `/irs:retro T-1`.
+'''
+
+[[step]]
+id = "stop-reviewer-changed-repo"
+title = "Not clean: a reviewer changed the repo"
+uses = ["skills/shipit/agents.py::Agents.check_repo", "skills/shipit/repo_state.py::repo_state", "skills/shipit/repo_state.py::differences", "skills/shipit/repo_state.py::new_files", "skills/shipit/agents.py::checks_only"]
+text = "A reviewer must only read. `Agents.run` keeps the state of the repo before each agent that gives a verdict, and compares after it. A changed tracked file, a new commit or another branch ends the build as `not clean`, because then nobody reviewed the code that would go in the PR. A new file that is not in git is only named in the report: it is in no commit."
+item = "T-1"
+example = '''
+T-1: not clean: the reviewer (review-1) changed the repo: src/birdlog/db.py
+'''
+
+[[step]]
+id = "stop-next-start-keeps-it"
+title = "The next start does not build a settled item again"
+uses = ["skills/shipit/wave.py::run_wave.look", "skills/shipit/run_record.py::result", "skills/shipit/run_record.py::can_continue", "skills/shipit/wave.py::build_line", "skills/shipit/ahead.py::Builds.needs_owner"]
+text = "At a later start, the look finds the worktree and a `result.json` with a settled state. It starts nothing for that item and shows the same line again. The planning window does the same: such an item is no reason to start shipit. Only a corrected plan with no open question, or a removed worktree, starts a new build."
+item = "T-1"

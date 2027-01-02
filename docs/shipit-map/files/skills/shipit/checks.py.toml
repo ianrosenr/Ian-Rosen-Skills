@@ -1,0 +1,12 @@
+job = "Waits for the CI checks of a PR and gives their state in one line. It also reads check lists of GitHub for other scripts."
+when = "`build.py` calls `wait_checks` after it opens or updates the PR of an item. `plan_pr.py`, `pr.py` and `quick.py` call it for their PRs. `drafts.py`, `automerge.py` and shipit home use `rollup_state`, `latest`, `FAILED`, `has_ci` and `runs_on_pr`."
+detail = [
+  "`has_ci` looks in `.github/workflows/` for a workflow that a PR or a push starts. No such file -> `wait_checks` returns `none` at once, and the line is `checks: none (repo has no CI)`.",
+  "Else `wait_checks` runs `gh pr checks` each `INTERVAL` seconds until no check is pending or the time limit passes. It uses no model tokens.",
+  "`summarize` gives `pass`, `failed` or `pending`. No check yet is `pending`: GitHub has not started it.",
+  "The repo names a CI test job in `AGENTS.md` (`repo_tests.ci_job`) -> that job must run. It is skipped -> `failed`. It is not in the list -> `pending`.",
+  "GitHub starts no workflow for a PR with a conflict, so the wait would never end. Two looks in sequence with no check and a conflict (`has_conflict`) -> the state `conflict`.",
+  "`line` makes the text that `state.json` and the report keep, for example `checks: pass` or `checks: failed: <name> <link>`.",
+  "`latest` removes a run that a newer run of the same check replaced. `rollup_state` gives one word for `statusCheckRollup`: passed, running, failed or none. A skipped check counts as passed.",
+]
+reads = ["GitHub: `gh pr checks`, `gh pr view --json mergeable`", ".github/workflows/*.yml of the folder", "AGENTS.md (the line `CI test job`)"]

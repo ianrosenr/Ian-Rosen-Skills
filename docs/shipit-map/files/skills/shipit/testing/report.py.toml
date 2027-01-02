@@ -1,0 +1,10 @@
+job = "It prints a table of the recorded check runs for each repo."
+when = "Only a person runs it: `python3 skills/shipit/testing/report.py 7`. No wave, no build and no agent calls it."
+detail = [
+  "The one argument is the number of days to look back. With no argument it is 7.",
+  "It reads all runs from `store.py` and keeps those that are new enough.",
+  "For each repo it prints one row: runs, minutes, CPU minutes, failed runs, and runs that did not finish.",
+  "`repeats` finds the runs that did the work of an earlier pass again: the same key, exit code 0, and no file changed during the run.",
+  "The last two columns give the count and the minutes of these repeats. They show how much time a cache of check results could save.",
+]
+reads = ["~/.config/shipit/tests/runs.db (through `store.py`)"]

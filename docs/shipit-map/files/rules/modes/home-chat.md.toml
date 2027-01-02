@@ -1,0 +1,13 @@
+job = "The rules of a separate chat of shipit home about one item that waits for the owner, or about one repo."
+when = "`home/home.py` adds this chat when the owner opens the chat of an item or of a repo in the app. `home-chat` is the default mode of `Chats.add` in `home/chats.py`."
+detail = [
+  "It gets the facts of the item, the folders and the path of `act.py`.",
+  "It reads what the question needs: the PR, the line of the item in `plan.md`, and `IMPLEMENTME.md` and `report.md` of the item.",
+  "For an owner task it goes through the steps with the owner, one at a time. It never asks for a secret in the chat.",
+  "The owner says that an owner task is done -> it compares with the `done:` part of the line, then runs `act.py done`.",
+  "It changes code only when the owner asks, on the branch of the item, in a worktree. It never changes the main folder.",
+  "No reviewer agent checks such a change. So it tells the owner which lines to read.",
+  "It never merges a PR, never pushes to main and never starts shipit.",
+]
+reads = ["the PR on GitHub", "plan.md", ".git/shipit/<item>/IMPLEMENTME.md", ".git/shipit/<item>/report.md"]
+writes = ["commits on the branch of an item, only when the owner asks"]

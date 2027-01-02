@@ -1,0 +1,10 @@
+job = "Tells the reviewer how to prove a result on a page in a real browser, with a screenshot."
+when = "`Rounds.reviewer()` of `skills/shipit/rounds.py` adds it to the rules of the reviewer when `changes_page()` of `skills/shipit/page_files.py` is true for the changed files. The docs-only review mode never gets it. A reviewer without it can open this file from the `tools` folder."
+detail = [
+  "The reviewer starts the app on a free localhost port with a temporary database.",
+  "It runs a Playwright script with `skills/shipit/browser.py`: headless Chrome, an empty profile, and only localhost.",
+  "It saves each screenshot as `proof-<n>.png` in the run folder and reads it. The limit is 4 screenshots in a review.",
+]
+writes = [
+  "proof-<n>.png in the run folder",
+]

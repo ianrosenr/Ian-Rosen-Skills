@@ -1,0 +1,73 @@
+title = "The first start: from the typed command to the first look"
+intro = "The owner types one word. One Python process does all of this part. It is first `roles.py`, then it becomes `ship.py`, and `ship.py` runs the wave of `wave.py` inside itself. No agent runs yet, so this part costs no tokens."
+
+[[step]]
+id = "first-typed-command"
+title = "The owner types `shipit`"
+uses = ["skills/shipit/roles.py::main", "skills/shipit/roles.py::update_plugin", "skills/shipit/provider_claude.py::update_skills", "skills/shipit/ship.py::main"]
+text = "`shipit` is a small file in `~/.local/bin` that runs `roles.py shipit`. `roles.py` first installs the newest skills, so each run uses the newest engine. Then it replaces itself by `ship.py` of that newest version (`os.execv`). It is still the same process. Typed in Claude Code, `/irs:shipit` starts nothing: the skill file only shows this command."
+example = '''
+$ cd ~/Projects/birdlog && shipit
+Updating the irs skills...
+'''
+
+[[step]]
+id = "first-settings-and-mode"
+title = "`ship.py` reads the settings and chooses the mode"
+uses = ["skills/shipit/ship.py::main", "skills/shipit/settings.py::parse", "skills/shipit/shell.py::run", "skills/shipit/shell.py::common_dir", "skills/shipit/settings.py::write", "skills/shipit/settings.py::read", "skills/shipit/providers.py::choice", "skills/shipit/ship.py::one_item", "skills/shipit/run_record.py::can_continue", "skills/shipit/ship.py::wave"]
+text = "The command has no word after `shipit`, so `settings.parse` finds no PR number and no setting. `shell.run` asks git for the repo folder. All settings have their default, so `ship.py` prints no settings line. `one_item` looks for an `IMPLEMENTME.md` in this folder: there is none, and the branch is `main`. So this is a wave, not a build of one item and not comment mode."
+
+[[step]]
+id = "first-wave-lock"
+title = "The wave takes the lock of the repo"
+uses = ["skills/shipit/board.py::Board", "skills/shipit/wave.py::run_wave", "skills/shipit/shell.py::run", "skills/shipit/run_lock.py::one_wave", "skills/shipit/run_lock.py::lock_path", "skills/shipit/run_lock.py::take", "skills/shipit/run_lock.py::write_record"]
+text = "`run_wave` checks that this folder is the main folder and not a worktree. It asks GitHub for the name of the repo. Then `one_wave` takes a file lock for that name, before the run changes anything. A second `shipit` for the same repo, also in a second clone, stops here with a message that says what runs and how to stop it. The record in the lock file is for that message. The wave then deletes an old file `wave-stop`."
+makes = ["~/.claude/shipit/waves/example-owner--birdlog.lock", ".git/shipit/wave.log"]
+example = '''
+{"pid": 48120, "started": "2027-01-04 09:00 +0100", "folder": "/Users/sam/Projects/birdlog",
+ "log": "/Users/sam/Projects/birdlog/.git/shipit/wave.log",
+ "stop": "/Users/sam/Projects/birdlog/.git/shipit/wave-stop"}
+'''
+
+[[step]]
+id = "first-ahead-list"
+title = "`ahead.py` shows what the owner can answer now, and opens a second terminal"
+uses = ["skills/shipit/ship.py::wave", "skills/shipit/ctrl_c.py::catch", "skills/shipit/terminal.py::Page", "skills/shipit/ahead.py::main", "skills/shipit/ahead.py::plan_branches", "skills/shipit/ahead.py::open_window", "skills/shipit/ahead.py::draft_chunks", "skills/shipit/ahead.py::page", "skills/shipit/ahead.py::owner_tasks", "skills/shipit/ahead.py::problems", "skills/shipit/decisions_md.py::rows", "skills/shipit/ahead.py::sessions", "skills/shipit/board.py::Board.start"]
+text = "The wave has the lock, so it calls `started` in `ship.py`. That function sets what Ctrl+C does, prints the header, and starts `ahead.py --open` as its own process. `ahead.py` reads the plan.md of the folder. Chunk 2 is a draft, so it lists it and opens a second terminal that runs `ahead.py --session`. That window starts the grill session of chunk 2. The owner answers questions there while the build goes. `ahead.py --open` ends at once, and `ship.py` starts the live table."
+makes = [".git/shipit/next-session.lock", ".git/shipit/next-session.command", "a second terminal with `irs grill chunk 2`"]
+example = '''
+shipit · birdlog
+──────────────────────────────────────────────────────────────
+shipit builds until only you can continue. Ctrl+C stops it.
+
+WHILE IT BUILDS, YOU CAN
+
+  1. Answer questions: See the sightings
+     The session finds the questions.
+     It is open in a new Terminal window. Type /exit there when you are done.
+
+BUILDS
+'''
+
+[[step]]
+id = "first-look-reads-github"
+title = "The first look: read GitHub, main and the open PRs"
+uses = ["skills/shipit/item_prs.py::ItemPrs", "skills/shipit/wave.py::run_wave.look", "skills/shipit/shell.py::run", "skills/shipit/worktrees.py::drop_merged", "skills/shipit/drafts.py::promote_all", "skills/shipit/plan_pr.py::merge_open"]
+text = "The wave is a loop of looks. Each look first lists the open PRs with `gh pr list`, then runs `git fetch`. Only the first look also moves the local `main` to `origin/main` and deletes local branches whose PR is merged. `promote_all` marks each draft PR of shipit ready when its checks passed since the last run: there is none now. `merge_open` merges each open PR of only plan text: the plan PR of chunk 1 is already merged, so it finds nothing."
+
+[[step]]
+id = "first-wave-choice"
+title = "`plan_md.py` finds the wave: only T-1 can start"
+uses = ["skills/shipit/plan_md.py::parse_plan", "skills/shipit/plan_md.py::find_wave", "skills/shipit/plan_md.py::find_ahead", "skills/shipit/wave.py::LIMIT"]
+text = "The look reads plan.md from `origin/main`, never from the folder. So an answer that the owner did not commit changes nothing here. `find_wave` takes the items of ready chunks that are not checked and whose `after:` items are all checked. T-1 has `after: none`, so it is in the wave. T-2 needs T-1, so it is not. Chunk 2 is a draft, so T-5 does not start, although it has `after: none`. `find_ahead` finds no item to plan ahead, because T-1 has no open PR yet."
+example = '''
+### Chunk 1: Log a sighting | status: ready
+- [ ] T-1: Save a sighting: one table in SQLite so the app keeps each sighting | done: a saved sighting is still there after a restart (after: none)
+    ^ the wave: it can start
+- [ ] T-2: Form to add a sighting: a page with species and date so a person can add one | done: the form saves a sighting (after: T-1)
+    ^ it waits for T-1
+
+### Chunk 2: See the sightings | status: draft
+    ^ not ready: none of its items starts
+- [ ] T-5: Start guide: the README says how to start the app so a new person can run it | done: the two commands of the README start the app (after: none)
+'''

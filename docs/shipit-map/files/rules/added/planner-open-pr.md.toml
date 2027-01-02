@@ -1,0 +1,7 @@
+job = "Tells the planner that its folder is at the head of an open PR that the item needs."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the caller gives `needed`: the open PR of an item that this item needs. `prepare()` of `skills/shipit/wave.py` finds that PR."
+detail = [
+  "The prompt gets the block `needed PR`: number, title, summary and changed files.",
+  "The planner plans on this code as if the PR is merged. It names each file of that PR that the plan uses under `read`.",
+  "The PR can still change. The script then plans the item again.",
+]

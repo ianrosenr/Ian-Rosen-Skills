@@ -1,0 +1,6 @@
+job = "Says which lines the planner puts in `notes`, for things that are not part of the item."
+when = "The planner reads it when it sees a problem outside the item while it reads the repo."
+detail = [
+  "The planner does not correct such a thing and does not search for more.",
+  "Each kind of note has a fixed form, for example `false text:` and `outside fact:`. Scripts and the owner can then read them.",
+]

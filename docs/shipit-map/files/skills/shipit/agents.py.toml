@@ -1,0 +1,14 @@
+job = "Starts the agents of one build one after the other, and checks the answer that each agent saves."
+when = "`build.py` makes one `Agents` object when it opens the run folder. `rounds.py` and `security_review.py` then call `run` for each agent. `work.py`, `quick.py` and the correction scripts (`correction.py`) use the same class."
+detail = [
+  "`run` first looks in `state.json`. The label (for example `impl-1`) is done and its JSON file is valid -> it gives that answer back, and no session starts. So a second start of shipit pays for no agent two times.",
+  "The label started but is not done -> the agent was stopped in the middle. `worktrees.save_partial` moves its half-done commits to a branch `old/...`, and the agent starts again from the same commit.",
+  "Before the start, `run` writes the commit, the mode and the time to `state.json`, deletes the old `<label>.json`, and records the state of the repo.",
+  "`start` runs one session with `sessions.headless`. It writes the output to `session-<label>.json`, and adds the provider, the session id and the cost to `sessions` in `state.json`.",
+  "`answer` checks the JSON of the agent: the `status` or `verdict` must be one of `ANSWERS` for its role. A reviewer with `clean` and findings, or `findings` and none, is not valid.",
+  "No valid JSON -> `ask` gives the same session one more prompt that only asks for the file. The provider is at its usage limit -> `keep_partial` saves the work on a branch, and the step runs again on another provider.",
+  "`check_repo` compares the repo before and after an agent that gives a verdict. A changed tracked file, a new commit or another branch ends the build with `not clean`. A new file that is not in git only becomes a note.",
+  "Still no valid JSON -> the build ends with `failed` and the last 300 characters of the reply. The stop flag is set before a start -> the build ends with `paused`.",
+]
+reads = [".git/shipit/T-<n>/state.json", ".git/shipit/T-<n>/<label>.json"]
+writes = [".git/shipit/T-<n>/state.json (agents, sessions, events, old_branches)", ".git/shipit/T-<n>/session-<label>.json", "a branch old/... for half-done work"]

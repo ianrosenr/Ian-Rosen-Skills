@@ -1,0 +1,9 @@
+job = "It runs one short command (git or gh) and returns its output. It also has the exception that stops shipit with a message for the owner."
+when = "All the time, in each process of shipit. Most engine files import `run` for their git and gh commands. The first call of a run is in `ship.py::main`: `git rev-parse --show-toplevel`."
+detail = [
+  "`run` starts the command in its own process group and waits at most `RUN_TIMEOUT` seconds (120).",
+  "No answer in time -> it kills the group with SIGKILL, also the child processes of git. The error text says: look for a window that asks for a password. Why: git behind a Keychain window must not stop the loop for ever.",
+  "The command failed and `check` is True -> `stop` raises `Stop` with the command and the last 300 characters of its error. With `check=False` the caller gets the output and decides.",
+  "`Stop` is the exception for an error that the owner must read. ship.py catches it and prints the message. wave.py catches it for one item, so the other items continue.",
+  "`common_dir` gives the real git folder of a repo, also from a worktree (`git rev-parse --git-common-dir`). The run folders `.git/shipit/` are there.",
+]

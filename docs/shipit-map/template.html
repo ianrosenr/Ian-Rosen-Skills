@@ -58,7 +58,7 @@ main { padding-block: 18px 90px; }
 #errors li { font: .8rem var(--mono); overflow-wrap: anywhere; }
 
 /* controls */
-.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: .9rem; text-decoration: none; color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: .9rem; text-decoration: none; color: var(--ink); max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover { border-color: var(--acc); }
 .btn[aria-pressed="true"], .btn.on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
 .btn[disabled] { opacity: .4; cursor: default; }
@@ -209,9 +209,11 @@ for (const p of PATHS) for (const k of [base(p), base(p).replace(/\.[a-z0-9]+$/,
 const resolve = name => FILES[name] ? name : (byName[name] || []).length === 1 ? byName[name][0] : (byName[name] || []).find(p => FILES[p].contract) || null;
 
 // ---------- the runs, made flat ----------
+const plain = t => String(t).replace(/`/g, "");
 for (const r of RUNS) {
-  r.flat = [];
-  for (const [pi, part] of list(r.parts).entries()) for (const st of list(part.steps)) r.flat.push(Object.assign(st, { part, pi, n: r.flat.length, run: r, title: String(st.title).replace(/`/g, "") }));
+  r.flat = []; r.title = plain(r.title || r.id);
+  for (const part of list(r.parts)) part.title = plain(part.title);
+  for (const [pi, part] of list(r.parts).entries()) for (const st of list(part.steps)) r.flat.push(Object.assign(st, { part, pi, n: r.flat.length, run: r, title: plain(st.title) }));
   for (const st of r.flat) {
     st.calls = list(st.uses).map(u => { const i = String(u).indexOf("::"); return i < 0 ? { path: String(u), name: "" } : { path: u.slice(0, i), name: u.slice(i + 2) }; });
     st.agentFile = st.agent ? resolve(st.agent) : null;
@@ -336,8 +338,7 @@ function stepCard(st, cur) {
 function timeline(r, cur) {
   const n = r.flat.length, lanes = [];
   for (const st of r.flat) { const k = st.item || ""; if (!lanes.includes(k)) lanes.push(k); }
-  lanes.sort((a, b) => (a === "") - (b === "") || 0);
-  if (lanes.includes("")) { lanes.splice(lanes.indexOf(""), 1); lanes.unshift(""); }
+  lanes.sort((a, b) => a.localeCompare(b, "en", { numeric: true })); // "" (all items) comes first
   const grid = h("div", { class: "tl-grid", style: "grid-template-columns: 72px repeat(" + n + ", minmax(24px, 1fr))" });
   grid.append(h("span", { class: "tl-lab", style: "grid-row:1;grid-column:1", text: "part" }));
   let at = 0;

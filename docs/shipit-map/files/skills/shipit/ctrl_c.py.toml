@@ -1,0 +1,8 @@
+job = "Gives Ctrl+C two steps in a run of shipit: the first lets the agents finish, the second stops them."
+when = "`ship.py` calls `catch` when a wave starts its table. `build.py` and `work.py` call it at their start. Each of these processes has its own handler."
+detail = [
+  "`catch(first)` sets the handler of Ctrl+C (SIGINT). The first Ctrl+C calls `first()`. In a wave this makes the file `wave-stop`. In a build it sets the stop flag. So no new agent starts, and the agent that runs comes to its end.",
+  "A second Ctrl+C raises `KeyboardInterrupt`. The caller then stops each session (`sessions.stop_all`) and ends with `paused`.",
+  "A request to end (SIGTERM) and a closed window (SIGHUP) raise `KeyboardInterrupt` at once.",
+  "Before it raises, the handler ignores the three signals. So a third Ctrl+C cannot break the end of the run, which writes the result and the report.",
+]

@@ -1,0 +1,14 @@
+job = "The script of `/irs:quick`: it builds one small tool from a spec with headless sessions, and opens one PR."
+when = "Never in a wave. The typed session of `/irs:quick` (mode `quick-talk`) starts it after the owner approved the spec: `python3 quick.py docs/quick/<slug>.md`. It is for a repo with no plan.md."
+detail = [
+  "It reads the spec. The line `slug: <slug> | automerge: yes|no` must exist (`HEADER`). A repo with a plan.md stops here: it uses the full flow.",
+  "A new build: it updates main, makes the branch `quick-<slug>` and commits the spec. A start on that branch continues the build.",
+  "It uses the same `Agents` class as `build.py`. The sessions run one after the other: `quick-build`, then `quick-check`. Findings -> `quick-fix` and `quick-check-2`. Then `quick-page` writes the architecture page, last, so it describes the final code.",
+  "After each build session it compares the header line and the section `## Security and cost` with the start (`locked`). A session that changed them stops the run: the check trusts that part of the spec.",
+  "It pushes the branch, opens the PR with `gh pr create`, and waits for the checks at most `CI_TIMEOUT` seconds (`checks.py::wait_checks`).",
+  "It merges only when each of these is true: `automerge: yes`, the last check is clean, the checks pass (or the repo has none), the page is complete, the page session changed only the files of `PAGE_PATHS`, and no file is of the kind deploy, CI, secret or login (`automerge.py::critical`).",
+  "In each other case the PR waits for the owner, and `reason` says why. An agent that returns `andon` or `failing`, or changes with no commit, stop the run before the PR.",
+  "It always prints one JSON summary and saves it as `result.json`. The typed session reads it and tells the owner.",
+]
+reads = ["docs/quick/<slug>.md", "AGENTS.md (project rules for each session)", "GitHub: the PR and its checks (gh)"]
+writes = [".git/quick/<slug>/run-<n>/ (state.json, the JSON of each session, pr-body.md)", ".git/quick/<slug>/result.json", "branch quick-<slug>, its PR, and the merge when each rule allows it"]

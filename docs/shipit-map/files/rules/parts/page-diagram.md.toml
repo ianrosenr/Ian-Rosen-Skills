@@ -1,0 +1,7 @@
+job = "Gives the rules for the diagram of the architecture page, written in D2."
+when = "The writer of the page reads it when it changes `architecture.d2`, and again after it runs `docs/architecture/build.sh`."
+detail = [
+  "D2 is a language that makes a diagram from text. The limit is 12 boxes, and each arrow has a number and a short label.",
+  "The writer renders the SVG to a PNG and looks at it. A line through a box or a label is a defect.",
+  "Nobody edits the SVG by hand.",
+]

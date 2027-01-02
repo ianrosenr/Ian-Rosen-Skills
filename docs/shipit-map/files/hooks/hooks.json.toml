@@ -1,0 +1,9 @@
+job = "It tells Claude Code which two hooks of the plugin to run, and when."
+when = "Claude Code reads it when a session loads the `irs` plugin. Each headless agent of shipit loads the plugin (`provider_claude.py` gives `--plugin-dir`), and each session of the owner that has the plugin too. No script of shipit opens this file."
+detail = [
+  "`UserPromptSubmit`: before each prompt that a person types, Claude Code runs `hooks/role_session.py`.",
+  "`PreToolUse` with the matcher `Bash|mcp__claude-in-chrome__.*`: before each shell command and each browser tool call, Claude Code runs `hooks/agent_guard.py`.",
+  "Each hook gets the call as JSON on stdin. Exit code 2 blocks the prompt or the tool call, and the text on stderr goes to the session.",
+  "Each hook has a time limit of 10 seconds.",
+  "This file is only for Claude Code. For Codex, `provider_codex.py` gives the same guard in the start options (`HOOK`), also for its edit tool.",
+]

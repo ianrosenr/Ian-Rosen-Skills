@@ -1,0 +1,9 @@
+job = "The text that Claude Code shows for `/irs:shipit`: it says that shipit is a script, and gives the command for a terminal."
+when = "No run of shipit reads it. Claude Code loads it only when a person types `/irs:shipit` in a session. Most times `hooks/role_session.py` blocks that prompt first and shows the same command."
+detail = [
+  "`disable-model-invocation: true`: a model never starts this skill by itself. Only a typed command does.",
+  "The text tells the session to do no step itself and not to start the script. It replies only with the command `cd <folder> && python3 <skill dir>/roles.py shipit <args>`.",
+  "The table `Where the rules are` names the file of each topic, for an agent that must change shipit.",
+  "`metadata.version` is the version of shipit. Raise it with each change of a skill file.",
+  "`simple_conflicts.py` knows this file by name: a conflict of only its version line is corrected with no agent.",
+]

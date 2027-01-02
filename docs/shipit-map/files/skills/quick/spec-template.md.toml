@@ -1,0 +1,8 @@
+job = "The form of a quick spec: one file that says all about one small tool."
+when = "The agent of the mode `quick-talk` copies it after the talk with the owner. `rules/modes/quick-talk.md` names it. Then `quick.py` reads the spec that the agent wrote."
+detail = [
+  "The first lines give the slug, `automerge: yes|no` and the test command.",
+  "The section `Security and cost` has one line for each risk: secrets, auth, exposed ports, personal data, delete, paid service.",
+  "The section `End-to-end check` gives one command and what the user must see.",
+]
+writes = ["docs/quick/<slug>.md"]

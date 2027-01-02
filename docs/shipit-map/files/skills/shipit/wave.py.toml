@@ -1,0 +1,16 @@
+job = "Runs one wave: it plans and builds each item that can start, keeps the open PRs up to date, and merges what `automerge.py` allows."
+when = "`ship.py` calls `run_wave` in its own process, in the main folder of the app repo, when the folder has no IMPLEMENTME.md and the command has no PR number. `ahead.py` and shipit home only read its constant `LIMIT`."
+detail = [
+  "`run_wave` refuses a worktree, then takes the lock of the GitHub repo (`run_lock.py::one_wave`) and deletes an old `wave-stop` file.",
+  "`look` is the heart. It reads the open PRs, fetches main, marks drafts ready (`drafts.promote_all`), merges plan PRs (`plan_pr.merge_open`) and reads plan.md from `origin/main`, never from the folder.",
+  "`plan_md.find_wave` gives the items that can start. `find_ahead` gives the items whose only open `after:` item has an open PR. Each item is then sorted: PR open, continue, planned, settled, or new.",
+  "A new item gets a worktree (`prepare`) and a planner session: `sessions.headless` with the mode `planner-wave`, in a thread of one pool. `end_job` then makes the branch and prints warnings of the plan.",
+  "A planned item with no question builds: `build_item` starts `build.py --wave` as its own process with `sessions.session`, and waits for it in a thread. An item whose files overlap a busy item shows `held`.",
+  "At most `LIMIT` items (4) run or wait for a merge. A plan made ahead takes no place. `build_on_pr` starts at most one item on each open PR.",
+  "For each open PR of this repo, `item_prs.care` updates it with main and decides the merge. After a merge by shipit the loop looks again at once, so the next items start in the same run.",
+  "The loop waits `POLL` seconds (30) between two looks, or until a session ends. It ends when no session runs and only the owner can move the work.",
+  "With no session it waits for GitHub at most `WAIT_LIMIT` seconds (1200), then adds the line `wave: paused`. Ten errors of the script in sequence stop it.",
+  "The first Ctrl+C makes `ship.py` write `wave-stop`, so no new session starts. The second one raises `KeyboardInterrupt`: `stop_jobs` stops each session. A build keeps its steps, and a half-made plan is removed.",
+]
+reads = ["plan.md on origin/main", "open PRs (gh pr list)", "<worktree>/IMPLEMENTME.md", ".git/shipit/T-<n>/state.json, result.json, pr, planned-on, planned-line", ".git/irs-approve-plans", ".git/shipit/wave-stop"]
+writes = [".git/shipit/wave.log", "<repo>-worktrees/T-<n>/ (worktree and branch)", ".git/shipit/T-<n>/wave-implementme.json, plan-notes.json, planned-on, planned-line, pr, build.log", ".git/shipit/T-<n>/wave-failure.md (through `failure_report.py`)"]

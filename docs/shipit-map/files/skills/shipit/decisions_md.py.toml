@@ -1,0 +1,12 @@
+job = "Reads the decisions in force of an app, and pastes the rule of each decision that an IMPLEMENTME.md names."
+when = "`wave.py` calls `paste_file` after the planner session of an item wrote IMPLEMENTME.md, before the build starts. `plan_check.py` does the same for a planner that checks its own file. `worktrees.py`, `truth.py` and `ahead.py` use `rows` and `table` to read the decisions."
+detail = [
+  "The decisions are a table in `docs/decisions.md` (`FILE`). An app with the old layout has them in `plan.md` under `### In force`. `table` picks the text that has the rows.",
+  "`rows` reads each table row with `ROW` and gives `{D-n: area, rule, links}`. One row can hold two or more decision ids.",
+  "IMPLEMENTME.md names decisions under `## Decisions that apply`, one line `- D-n: <why>` for each.",
+  "`paste` puts the rule of today below each such line, as a line that starts with `  > `. It first removes the rules that an earlier run pasted. So the agents get the rule whole and do not open the decisions file.",
+  "`paste_file` writes the file only when the text changed. It returns each named decision that is not in force.",
+  "`wave.py` prints a warning for each such decision. It does not stop the item.",
+]
+reads = ["docs/decisions.md and plan.md next to the given plan path", "IMPLEMENTME.md of the worktree"]
+writes = ["IMPLEMENTME.md of the worktree (the pasted rules)"]

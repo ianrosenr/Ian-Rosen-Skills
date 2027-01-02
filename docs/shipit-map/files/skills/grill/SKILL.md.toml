@@ -1,0 +1,13 @@
+job = "The rules of the grill session: the owner says what the app or one chunk must do."
+when = "The owner types `/irs:grill`, or `irs grill` in a terminal. Then `roles.py::start_typed` starts the session. It is the first step of a chunk, before architecture, ready and shipit."
+detail = [
+  "The first session has no plan.md. It asks for a brain dump, then writes `docs/brain-dump.md` and plan.md from `plan-template.md`, with no chunks.",
+  "A later session takes one chunk. It first brings local main up to date, because a shipit run can merge PRs at the same time.",
+  "It asks one question in one message. The question tiers of `tiers.md` say which gaps it asks about and which it picks.",
+  "It writes each action item as one line `- [ ] T-n: ...` with `| done:`. shipit later builds one PR for each line.",
+  "It does not discuss how to build: a technical question goes to the architecture session of the chunk.",
+  "plan.md holds only what the owner said or picked. A pick of the agent has a mark such as `(edge pick)`.",
+  "It has no web tools. For a fact from the web, it runs `skills/research/ask.py`.",
+]
+reads = ["plan.md", "docs/brain-dump.md", "docs/research/", "skills/grill/plan-rules.md", "skills/implementme/asking.md", "skills/implementme/tiers.md", "skills/implementme/learn.md"]
+writes = ["plan.md", "docs/brain-dump.md", "docs/hosting.md"]

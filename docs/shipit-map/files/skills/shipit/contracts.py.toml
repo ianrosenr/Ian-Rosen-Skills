@@ -1,0 +1,12 @@
+job = "Loads the contract of each agent mode from `rules/contracts.json`, and makes the environment and the rules text of a session."
+when = "Each script that starts a session imports it: `sessions.py` for a headless agent, `roles.py` for a typed skill, and the adapter of each provider. The load of the JSON happens one time, at the import."
+detail = [
+  "`MODES` is the part `modes` of `rules/contracts.json`: for each mode its role, its level, its tools, its limits and what it returns. `RULES` is the folder `rules/complete/` with the full rules text of each mode.",
+  "`session_env` makes the environment of a session. `IRS_ROLE` names the role for the hooks. The adapter of the provider adds its own variables.",
+  "A headless session, and a mode with `never_pushes`, gets `NO_PUSH_ENV`: git gets a push address that does not exist. So `git push` fails also from a script that the hook `agent_guard.py` cannot read.",
+  "A mode with `never_edits` gets `IRS_NO_EDIT`. A headless session gets `IRS_UNATTENDED`, which `browser.py` reads: no visible window.",
+  "`no_git_hooks` adds one git setting: `core.hooksPath` is the null device. `sessions.py` uses it for a session that never commits, so a git hook of the Mac cannot change the repo.",
+  "`rules_text` joins the rules file of the mode and each added text. A text that the contract does not list for the mode raises `ValueError`.",
+  "`__getattr__` gives old names such as `claude_args` from `provider_claude.py`, because `home/` still imports them here.",
+]
+reads = ["rules/contracts.json", "rules/complete/<mode>.md"]

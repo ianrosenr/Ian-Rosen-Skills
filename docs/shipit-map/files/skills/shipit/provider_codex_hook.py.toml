@@ -1,0 +1,9 @@
+job = "It makes Codex trust the guard hook of shipit, and no other hook."
+when = "Only `provider_codex.guard` calls `trusted`, before each Codex session starts: a headless session of a run, or a chat of shipit home. A run where each session is on Claude never calls it."
+detail = [
+  "The problem: Codex runs a hook only after the owner approved it. The option that turns this off would trust each hook, also one of a repo.",
+  "`own` starts `codex app-server` and asks `hooks/list` (`MESSAGES`). This is no model call. It keeps only the hooks that come from the start options (`sessionFlags`).",
+  "`trusted` takes the key and the hash of that hook, and makes start options that approve exactly this hash (`hooks.state`). No file of Codex changes.",
+  "Then it asks again with those options. The hook is not trusted or not enabled -> `ValueError` with the text `NOT_SAFE`.",
+  "On that error no session starts. Why: a session without `hooks/agent_guard.py` has no limits.",
+]

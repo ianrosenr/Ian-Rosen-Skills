@@ -1,0 +1,14 @@
+job = "Holds the full rules for the builder that writes the architecture page `docs/architecture/` from the start."
+when = "`page_paths()` of `skills/shipit/agent_input.py` gives its path to the builder as `page text` when the first line of the task has the words \"architecture page\". The builder opens it only then, or when a repo has no page yet."
+detail = [
+  "It names the files of the page, and the 8 sections of the content in order. They are: what the app does, the diagram, the steps, the parts, the glossary, the decisions, what changed and the question cards.",
+  "The builder copies the files of `skills/architecture/page/templates/` when the folder is missing. The prompt gives that path as `page templates`.",
+  "Before `done`, the builder reads the page one time from the first line to the last and corrects it.",
+  "The \"Done when\" list at the end is for the planner. The planner copies it into `IMPLEMENTME.md`, and the reviewer checks the page against it.",
+  "The reviewer does not read this file: most of its rules are style.",
+]
+writes = [
+  "docs/architecture/index.html",
+  "docs/architecture/architecture.d2",
+  "docs/architecture/architecture.svg",
+]

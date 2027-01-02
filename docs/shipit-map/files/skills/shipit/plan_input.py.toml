@@ -1,0 +1,19 @@
+job = "It makes the input of a planning session: the project files whole, and the facts of the item that a script can find."
+when = "`wave.py` calls `plan_input` one time for each item that it plans, just after it made the worktree and before it starts the planner session (mode `planner-wave`). `plan_hand.py` calls it for `irs implementme` (mode `planner-hand`)."
+detail = [
+  "It reads plan.md of the worktree (or of the plan repo) and finds the chunk and the line of the item.",
+  "It puts whole files in the input: AGENTS.md, then each file of `FILES` that exists (plan.md, docs/decisions.md, docs/hosting.md, docs/outside-systems.md). So the agent does not spend calls to open them.",
+  "A table of facts turns added rules on. Each true fact gives the name of one file of `rules/added/`: another repo, planned again, built before (`planner-retro`), built on an open PR, an architecture page item, a `(rests on ...)` mark, learn mode.",
+  "A true fact can also add blocks: the earlier plan and what changed, the needed PR with its files, or the merged PRs and ADRs of the chunk (`page_facts`).",
+  "`head` writes the first lines of IMPLEMENTME.md for the agent: the title, the chunk, `test_cmd` and the issue. `test_cmd` comes from the line `Test command` of AGENTS.md, or from the first check with the word `test`.",
+  "It asks GitHub for the open PRs with their files (`gh pr list`) and git for the last 20 commits. The agent sees what other work is open.",
+  "The end of the input has single lines: the question tiers, the start commit, the skills folder, and the exact command of `plan_check.py`.",
+  "It returns the text and the list of the added rules. A failed `gh pr list` gives an empty list of PRs and stops nothing.",
+]
+reads = [
+  "plan.md, AGENTS.md, docs/decisions.md, docs/hosting.md, docs/outside-systems.md of the worktree or of the plan repo",
+  "the settings in the common git folder (approve-plans, learn, edge-cases, flow)",
+  "GitHub: the open PRs, and for a page item the merged PRs",
+  "docs/adr/*.md (only for a page item)",
+  "git: the last commits and the current branch",
+]

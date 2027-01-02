@@ -1,0 +1,15 @@
+title = "Two chunks, from the typed command to the last merge"
+order = 1
+intro = "The main example. The owner plans a small app, then starts shipit three times. You see each script in the order in which it runs, which process runs it, and what runs at the same time. All data here is made up."
+parts = ["before-the-run", "first-start", "item-1-plan", "item-1-build", "item-1-fix-and-pr", "item-2-on-the-open-pr", "end-of-the-first-run", "second-start", "chunk-2-items", "end-and-reports"]
+facts = [
+  "The app: `birdlog`, a small web app where a person notes each bird that they see. The repo is `example-owner/birdlog`, in the folder `~/Projects/birdlog`.",
+  "Chunk 1 `Log a sighting` has T-1 `Save a sighting` (after: none) and T-2 `Form to add a sighting` (after: T-1).",
+  "Chunk 2 `See the sightings` has T-3 `List page of the sightings` (after: T-2), T-4 `Count for each species` (after: T-2) and T-5 `Start guide` (after: none), which changes only the README.",
+  "T-1 needs one fix after its first review. T-2, T-3, T-4 and T-5 are clean after the first review.",
+  "T-1 changes `src/birdlog/db.py`. The file `.github/shipit-critical.txt` of the repo names that file, so the PR of T-1 waits for the owner.",
+  "T-2 is built on the open PR of T-1. T-3 and T-4 change the same file, so T-4 is held until the PR of T-3 merges.",
+  "shipit merges the PRs of T-2, T-3 and T-5 by itself. The PRs of T-1 and T-4 wait for the owner.",
+  "The settings are the defaults: auto-merge on, approve-plans off, learn off, provider auto. The repo has a CI job `tests`.",
+  "The processes: `roles.py` becomes `ship.py` (the same process). `ship.py` starts `ahead.py` one time, and runs the wave (`wave.py`) in itself. The wave starts one `build.py` process for each item. Each agent is its own process of the provider program.",
+]

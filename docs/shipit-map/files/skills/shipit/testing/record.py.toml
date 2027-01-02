@@ -1,0 +1,13 @@
+job = "It runs one check of the repo and, when the record is on, saves its time, CPU time, memory and result."
+when = "In each build, before each review: `repo_checks.py::results` calls `run` for each command of the list `## Checks` in AGENTS.md. `review_input.py` and `review_path.py` start that. It runs in the process of `build.py` or `work.py`, not in an agent."
+detail = [
+  "`run` starts the command with `bash -c` in the folder of the worktree, and returns stdout and stderr together.",
+  "The record is on only when `.git/irs-test-mode` of the repo holds the word `measure` (`measures`). No file means that the check only runs.",
+  "With the record on, `run` asks `key.py` for the content key before the check, and gives the check one more variable: `IRS_TEST_RUN`. A check that starts shipit again then records nothing a second time.",
+  "`execute` waits with `os.wait4`, so it gets the CPU time and the memory of the largest process. A timer kills the check after the time limit that the caller gives.",
+  "`save` reads the counts from the last summary line of pytest or vitest (`counts`), and makes the key again. A different key means that a file changed during the run (`changed`).",
+  "The record cannot be saved -> `run` prints one line on stderr. The check result stays the same.",
+  "Over the time limit -> `run` raises `TimeoutExpired`, as with no record. `repo_checks.py` then writes `not run` for that check.",
+]
+reads = [".git/irs-test-mode"]
+writes = ["~/.config/shipit/tests/runs.db (through `store.py`)"]

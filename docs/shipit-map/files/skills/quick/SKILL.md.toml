@@ -1,0 +1,7 @@
+job = "A short text that gives the owner the terminal command for the quick flow of a small tool."
+when = "The owner types `/irs:quick` in a coding program. The rules are not here: `roles.py::start_typed` starts the mode `quick-talk`, and `quick.py` starts the sessions after the talk."
+detail = [
+  "The agent replies only with the command `python3 .../shipit/roles.py quick <args>`. It does no step itself.",
+  "The quick flow is a second way to build, for a repo with no plan.md: one talk, one spec, one PR.",
+  "A table names where the rules are: `quick-talk` for the talk, then `quick-build`, `quick-fix`, `quick-check`, `quick-check-2` and `quick-page`.",
+]

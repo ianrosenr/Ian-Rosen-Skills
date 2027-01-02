@@ -1,0 +1,7 @@
+job = "Makes the reviewer show that each test fails without the change."
+when = "The reviewer of a round with code reads it when it answers the question \"Does the owner need to review?\"."
+detail = [
+  "The reviewer makes a temporary worktree at the base commit, copies the tests of HEAD into it, and runs them there.",
+  "Each test must fail there. A test that passes proves nothing, and that is a finding.",
+  "All shown: the owner does not need to review. The reviewer never writes `no` to save time.",
+]

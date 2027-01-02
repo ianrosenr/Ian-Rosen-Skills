@@ -1,0 +1,6 @@
+job = "Makes the builder say when its PR needs another open PR first."
+when = "The builder reads it when it writes `summary`, at the end of a build or a fix."
+detail = [
+  "The builder puts the line `Merge after: #<number>` at the end of `summary`. shipit home reads that line and orders the PRs.",
+  "Two PRs that only change the same files do not need the line.",
+]

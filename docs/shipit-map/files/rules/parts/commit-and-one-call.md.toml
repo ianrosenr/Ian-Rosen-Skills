@@ -1,0 +1,6 @@
+job = "Tells a builder what to run before each commit, and to put one job in one shell call."
+when = "A builder reads it each time it makes a commit: after the first build, and after each fix."
+detail = [
+  "Before a commit: the auto-fix of the linter, then each check that `AGENTS.md` lists. The builder stages each file by its name.",
+  "Each model call reads the whole conversation again. So all edits and all checks of a step go in one call, and that costs less.",
+]

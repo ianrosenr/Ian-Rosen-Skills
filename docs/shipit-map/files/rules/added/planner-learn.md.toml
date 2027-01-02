@@ -1,0 +1,10 @@
+job = "Makes the planner write learn notes about the tech of the item, for the owner."
+when = "`plan_input()` of `skills/shipit/plan_input.py` adds it when the setting `learn` is `on`, and the mode is `planner-hand` or the setting `approve-plans` is `on`. The same function gives the path `learn file`."
+detail = [
+  "The notes go in the file `LEARN-PLAN.md` of the run folder, not in `IMPLEMENTME.md`. The builder and the reviewer do not need them.",
+  "A note explains one library, tool or pattern that a junior engineer does not know. It says what it is, how it works here, and what to watch in review.",
+  "The limit is 5 notes. A script adds the notes to the GitHub issue.",
+]
+writes = [
+  "LEARN-PLAN.md in the run folder",
+]

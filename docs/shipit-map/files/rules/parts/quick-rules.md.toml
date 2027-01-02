@@ -1,0 +1,7 @@
+job = "Holds the rules and the checklist of the checker of `irs quick`."
+when = "A checker of `irs quick` reads it when `skills/quick/quick.py` starts it on the finished build."
+detail = [
+  "The checker changes no tracked file. `quick.py` compares the repo before and after the check.",
+  "It reports defects only, each with evidence: a failing test, or `file:line` and the rule that it breaks.",
+  "The stop list at the end gives the verdict `risk`.",
+]

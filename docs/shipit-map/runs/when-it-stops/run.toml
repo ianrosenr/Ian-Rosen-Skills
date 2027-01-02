@@ -1,0 +1,10 @@
+title = "When a run stops: questions, limits, Ctrl+C and GitHub problems"
+order = 3
+intro = "Not each item ends with a PR. This run shows each way in which an item or a run stops, which file decides it, what stays on disk, and what the next start does. One rule is behind all of it: `state.json` keeps each step that is done, so a stop loses no paid work. All data here is made up."
+parts = ["an-agent-stops-the-item", "limits-and-ctrl-c", "github-problems"]
+facts = [
+  "The app is `birdlog` of the main example. Each part takes T-1 `Save a sighting` at a point of its build and asks: what if this happens now?",
+  "The cases are separate. They do not happen in one run.",
+  "Each end of `build.py` is one state of `run_record.py`: `pr`, `built`, `not clean`, `andon`, `failing`, `failed`, `paused`, `stopped` or `outdated`. The wave shows it as the state of the item.",
+  "One stopped item never stops the other items of the wave.",
+]

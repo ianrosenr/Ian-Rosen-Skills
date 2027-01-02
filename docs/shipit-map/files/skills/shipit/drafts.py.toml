@@ -1,0 +1,23 @@
+job = "It keeps each PR of shipit a draft until the reviews and the GitHub checks of its current commit pass, then it marks the PR ready."
+when = "`build.py` calls it at each push and when it opens the PR (`push_to`, `open_pr`, `manage`, `wait_for_checks`). `wave.py` calls `promote_all` at each look for the open PRs. `item_prs.py`, `plan_pr.py`, `correction.py`, `worktrees.py` (`update_branch`) and `checks_pr.py` also use it. shipit home uses it at each look, also when no run goes."
+detail = [
+  "`create` opens the PR with `gh pr create --draft`. GitHub refuses a draft in this repo (`REFUSED`) -> it opens a normal PR and makes a note.",
+  "`register` writes one record for the new PR: the branch, the approved commit and `due = true`. A PR with no record is not managed: shipit never changes its draft state.",
+  "`pushing` goes around each later push. Before the push it sets the PR back to draft (`gh pr ready --undo`) and keeps the new commit in `next`. After the push, `pushed` gives the approval to that commit.",
+  "A push that only merges `main`, or only corrects a check, keeps the approval only when the old commit had it (`same_work`). A draft that the owner set back stays a draft (`hold`, `back`).",
+  "`promote` reads the PR with `gh pr view`. It runs `gh pr ready` only when the head has the approved work and `passed` is true. `passed` needs the CI test job of AGENTS.md green when the repo names one.",
+  "A failed job that only says that a draft runs no tests is a draft gate (`GATE`). `is_gate` asks GitHub for the steps of the job. A gate never stops a draft, and it is never a pass of the tests.",
+  "A file lock for each PR (`lock`) lets only one process change the state: a build and shipit home run at the same time.",
+  "`stuck` gives shipit home the reason why a draft does not become ready, for example no check after `NO_CHECKS_AFTER` seconds. A failed `gh pr ready` is kept in `failed`, and the next look tries again.",
+]
+reads = [
+  "<common git dir>/shipit/drafts/<PR number>.json",
+  "GitHub: `gh pr view`, `gh pr list`, the steps of a failed job (`gh api .../actions/jobs/<id>`)",
+  "AGENTS.md on origin/main: the line `CI test job` (through repo_tests.py)",
+  "git: the workflows of the head commit, to see if the repo has CI for PRs",
+]
+writes = [
+  "<common git dir>/shipit/drafts/<PR number>.json",
+  "<common git dir>/shipit/drafts/<PR number>.lock",
+  "GitHub: the draft state of the PR (`gh pr ready`, `gh pr ready --undo`), a new PR (`gh pr create --draft`)",
+]

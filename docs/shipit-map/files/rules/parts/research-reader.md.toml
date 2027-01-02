@@ -1,0 +1,5 @@
+job = "Says who reads a research file: a junior software engineer."
+when = "The research agent reads it when it writes its findings."
+detail = [
+  "The agent explains each platform, tool and infrastructure term at its first use. It does not explain the basics.",
+]

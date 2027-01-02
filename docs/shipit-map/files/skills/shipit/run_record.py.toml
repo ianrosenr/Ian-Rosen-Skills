@@ -1,0 +1,14 @@
+job = "It reads and writes the files of one item build in its run folder: `state.json`, `result.json` and the JSON of each agent. It also names each way that a build can end."
+when = "All the time. Almost each file of the engine imports `read_json` or `write_json`. wave.py reads `result.json` after each build.py process ends. build.py saves `state.json` after each step, and the next start reads it to continue."
+detail = [
+  "The constants are the end states of a build: `PR`, `NOT_CLEAN`, `ANDON`, `FAILING`, `FAILED`, `PAUSED`, `STOPPED`, `BUILT`, `OUTDATED`. `result.json` has one of them in `state`.",
+  "`End` is the exception that ends a build with one of these states and a reason. Code deep in a build raises it, and build.py catches it at one place and writes the result and the report.",
+  "`write_json` writes a file `.part` and then renames it. So a killed run never leaves half a file.",
+  "`read_json` returns the first JSON object of a file, or None. Why: an agent sometimes writes notes after its JSON.",
+  "`State` is `state.json` as a dict. `save` writes it. Each step that is done is in it, so a new start does not run that step again.",
+  "`can_continue` is True when a build started and its end is not `PR` and not in `SETTLED`. `SETTLED` (not clean, andon, failing) means: only the owner can continue.",
+  "`plan_hash` is the hash of IMPLEMENTME.md without the `issue:` line. `corrected` compares it with the hash of the settled build. A new plan with no open question is a new build.",
+  "`archive` moves the files of an earlier build into `run-<k>/`, so a new build starts with an empty run folder. The files of wave.py stay.",
+]
+reads = [".git/shipit/T-<n>/state.json", ".git/shipit/T-<n>/result.json", "IMPLEMENTME.md in the worktree (`corrected`)"]
+writes = [".git/shipit/T-<n>/state.json", ".git/shipit/T-<n>/run-<k>/ (the files of an earlier build)", "each JSON file that a caller gives to `write_json`"]

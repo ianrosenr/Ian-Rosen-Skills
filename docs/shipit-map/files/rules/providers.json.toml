@@ -1,0 +1,10 @@
+job = "The one place that names a model: for each provider, its program, the model of each level, and the prices."
+when = "`providers.py` loads it one time when a script of shipit starts (`TABLE`). shipit uses it before each session to choose the provider and the model, and after each session to count the cost when the program reports only tokens."
+detail = [
+  "`providers` has one entry for each program that can run the agents. Its order is the order in which the setting `auto` tries them.",
+  "`models` gives the model of the levels `strong` and `standard`. A contract gives only the level, so a new model needs a change only here.",
+  "`default` is the provider of a session that was recorded before a session had a provider.",
+  "`usd_per_million` has the price of each model (input, cached, output) for a program that reports tokens and no cost. A model with no price -> the report says that the cost is not complete, and the cost limit of that session did not count.",
+  "`writable` lists folders outside the repo that the sandbox of the program lets an agent write, for example the caches of test tools.",
+  "To add a provider: add its entry here and write its adapter `skills/shipit/provider_<name>.py`. No caller names a provider.",
+]
